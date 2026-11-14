@@ -1,0 +1,417 @@
+//! 幀流程編排：大氣 LUT → features.prepare → 陰影 → 不透明 → 大氣合成 → tonemap。
+
+use std::sync::Arc;
+
+use anyhow::Result;
+use glam::Vec3;
+
+use crate::atmosphere::{Atmosphere, AtmosphereLuts};
+use crate::camera::{Camera, frustum_planes};
+use crate::frame::{FrameCtx, RenderFeature, Shared, Targets, ViewState};
+use crate::gpu::Gpu;
+use crate::shadow::{ShadowSettings, fit_cascades, shadow_uniforms};
+use crate::terrain::{TerrainFeature, TerrainGpu, TerrainMaps, TerrainSettings};
+use crate::timing::GpuTimer;
+use crate::tonemap::Tonemap;
+use crate::uniforms::{FrameUniforms, SHADOW_CASCADES};
+
+#[derive(Clone, Copy, Debug)]
+pub struct FogSettings {
+    /// 基準高度處的消光係數（1/m）。0 = 關閉。
+    pub density: f32,
+    /// 高度衰減（1/m）。
+    pub falloff: f32,
+    /// 基準高度（m）。`None` = 地形最低點。
+    pub base_height: Option<f32>,
+    pub max_opacity: f32,
+}
+
+impl Default for FogSettings {
+    fn default() -> Self {
+        Self {
+            density: 0.00025,
+            falloff: 1.0 / 90.0,
+            base_height: None,
+            max_opacity: 0.8,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct RenderSettings {
+    /// 太陽方位角（度，0 = +X，90 = +Y）。
+    pub sun_azimuth_deg: f32,
+    /// 太陽仰角（度）。
+    pub sun_elevation_deg: f32,
+    /// 大氣頂端太陽照度（lux）。
+    pub sun_illuminance: f32,
+    /// 曝光值（ISO 100）。
+    pub ev100: f32,
+    /// 地形 z = 0 的海拔（公里，大氣用）。
+    pub ground_altitude_km: f32,
+    pub fog: FogSettings,
+    pub shadow: ShadowSettings,
+    pub terrain: TerrainSettings,
+}
+
+impl Default for RenderSettings {
+    fn default() -> Self {
+        Self {
+            sun_azimuth_deg: 215.0,
+            sun_elevation_deg: 32.0,
+            sun_illuminance: 120_000.0,
+            ev100: 13.8,
+            ground_altitude_km: 0.3,
+            fog: FogSettings::default(),
+            shadow: ShadowSettings::default(),
+            terrain: TerrainSettings::default(),
+        }
+    }
+}
+
+impl RenderSettings {
+    pub fn sun_dir(&self) -> Vec3 {
+        let (sa, ca) = self.sun_azimuth_deg.to_radians().sin_cos();
+        let (se, ce) = self.sun_elevation_deg.to_radians().sin_cos();
+        Vec3::new(ce * ca, ce * sa, se)
+    }
+
+    /// 物理相機曝光：H = 1 / (1.2 · 2^EV100)。
+    pub fn pre_exposure(&self) -> f32 {
+        1.0 / (1.2 * 2f32.powf(self.ev100))
+    }
+}
+
+pub struct Renderer {
+    gpu: Gpu,
+    shared: Shared,
+    targets: Targets,
+    timer: GpuTimer,
+    atmosphere: Atmosphere,
+    tonemap: Tonemap,
+    terrain_gpu: Arc<TerrainGpu>,
+    features: Vec<Box<dyn RenderFeature>>,
+    pub settings: RenderSettings,
+    frame_index: u64,
+    start: std::time::Instant,
+    last_view: Option<ViewState>,
+}
+
+impl Renderer {
+    pub fn new(
+        gpu: Gpu,
+        size: (u32, u32),
+        terrain: &forest_terrain::Terrain,
+        settings: RenderSettings,
+    ) -> Result<Self> {
+        let luts = AtmosphereLuts::new(&gpu);
+        let shared = Shared::new(&gpu, &luts.transmittance_view, settings.shadow.map_size);
+        let targets = Targets::new(&gpu.device, size);
+        let timer = GpuTimer::new(&gpu.device, &gpu.queue);
+        let atmosphere = Atmosphere::new(&gpu, &shared, &targets, luts);
+        let tonemap = Tonemap::new(&gpu, &targets);
+        let maps = TerrainMaps::build(terrain);
+        let terrain_gpu = Arc::new(TerrainGpu::new(&gpu, terrain, &maps));
+        let terrain_feature = TerrainFeature::new(
+            &gpu,
+            &shared,
+            terrain,
+            terrain_gpu.clone(),
+            settings.terrain,
+        );
+        Ok(Self {
+            gpu,
+            shared,
+            targets,
+            timer,
+            atmosphere,
+            tonemap,
+            terrain_gpu,
+            features: vec![Box::new(terrain_feature)],
+            settings,
+            frame_index: 0,
+            start: std::time::Instant::now(),
+            last_view: None,
+        })
+    }
+
+    pub fn gpu(&self) -> &Gpu {
+        &self.gpu
+    }
+
+    pub fn shared(&self) -> &Shared {
+        &self.shared
+    }
+
+    pub fn targets(&self) -> &Targets {
+        &self.targets
+    }
+
+    /// 地形高度 / 法線 / 遮罩貼圖（GPU 散佈等 pass 共用）。
+    pub fn terrain_gpu(&self) -> &Arc<TerrainGpu> {
+        &self.terrain_gpu
+    }
+
+    pub fn timer(&self) -> &GpuTimer {
+        &self.timer
+    }
+
+    pub fn timer_mut(&mut self) -> &mut GpuTimer {
+        &mut self.timer
+    }
+
+    /// 註冊新的渲染功能。依加入順序執行各 hook（地形永遠是第一個）。
+    pub fn add_feature(&mut self, feature: Box<dyn RenderFeature>) {
+        self.features.push(feature);
+    }
+
+    /// 各 feature 上一幀的統計。
+    pub fn stats(&self) -> Vec<(String, f64)> {
+        let mut out = Vec::new();
+        for f in &self.features {
+            f.stats(&mut out);
+        }
+        out
+    }
+
+    pub fn last_view(&self) -> Option<&ViewState> {
+        self.last_view.as_ref()
+    }
+
+    pub fn resize(&mut self, size: (u32, u32)) {
+        if size == self.targets.size || size.0 == 0 || size.1 == 0 {
+            return;
+        }
+        self.targets = Targets::new(&self.gpu.device, size);
+        self.atmosphere.resize(&self.gpu, &self.targets);
+        self.tonemap.resize(&self.gpu, &self.targets);
+        for f in &mut self.features {
+            f.resize(&self.gpu, &self.targets);
+        }
+    }
+
+    fn frame_uniforms(&self, camera: &Camera, view: &ViewState) -> FrameUniforms {
+        let (w, h) = self.targets.size;
+        let s = &self.settings;
+        let fog_base = s.fog.base_height.unwrap_or(self.terrain_gpu.min_height);
+        FrameUniforms {
+            view: view.view.to_cols_array_2d(),
+            proj: view.proj.to_cols_array_2d(),
+            view_proj: view.view_proj.to_cols_array_2d(),
+            inv_view_proj: view.view_proj.inverse().to_cols_array_2d(),
+            camera_pos: camera.position.extend(camera.near).to_array(),
+            sun_dir: view.sun_dir.extend(s.sun_illuminance).to_array(),
+            resolution: [w as f32, h as f32, 1.0 / w as f32, 1.0 / h as f32],
+            exposure: [
+                s.pre_exposure(),
+                s.ev100,
+                self.start.elapsed().as_secs_f32(),
+                self.frame_index as f32,
+            ],
+            fog: [s.fog.density, s.fog.falloff, fog_base, s.fog.max_opacity],
+            world: [
+                self.terrain_gpu.extent,
+                s.ground_altitude_km,
+                self.terrain_gpu.meters_per_texel,
+                self.terrain_gpu.size as f32,
+            ],
+            camera_forward: camera.forward().extend(camera.fov_y).to_array(),
+        }
+    }
+
+    /// 錄製並送出一幀，輸出到 `output`（格式 `format`，通常是 sRGB）。
+    pub fn render(
+        &mut self,
+        camera: &Camera,
+        output: &wgpu::TextureView,
+        format: wgpu::TextureFormat,
+    ) {
+        let (w, h) = self.targets.size;
+        let aspect = w as f32 / h as f32;
+        let sun_dir = self.settings.sun_dir();
+        let view_m = camera.view();
+        let proj = camera.proj(aspect);
+        let view_proj = proj * view_m;
+        let cascades = fit_cascades(camera, aspect, sun_dir, &self.settings.shadow);
+        let view = ViewState {
+            camera: *camera,
+            size: (w, h),
+            view: view_m,
+            proj,
+            view_proj,
+            frustum: frustum_planes(&view_proj),
+            cascades,
+            sun_dir,
+            frame_index: self.frame_index,
+        };
+        let q = &self.gpu.queue;
+        q.write_buffer(
+            &self.shared.frame_buffer,
+            0,
+            bytemuck::bytes_of(&self.frame_uniforms(camera, &view)),
+        );
+        q.write_buffer(
+            &self.shared.shadow_buffer,
+            0,
+            bytemuck::bytes_of(&shadow_uniforms(&cascades, &self.settings.shadow)),
+        );
+        self.tonemap.ensure_format(&self.gpu, format);
+
+        let mut encoder = self
+            .gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("frame"),
+            });
+        self.timer.begin_frame();
+        let mut features = std::mem::take(&mut self.features);
+        {
+            let mut ctx = FrameCtx {
+                gpu: &self.gpu,
+                shared: &self.shared,
+                targets: &self.targets,
+                view: &view,
+                encoder: &mut encoder,
+                timer: &mut self.timer,
+                shadow_cleared: [false; SHADOW_CASCADES],
+                opaque_cleared: false,
+            };
+            self.atmosphere.compute(&mut ctx);
+            for f in &mut features {
+                f.prepare(&mut ctx);
+            }
+            for c in 0..SHADOW_CASCADES as u32 {
+                for f in &mut features {
+                    f.shadow(&mut ctx, c);
+                }
+                if !ctx.shadow_cleared[c as usize] {
+                    drop(ctx.begin_shadow("shadow:clear", c));
+                }
+            }
+            for f in &mut features {
+                f.opaque(&mut ctx);
+            }
+            if !ctx.opaque_cleared {
+                drop(ctx.begin_opaque("opaque:clear"));
+            }
+            self.atmosphere.composite(&mut ctx);
+            self.tonemap.run(&mut ctx, output, format);
+        }
+        self.features = features;
+        self.timer.resolve(&mut encoder);
+        self.gpu.queue.submit([encoder.finish()]);
+        self.timer.after_submit();
+        self.frame_index += 1;
+        self.last_view = Some(view);
+    }
+
+    /// 讀回上一幀 GPU 算出的天空環境光（阻塞；除錯與測試用）。
+    pub fn read_sky_lighting(&self) -> crate::uniforms::SkyLighting {
+        let device = &self.gpu.device;
+        let size = size_of::<crate::uniforms::SkyLighting>() as u64;
+        let staging = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("sky-readback"),
+            size,
+            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let mut enc = device.create_command_encoder(&Default::default());
+        enc.copy_buffer_to_buffer(&self.shared.sky_buffer, 0, &staging, 0, size);
+        self.gpu.queue.submit([enc.finish()]);
+        staging.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+        let _ = device.poll(wgpu::PollType::wait_indefinitely());
+        let out = {
+            let view = staging
+                .slice(..)
+                .get_mapped_range()
+                .expect("map sky buffer");
+            *bytemuck::from_bytes(&view)
+        };
+        staging.unmap();
+        out
+    }
+
+    /// 非阻塞地收集 GPU 計時結果。
+    pub fn poll_timings(&mut self, wait: bool) -> bool {
+        let poll = if wait {
+            wgpu::PollType::wait_indefinitely()
+        } else {
+            wgpu::PollType::Poll
+        };
+        let _ = self.gpu.device.poll(poll);
+        self.timer.collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sh_eval(sky: &crate::uniforms::SkyLighting, n: Vec3) -> Vec3 {
+        let y = [
+            0.282095,
+            0.488603 * n.y,
+            0.488603 * n.z,
+            0.488603 * n.x,
+            1.092548 * n.x * n.y,
+            1.092548 * n.y * n.z,
+            0.315392 * (3.0 * n.z * n.z - 1.0),
+            1.092548 * n.x * n.z,
+            0.546274 * (n.x * n.x - n.y * n.y),
+        ];
+        (0..9).fold(Vec3::ZERO, |a, i| {
+            a + Vec3::from_slice(&sky.sh[i][..3]) * y[i]
+        })
+    }
+
+    /// 端到端：在真的 GPU 上渲染一幀（沒有 adapter 時略過），檢查天空光照的物理量級。
+    #[test]
+    fn renders_frame_with_plausible_sky_lighting() {
+        let Ok(gpu) = Gpu::headless() else {
+            eprintln!("沒有 GPU，略過");
+            return;
+        };
+        let t = forest_terrain::generate(&forest_terrain::TerrainParams {
+            size: 256,
+            ..Default::default()
+        });
+        let mut r = Renderer::new(gpu, (320, 180), &t, RenderSettings::default()).unwrap();
+        let tex = r.gpu().device.create_texture(&wgpu::TextureDescriptor {
+            label: None,
+            size: wgpu::Extent3d {
+                width: 320,
+                height: 180,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        });
+        let view = tex.create_view(&Default::default());
+        let cam = crate::CameraPreset::Mid.camera(&t);
+        for _ in 0..3 {
+            r.render(&cam, &view, wgpu::TextureFormat::Rgba8UnormSrgb);
+            r.poll_timings(true);
+        }
+        let sky = r.read_sky_lighting();
+        let up = sh_eval(&sky, Vec3::Z);
+        let down = sh_eval(&sky, -Vec3::Z);
+        let sun = Vec3::from_slice(&sky.sun_illuminance[..3]);
+        eprintln!("E_sky(up) = {up:?} lux, E(down) = {down:?}, E_sun = {sun:?}");
+        // 晴天：天空漫射 5k~40k lux，偏藍；地面直射日光 50k~120k lux，偏暖。
+        assert!((5_000.0..40_000.0).contains(&up.y), "天空照度 {up:?}");
+        assert!(up.z > up.x, "天空光應偏藍");
+        assert!((50_000.0..120_000.0).contains(&sun.y), "日光 {sun:?}");
+        assert!(sun.x > sun.z, "穿過大氣的日光應偏暖");
+        assert!(down.y < up.y);
+        assert!(r.timer().last().total_ms > 0.0 || !r.timer().enabled());
+        assert!(
+            r.stats()
+                .iter()
+                .any(|(k, v)| k == "terrain_nodes_main" && *v > 0.0)
+        );
+    }
+}

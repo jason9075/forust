@@ -1,0 +1,88 @@
+// ---- 不透明 / 後製 pass 的 @group(0)（Renderer::shared().frame_bind_group）。----
+// shadow pass 用另一個 group(0)：只有 binding 0、1、7（見 Renderer::shared().shadow_bind_group(c)）。
+
+@group(0) @binding(0) var<uniform> frame: FrameUniforms;
+@group(0) @binding(1) var<uniform> shadow: ShadowUniforms;
+@group(0) @binding(2) var shadow_map: texture_depth_2d_array;
+@group(0) @binding(3) var shadow_sampler: sampler_comparison;
+@group(0) @binding(4) var<storage, read> sky: SkyLighting;
+@group(0) @binding(5) var linear_clamp: sampler;
+@group(0) @binding(6) var transmittance_lut: texture_2d<f32>;
+@group(0) @binding(7) var<uniform> cascade: CascadeIndex;
+
+fn pre_exposure() -> f32 {
+    return frame.exposure.x;
+}
+
+fn sun_direction() -> vec3<f32> {
+    return frame.sun_dir.xyz;
+}
+
+// 地面太陽照度（lux，rgb），已含大氣透射。
+fn sun_illuminance() -> vec3<f32> {
+    return sky.sun_illuminance.rgb;
+}
+
+// 天空（含地面反彈）在法線 n 方向的輻照度（lux）。
+fn sky_irradiance(n: vec3<f32>) -> vec3<f32> {
+    let y = sh_basis(n);
+    var e = vec3<f32>(0.0);
+    for (var i = 0u; i < 9u; i++) {
+        e += sky.sh[i].rgb * y[i];
+    }
+    return max(e, vec3<f32>(0.0));
+}
+
+fn view_depth(world: vec3<f32>) -> f32 {
+    return dot(world - frame.camera_pos.xyz, frame.camera_forward.xyz);
+}
+
+fn sample_cascade(c: u32, world: vec3<f32>, n: vec3<f32>) -> f32 {
+    let nl = dot(n, sun_direction());
+    // normal offset：越斜越多，避免 acne。
+    let offset = shadow.texel_world[c] * shadow.params.z * (1.0 + 2.0 * (1.0 - clamp(nl, 0.0, 1.0)));
+    let p = world + n * offset;
+    let clip = shadow.view_proj[c] * vec4<f32>(p, 1.0);
+    let ndc = clip.xyz / clip.w;
+    let uv = ndc.xy * vec2<f32>(0.5, -0.5) + 0.5;
+    if any(uv < vec2<f32>(0.0)) || any(uv > vec2<f32>(1.0)) || ndc.z > 1.0 {
+        return 1.0;
+    }
+    let texel = shadow.params.y;
+    let z = ndc.z;
+    var sum = 0.0;
+    // 3x3 個硬體雙線性比較樣本 = 平滑 4x4 PCF。
+    for (var y = -1; y <= 1; y++) {
+        for (var x = -1; x <= 1; x++) {
+            let o = vec2<f32>(f32(x), f32(y)) * texel * 1.5;
+            sum += textureSampleCompareLevel(shadow_map, shadow_sampler, uv + o, i32(c), z);
+        }
+    }
+    return sum / 9.0;
+}
+
+// 太陽可見度 0..1。world = 受光點，n = 幾何法線。
+fn sun_shadow(world: vec3<f32>, n: vec3<f32>) -> f32 {
+    let d = view_depth(world);
+    let count = u32(shadow.params.w);
+    var c = 0u;
+    loop {
+        if c >= count || d < shadow.splits[c] {
+            break;
+        }
+        c++;
+    }
+    if c >= count {
+        return 1.0;
+    }
+    var s = sample_cascade(c, world, n);
+    // 在 cascade 末端 15% 與下一層混合，消除接縫。
+    let start = select(0.0, shadow.splits[max(c, 1u) - 1u], c > 0u);
+    let t = (d - start) / (shadow.splits[c] - start);
+    if t > 0.85 {
+        let w = (t - 0.85) / 0.15;
+        let next = select(1.0, sample_cascade(c + 1u, world, n), c + 1u < count);
+        s = mix(s, next, w);
+    }
+    return s;
+}

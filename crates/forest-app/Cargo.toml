@@ -6,4 +6,10 @@ license.workspace = true
 
 [dependencies]
 forest-render = { path = "../forest-render" }
+forest-terrain = { path = "../forest-terrain" }
 anyhow.workspace = true
+glam.workspace = true
+wgpu.workspace = true
+winit.workspace = true
+pollster.workspace = true
+png.workspace = true

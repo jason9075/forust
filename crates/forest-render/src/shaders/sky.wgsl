@@ -1,0 +1,112 @@
+// ---- 大氣合成：天空（depth == 0）與 aerial perspective + 高度霧（幾何）。----
+// 混合：dst = src.rgb + dst.rgb * src.a。天空像素 a = 0（取代），幾何像素 a = 透射率。
+
+@group(1) @binding(0) var depth_tex: texture_depth_2d;
+@group(1) @binding(1) var skyview_tex: texture_2d<f32>;
+@group(1) @binding(2) var ap_tex: texture_3d<f32>;
+
+struct VsOut {
+    @builtin(position) pos: vec4<f32>,
+    @location(0) uv: vec2<f32>,
+};
+
+@vertex
+fn vs_fullscreen(@builtin(vertex_index) vi: u32) -> VsOut {
+    let uv = vec2<f32>(f32((vi << 1u) & 2u), f32(vi & 2u));
+    var o: VsOut;
+    o.pos = vec4<f32>(uv * vec2<f32>(2.0, -2.0) + vec2<f32>(-1.0, 1.0), 0.0, 1.0);
+    o.uv = uv;
+    return o;
+}
+
+fn henyey_greenstein(c: f32, g: f32) -> f32 {
+    let g2 = g * g;
+    return (1.0 - g2) / (4.0 * PI * pow(max(1.0 + g2 - 2.0 * g * c, 1e-4), 1.5));
+}
+
+struct Fog {
+    inscatter: vec3<f32>,
+    tr: f32,
+};
+
+// 指數高度霧的解析積分。dist 以公尺計。
+fn height_fog(dir: vec3<f32>, dist: f32) -> Fog {
+    let cam = frame.camera_pos.xyz;
+    let density = frame.fog.x;
+    let falloff = frame.fog.y;
+    let base = frame.fog.z;
+    var f: Fog;
+    f.inscatter = vec3<f32>(0.0);
+    f.tr = 1.0;
+    if density <= 0.0 {
+        return f;
+    }
+    let k = falloff * dir.z * dist;
+    var integral = dist;
+    if abs(k) > 1e-4 {
+        integral = (1.0 - exp(-k)) / (falloff * dir.z);
+    }
+    let od = density * exp(-falloff * (cam.z - base)) * integral;
+    let opacity = min(1.0 - exp(-od), frame.fog.w);
+    f.tr = 1.0 - opacity;
+    // 霧色取同方位地平線的天空亮度（霧與遠方天空自然銜接），再加太陽方向的前向散射光暈。
+    let hd = dir.xy / max(length(dir.xy), 1e-4);
+    let horizon_dir = normalize(vec3<f32>(hd, 0.03));
+    let cam_r = max(length(world_to_atmo(cam, frame.world.y)), RG + 1e-3);
+    let horizon = textureSampleLevel(skyview_tex, linear_clamp, skyview_lookup_uv(horizon_dir, sun_direction(), cam_r), 0.0).rgb
+        * frame.sun_dir.w;
+    let c = dot(dir, sun_direction());
+    let glow = sun_illuminance() * henyey_greenstein(c, 0.6) * 0.1;
+    f.inscatter = (horizon + glow) * opacity;
+    return f;
+}
+
+struct FsOut {
+    @location(0) color: vec4<f32>,
+};
+
+@fragment
+fn fs_composite(in: VsOut) -> FsOut {
+    let coord = vec2<i32>(in.pos.xy);
+    let depth = textureLoad(depth_tex, coord, 0);
+    let cam = frame.camera_pos.xyz;
+    let near_p = world_from_depth(frame.inv_view_proj, in.uv, 1.0);
+    let dir = normalize(near_p - cam);
+    let e_sun = frame.sun_dir.w;
+    let sun = sun_direction();
+    let exposure = pre_exposure();
+    let cam_atmo = world_to_atmo(cam, frame.world.y);
+    let r = max(length(cam_atmo), RG + 1e-3);
+
+    var o: FsOut;
+    if depth <= 0.0 {
+        // 天空。
+        let suv = skyview_lookup_uv(dir, sun, r);
+        var lum = textureSampleLevel(skyview_tex, linear_clamp, suv, 0.0).rgb * e_sun;
+        // 太陽圓盤（含臨邊昏暗）。
+        let c = dot(dir, sun);
+        let cos_r = cos(SUN_ANGULAR_RADIUS);
+        if c > cos_r {
+            let t = transmittance_to_sun(transmittance_lut, linear_clamp, r, dir.z);
+            let solid = 2.0 * PI * (1.0 - cos_r);
+            let x = clamp((1.0 - c) / (1.0 - cos_r), 0.0, 1.0);
+            let limb = 1.0 - 0.6 * (1.0 - sqrt(1.0 - x));
+            lum += t * e_sun / solid * limb;
+        }
+        let fog = height_fog(dir, 20000.0);
+        let col = (lum * fog.tr + fog.inscatter) * exposure;
+        o.color = vec4<f32>(min(col, vec3<f32>(60000.0)), 0.0);
+        return o;
+    }
+    let p = world_from_depth(frame.inv_view_proj, in.uv, depth);
+    let dist = length(p - cam);
+    let apc = ap_coord(dist * 1e-3);
+    let ap = textureSampleLevel(ap_tex, linear_clamp, vec3<f32>(in.uv, apc.x), 0.0);
+    let ap_in = ap.rgb * apc.y * e_sun;
+    let ap_tr = mix(1.0, ap.a, apc.y);
+    let fog = height_fog(dir, dist);
+    // 先 aerial perspective 再霧（霧在近處）：L = (L0 * T_fog + in_fog) * T_ap + in_ap。
+    let col = (fog.inscatter * ap_tr + ap_in) * exposure;
+    o.color = vec4<f32>(col, fog.tr * ap_tr);
+    return o;
+}

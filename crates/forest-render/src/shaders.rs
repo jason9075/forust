@@ -1,0 +1,87 @@
+//! WGSL 原始碼組裝。新 pass 的 shader 前面接上 [`FRAME_PRELUDE`] 即可使用共用 group(0)。
+
+/// 共用型別與數學（無 binding）。
+pub const COMMON_TYPES: &str = include_str!("shaders/common_types.wgsl");
+/// 大氣常數與參數化（無 binding）。
+pub const ATMOSPHERE_COMMON: &str = include_str!("shaders/atmosphere_common.wgsl");
+/// 共用型別 + `@group(0)` frame bindings + 陰影 / 環境光函式。
+pub const FRAME_PRELUDE: &str = concat!(
+    include_str!("shaders/common_types.wgsl"),
+    include_str!("shaders/atmosphere_common.wgsl"),
+    include_str!("shaders/frame_bindings.wgsl"),
+);
+
+pub fn atmosphere_luts() -> String {
+    [
+        COMMON_TYPES,
+        ATMOSPHERE_COMMON,
+        include_str!("shaders/atmosphere_luts.wgsl"),
+    ]
+    .concat()
+}
+
+pub fn sky() -> String {
+    [FRAME_PRELUDE, include_str!("shaders/sky.wgsl")].concat()
+}
+
+pub fn terrain() -> String {
+    [FRAME_PRELUDE, include_str!("shaders/terrain.wgsl")].concat()
+}
+
+pub fn tonemap() -> String {
+    include_str!("shaders/tonemap.wgsl").to_owned()
+}
+
+/// 以 `prelude + body` 建立 shader module。
+pub fn module(device: &wgpu::Device, label: &str, source: &str) -> wgpu::ShaderModule {
+    device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some(label),
+        source: wgpu::ShaderSource::Wgsl(source.into()),
+    })
+}
+
+/// 測試用：以 naga 計算 WGSL struct 的大小與各欄位 (名稱, offset)。
+#[cfg(test)]
+pub(crate) fn wgsl_struct_layout(src: &str, name: &str) -> (u32, Vec<(String, u32)>) {
+    use wgpu::naga;
+    let module = naga::front::wgsl::parse_str(src).expect("WGSL 解析失敗");
+    let mut layouter = naga::proc::Layouter::default();
+    layouter.update(module.to_ctx()).unwrap();
+    for (h, ty) in module.types.iter() {
+        if ty.name.as_deref() == Some(name)
+            && let naga::TypeInner::Struct { members, span } = &ty.inner
+        {
+            let m = members
+                .iter()
+                .map(|m| (m.name.clone().unwrap_or_default(), m.offset))
+                .collect();
+            assert_eq!(layouter[h].size, *span);
+            return (*span, m);
+        }
+    }
+    panic!("找不到 WGSL struct {name}");
+}
+
+#[cfg(test)]
+mod tests {
+    use wgpu::naga;
+
+    fn validate(name: &str, src: &str) {
+        let module = naga::front::wgsl::parse_str(src)
+            .unwrap_or_else(|e| panic!("{name}: {}", e.emit_to_string(src)));
+        naga::valid::Validator::new(
+            naga::valid::ValidationFlags::all(),
+            naga::valid::Capabilities::all(),
+        )
+        .validate(&module)
+        .unwrap_or_else(|e| panic!("{name}: {}", e.emit_to_string(src)));
+    }
+
+    #[test]
+    fn shaders_validate() {
+        validate("atmosphere_luts", &super::atmosphere_luts());
+        validate("sky", &super::sky());
+        validate("terrain", &super::terrain());
+        validate("tonemap", &super::tonemap());
+    }
+}

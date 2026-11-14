@@ -1,0 +1,224 @@
+//! 離屏渲染 N 幀、存 PNG、輸出各 pass 平均 GPU 毫秒（JSON）。
+
+use std::fmt::Write as _;
+use std::path::Path;
+
+use anyhow::{Context, Result};
+use forest_render::{FrameTimings, Gpu, Renderer};
+
+use crate::Args;
+
+const OUTPUT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
+
+pub fn run(args: &Args) -> Result<()> {
+    let terrain = crate::make_terrain(args);
+    let gpu = Gpu::headless()?;
+    let adapter = gpu.adapter_name();
+    eprintln!("adapter: {adapter}");
+    let mut renderer = Renderer::new(gpu, args.size, &terrain, crate::settings_from(args))?;
+    anyhow::ensure!(
+        renderer.timer().enabled(),
+        "adapter 不支援 TIMESTAMP_QUERY，無法量測"
+    );
+    let camera = args.camera.camera(&terrain);
+    eprintln!(
+        "camera {}: pos {:.1?} yaw {:.1}° pitch {:.1}°",
+        args.camera.name(),
+        camera.position.to_array(),
+        camera.yaw.to_degrees(),
+        camera.pitch.to_degrees()
+    );
+
+    let (w, h) = args.size;
+    let device = &renderer.gpu().device;
+    let target = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("headless-output"),
+        size: wgpu::Extent3d {
+            width: w,
+            height: h,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: OUTPUT_FORMAT,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+    });
+    let view = target.create_view(&Default::default());
+
+    let frames = args.frames.max(1);
+    let warmup = (frames / 5).min(30);
+    let cpu_start = std::time::Instant::now();
+    let mut cpu_measured = std::time::Duration::ZERO;
+    for i in 0..frames {
+        let t0 = std::time::Instant::now();
+        renderer.render(&camera, &view, OUTPUT_FORMAT);
+        renderer.poll_timings(true);
+        if i >= warmup {
+            cpu_measured += t0.elapsed();
+        }
+        if i + 1 == warmup {
+            renderer.timer_mut().reset_averages();
+        }
+    }
+    let measured = frames - warmup;
+    let avg = renderer.timer().averages();
+    eprintln!(
+        "{} 幀（warm-up {}）共 {:.2} s",
+        frames,
+        warmup,
+        cpu_start.elapsed().as_secs_f32()
+    );
+    print_timings(&avg);
+
+    if let Some(out) = &args.out {
+        save_png(&renderer, &target, Path::new(out))?;
+        eprintln!("截圖 → {out}");
+    }
+    if let Some(path) = &args.timings {
+        let json = timings_json(
+            args,
+            &adapter,
+            &avg,
+            measured,
+            renderer.timer().averaged_frames(),
+            cpu_measured.as_secs_f64() * 1e3 / measured.max(1) as f64,
+            &renderer.stats(),
+        );
+        write_file(Path::new(path), json.as_bytes())?;
+        eprintln!("計時 → {path}");
+    }
+    Ok(())
+}
+
+fn print_timings(t: &FrameTimings) {
+    for (label, ms) in &t.passes {
+        eprintln!("  {label:<20} {ms:7.3} ms");
+    }
+    eprintln!("  {:<20} {:7.3} ms", "gpu frame", t.total_ms);
+}
+
+fn write_file(path: &Path, bytes: &[u8]) -> Result<()> {
+    if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+        std::fs::create_dir_all(dir)?;
+    }
+    std::fs::write(path, bytes).with_context(|| format!("寫入 {} 失敗", path.display()))
+}
+
+fn timings_json(
+    args: &Args,
+    adapter: &str,
+    t: &FrameTimings,
+    frames: u32,
+    gpu_frames: u64,
+    cpu_frame_ms: f64,
+    stats: &[(String, f64)],
+) -> String {
+    let esc = |s: &str| s.replace('\\', "\\\\").replace('"', "\\\"");
+    let mut s = String::new();
+    let _ = writeln!(s, "{{");
+    let _ = writeln!(s, "  \"camera\": \"{}\",", args.camera.name());
+    let _ = writeln!(s, "  \"size\": [{}, {}],", args.size.0, args.size.1);
+    let _ = writeln!(s, "  \"adapter\": \"{}\",", esc(adapter));
+    let _ = writeln!(s, "  \"frames\": {frames},");
+    let _ = writeln!(s, "  \"gpu_frames_averaged\": {gpu_frames},");
+    let _ = writeln!(s, "  \"stats\": {{");
+    for (i, (k, v)) in stats.iter().enumerate() {
+        let comma = if i + 1 < stats.len() { "," } else { "" };
+        let _ = writeln!(s, "    \"{}\": {v}{comma}", esc(k));
+    }
+    let _ = writeln!(s, "  }},");
+    let _ = writeln!(s, "  \"gpu_frame_ms\": {:.4},", t.total_ms);
+    let _ = writeln!(s, "  \"cpu_frame_ms_blocking\": {cpu_frame_ms:.4},");
+    let _ = writeln!(s, "  \"passes_ms\": {{");
+    for (i, (label, ms)) in t.passes.iter().enumerate() {
+        let comma = if i + 1 < t.passes.len() { "," } else { "" };
+        let _ = writeln!(s, "    \"{}\": {ms:.4}{comma}", esc(label));
+    }
+    let _ = writeln!(s, "  }}");
+    let _ = writeln!(s, "}}");
+    s
+}
+
+fn save_png(renderer: &Renderer, texture: &wgpu::Texture, path: &Path) -> Result<()> {
+    let gpu = renderer.gpu();
+    let (w, h) = (texture.width(), texture.height());
+    let row = w * 4;
+    let padded =
+        row.div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+    let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("readback"),
+        size: (padded * h) as u64,
+        usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    let mut enc = gpu.device.create_command_encoder(&Default::default());
+    enc.copy_texture_to_buffer(
+        wgpu::TexelCopyTextureInfo {
+            texture,
+            mip_level: 0,
+            origin: wgpu::Origin3d::ZERO,
+            aspect: wgpu::TextureAspect::All,
+        },
+        wgpu::TexelCopyBufferInfo {
+            buffer: &buffer,
+            layout: wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(padded),
+                rows_per_image: Some(h),
+            },
+        },
+        texture.size(),
+    );
+    gpu.queue.submit([enc.finish()]);
+    let slice = buffer.slice(..);
+    slice.map_async(wgpu::MapMode::Read, |_| {});
+    gpu.device
+        .poll(wgpu::PollType::wait_indefinitely())
+        .context("等待 readback 失敗")?;
+    let mut pixels = Vec::with_capacity((row * h) as usize);
+    {
+        let data = slice
+            .get_mapped_range()
+            .map_err(|e| anyhow::anyhow!("{e:?}"))?;
+        for y in 0..h as usize {
+            let start = y * padded as usize;
+            pixels.extend_from_slice(&data[start..start + row as usize]);
+        }
+    }
+    buffer.unmap();
+
+    let mut bytes = Vec::new();
+    {
+        let mut enc = png::Encoder::new(&mut bytes, w, h);
+        enc.set_color(png::ColorType::Rgba);
+        enc.set_depth(png::BitDepth::Eight);
+        enc.set_source_srgb(png::SrgbRenderingIntent::Perceptual);
+        let mut writer = enc.write_header()?;
+        writer.write_image_data(&pixels)?;
+    }
+    write_file(path, &bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn timings_json_is_well_formed() {
+        let args = crate::parse_args(["--camera".to_string(), "ground".to_string()]).unwrap();
+        let t = FrameTimings {
+            passes: vec![("terrain".into(), 0.5), ("tone\"map".into(), 0.25)],
+            total_ms: 1.0,
+        };
+        let j = timings_json(&args, "GPU \"x\"", &t, 10, 10, 2.0, &[("n".into(), 3.0)]);
+        assert!(j.contains("\"camera\": \"ground\""));
+        assert!(j.contains("\"terrain\": 0.5000"));
+        assert!(j.contains("\"tone\\\"map\": 0.2500"));
+        assert!(j.contains("\"gpu_frame_ms\": 1.0000"));
+        // 括號配對、最後一個項目沒有尾逗號。
+        assert_eq!(j.matches('{').count(), j.matches('}').count());
+        assert!(!j.contains(",\n  }"));
+    }
+}

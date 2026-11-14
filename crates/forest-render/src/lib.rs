@@ -1,1 +1,23 @@
-//! wgpu 渲染器。
+//! 森林渲染器（wgpu + WGSL）。座標 Z-up、公尺；主相機 reverse-Z 無限遠投影。
+//!
+//! 怎麼加新的 pass 見 `README.md`。
+
+pub mod atmosphere;
+pub mod camera;
+pub mod frame;
+pub mod gpu;
+pub mod presets;
+pub mod renderer;
+pub mod shaders;
+pub mod shadow;
+pub mod terrain;
+pub mod timing;
+pub mod tonemap;
+pub mod uniforms;
+
+pub use camera::Camera;
+pub use frame::{FrameCtx, RenderFeature, Shared, Targets, ViewState};
+pub use gpu::Gpu;
+pub use presets::CameraPreset;
+pub use renderer::{FogSettings, RenderSettings, Renderer};
+pub use timing::FrameTimings;

@@ -6,8 +6,8 @@ license.workspace = true
 
 [dependencies]
 forest-terrain = { path = "../forest-terrain" }
-forest-asset = { path = "../forest-asset" }
 bytemuck.workspace = true
 glam.workspace = true
 wgpu.workspace = true
 anyhow.workspace = true
+pollster.workspace = true
