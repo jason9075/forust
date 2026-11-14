@@ -1,0 +1,9 @@
+[package]
+name = "forest-bake"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+forest-asset = { path = "../forest-asset" }
+anyhow.workspace = true

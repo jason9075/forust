@@ -1,0 +1,5 @@
+/target
+/baked
+/out
+__pycache__/
+*.pyc

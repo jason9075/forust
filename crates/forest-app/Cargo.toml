@@ -1,0 +1,9 @@
+[package]
+name = "forest-app"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+forest-render = { path = "../forest-render" }
+anyhow.workspace = true
