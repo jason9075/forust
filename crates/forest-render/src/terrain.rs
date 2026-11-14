@@ -8,7 +8,7 @@ use bytemuck::{Pod, Zeroable};
 use glam::{Vec2, Vec3, Vec4};
 
 use crate::camera::aabb_in_frustum;
-use crate::frame::{FrameCtx, HDR_FORMAT, RenderFeature, Shared};
+use crate::frame::{FrameCtx, RenderFeature, Shared};
 use crate::gpu::Gpu;
 use crate::shaders;
 use crate::uniforms::SHADOW_CASCADES;
@@ -732,7 +732,7 @@ impl TerrainFeature {
                 module: &module,
                 entry_point: Some("fs_main"),
                 compilation_options: Default::default(),
-                targets: &[Some(HDR_FORMAT.into())],
+                targets: &crate::frame::OPAQUE_TARGETS,
             }),
             multiview_mask: None,
             cache: None,

@@ -86,3 +86,12 @@ fn sun_shadow(world: vec3<f32>, n: vec3<f32>) -> f32 {
     }
     return s;
 }
+
+// 世界座標 → 本幀與上一幀（皆無 jitter）的螢幕 uv 差（prev - cur）。
+fn motion_vector(world_now: vec3<f32>, world_prev: vec3<f32>) -> vec2<f32> {
+    let c = frame.unjittered_view_proj * vec4<f32>(world_now, 1.0);
+    let p = frame.prev_view_proj * vec4<f32>(world_prev, 1.0);
+    let uc = c.xy / c.w * vec2<f32>(0.5, -0.5);
+    let up = p.xy / max(p.w, 1e-6) * vec2<f32>(0.5, -0.5);
+    return up - uc;
+}

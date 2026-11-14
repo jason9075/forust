@@ -31,10 +31,12 @@ struct VsOut {
     @location(5) @interpolate(flat) tint: u32,
     @location(6) crown: vec2<f32>,   // x 相對高度，y 相對樹冠半徑
     @location(7) @interpolate(flat) layer: u32,
+    @location(8) world_prev: vec3<f32>,
 };
 
 struct Posed {
     world: vec3<f32>,
+    world_prev: vec3<f32>,
     normal: vec3<f32>,
     tangent: vec4<f32>,
     crown: vec2<f32>,
@@ -44,12 +46,36 @@ struct Posed {
     uv: vec2<f32>,
 };
 
+// 風：整株彎曲（高度平方）+ 葉片抖動（徑向權重 wr，沿法線）。回傳資產座標的位置。
+fn wind_pose(p0: vec3<f32>, n: vec3<f32>, hrel: f32, h: f32, layer: u32, inst: VegInstance, pos: vec3<f32>, wr: f32, time: f32) -> vec3<f32> {
+    let ph = inst.rank * 6.2831853;
+    let wdir = dp.wind.xy;
+    let strength = dp.wind.z;
+    let gust = 0.6 + 0.4 * sin(time * 0.37 + pos.x * 0.013 + pos.y * 0.011);
+    var bend_amp = 0.010 * h;
+    if layer == LAYER_GROUND {
+        bend_amp = 0.12 * h;
+    } else if layer == LAYER_UNDERSTORY {
+        bend_amp = 0.05 * h;
+    }
+    let sway = (sin(time * 0.9 + ph) * 0.7 + sin(time * 2.3 + ph * 1.7) * 0.3) * gust * strength;
+    let bend = hrel * hrel * bend_amp * (0.6 + sway);
+    // 以 yaw 反轉風向到資產座標。
+    let local_wind = rotate_z(vec3<f32>(wdir, 0.0), -inst.yaw).xy;
+    var p = vec3<f32>(p0.xy + local_wind * bend, p0.z - bend * bend / max(2.0 * h, 0.1));
+    if wr > 0.0 {
+        let flutter = sin(time * 7.3 + dot(p, vec3<f32>(3.1, 2.3, 4.7)) + ph) * 0.025 * wr * strength * gust;
+        p += n * flutter;
+    }
+    return p;
+}
+
 fn pose(vid: u32, iid: u32) -> Posed {
     let inst = instances[visible[iid]];
     let a = assets[inst.asset];
     let v = vertices[vid];
-    var p = vec3<f32>(v.px, v.py, v.pz);
-    var n = decode_oct(v.normal);
+    let p = vec3<f32>(v.px, v.py, v.pz);
+    let n = decode_oct(v.normal);
     let t = decode_oct(v.tangent);
     let pos = instance_pos(inst);
     let h = max(a.height, 0.05);
@@ -65,32 +91,14 @@ fn pose(vid: u32, iid: u32) -> Posed {
         scale *= clamp((1.0 - smoothstep(dp.fade.z, dp.fade.w, dist) - inst.rank) * 12.0, 0.0, 1.0);
     }
 
-    // 風：整株彎曲（高度平方）+ 葉片抖動（徑向權重，沿法線）。
-    let time = frame.exposure.z;
-    let ph = inst.rank * 6.2831853;
-    let wdir = dp.wind.xy;
-    let strength = dp.wind.z;
-    let gust = 0.6 + 0.4 * sin(time * 0.37 + pos.x * 0.013 + pos.y * 0.011);
-    var bend_amp = 0.010 * h;
-    if a.layer == LAYER_GROUND {
-        bend_amp = 0.12 * h;
-    } else if a.layer == LAYER_UNDERSTORY {
-        bend_amp = 0.05 * h;
-    }
-    let sway = (sin(time * 0.9 + ph) * 0.7 + sin(time * 2.3 + ph * 1.7) * 0.3) * gust * strength;
-    let bend = hrel * hrel * bend_amp * (0.6 + sway);
-    // 以 yaw 反轉風向到資產座標。
-    let local_wind = rotate_z(vec3<f32>(wdir, 0.0), -inst.yaw).xy;
-    p = vec3<f32>(p.xy + local_wind * bend, p.z - bend * bend / max(2.0 * h, 0.1));
     let mat = materials[v.misc & 0xfffu];
-    if (mat.flags & MAT_LEAF) != 0u {
-        let wr = f32((v.misc >> 16u) & 0x7fu) / 127.0;
-        let flutter = sin(time * 7.3 + dot(p, vec3<f32>(3.1, 2.3, 4.7)) + ph) * 0.025 * wr * strength * gust;
-        p += n * flutter;
-    }
+    let wr = select(0.0, f32((v.misc >> 16u) & 0x7fu) / 127.0, (mat.flags & MAT_LEAF) != 0u);
+    let p_now = wind_pose(p, n, hrel, h, a.layer, inst, pos, wr, frame.exposure.z);
+    let p_prev = wind_pose(p, n, hrel, h, a.layer, inst, pos, wr, frame.taa.z);
 
     var o: Posed;
-    o.world = pos + rotate_z(p, inst.yaw) * scale;
+    o.world = pos + rotate_z(p_now, inst.yaw) * scale;
+    o.world_prev = pos + rotate_z(p_prev, inst.yaw) * scale;
     o.normal = rotate_z(n, inst.yaw);
     let sign = select(1.0, -1.0, (v.misc & 0x1000u) != 0u);
     o.tangent = vec4<f32>(rotate_z(t, inst.yaw), sign);
@@ -115,6 +123,7 @@ fn vs_main(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) -
     o.tint = p.tint;
     o.crown = p.crown;
     o.layer = p.layer;
+    o.world_prev = p.world_prev;
     return o;
 }
 
@@ -165,7 +174,13 @@ fn ggx(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, rough: f32) -> f32 {
     return min(a2 / (PI * d * d) * vis * f, 8.0);
 }
 
-fn shade(in: VsOut, front: bool, masked: bool) -> vec4<f32> {
+struct GOut {
+    @location(0) direct: vec4<f32>,
+    @location(1) albedo: vec4<f32>,
+    @location(2) normal: vec4<f32>,
+};
+
+fn shade(in: VsOut, front: bool, masked: bool) -> GOut {
     let dx = dpdx(in.uv);
     let dy = dpdy(in.uv);
     let mat = materials[in.material];
@@ -219,8 +234,8 @@ fn shade(in: VsOut, front: bool, masked: bool) -> vec4<f32> {
     let vis = sun_shadow(in.world, n_geo);
     let sun = sun_illuminance();
     let nl = max(dot(n, l), 0.0);
-    let ambient = sky_irradiance(n) * ao * crown_ao;
-    var radiance = albedo / PI * (sun * nl * vis + ambient);
+    // TODO(T5 GI)：GI resolve 接上後，環境光改由延遲 pass 加（G-buffer 已寫入 albedo / 天空可見度）。
+    var radiance = albedo / PI * (sun * nl * vis + sky_irradiance(n) * ao * crown_ao);
     radiance += sun * nl * vis * ggx(n, v, l, rough) * select(0.25, 0.5, leaf);
     if leaf {
         // 次表面透光：光從葉背進入；正對太陽逆光時更亮（前向散射）。
@@ -230,17 +245,22 @@ fn shade(in: VsOut, front: bool, masked: bool) -> vec4<f32> {
         // 透射光：葉肉吸收藍光，偏黃綠。
         let trans_color = albedo * vec3<f32>(1.1, 1.35, 0.45);
         radiance += trans_color / PI * sun * vis * ss * (back * 1.1 + forward * 3.0);
-        radiance += albedo / PI * sky_irradiance(-n) * ss * 0.35 * crown_ao;
+        radiance += albedo / PI * sky_irradiance(-n) * ss * 0.35 * crown_ao * ao;
     }
-    return vec4<f32>(radiance * pre_exposure(), 1.0);
+    var o: GOut;
+    o.direct = vec4<f32>(radiance * pre_exposure(), 1.0);
+    // 環境光延後到 GI resolve：albedo + 天空可見度（材質 AO × 樹冠遮蔽）。
+    o.albedo = vec4<f32>(albedo, ao * crown_ao);
+    o.normal = vec4<f32>(encode_normal(n), motion_vector(in.world, in.world_prev));
+    return o;
 }
 
 @fragment
-fn fs_opaque(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+fn fs_opaque(in: VsOut, @builtin(front_facing) front: bool) -> GOut {
     return shade(in, front, false);
 }
 
 @fragment
-fn fs_masked(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+fn fs_masked(in: VsOut, @builtin(front_facing) front: bool) -> GOut {
     return shade(in, front, true);
 }

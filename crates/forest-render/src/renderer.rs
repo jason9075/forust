@@ -104,6 +104,8 @@ pub struct Renderer {
     auto_exposure: crate::exposure::AutoExposure,
     /// 目前實際使用的 EV100。
     current_ev: f32,
+    /// 上一幀的時間（秒），風動畫的 motion vector 用。
+    prev_time: f32,
 }
 
 impl Renderer {
@@ -144,6 +146,7 @@ impl Renderer {
             last_view: None,
             auto_exposure,
             current_ev: settings.ev100,
+            prev_time: 0.0,
         })
     }
 
@@ -253,6 +256,13 @@ impl Renderer {
                 self.terrain_gpu.size as f32,
             ],
             camera_forward: camera.forward().extend(camera.fov_y).to_array(),
+            unjittered_view_proj: view.view_proj.to_cols_array_2d(),
+            prev_view_proj: self
+                .last_view
+                .as_ref()
+                .map_or(view.view_proj, |v| v.view_proj)
+                .to_cols_array_2d(),
+            taa: [0.0, 0.0, self.prev_time, 0.0],
         }
     }
 
@@ -352,6 +362,7 @@ impl Renderer {
         self.timer.after_submit();
         self.frame_index += 1;
         self.last_view = Some(view);
+        self.prev_time = self.start.elapsed().as_secs_f32();
     }
 
     /// 讀回上一幀 GPU 算出的天空環境光（阻塞；除錯與測試用）。

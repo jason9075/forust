@@ -27,6 +27,12 @@ pub struct FrameUniforms {
     pub world: [f32; 4],
     /// xyz = 相機前方單位向量，w = 垂直 fov（弧度）。
     pub camera_forward: [f32; 4],
+    /// 本幀不含 jitter 的 view-proj（motion vector 用）。
+    pub unjittered_view_proj: [[f32; 4]; 4],
+    /// 上一幀不含 jitter 的 view-proj。
+    pub prev_view_proj: [[f32; 4]; 4],
+    /// x, y = 本幀 jitter（NDC），z = 上一幀時間（秒，風的 motion vector），w = 本幀 TAA 樣本索引。
+    pub taa: [f32; 4],
 }
 
 /// Cascaded shadow map 參數。`@group(0) @binding(1)`。
@@ -96,6 +102,15 @@ mod tests {
                 "camera_forward",
                 std::mem::offset_of!(FrameUniforms, camera_forward),
             ),
+            (
+                "unjittered_view_proj",
+                std::mem::offset_of!(FrameUniforms, unjittered_view_proj),
+            ),
+            (
+                "prev_view_proj",
+                std::mem::offset_of!(FrameUniforms, prev_view_proj),
+            ),
+            ("taa", std::mem::offset_of!(FrameUniforms, taa)),
         ];
         assert_eq!(members.len(), expect.len());
         for ((wn, wo), (rn, ro)) in members.iter().zip(expect) {

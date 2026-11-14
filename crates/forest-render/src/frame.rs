@@ -14,6 +14,28 @@ pub const HDR_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 pub const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 /// Shadow map，一般 Z（清成 1，比較用 `LessEqual`）。
 pub const SHADOW_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
+/// G-buffer：漫反射 albedo（rgb，sRGB 編碼）+ 天空可見度（a），給延遲的環境光 / GI 用。
+pub const GBUF_ALBEDO_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
+/// G-buffer：xy 八面體法線，zw motion vector（uv，prev - cur）。
+pub const GBUF_NORMAL_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
+/// 不透明 pass 的 color target（HDR 直接光、albedo、法線 + motion）。
+pub const OPAQUE_TARGETS: [Option<wgpu::ColorTargetState>; 3] = [
+    Some(wgpu::ColorTargetState {
+        format: HDR_FORMAT,
+        blend: None,
+        write_mask: wgpu::ColorWrites::ALL,
+    }),
+    Some(wgpu::ColorTargetState {
+        format: GBUF_ALBEDO_FORMAT,
+        blend: None,
+        write_mask: wgpu::ColorWrites::ALL,
+    }),
+    Some(wgpu::ColorTargetState {
+        format: GBUF_NORMAL_FORMAT,
+        blend: None,
+        write_mask: wgpu::ColorWrites::ALL,
+    }),
+];
 /// 主相機 pass 的深度比較函式。
 pub const DEPTH_COMPARE: wgpu::CompareFunction = wgpu::CompareFunction::GreaterEqual;
 
@@ -41,6 +63,13 @@ pub struct Targets {
     pub hdr_view: wgpu::TextureView,
     pub depth: wgpu::Texture,
     pub depth_view: wgpu::TextureView,
+    pub albedo: wgpu::Texture,
+    pub albedo_view: wgpu::TextureView,
+    pub normal: wgpu::Texture,
+    pub normal_view: wgpu::TextureView,
+    /// TAA 輸出（之後的曝光測光與 tonemap 讀它）。
+    pub resolved: wgpu::Texture,
+    pub resolved_view: wgpu::TextureView,
 }
 
 impl Targets {
@@ -72,12 +101,40 @@ impl Targets {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
         });
+        let tex = |label, format, usage| {
+            device.create_texture(&wgpu::TextureDescriptor {
+                label: Some(label),
+                size: extent,
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format,
+                usage,
+                view_formats: &[],
+            })
+        };
+        let rt = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
+        let albedo = tex("gbuf-albedo", GBUF_ALBEDO_FORMAT, rt);
+        let normal = tex("gbuf-normal", GBUF_NORMAL_FORMAT, rt);
+        let resolved = tex(
+            "taa-resolved",
+            HDR_FORMAT,
+            wgpu::TextureUsages::STORAGE_BINDING
+                | wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_SRC,
+        );
         Self {
             size,
             hdr_view: hdr.create_view(&Default::default()),
             depth_view: depth.create_view(&Default::default()),
+            albedo_view: albedo.create_view(&Default::default()),
+            normal_view: normal.create_view(&Default::default()),
+            resolved_view: resolved.create_view(&Default::default()),
             hdr,
             depth,
+            albedo,
+            normal,
+            resolved,
         }
     }
 }
@@ -396,26 +453,33 @@ impl FrameCtx<'_> {
             })
     }
 
-    /// HDR + 深度（reverse-Z）的不透明 pass。
+    /// HDR + G-buffer + 深度（reverse-Z）的不透明 pass。
     pub fn begin_opaque(&mut self, label: &str) -> wgpu::RenderPass<'_> {
         let clear = !self.opaque_cleared;
         self.opaque_cleared = true;
         let ts = self.timer.render_writes(label);
-        self.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some(label),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: &self.targets.hdr_view,
+        let att = |view| {
+            Some(wgpu::RenderPassColorAttachment {
+                view,
                 depth_slice: None,
                 resolve_target: None,
                 ops: wgpu::Operations {
                     load: if clear {
-                        wgpu::LoadOp::Clear(wgpu::Color::BLACK)
+                        wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT)
                     } else {
                         wgpu::LoadOp::Load
                     },
                     store: wgpu::StoreOp::Store,
                 },
-            })],
+            })
+        };
+        self.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some(label),
+            color_attachments: &[
+                att(&self.targets.hdr_view),
+                att(&self.targets.albedo_view),
+                att(&self.targets.normal_view),
+            ],
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                 view: &self.targets.depth_view,
                 depth_ops: Some(wgpu::Operations {

@@ -143,8 +143,14 @@ fn ggx_spec(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, rough: f32, f0: f32) -> f3
     return dist * vis * f;
 }
 
+struct GOut {
+    @location(0) direct: vec4<f32>,
+    @location(1) albedo: vec4<f32>,
+    @location(2) normal: vec4<f32>,
+};
+
 @fragment
-fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
+fn fs_main(in: VsOut) -> GOut {
     let uv = terrain_uv(in.world.xy);
     let ns = textureSample(normal_tex, material_sampler, uv);
     let n_geo = normalize(ns.xyz);
@@ -214,7 +220,11 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     // 樹下：天空被樹冠遮住（直射光的遮蔽由 CSM 提供）。
     let canopy_ao = mix(1.0, 0.6, smoothstep(0.2, 0.9, masks.x)) * (1.0 - 0.5 * far_canopy);
     let ao = clamp(cavity, 0.0, 1.0) * micro_ao * canopy_ao;
-    let ambient = sky_irradiance(n) * ao;
-    let radiance = albedo / PI * (sun_e + ambient) + sun_e * spec * (mix(0.3, 1.0, rock_w) + bed_w * 1.5) * (1.0 - far_canopy);
-    return vec4<f32>(radiance * pre_exposure(), 1.0);
+    // TODO(T5 GI)：環境光之後移到延遲 GI resolve。
+    let radiance = albedo / PI * (sun_e + sky_irradiance(n) * ao) + sun_e * spec * (mix(0.3, 1.0, rock_w) + bed_w * 1.5) * (1.0 - far_canopy);
+    var o: GOut;
+    o.direct = vec4<f32>(radiance * pre_exposure(), 1.0);
+    o.albedo = vec4<f32>(albedo, ao);
+    o.normal = vec4<f32>(encode_normal(n), motion_vector(in.world, in.world));
+    return o;
 }

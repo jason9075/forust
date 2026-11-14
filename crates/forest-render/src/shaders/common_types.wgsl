@@ -14,6 +14,9 @@ struct FrameUniforms {
     fog: vec4<f32>,            // x 基準消光（1/m），y 高度衰減（1/m），z 基準高度（m），w 最大不透明度
     world: vec4<f32>,          // x 地形邊長（m），y z=0 海拔（km），z m/texel，w texel 數
     camera_forward: vec4<f32>, // xyz 相機前方，w 垂直 fov
+    unjittered_view_proj: mat4x4<f32>,
+    prev_view_proj: mat4x4<f32>, // 上一幀（無 jitter）
+    taa: vec4<f32>,            // xy jitter（NDC），z 上一幀時間，w TAA 樣本索引
 };
 
 struct ShadowUniforms {
@@ -60,3 +63,26 @@ fn world_from_depth(m_inv_vp: mat4x4<f32>, uv: vec2<f32>, depth: f32) -> vec3<f3
     let p = m_inv_vp * ndc;
     return p.xyz / p.w;
 }
+
+// G-buffer 法線：八面體編碼到 [-1,1]²。
+fn oct_wrap(v: vec2<f32>) -> vec2<f32> {
+    return (1.0 - abs(v.yx)) * select(vec2<f32>(-1.0), vec2<f32>(1.0), v >= vec2<f32>(0.0));
+}
+
+fn encode_normal(n: vec3<f32>) -> vec2<f32> {
+    var p = n.xy / (abs(n.x) + abs(n.y) + abs(n.z));
+    if n.z < 0.0 {
+        p = oct_wrap(p);
+    }
+    return p;
+}
+
+fn decode_normal(e: vec2<f32>) -> vec3<f32> {
+    var n = vec3<f32>(e, 1.0 - abs(e.x) - abs(e.y));
+    if n.z < 0.0 {
+        let w = oct_wrap(n.xy);
+        n = vec3<f32>(w, n.z);
+    }
+    return normalize(n);
+}
+

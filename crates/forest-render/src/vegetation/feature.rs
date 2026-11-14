@@ -19,7 +19,7 @@ use super::gpu_types::*;
 use super::library::{Layer, VegLibraryData, VegVertex};
 use super::species::{TILE_SIZE, build_species};
 use super::tiles::TileWindow;
-use crate::frame::{FrameCtx, HDR_FORMAT, RenderFeature, Shared, Targets};
+use crate::frame::{FrameCtx, RenderFeature, Shared, Targets};
 use crate::gpu::{Gpu, VEGETATION_FEATURES};
 use crate::shaders;
 use crate::terrain::TerrainGpu;
@@ -707,7 +707,7 @@ impl VegetationFeature {
                     module: &draw_module,
                     entry_point: Some(fs),
                     compilation_options: Default::default(),
-                    targets: &[Some(HDR_FORMAT.into())],
+                    targets: &crate::frame::OPAQUE_TARGETS,
                 }),
                 multiview_mask: None,
                 cache: None,

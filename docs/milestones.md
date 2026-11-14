@@ -64,6 +64,58 @@ tools/capped 10 -- forest-app --headless --camera <cam> --size 2560x1440 --frame
 - 選材：`assets/forest.toml` 的 `EuropeanHornbeam_Forest_*` / 樹苗全是**冬季無葉**版本（貼圖 `TwoSided_Winter_Albedo`，JPG 無 alpha），畫出來是褐色多邊形；megaplant hero 樹與 huckleberry 灌木展開後 0.08–4 億頂點，載入時在配置前排除（等 T2 的 v2 整棵合併 LOD）。因此開發 manifest 暫以 RuralAustralia `SM_Tree_M_01–04 / S_01 / L_01`（帶 alpha 的綠葉、單一 mesh）代替喬木、加 `SM_Elderberry_09` 灌木；尤加利不是溫帶樹種，這是暫代，需要使用者 / T2 決定正式選材。預設路徑（`baked/` + `assets/forest.toml`）同樣可執行（mid 1.5 ms，冬季樹）。
 - 已知缺陷：遠景葉片用「卡片重排取前綴 + 放大」的稀疏化等級（只重排已烘焙三角形，不做簡化），應改由 baker 離線產生；地形外圈以樹密度上色代表樹冠，與真實樹冠亮度仍不完全一致（M6 範疇）；尚無 TAA，遠處 alpha-test 葉片靠 baker 的覆蓋率保持 mip 與 Golus 銳化抑制閃爍，只以靜態截圖驗證過。
 
+### T5（進行中）— 2026-11-14
+
+因額度中斷而暫停。畫面目標已改為 `docs/look-target.md`（台灣山林）。目前畫面與 T4 相同，沒有壞掉的部分。WIP 截圖在 `out/t5/wip-{ground,mid,aerial}.png`：2560×1440，dev manifest，120 幀，地形已是 T3 的新版。
+
+| 視角 | GPU 幀 | 主視角植被三角形 |
+|---|---:|---:|
+| ground | 7.92 ms | 12.4M |
+| mid | 9.37 ms | 19.1M |
+| aerial | 3.73 ms | 3.7M |
+
+**已完成並啟用（畫面不變）：**
+- **G-buffer MRT**：不透明 pass 輸出三個 target：
+  - HDR 光照
+  - albedo（`Rgba8UnormSrgb`，a = 天空可見度）
+  - 八面體法線與 motion vector（`Rgba16Float`）
+- **Motion vector**：植被的計算包含風動畫的頂點位移（`wind_pose` 以本幀與上一幀時間各算一次）。
+- **新 uniform**：`FrameUniforms` 新增 `unjittered_view_proj`、`prev_view_proj` 與 `taa`（jitter 與上一幀時間），版面配置有測試涵蓋。
+
+**做到一半（未接線、不影響畫面）：**
+- **`shaders/gi.wgsl`**：GI shader 已寫完，但尚未編譯驗證，也沒加進 `shaders.rs`。內容包括：
+  - visibility bitmask AO 與 SSIL（半解析度：prep → trace → temporal）
+  - 全解析度 resolve：深度感知上採樣、contact shadow、多重彈跳 AO，以混合 `src + dst·a` 疊加到 HDR
+  - 對應的 Rust 端（`gi.rs`：texture、bind group、pass）還沒寫。
+- **環境光**：仍在前向 shader 裡計算（有 `TODO(T5 GI)` 標記）。GI resolve 接上後要從 terrain / veg shader 移除，改在延遲 pass 加。
+
+**下一步（依 look-target 重排優先序）：**
+1. **TAA**：
+   - Halton jitter：投影矩陣 `z_axis.xy -= jitter`。
+   - 解析：Catmull-Rom 取樣歷史、YCoCg variance clipping、Karis luma 權重；歷史要依曝光比例縮放。
+   - 天空的重投影以齊次座標計算。
+   - 銷利化：tonemap 時套 CAS。
+   - hashed alpha：alpha test 的門檻用 IGN × 幀號隨機化。
+2. **接上 GI**：建 `gi.rs`，把它排在 opaque 之後、大氣合成之前。
+3. **色調**：要飽和黃綠到墨綠，不能灰白。做法：
+   - 葉片 albedo 校正到線性 0.05–0.15。
+   - 空氣透視改成藍色層次。
+   - 近處不加霧。
+4. **雲**：程序化積雲天空 + 2D 雲影遮罩，成本 ≤ 0.5 ms。
+5. **mid / aerial 樹冠**：
+   - 連綿閉合、有體積感：樹冠頂亮、縫隙暗的大尺度遮蔽。
+   - 遠處不露地：改進遠景樹冠的地形填色。
+   - 每棵樹與每一片的色調變化加大。
+6. **林床**：
+   - 近處建一層高密度草層。
+   - 地形材質用 hex-tiling 貼上真實貼圖。可用的來源：`T_ForestScan_01`、`T_ForestGround_01`、`T_MossyEmbankment_01` 的 atlas，需要裁出 island 內的矩形再做 bounded bombing；`T_LC_GroundSoilExcavated_00A` 本身可平鋪。
+   - 資產需先烘到 `out/t5-baked/`。
+
+**已知問題：**
+- mid 視角是 9.4 ms，扣掉 TAA / GI / 雲之後只剩約 1.6 ms 預算（目標 ≤ 11 ms），植被主 pass 需要先優化。
+- 尤加利樹本身就是灰綠色，與台灣闊葉林不符；hero v2 接上後要換樹種。
+- `prev_time` 取的是錄製結束時間，比上一幀 uniform 的時間略晚，motion vector 有些微誤差（TAA 接上時修正）。
+
 ## 資產管線
 
 ### T2 — 2026-11-14（重啟後完成驗證）
