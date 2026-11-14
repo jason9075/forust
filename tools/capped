@@ -1,0 +1,6 @@
+#!/bin/sh
+# 在記憶體上限內執行指令：tools/capped [GB] -- cmd args...（預設 12 GB，超過就被 kernel 殺掉，不拖垮整台機器）
+gb=12
+if [ "${1:-}" != "--" ]; then gb=$1; shift; fi
+shift
+exec systemd-run --user --scope -q -p MemoryMax="${gb}G" -p MemorySwapMax=0 "$@"

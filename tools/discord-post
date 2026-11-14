@@ -1,0 +1,13 @@
+#!/bin/sh
+# 傳訊息與截圖到 Discord：tools/discord-post "訊息" [圖檔...]（最多 10 張；webhook 在未進 git 的 .env）
+set -eu
+. "$(dirname "$0")/../.env"
+msg=$1; shift
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+set -- "$@"; i=0; args=""
+for f in "$@"; do
+  j="$tmp/$i-$(basename "${f%.*}").jpg"
+  python3 -c "import sys;from PIL import Image;Image.open(sys.argv[1]).convert('RGB').save(sys.argv[2],quality=90)" "$f" "$j"
+  args="$args -F files[$i]=@$j"; i=$((i+1))
+done
+curl -sS -o /dev/null -w '%{http_code}\n' -F "content=$msg" $args "$DISCORD_WEBHOOK"

@@ -32,6 +32,56 @@ forest-app --headless --camera <ground|mid|aerial> --size 2560x1440 --frames 300
 
 ## 資產管線
 
+### T2 — 2026-11-14（重啟後完成驗證）
+
+- 交付 `tools/usd_extract.py`、`forest-asset` 的 v1 mmap 契約、`forest-bake bake/inspect`、`assets/forest.toml` 與 `crates/forest-asset/README.md`。選集共 18 筆：兩種 hero 各兩變體、三棵 Hornbeam Forest、苗木、灌木、蕨、草、地被、枯木與樹樁；每筆附散佈層與密度。
+- USD 抽取維持 Z-up／公尺，按材質三角化、保留原型與 PointInstancer transform。修正 face-varying normal/UV 使用不同索引卻同值時未焊接的問題；真實 UV 接縫仍保留。烘焙包含 20-byte 頂點、切線符號／風權重、離散 LOD、meshopt CLOD DAG、BC7 base color／ORM、BC5 normal 與保 alpha coverage 的完整 mip 鏈。
+- 最低離散 LOD 採整份儲存幾何約 1,800 面的共同預算（按來源面數分攤、每個 mesh 至少一面），使用 UV 權重、permissive collapse 與 prune。`inspect` 依各 mesh 的鏈長 clamp 到最後一級再加總，避免漏掉短鏈的樹葉。CLOD 的共享群組邊界鎖定與離散 LOD 簡化分開。
+- 重啟後重新編譯、檢查 Python 語法、重新烘焙全部資產；所有 `.fasset` 逐檔 mmap／驗證／inspect 成功，無 `.fasset.tmp` 殘留。未修改資產庫或 T2 以外的 crate，也未提交 git。
+
+實測指令（release；baker 固定兩個 asset 工作槽，最多同時兩棵 hero；所有子程序繼承整個 scope 的上限）：
+
+```sh
+tools/capped 12 -- cargo build --release -p forest-bake
+tools/capped 16 -- /usr/bin/time -v target/release/forest-bake bake --manifest assets/forest.toml --out baked/
+tools/capped 12 -- target/release/forest-bake inspect baked/tree_black_poplar_a.fasset
+tools/capped 12 -- python3 tools/preview_lods.py baked/tree_black_poplar_a.fasset --out out/t2/hero-lods.png
+tools/capped 12 -- python3 tools/preview_lods.py baked/hornbeam_forest_01.fasset --out out/t2/hornbeam-lods.png
+```
+
+- 全量 **299.95 秒**，產物 **610.23 MiB**。cgroup `memory.peak` **1,304,432,640 bytes（1.215 GiB，含 extractor 子程序與被計帳的檔案快取）**；確認 `memory.max = 17,179,869,184`、`memory.swap.max = 0`。`time -v` 的單程序最大 RSS 為 **595,240 KiB**，與整個 scope 峰值是不同量測。中間 geometry 改用 mmap；runtime reader 也以 mmap slices 提供資料，不從 header count 配置 Vec。
+- 增量重跑 **18/18 cached，0.16 秒**。來源 USDZ、manifest entry、extractor／baker／格式原始碼參與 SHA-256；最終資產以暫存檔寫入、sync 後 rename。數據：`out/t2/bake.log`、`bake-memory.json`、`incremental.log`、`inspect-all.txt`、`summary.json`。
+
+下表原始面數取自 catalog；LOD0 是實際抽取的有效三角形（原型只計一次，抽取會略過重複點的退化三角形），兩種口徑可能不同。LOD 欄為從 LOD0 到最末級的完整序列；面數加總包含短鏈 mesh 的最後一級。烘焙秒數包含 pxr 抽取，不包含 Rust 編譯。
+
+| 資產 | 原始 catalog 面數 | LOD 面數（L0 起，原型各計一次） | 叢集 | 貼圖 | MiB | bake 秒 |
+|---|---:|---|---:|---:|---:|---:|
+| tree_black_poplar_a | 881996 | 863679 → 431837 → 172721 → 68700 → 21293 → 4190 → 1691 | 49405 | 7 | 86.92 | 101.94 |
+| tree_black_poplar_b | 1161152 | 1126987 → 563489 → 225388 → 90143 → 27991 → 5523 → 1693 | 45616 | 7 | 89.15 | 96.37 |
+| black_alder_a | 1030036 | 1006530 → 503265 → 201261 → 79491 → 24658 → 4799 → 1856 | 24627 | 7 | 65.86 | 52.20 |
+| black_alder_b | 941838 | 925004 → 462501 → 184959 → 73969 → 22920 → 4396 → 1869 | 22100 | 7 | 62.03 | 49.38 |
+| hornbeam_forest_01 | 12649 | 12649 → 6259 → 2489 → 1773 | 1190 | 7 | 33.13 | 7.14 |
+| hornbeam_forest_02 | 29852 | 29852 → 14851 → 5875 → 2359 → 1781 | 2020 | 7 | 34.44 | 7.87 |
+| hornbeam_forest_05 | 13871 | 13871 → 6897 → 2736 → 1793 | 1107 | 9 | 43.84 | 9.49 |
+| hornbeam_seedling_03 | 1565 | 1565 | 60 | 5 | 21.40 | 4.63 |
+| hornbeam_sapling_07 | 23082 | 23082 → 11477 → 4551 → 1813 → 1798 | 934 | 5 | 22.49 | 5.23 |
+| huckleberry_oak_shrub_a | 193211 | 189604 → 94801 → 37918 → 15154 → 4667 → 1764 | 5165 | 4 | 24.98 | 26.97 |
+| beech_fern_05 | 3757 | 3757 → 1879 → 1799 | 196 | 3 | 16.25 | 5.98 |
+| silver_lady_fern_01 | 1758 | 1758 | 43 | 3 | 16.06 | 5.91 |
+| grass_00a | 1920 | 1920 → 1800 | 66 | 3 | 16.10 | 4.45 |
+| grass_tall_00a | 1904 | 1904 → 1797 | 51 | 3 | 16.10 | 5.74 |
+| dead_leaves_01 | 4922 | 4922 → 2461 → 1800 | 245 | 3 | 16.29 | 5.98 |
+| wood_anemone_a | 18098 | 17873 → 8934 → 3560 → 1699 | 453 | 4 | 16.83 | 18.04 |
+| log_medium | 20415 | 20415 → 10199 → 4069 → 1781 | 551 | 3 | 11.62 | 3.03 |
+| rotten_stump_01 | 15891 | 15891 → 7946 → 3177 → 1797 | 422 | 3 | 16.74 | 4.85 |
+
+- 已親眼檢查 `out/t2/hero-lods.png`（黑楊 A，LOD0／3／6）及 `out/t2/hornbeam-lods.png`（Hornbeam Forest 01，LOD0／1／3）。CPU 預覽直接讀烘焙檔的量化 position／UV 與 BC7 mip0，逐像素 UV 取樣、alpha test、深度測試，渲染全部 PointInstancer 實例，不抽樣幾何、不在記憶體展開整棵樹。三張 panel 都保留樹形與葉片，未見 UV 錯位。PNG 是無光照材質檢查，未更動 GPU 渲染路徑。
+- 黑楊 A 展開面數：**113,651,199 → 9,090,721 → 230,159**；640² panel 覆蓋 **28,456 → 28,312 → 24,114 pixels**。Hornbeam：**12,649 → 6,259 → 1,773** 面；覆蓋 **27,858 → 23,110 → 12,858 pixels**。同尺寸放大看最低級會有明顯葉片稀疏，尤其 Hornbeam；應依幾何誤差在遠距離選用。幾何刪減的覆蓋損失不同於 mip alpha coverage，後者不能補回已刪的葉片。
+- `tools/capped 12 -- cargo fmt -p forest-asset -p forest-bake --check`、`cargo clippy -p forest-asset -p forest-bake --all-targets -- -D warnings`、`cargo test -p forest-asset -p forest-bake`（後兩者同樣由 capped 執行）全過：**7 Rust tests**，包含 mmap／貼圖 round-trip、全部 13 個 header table 的 hostile count/offset、逐 byte 截斷、惡意 mip 範圍、meshopt 連續網格 fixture 的所有群組誤差 cut 無內部裂邊且投影面積守恆、屬性接縫下仍達最低 LOD 預算。
+- `tools/capped 12 -- python3 tools/test_usd_extract.py`：**2 tests 通過**，涵蓋 face-varying 同值焊接／真實 UV 接縫，以及原型局部 transform 與 PointInstancer transform 合成。預覽 C helper 亦通過 `-Wall -Wextra -Werror -fsyntax-only`。
+- 整個 workspace 的 `tools/capped 12 -- cargo fmt --check` 仍回傳 1：差異位於其他任務的 `forest-app`／`forest-render`（詳 `out/t2/workspace-fmt.log`）；遵守 T2 目錄範圍，未替他人修改。T2 所有擁有的 Rust 檔案 fmt 均通過。
+- 已知限制：1–2k 目標指儲存的網格／原型面數，並非所有實例展開後的整棵 hero；runtime 應維持兩層資料，不能把 hero LOD0 全部複製成 CPU 頂點陣列。最低 LOD 葉片會變稀，後續 voxel／proxy 可承接遠景。葉片／樹皮旗標來自材質命名啟發式；未為「position/normal/UV 同值但切線 handedness 不同」的 corner 額外拆點。CLOD 無裂縫測試覆蓋 fixture 的群組誤差 cuts；camera-dependent 選擇須依 README 的共享 group sphere/error 決策，不能各 cluster 獨立投影自己的 culling sphere。
+
 ## 地形
 
 ### T3 — 2026-11-14（驗收修正版）

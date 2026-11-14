@@ -1,1 +1,393 @@
-fn main() {}
+mod bake;
+
+use std::{
+    collections::BTreeMap,
+    env,
+    fs::{self, File},
+    io::{Read, Write},
+    path::{Path, PathBuf},
+    process::Command,
+    time::Instant,
+};
+
+use anyhow::{Context, Result, anyhow, bail};
+use forest_asset::{AssetView, FORMAT_VERSION, MappedAsset};
+use rayon::prelude::*;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+const FORMAT_SIGNATURE: &[u8] = b"forest-bake-2026-11-14-clod-bc7-v1";
+
+#[derive(Debug, Deserialize, Serialize)]
+struct Manifest {
+    schema: u32,
+    library_root: String,
+    assets: Vec<ManifestAsset>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+struct ManifestAsset {
+    id: String,
+    name: String,
+    source: String,
+    kind: String,
+    layer: String,
+    density_per_m2: f32,
+    catalog_faces: u64,
+}
+
+struct BakeSummary {
+    asset: ManifestAsset,
+    duration_ms: u128,
+    skipped: bool,
+    source_faces: usize,
+    lod_faces: BTreeMap<u32, u64>,
+    clusters: usize,
+    textures: usize,
+    bytes: u64,
+    meshes: usize,
+    instances: usize,
+}
+
+fn main() -> Result<()> {
+    let mut args = env::args().skip(1);
+    match args.next().as_deref() {
+        Some("bake") => {
+            let mut manifest_path = None;
+            let mut output_path = None;
+            while let Some(arg) = args.next() {
+                match arg.as_str() {
+                    "--manifest" => manifest_path = args.next().map(PathBuf::from),
+                    "--out" => output_path = args.next().map(PathBuf::from),
+                    _ => bail!("unknown bake argument `{arg}`"),
+                }
+            }
+            let manifest_path = manifest_path.ok_or_else(usage)?;
+            let output_path = output_path.ok_or_else(usage)?;
+            bake_manifest(&manifest_path, &output_path)
+        }
+        Some("inspect") => {
+            let file = args.next().ok_or_else(usage)?;
+            if args.next().is_some() {
+                return Err(usage());
+            }
+            inspect_file(Path::new(&file))
+        }
+        _ => Err(usage()),
+    }
+}
+
+fn usage() -> anyhow::Error {
+    anyhow!(
+        "usage: forest-bake bake --manifest assets/forest.toml --out baked/ | forest-bake inspect <file>"
+    )
+}
+
+fn bake_manifest(manifest_path: &Path, output_path: &Path) -> Result<()> {
+    let manifest_text = fs::read_to_string(manifest_path)
+        .with_context(|| format!("could not read manifest {}", manifest_path.display()))?;
+    let manifest: Manifest = toml::from_str(&manifest_text)
+        .with_context(|| format!("could not parse manifest {}", manifest_path.display()))?;
+    if manifest.schema != 1 {
+        bail!("unsupported manifest schema {}", manifest.schema);
+    }
+    if manifest.assets.is_empty() {
+        bail!("manifest contains no assets");
+    }
+    let root = project_root();
+    let library_root = expand_path(&manifest.library_root)?;
+    let output_path = if output_path.is_absolute() {
+        output_path.to_owned()
+    } else {
+        env::current_dir()?.join(output_path)
+    };
+    fs::create_dir_all(&output_path)?;
+
+    // Bound the whole asset working set, including pxr subprocesses. This also
+    // caps concurrent hero trees at two regardless of RAYON_NUM_THREADS.
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(2).build()?;
+    let results: Vec<Result<BakeSummary>> = pool.install(|| {
+        manifest
+            .assets
+            .par_iter()
+            .map(|asset| bake_one(asset, &library_root, &output_path, &root))
+            .collect()
+    });
+    let mut summaries = Vec::with_capacity(results.len());
+    for result in results {
+        summaries.push(result?);
+    }
+
+    println!(
+        "{:28} {:>12} {:>38} {:>10} {:>10} {:>11} {:>9}",
+        "asset",
+        "source faces",
+        "LOD faces (levels)",
+        "clusters",
+        "textures",
+        "file MiB",
+        "bake sec"
+    );
+    println!("{}", "-".repeat(128));
+    for summary in &summaries {
+        let lod_text = summary
+            .lod_faces
+            .iter()
+            .map(|(level, faces)| format!("L{level}:{faces}"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        println!(
+            "{:28} {:>12} {:>38} {:>10} {:>10} {:>11.2} {:>8.2}{}",
+            summary.asset.id,
+            summary.source_faces,
+            lod_text,
+            summary.clusters,
+            summary.textures,
+            summary.bytes as f64 / (1024.0 * 1024.0),
+            summary.duration_ms as f64 / 1000.0,
+            if summary.skipped { " (cached)" } else { "" },
+        );
+    }
+    println!(
+        "\n{} assets written under {}",
+        summaries.len(),
+        output_path.display()
+    );
+    Ok(())
+}
+
+fn bake_one(
+    asset: &ManifestAsset,
+    library_root: &Path,
+    output_root: &Path,
+    project_root: &Path,
+) -> Result<BakeSummary> {
+    let started = Instant::now();
+    eprintln!("baking {}", asset.id);
+    let source = library_root.join(&asset.source);
+    if !source.is_file() {
+        bail!("{} source does not exist: {}", asset.id, source.display());
+    }
+    let extractor = project_root.join("tools/usd_extract.py");
+    let input_hash = compute_input_hash(&source, &extractor, asset, project_root)?;
+    let output_path = output_root.join(format!("{}.fasset", asset.id));
+    if let Ok(mapped) = MappedAsset::open(&output_path)
+        && let Ok(view) = mapped.view()
+        && view.header().input_hash == input_hash
+    {
+        return summary_from_view(asset.clone(), started.elapsed().as_millis(), true, &view);
+    }
+
+    let intermediate = output_root.join(".intermediate").join(&asset.id);
+    fs::create_dir_all(&intermediate)?;
+    let result = Command::new("python3")
+        .arg(&extractor)
+        .arg(&source)
+        .arg("--out")
+        .arg(&intermediate)
+        .current_dir(project_root)
+        .output()
+        .with_context(|| format!("could not launch pxr extractor for {}", asset.id))?;
+    if !result.status.success() {
+        bail!(
+            "pxr extraction failed for {}: {}{}",
+            asset.id,
+            String::from_utf8_lossy(&result.stdout),
+            String::from_utf8_lossy(&result.stderr)
+        );
+    }
+    eprint!("{}", String::from_utf8_lossy(&result.stdout));
+
+    let encoded = bake::build_asset(&intermediate, &input_hash)
+        .with_context(|| format!("could not bake {}", asset.id))?;
+    let temporary = output_path.with_extension("fasset.tmp");
+    {
+        let mut file = File::create(&temporary)?;
+        file.write_all(&encoded)?;
+        file.sync_all()?;
+    }
+    fs::rename(&temporary, &output_path)?;
+    let mapped = MappedAsset::open(&output_path)?;
+    let view = mapped.view()?;
+    summary_from_view(asset.clone(), started.elapsed().as_millis(), false, &view)
+}
+
+fn compute_input_hash(
+    source: &Path,
+    extractor: &Path,
+    asset: &ManifestAsset,
+    project_root: &Path,
+) -> Result<[u8; 32]> {
+    let mut hash = Sha256::new();
+    hash.update(FORMAT_SIGNATURE);
+    hash.update(FORMAT_VERSION.to_le_bytes());
+    hash.update(serde_json_bytes(asset)?);
+    let mut file = File::open(source)?;
+    let mut buffer = [0u8; 64 * 1024];
+    loop {
+        let read = file.read(&mut buffer)?;
+        if read == 0 {
+            break;
+        }
+        hash.update(&buffer[..read]);
+    }
+    let extractor_bytes = fs::read(extractor)
+        .with_context(|| format!("could not read extractor {}", extractor.display()))?;
+    hash.update(extractor_bytes);
+    for relative in [
+        "crates/forest-bake/src/main.rs",
+        "crates/forest-bake/src/bake.rs",
+        "crates/forest-asset/src/lib.rs",
+    ] {
+        hash.update(fs::read(project_root.join(relative))?);
+    }
+    Ok(hash.finalize().into())
+}
+
+fn serde_json_bytes<T: Serialize>(value: &T) -> Result<Vec<u8>> {
+    Ok(toml::to_string(value)?.into_bytes())
+}
+
+fn summary_from_view(
+    asset: ManifestAsset,
+    duration_ms: u128,
+    skipped: bool,
+    view: &AssetView<'_>,
+) -> Result<BakeSummary> {
+    let meshes = view.meshes()?;
+    let lods = view.lods()?;
+    let mut lod_faces = BTreeMap::new();
+    let max_level = lods.iter().map(|lod| lod.level).max().unwrap_or(0);
+    for level in 0..=max_level {
+        let mut faces = 0;
+        for mesh in meshes {
+            let chain = &lods[mesh.first_lod as usize..(mesh.first_lod + mesh.lod_count) as usize];
+            if let Some(lod) = chain.get(level as usize).or_else(|| chain.last()) {
+                faces += u64::from(lod.triangle_count);
+            }
+        }
+        lod_faces.insert(level, faces);
+    }
+    let source_faces = meshes
+        .iter()
+        .map(|mesh| mesh.index_count / 3)
+        .map(|count| count as usize)
+        .sum();
+    let bytes = view.header().file_bytes;
+    Ok(BakeSummary {
+        asset,
+        duration_ms,
+        skipped,
+        source_faces,
+        lod_faces,
+        clusters: view.header().cluster_count as usize,
+        textures: view.header().texture_count as usize,
+        bytes,
+        meshes: meshes.len(),
+        instances: view.header().instance_count as usize,
+    })
+}
+
+fn inspect_file(path: &Path) -> Result<()> {
+    let mapped =
+        MappedAsset::open(path).with_context(|| format!("could not map {}", path.display()))?;
+    let view = mapped
+        .view()
+        .with_context(|| format!("invalid asset {}", path.display()))?;
+    let summary = summary_from_view(
+        ManifestAsset {
+            id: path
+                .file_stem()
+                .and_then(|stem| stem.to_str())
+                .unwrap_or("asset")
+                .to_owned(),
+            name: String::new(),
+            source: String::new(),
+            kind: String::new(),
+            layer: String::new(),
+            density_per_m2: 0.0,
+            catalog_faces: 0,
+        },
+        0,
+        false,
+        &view,
+    )?;
+    println!("Asset: {}", path.display());
+    println!(
+        "Format: v{}; {:.2} MiB",
+        view.header().version,
+        summary.bytes as f64 / (1024.0 * 1024.0)
+    );
+    println!(
+        "Bounds: min {:?}, max {:?}; sphere {:?}",
+        view.header().bounds_min,
+        view.header().bounds_max,
+        view.header().bounding_sphere
+    );
+    println!(
+        "Meshes: {}; prototypes: {}; PointInstancer transforms: {}",
+        summary.meshes,
+        view.header().prototype_count,
+        summary.instances
+    );
+    println!("Source geometry faces: {}", summary.source_faces);
+    println!(
+        "LOD faces: {}",
+        summary
+            .lod_faces
+            .iter()
+            .map(|(level, faces)| format!("L{level} {faces}"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
+    println!("Meshlet clusters: {}", summary.clusters);
+
+    let mut formats = BTreeMap::new();
+    for texture in view.textures()? {
+        let format = match texture.format {
+            forest_asset::TEXTURE_BC7_RGBA => "BC7 base color",
+            forest_asset::TEXTURE_BC5_RG => "BC5 normal",
+            forest_asset::TEXTURE_BC4_R => "BC4 mask",
+            forest_asset::TEXTURE_BC7_ORM => "BC7 ORM",
+            _ => "unknown",
+        };
+        *formats.entry(format).or_insert(0usize) += 1;
+    }
+    println!(
+        "Textures: {}",
+        formats
+            .iter()
+            .map(|(format, count)| format!("{count} {format}"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
+    println!("File bytes: {}", summary.bytes);
+    Ok(())
+}
+
+fn expand_path(value: &str) -> Result<PathBuf> {
+    if let Some(rest) = value.strip_prefix("~/") {
+        return Ok(
+            PathBuf::from(env::var_os("HOME").ok_or_else(|| anyhow!("HOME is not set"))?)
+                .join(rest),
+        );
+    }
+    if value == "~" {
+        return Ok(PathBuf::from(
+            env::var_os("HOME").ok_or_else(|| anyhow!("HOME is not set"))?,
+        ));
+    }
+    let path = PathBuf::from(value);
+    if path.is_absolute() {
+        Ok(path)
+    } else {
+        Ok(env::current_dir()?.join(path))
+    }
+}
+
+fn project_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap_or_else(|_| Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
+}

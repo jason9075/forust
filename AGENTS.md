@@ -63,6 +63,8 @@
 
 多個 agent 同時在同一個工作樹開發：只改任務指派給你的目錄，驗證指令加 `-p <你的 crate>`，不要 `git commit`（由首腦整合提交）。任務說明在 `docs/tasks/`。
 
+**記憶體上限（必守）**：這台機器 46 GB RAM、多個 agent 共用，曾因單一程式吃到 40 GB 而整機當掉。任何會載入資產或跑烘焙的執行檔、example、測試，一律包在 `tools/capped [GB] -- <指令>` 裡跑（預設 12 GB；`cargo run` / `cargo test` 也包進去）。被殺掉代表程式有 bug 或設計太耗記憶體，修掉它而不是調高上限。大檔用 mmap 或串流處理，不要整批讀進 `Vec`。cargo 平行度已在 `.cargo/config.toml` 限為 8。
+
 ## 完成標準
 
 一項工作完成時：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test` 全數通過；涉及渲染的改動附上截圖或量測數據；有對應的 ADR / milestone 紀錄更新。

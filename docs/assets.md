@@ -12,7 +12,7 @@
 
 ### Hero 樹：測試 cluster LOD（M4）
 
-`kind = megaplant`：樹幹是網格，枝葉以 `UsdGeom.PointInstancer` 實例化（`instances` 欄位是實例數）。面數是展開後的總數，最接近 study.md 中「每棵數百萬面」的量級。烘焙時要處理 PointInstancer（展開成單一 mesh，或保留「枝葉原型 + 實例」兩層結構）。
+`kind = megaplant`：樹幹是網格，枝葉以 `UsdGeom.PointInstancer` 實例化（`instances` 欄位是實例數）。`catalog.json` 的 `faces` 是**原型各計一次**的面數；展開所有實例後大得多（實測 `Tree_Black_Poplar_01_A`：13 個原型、1,872 個實例，展開約 1.13 億三角形），遠超「每棵數百萬面」的量級。烘焙保留「枝葉原型 + 實例」兩層結構，絕不能在 CPU 端展開整棵樹；遠距離用整棵合併簡化的 LOD。
 
 | 物種 | 變體 | 面數 | 高度 |
 | --- | ---: | --- | --- |
