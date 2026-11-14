@@ -235,7 +235,7 @@ Hornbeam Forest 01（一般網格、原始 LOD0 **27,858 pixels**）的正式 `o
 - `cargo fmt -p forest-terrain --check`、`cargo clippy -p forest-terrain --all-targets -- -D warnings`、`cargo test -p forest-terrain` 全數通過；**8 tests** 覆蓋封閉盆地、負高度與平邊界填窪、斜向 MFD 降雨守恆、跨噪聲格點連續性、多 seed 空地佔比與平滑度、邊界遮罩、逐位元重現／高度／單位法線／陡坡低樹密度、單 texel。
 - 限制：仍為 heightfield 上的離線地貌近似，不是完整水流／輸沙模擬；濕度為相對集水面積指標。1024² 水文解算對應約 2 m 網格，未解出 1 m 以下細溝。確定性為同平台／建置逐位元可重現，未承諾跨架構浮點一致。
 
-#### 植被密度與濕度修正（最新）
+#### 植被密度與濕度修正（2048² 前版預設，歷史記錄）
 
 - 保留已驗收的高度與水系解算；植被新增獨立 `vegetation_slopes`（弧度）：在原水文高度上作三輪 separable box filter，預設每輪半徑約 6 m、有效平滑尺度約 12–14 m，再求坡度。幾何法線與 `slopes` 保持原始細節。遮罩不再直接乘逐 texel 曲率或逐步衰減的微地形坡度；坡度超過 40° 才開始明顯排除，57° 完全排除。河道排除也先以公尺尺度平滑。
 - trees 一般森林基準 0.66，低海拔谷地／濕潤緩坡提升至約 0.98；只有陡坡、河道、空地與最高山脊顯著降低。shrubs 在林緣提高；grass 在空地與林緣高，密林下約 0.4。預設輸出實測（以 u8 遮罩 / 255 統計，f64 累加）：**trees 平均 0.6392，83.80% 面積 > 0.5；shrubs 平均 0.4701；grass 平均 0.4669**。空地指標仍為 14.97%，高度仍為 0–220 m。
@@ -244,3 +244,21 @@ Hornbeam Forest 01（一般網格、原始 LOD0 **27,858 pixels**）的正式 `o
 - 最新 release 生成 **2.890 秒**（全部圖層，不含 PNG 與縮圖編碼；同機、同預設參數）。避免每 texel 重複計算四次粗尺度高度取樣，改為先求平滑坡度圖再插值。
 - **11 tests 通過**：新增預設 2048² trees 平均 0.55–0.70、覆蓋至少 60%、shrubs 平均 0.40–0.50；植被坡度相鄰變化低於幾何坡度的 25%；填窪濕度不飽和成扇；空間濾波保常數／抑制微細紋理。原有生態坡度測試改查植被尺度坡度。
 - 本輪驗證時，共用工作樹的 `crates/forest-asset/src/lib.rs` 被其他工作移除，原 workspace 的 Cargo 在 manifest 載入階段失敗。未修改他人目錄；以 `/tmp/forest-terrain-validation/Cargo.toml` 建立同名獨立 workspace、相同 edition／依賴／profile，`[lib]` 與 `[[example]]` 直接指向本 repo 的實際檔案。其 `cargo test -p forest-terrain`、`cargo clippy -p forest-terrain --all-targets -- -D warnings` 與 `cargo fmt -p forest-terrain --check` 通過；上述最新 dump 亦由這份暫存 manifest 執行。整合時需先恢復 asset crate target 才能從原 workspace 重跑。
+
+#### 台灣亞熱帶山林目標（最新）— 2026-11-14
+
+- `TerrainParams::default` 已改為 **seed=1、4096² @ 2 m、relief=900 m**；`extent_m()` 回報 **8192 m** 見方。主谷收窄成蜿蜒 V 形，兩側以 ridged noise／domain warp 形成層疊支稜，保留 priority-flood、MFD、四輪 stream-power 與 talus 解算。高度輸出為 **0.00–900.00 m**。
+- 新增公開 `Terrain::forest_character`，每 texel 為 0..=1 的大尺度林相選擇值，斑塊尺度約數百公尺，可供 renderer 改變樹種或葉色。清空地與林相色塊先在 32 m 左右的自然圖層尺度計算，再插值到輸出網格；所有大網格獨立 texel pass 以 Rayon 並行，維持固定 seed 的逐位元結果。
+- 預設 release dump 的生成段 **1.114 秒**（不含 PNG 編碼與 overview 縮圖）；全程由 `tools/capped 8 -- cargo run --release -p forest-terrain --example dump` 執行。結果：trees 平均 **0.8796**、93.16% texel >0.5；`clearing_openness >0.5` **3.69%**；裸地／溪溝遮罩 >0.5 **5.64%**；30–45° 植被坡度占 **26.01%**、>55° 占 **0.05%**；開口坡地中 40–55° 的樹密度平均 **0.9562**。shrubs 平均 0.4328、grass 0.2556。
+- 預設值調整會改變 renderer 所見的地形世界界限：相較前版，尺寸由 2048 m 見方增至 8192 m，垂直落差由 220 m 增至 900 m；使用 default 的 camera preset、地形 bounds／culling、距離與高度相關霧效需依新範圍校準。本輪保留 `TerrainParams`、`Terrain` 既有方法與取樣語意，僅加 `forest_character` 圖層；未改 renderer。
+- dump 輸出 `out/terrain/height-hillshade.png`、`trees.png`、`shrubs.png`、`grass.png`、`bare.png`、`moisture.png`、`forest-character.png`，以及 2048×1024 `overview.png`（4 欄×2 列，末格留白）。已檢視 hillshade、bare、forest-character 與 overview 縮圖：中央主谷清楚、支稜分層，溪溝呈細線匯流，開口呈稀疏斑塊，林相值為平滑的數百公尺色塊。
+- `cargo fmt -p forest-terrain --check`、`cargo clippy -p forest-terrain --all-targets -- -D warnings`、`cargo test -p forest-terrain` 均通過；**11 tests**。測試涵蓋預設參數與 900 m 高差、trees 平均 ≥0.85、開口與 bare 3–6%、40–55°坡樹密度、林相值範圍／確定性、水文守恆與邊界。
+- 限制：4096² 是輸出網格，水文／主地形解算仍以 1024² 核心加 halo 執行（本預設約 8 m 解算間距），再插值到 2 m；1–8 m 以下地形細節與細溝沒有被模擬。這是滿足 8 秒生成目標的精度取捨，後續可在不變更輸出 API 下追加高頻細節層。
+
+### M5/M6 — 2026-11-14（烘焙端首版，等待 renderer 接線）
+
+- 依 `docs/adr/0004-voxel-and-landscape-proxy-sidecars.md` 新增可選 sidecar 契約；`.fasset` v2 header、table 與 64-byte geometry footer 保持不變。`forest-asset` 提供 `.fvox`／`.fproxy` 的 little-endian header、範圍／溢位／排序驗證、hash 檢查與 mmap view。
+- M5 用整棵樹最細 whole-tree LOD 產生本地 64-cell 長軸、RGBA8 volume；缺少 whole-tree LOD 時才展開來源最低 level 的網格與 prototype transforms，保留四百萬面上限。13 個喬木、竹與棕櫚 sidecar 全數生成於 `baked/*.fvox`，合計 **7.00 MiB**；最後重建 **0.53 秒、最大 RSS 84,512 KiB**，0 swap。RGB 是 material base-color factor 平均，A 是近似光學密度；首版不解 BC7 貼圖或 cutout alpha。
+- M6 `baked/forest.fproxy` 使用 default 4096² @ 2 m、900 m relief，網格 **512×512×57**、cell **16 m**、每 chunk **16³**，只保存非空區塊，共 **1,483 / 4,096 chunks、23.21 MiB**。RGBA = forest character／moisture／tree density／冠層佔據率；無逐棵 transform。生成、序列化、mmap 回讀共 **1.39 秒**，`time -v` 最大 RSS **774,720 KiB**，無 swap；全程 `tools/capped 8 --`。
+- `cargo test -p forest-asset -p forest-bake -p forest-terrain` 通過 **30 tests**（10／9／11），`cargo clippy -p forest-asset -p forest-bake -p forest-terrain --all-targets -- -D warnings` 通過；格式以各 p3 crate `cargo fmt` 完成。測試包含兩種 sidecar 的 ABI／round-trip／錯誤輸入、葉片體素密度、稀疏 terrain proxy 與原地形密度／確定性。
+- 本輪只產生遠景烘焙資料，未更動 renderer，也沒有 GPU 畫面或 GPU timestamp 可供比較；M5/M6 runtime 選取、shader 解碼與視覺驗收仍待接線。proxy 是粗略森林包絡，不保留單棵樹形；voxel 色彩／alpha 近似限制如上，不能視為貼圖精確替身。

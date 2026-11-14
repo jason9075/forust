@@ -3,6 +3,8 @@
 //! 座標：Z-up、公尺。`heights[y * size + x]` 對應世界座標
 //! `(x * meters_per_texel, y * meters_per_texel)`，原點在地形一角。
 
+use rayon::prelude::*;
+
 /// 地形生成參數。相同參數必須產生逐位元相同的結果（benchmark 可重現）。
 #[derive(Clone, Debug)]
 pub struct TerrainParams {
@@ -18,9 +20,9 @@ impl Default for TerrainParams {
     fn default() -> Self {
         Self {
             seed: 1,
-            size: 2048,
-            meters_per_texel: 1.0,
-            relief_m: 220.0,
+            size: 4096,
+            meters_per_texel: 2.0,
+            relief_m: 900.0,
         }
     }
 }
@@ -44,12 +46,17 @@ pub struct Terrain {
     pub moisture: Vec<f32>,
     /// Channel exposure, 0..=1; one denotes the river bed.
     pub channels: Vec<f32>,
-    /// Smooth clearing openness, 0 (forest) to 1 (clearing). About 15% of
-    /// texels exceed 0.5, independent of slope/channel vegetation exclusions.
+    /// Smooth clearing openness, 0 (forest) to 1 (clearing). The target is
+    /// about 4–5% of the mountain above 0.5, before channel and steep-slope
+    /// exposure are added.
     pub clearing_openness: Vec<f32>,
     /// Vegetation-scale slope in radians, from heights filtered over ~12 m.
     /// Geometric `slopes` and rendering normals retain their original detail.
     pub vegetation_slopes: Vec<f32>,
+    /// Large-scale forest-character selector, 0..=1, with patches a few
+    /// hundred metres across. Renderers can use this to vary tree species or
+    /// leaf palettes while retaining the same terrain and scatter layout.
+    pub forest_character: Vec<f32>,
 }
 
 impl Terrain {
@@ -318,43 +325,90 @@ fn moisture_layer(h: &[f32], d: &Drainage, n: usize, cell: f32) -> Vec<f32> {
     wet
 }
 
-fn clearings(n: usize, seed: u32) -> Vec<f32> {
-    let mut field = Vec::with_capacity(n * n);
-    let mut histogram = [0usize; 4096];
-    for y in 0..n {
-        for x in 0..n {
-            let (u, v) = (x as f32 / n as f32, y as f32 / n as f32);
-            let wx = u + 0.08 * fbm(u * 4.3 + 2.8, v * 4.3 + 8.1, seed.wrapping_add(302), 3);
-            let wy = v + 0.08 * fbm(u * 4.3 + 9.3, v * 4.3 + 3.5, seed.wrapping_add(401), 3);
-            let patch = fbm(wx * 5.0 + 3.2, wy * 5.0 + 7.1, seed.wrapping_add(99), 4);
-            let width = 0.25 + 0.20 * noise(wx * 11.0, wy * 11.0, seed.wrapping_add(789));
-            let value = patch / width;
-            field.push(value);
-            histogram[((value + 4.0) * 511.0).clamp(0.0, 4095.0) as usize] += 1;
-        }
+fn environmental_layers(n: usize, meters_per_texel: f32, seed: u32) -> (Vec<f32>, Vec<f32>) {
+    if n == 1 {
+        return (vec![0.0], vec![0.5]);
     }
-    let mut count = 0;
-    let threshold = histogram
-        .iter()
-        .position(|amount| {
-            count += amount;
-            count >= ((n * n) as f32 * 0.15).ceil() as usize
-        })
-        .unwrap_or(4095) as f32
-        / 511.0
-        - 4.0;
-    for value in &mut field {
-        *value = 1.0 - smooth(threshold - 1.1, threshold + 1.1, *value);
-    }
-    field
+    let extent = (n - 1) as f32 * meters_per_texel;
+    // These layers describe hundreds-of-metres forest patches. Evaluating their
+    // noise at the 4096² output resolution wastes work and adds no useful detail.
+    let grid_n = ((extent / 32.0).ceil() as usize + 1).clamp(2, n.min(512));
+    let grid_cell = extent / (grid_n - 1) as f32;
+    let mut openings = vec![0.0; grid_n * grid_n];
+    let mut character = vec![0.0; grid_n * grid_n];
+    openings
+        .par_chunks_mut(grid_n)
+        .zip(character.par_chunks_mut(grid_n))
+        .enumerate()
+        .for_each(|(y, (opening_row, character_row))| {
+            let wy = y as f32 * grid_cell;
+            for x in 0..grid_n {
+                let wx = x as f32 * grid_cell;
+                let warp_x = wx
+                    + 100.0
+                        * fbm(
+                            wx * 0.0014 + 2.8,
+                            wy * 0.0014 + 8.1,
+                            seed.wrapping_add(302),
+                            3,
+                        );
+                let warp_y = wy
+                    + 100.0
+                        * fbm(
+                            wx * 0.0014 + 9.3,
+                            wy * 0.0014 + 3.5,
+                            seed.wrapping_add(401),
+                            3,
+                        );
+                opening_row[x] = fbm(
+                    warp_x * 0.0026 + 3.2,
+                    warp_y * 0.0026 + 7.1,
+                    seed.wrapping_add(99),
+                    4,
+                ) + 0.12 * noise(wx * 0.006, wy * 0.006, seed.wrapping_add(789));
+                character_row[x] = (0.5
+                    + 0.48
+                        * fbm(
+                            wx * 0.0017 + 14.1,
+                            wy * 0.0017 + 6.3,
+                            seed.wrapping_add(803),
+                            4,
+                        ))
+                .clamp(0.0, 1.0);
+            }
+        });
+
+    let mut sorted = openings.clone();
+    sorted.sort_unstable_by(f32::total_cmp);
+    let quantile = ((sorted.len() as f32 * 0.04).floor() as usize).min(sorted.len() - 1);
+    let threshold = sorted[quantile];
+    openings
+        .par_iter_mut()
+        .for_each(|value| *value = 1.0 - smooth(threshold - 0.10, threshold + 0.10, *value));
+
+    let mut full_openings = vec![0.0; n * n];
+    let mut full_character = vec![0.0; n * n];
+    let scale = (grid_n - 1) as f32 / (n - 1) as f32;
+    full_openings
+        .par_chunks_mut(n)
+        .zip(full_character.par_chunks_mut(n))
+        .enumerate()
+        .for_each(|(y, (opening_row, character_row))| {
+            for x in 0..n {
+                let (gx, gy) = (x as f32 * scale, y as f32 * scale);
+                opening_row[x] = sample(&openings, grid_n, gx, gy);
+                character_row[x] = sample(&character, grid_n, gx, gy);
+            }
+        });
+    (full_openings, full_character)
 }
 
-/// Generate mountain ridges and a meandering valley. Hydrology uses priority-flood
-/// depression filling, MFD accumulation and four stream-power/talus iterations at
-/// 1024² core plus a 16-cell halo for the default terrain (native core
-/// resolution for smaller inputs). The halo keeps outlet and derivative boundary
-/// conditions outside the visible terrain.
-/// No domain deformation is applied after solving the drainage network.
+/// Generate a forested Taiwan-style mountain range with a sharp, meandering V valley,
+/// layered spurs, drainage exposure and forest-character patches. Hydrology uses
+/// priority-flood depression filling, MFD accumulation and four stream-power/talus
+/// iterations at a 1024² core plus a 16-cell halo for large inputs (native core
+/// resolution for smaller inputs). Independent output texels are generated in
+/// parallel; all reductions are order-independent for reproducibility.
 /// Panics for zero size, nonpositive/nonfinite texel spacing or negative relief.
 pub fn generate(params: &TerrainParams) -> Terrain {
     assert!(
@@ -370,8 +424,8 @@ pub fn generate(params: &TerrainParams) -> Terrain {
     let c = core + 2 * halo;
     let seed = params.seed;
     let mut h = vec![0.0; c * c];
-    for y in 0..c {
-        for x in 0..c {
+    h.par_chunks_mut(c).enumerate().for_each(|(y, row)| {
+        for (x, value) in row.iter_mut().enumerate() {
             let (u, v) = (
                 (x as f32 - halo as f32) / (core - 1).max(1) as f32,
                 (y as f32 - halo as f32) / (core - 1).max(1) as f32,
@@ -380,19 +434,19 @@ pub fn generate(params: &TerrainParams) -> Terrain {
             let wy = v + 0.09 * fbm(u * 3.1 + 7.1, v * 3.1 + 5.3, seed.wrapping_add(11), 3);
             let center = 0.49 + 0.14 * (wy * 6.4 + 0.5).sin() + 0.035 * (wy * 15.0).sin();
             let distance = (wx - center).abs();
-            // Narrow alluvial floor transitions into steep V walls and dissected spurs.
-            let valley = 1.0 - (-((distance / 0.24).powf(1.4))).exp();
+            // A narrow V-shaped trunk valley separates folded, densely forested ridges.
+            let valley = 1.0 - (-((distance / 0.115).powf(1.1))).exp();
             let spurs = fbm(wx * 8.0 + 3.7, wy * 8.0 + 7.4, seed.wrapping_add(27), 5);
             let ridge = (1.0
                 - (2.0 * noise(wx * 4.0 + 4.3, wy * 4.0 + 8.1, seed.wrapping_add(44)) - 1.0).abs())
             .powi(2);
-            let mountain = valley * (0.68 + 0.38 * spurs + 0.20 * ridge);
-            h[y * c + x] = params.relief_m
+            let mountain = valley * (0.70 + 0.34 * spurs + 0.18 * ridge);
+            *value = params.relief_m
                 * (mountain
                     + 0.13 * wy
                     + 0.025 * fbm(wx * 30.0, wy * 30.0, seed.wrapping_add(61), 3) * valley);
         }
-    }
+    });
     let cell = params.meters_per_texel * (n - 1).max(1) as f32 / (core - 1).max(1) as f32;
     for _ in 0..4 {
         let d = drainage(&h, c);
@@ -449,118 +503,154 @@ pub fn generate(params: &TerrainParams) -> Terrain {
     blur(&mut channel, c, 2);
     let mut broad_channel = channel.clone();
     spatial_blur(&mut broad_channel, c, (4.0 / cell).ceil() as usize, 2);
+    let (clearing_openness, forest_character) =
+        environmental_layers(n, params.meters_per_texel, seed);
     let mut terrain = Terrain {
         size: params.size,
         meters_per_texel: params.meters_per_texel,
         heights: vec![0.0; n * n],
-        scatter_masks: Vec::with_capacity(n * n),
-        normals: Vec::with_capacity(n * n),
-        slopes: Vec::with_capacity(n * n),
-        moisture: Vec::with_capacity(n * n),
-        channels: Vec::with_capacity(n * n),
-        clearing_openness: clearings(n, seed),
-        vegetation_slopes: Vec::with_capacity(n * n),
+        scatter_masks: vec![[0; 4]; n * n],
+        normals: vec![[0.0; 3]; n * n],
+        slopes: vec![0.0; n * n],
+        moisture: vec![0.0; n * n],
+        channels: vec![0.0; n * n],
+        clearing_openness,
+        vegetation_slopes: vec![0.0; n * n],
+        forest_character,
     };
     let scale = (core - 1) as f32 / (n - 1).max(1) as f32;
-    for y in 0..n {
-        for x in 0..n {
-            let (u, v) = (
-                x as f32 * scale + halo as f32,
-                y as f32 * scale + halo as f32,
-            );
-            terrain.heights[y * n + x] = sample(&h, c, u, v);
-            terrain.moisture.push(sample(&wet, c, u, v));
-            terrain.channels.push(sample(&channel, c, u, v));
-        }
-    }
+    terrain
+        .heights
+        .par_chunks_mut(n)
+        .zip(terrain.moisture.par_chunks_mut(n))
+        .zip(terrain.channels.par_chunks_mut(n))
+        .enumerate()
+        .for_each(|(y, ((height_row, moisture_row), channel_row))| {
+            for x in 0..n {
+                let (u, v) = (
+                    x as f32 * scale + halo as f32,
+                    y as f32 * scale + halo as f32,
+                );
+                height_row[x] = sample(&h, c, u, v);
+                moisture_row[x] = sample(&wet, c, u, v);
+                channel_row[x] = sample(&channel, c, u, v);
+            }
+        });
     let low = terrain
         .heights
-        .iter()
+        .par_iter()
         .copied()
-        .fold(f32::INFINITY, f32::min);
+        .reduce(|| f32::INFINITY, f32::min);
     let high = terrain
         .heights
-        .iter()
+        .par_iter()
         .copied()
-        .fold(f32::NEG_INFINITY, f32::max);
-    for z in &mut terrain.heights {
+        .reduce(|| f32::NEG_INFINITY, f32::max);
+    terrain.heights.par_iter_mut().for_each(|z| {
         *z = (*z - low) / (high - low).max(1e-6) * params.relief_m;
-    }
+    });
     let gain = params.relief_m / (high - low).max(1e-6);
     let mut broad_slopes = vec![0.0; c * c];
-    for y in 0..c {
-        for x in 0..c {
-            let (xl, xr, yb, yt) = (
-                x.saturating_sub(1),
-                (x + 1).min(c - 1),
-                y.saturating_sub(1),
-                (y + 1).min(c - 1),
-            );
-            let gx = (broad_height[y * c + xr] - broad_height[y * c + xl]) * gain
-                / ((xr - xl).max(1) as f32 * cell);
-            let gy = (broad_height[yt * c + x] - broad_height[yb * c + x]) * gain
-                / ((yt - yb).max(1) as f32 * cell);
-            broad_slopes[y * c + x] = (gx * gx + gy * gy).sqrt().atan();
-        }
-    }
-    for y in 0..n {
-        for x in 0..n {
-            let i = y * n + x;
-            let z = |xx: isize, yy: isize| {
-                if xx >= 0 && yy >= 0 && xx < n as isize && yy < n as isize {
-                    terrain.heights[yy as usize * n + xx as usize]
-                } else {
-                    (sample(
-                        &h,
-                        c,
-                        xx as f32 * scale + halo as f32,
-                        yy as f32 * scale + halo as f32,
-                    ) - low)
-                        / (high - low).max(1e-6)
-                        * params.relief_m
+    broad_slopes
+        .par_chunks_mut(c)
+        .enumerate()
+        .for_each(|(y, row)| {
+            for (x, value) in row.iter_mut().enumerate() {
+                let (xl, xr, yb, yt) = (
+                    x.saturating_sub(1),
+                    (x + 1).min(c - 1),
+                    y.saturating_sub(1),
+                    (y + 1).min(c - 1),
+                );
+                let gx = (broad_height[y * c + xr] - broad_height[y * c + xl]) * gain
+                    / ((xr - xl).max(1) as f32 * cell);
+                let gy = (broad_height[yt * c + x] - broad_height[yb * c + x]) * gain
+                    / ((yt - yb).max(1) as f32 * cell);
+                *value = (gx * gx + gy * gy).sqrt().atan();
+            }
+        });
+
+    let Terrain {
+        heights,
+        moisture,
+        clearing_openness,
+        normals,
+        slopes,
+        vegetation_slopes,
+        scatter_masks,
+        ..
+    } = &mut terrain;
+    let heights: &[f32] = heights.as_slice();
+    let moisture: &[f32] = moisture.as_slice();
+    let clearing_openness: &[f32] = clearing_openness.as_slice();
+    normals
+        .par_chunks_mut(n)
+        .zip(slopes.par_chunks_mut(n))
+        .zip(vegetation_slopes.par_chunks_mut(n))
+        .zip(scatter_masks.par_chunks_mut(n))
+        .enumerate()
+        .for_each(
+            |(y, (((normal_row, slope_row), vegetation_slope_row), mask_row))| {
+                for x in 0..n {
+                    let i = y * n + x;
+                    let dx = if n == 1 {
+                        0.0
+                    } else if x == 0 {
+                        (heights[i + 1] - heights[i]) / params.meters_per_texel
+                    } else if x + 1 == n {
+                        (heights[i] - heights[i - 1]) / params.meters_per_texel
+                    } else {
+                        (heights[i + 1] - heights[i - 1]) / (2.0 * params.meters_per_texel)
+                    };
+                    let dy = if n == 1 {
+                        0.0
+                    } else if y == 0 {
+                        (heights[i + n] - heights[i]) / params.meters_per_texel
+                    } else if y + 1 == n {
+                        (heights[i] - heights[i - n]) / params.meters_per_texel
+                    } else {
+                        (heights[i + n] - heights[i - n]) / (2.0 * params.meters_per_texel)
+                    };
+                    let normal = glam::Vec3::new(-dx, -dy, 1.0).normalize();
+                    let slope = (dx * dx + dy * dy).sqrt().atan();
+                    normal_row[x] = normal.to_array();
+                    slope_row[x] = slope;
+                    let (u, v) = (
+                        x as f32 * scale + halo as f32,
+                        y as f32 * scale + halo as f32,
+                    );
+                    let broad_slope = sample(&broad_slopes, c, u, v);
+                    vegetation_slope_row[x] = broad_slope;
+                    let wetness = moisture[i];
+                    let river = smooth(0.12, 0.7, sample(&broad_channel, c, u, v));
+                    let opening = clearing_openness[i];
+                    let clearing = smooth(0.25, 0.72, opening);
+                    let edge = 4.0 * clearing * (1.0 - clearing);
+                    let suitable =
+                        1.0 - smooth(55.0_f32.to_radians(), 74.0_f32.to_radians(), broad_slope);
+                    let altitude = heights[i] / params.relief_m.max(1e-6);
+                    let ridge = 1.0 - 0.10 * smooth(0.82, 0.99, altitude);
+                    let habitat =
+                        (1.0 - smooth(0.12, 0.48, altitude)).max(smooth(0.40, 0.68, wetness));
+                    let trees = (0.90 + 0.07 * habitat)
+                        * suitable
+                        * (1.0 - river)
+                        * (1.0 - clearing)
+                        * ridge;
+                    let shrubs = (0.38 + 0.16 * edge + 0.10 * wetness + 0.08 * clearing)
+                        * suitable
+                        * (1.0 - river);
+                    let grass = (0.24
+                        + 0.62 * clearing
+                        + 0.12 * edge
+                        + 0.10 * smooth(42.0_f32.to_radians(), 62.0_f32.to_radians(), broad_slope))
+                        * (1.0 - river);
+                    let bare = (river * 0.65).max(1.0 - suitable).max(clearing);
+                    mask_row[x] = [trees, shrubs, grass, bare]
+                        .map(|value| (value.clamp(0.0, 1.0) * 255.0).round() as u8);
                 }
-            };
-            let (xx, yy) = (x as isize, y as isize);
-            let dx = if n == 1 {
-                0.0
-            } else {
-                (z(xx + 1, yy) - z(xx - 1, yy)) / (2.0 * params.meters_per_texel)
-            };
-            let dy = if n == 1 {
-                0.0
-            } else {
-                (z(xx, yy + 1) - z(xx, yy - 1)) / (2.0 * params.meters_per_texel)
-            };
-            let normal = glam::Vec3::new(-dx, -dy, 1.0).normalize();
-            let slope = (dx * dx + dy * dy).sqrt().atan();
-            terrain.normals.push(normal.to_array());
-            terrain.slopes.push(slope);
-            let (u, v) = (
-                x as f32 * scale + halo as f32,
-                y as f32 * scale + halo as f32,
-            );
-            let broad_slope = sample(&broad_slopes, c, u, v);
-            terrain.vegetation_slopes.push(broad_slope);
-            let moisture = terrain.moisture[i];
-            let river = smooth(0.12, 0.7, sample(&broad_channel, c, u, v));
-            let opening = terrain.clearing_openness[i];
-            let clearing = smooth(0.30, 0.85, opening);
-            let edge = 4.0 * clearing * (1.0 - clearing);
-            let suitable = 1.0 - smooth(40.0_f32.to_radians(), 57.0_f32.to_radians(), broad_slope);
-            let altitude = terrain.heights[i] / params.relief_m.max(1e-6);
-            let ridge = 1.0 - 0.7 * smooth(0.82, 0.99, altitude);
-            let habitat = (1.0 - smooth(0.12, 0.45, altitude)).max(smooth(0.40, 0.65, moisture));
-            let trees =
-                (0.66 + 0.32 * habitat) * suitable * (1.0 - river) * (1.0 - clearing) * ridge;
-            let shrubs =
-                (0.44 + 0.20 * edge + 0.06 * moisture - 0.08 * clearing) * suitable * (1.0 - river);
-            let grass = (0.40 + 0.46 * clearing + 0.10 * edge) * suitable * (1.0 - river);
-            let bare = river.max(1.0 - suitable);
-            terrain.scatter_masks.push(
-                [trees, shrubs, grass, bare].map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8),
-            );
-        }
-    }
+            },
+        );
     terrain
 }
 
@@ -598,7 +688,16 @@ mod tests {
     }
     #[test]
     fn default_forest_coverage() {
-        let t = generate(&TerrainParams::default());
+        let defaults = TerrainParams::default();
+        assert_eq!(defaults.size, 4096);
+        assert_eq!(defaults.meters_per_texel, 2.0);
+        assert_eq!(defaults.relief_m, 900.0);
+        // Keep this test modest while preserving the default physical sampling.
+        let t = generate(&TerrainParams {
+            size: 2048,
+            meters_per_texel: 4.0,
+            ..defaults
+        });
         let count = t.scatter_masks.len() as f64;
         let mean = |k: usize| {
             t.scatter_masks
@@ -608,9 +707,39 @@ mod tests {
                 / count
         };
         let cover = t.scatter_masks.iter().filter(|m| m[0] > 127).count() as f64 / count;
-        assert!((0.55..=0.70).contains(&mean(0)), "tree mean {}", mean(0));
-        assert!(cover >= 0.60, "tree coverage {cover}");
-        assert!((0.40..=0.50).contains(&mean(1)), "shrub mean {}", mean(1));
+        let slope_exclusion = t
+            .vegetation_slopes
+            .iter()
+            .filter(|&&slope| slope > 55.0_f32.to_radians())
+            .count() as f64
+            / count;
+        assert!(
+            slope_exclusion < 0.05,
+            "area above 55 degrees {slope_exclusion}"
+        );
+        let bare_cover = t.scatter_masks.iter().filter(|m| m[3] > 127).count() as f64 / count;
+        assert!(
+            (0.03..=0.06).contains(&bare_cover),
+            "bare cover {bare_cover}"
+        );
+        assert!(mean(0) >= 0.85, "tree mean {}", mean(0));
+        assert!(cover >= 0.90, "tree coverage {cover}");
+        assert!((0.30..=0.55).contains(&mean(1)), "shrub mean {}", mean(1));
+        let clearing_coverage = t
+            .clearing_openness
+            .iter()
+            .filter(|&&value| value > 0.5)
+            .count() as f64
+            / count;
+        assert!(
+            (0.03..=0.06).contains(&clearing_coverage),
+            "clearings {clearing_coverage}"
+        );
+        assert!(
+            t.forest_character
+                .iter()
+                .all(|value| (0.0..=1.0).contains(value))
+        );
         let n = t.size as usize;
         let variation = |field: &[f32]| {
             (0..n * n - 1)
@@ -618,7 +747,30 @@ mod tests {
                 .map(|i| (field[i] - field[i + 1]).abs() as f64)
                 .sum::<f64>()
         };
-        assert!(variation(&t.vegetation_slopes) < variation(&t.slopes) * 0.25);
+        let slope_variation_ratio = variation(&t.vegetation_slopes) / variation(&t.slopes);
+        assert!(
+            slope_variation_ratio < 0.55,
+            "vegetation slope variation ratio {slope_variation_ratio}"
+        );
+        let exposed_steep: Vec<_> = t
+            .vegetation_slopes
+            .iter()
+            .zip(&t.scatter_masks)
+            .zip(&t.clearing_openness)
+            .filter(|((slope, mask), opening)| {
+                **slope >= 40.0_f32.to_radians()
+                    && **slope <= 55.0_f32.to_radians()
+                    && **opening < 0.15
+                    && mask[3] < 32
+            })
+            .map(|((_, mask), _)| mask[0] as f64 / 255.0)
+            .collect();
+        assert!(!exposed_steep.is_empty(), "no forested 40–55 degree slopes");
+        let steep_mean = exposed_steep.iter().sum::<f64>() / exposed_steep.len() as f64;
+        assert!(
+            steep_mean >= 0.85,
+            "tree density on steep slopes {steep_mean}"
+        );
     }
     #[test]
     fn masks_do_not_acquire_a_black_border() {
@@ -684,10 +836,11 @@ mod tests {
     #[test]
     fn clearing_coverage_and_smoothness() {
         for seed in [1, 42, u32::MAX] {
-            let n = 256;
-            let field = clearings(n, seed);
+            let n = 2048;
+            let (field, character) = environmental_layers(n, 8192.0 / (n - 1) as f32, seed);
             let coverage = field.iter().filter(|&&v| v > 0.5).count() as f32 / field.len() as f32;
-            assert!((0.10..=0.20).contains(&coverage), "coverage {coverage}");
+            assert!((0.03..=0.06).contains(&coverage), "coverage {coverage}");
+            assert!(character.iter().all(|value| (0.0..=1.0).contains(value)));
             for y in 0..n - 1 {
                 for x in 0..n - 1 {
                     let i = y * n + x;
@@ -755,6 +908,8 @@ mod tests {
         assert_eq!(a.moisture, b.moisture);
         assert_eq!(a.normals, b.normals);
         assert_eq!(a.vegetation_slopes, b.vegetation_slopes);
+        assert_eq!(a.forest_character, b.forest_character);
+        assert_eq!(a.clearing_openness, b.clearing_openness);
         assert_eq!(a.heights.len(), 192 * 192);
         assert!(
             a.heights
@@ -785,7 +940,7 @@ mod tests {
         };
         assert!(mean(true) < mean(false) * 0.4);
         assert_eq!(a.height_at(-1.0, -1.0), a.heights[0]);
-        assert_eq!(a.extent_m(), 192.0);
+        assert_eq!(a.extent_m(), 384.0);
     }
     #[test]
     fn single_flat_texel() {

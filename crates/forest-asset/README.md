@@ -286,3 +286,21 @@ failure. `<asset>.coverage.json` contains counts, signed differences, mask IoU
 and expansion factors. No LOD0 instances are sampled out or expanded into one
 RAM array. Fixed-view coverage is an acceptance measurement, not a proof for all
 angles/resolutions; source detail distribution and fine leaf holes still change.
+
+## M5/M6 optional representation sidecars
+
+`representation::{MappedVoxelVolume, VoxelView}` reads a per-tree `.fvox`; the
+version-1 header validates the source asset hash and generator revision, asset
+bounds, up to 96 cells per axis and an x-fastest dense RGBA8 payload. RGB stores
+sampled material base-color factors and A stores approximate optical density.
+This first bake does not decode
+BC7 base-color texels or their cutout alpha. Use the whole-tree LOD0 when present;
+the bounded authored-LOD fallback expands prototype transforms only during bake.
+
+`representation::{MappedForestProxy, ProxyView}` reads `forest.fproxy`, a sparse
+table of 16³-voxel chunks. Each cell uses `R=forest_character`, `G=moisture`,
+`B=tree density`, and `A=canopy occupancy`; no per-tree transforms are stored.
+The initial baker uses 16 m cells and a 3–26 m canopy profile. Both sidecars are
+optional, independently versioned, hash-checked, and safely ignored when missing
+or stale. See [ADR 0004](../../docs/adr/0004-voxel-and-landscape-proxy-sidecars.md)
+for the on-disk layouts and known approximations.

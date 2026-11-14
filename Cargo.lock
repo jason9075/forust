@@ -574,6 +574,7 @@ dependencies = [
  "anyhow",
  "bytemuck",
  "forest-asset",
+ "forest-terrain",
  "image",
  "intel_tex_2",
  "memmap2",

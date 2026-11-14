@@ -1,4 +1,6 @@
 mod bake;
+mod proxy;
+mod voxel;
 
 use std::{
     collections::BTreeMap,
@@ -11,7 +13,10 @@ use std::{
 };
 
 use anyhow::{Context, Result, anyhow, bail};
-use forest_asset::{AssetView, FORMAT_VERSION, MappedAsset};
+use forest_asset::{
+    AssetView, FORMAT_VERSION, MappedAsset,
+    representation::{MappedForestProxy, MappedVoxelVolume, ProxyView, VoxelView},
+};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -73,13 +78,38 @@ fn main() -> Result<()> {
             }
             inspect_file(Path::new(&file))
         }
+        Some("voxelize") => {
+            let mut manifest_path = None;
+            let mut asset_dir = None;
+            while let Some(arg) = args.next() {
+                match arg.as_str() {
+                    "--manifest" => manifest_path = args.next().map(PathBuf::from),
+                    "--assets" => asset_dir = args.next().map(PathBuf::from),
+                    _ => bail!("unknown voxelize argument `{arg}`"),
+                }
+            }
+            voxelize_manifest(
+                &manifest_path.ok_or_else(usage)?,
+                &asset_dir.ok_or_else(usage)?,
+            )
+        }
+        Some("proxy") => {
+            let mut output_path = None;
+            while let Some(arg) = args.next() {
+                match arg.as_str() {
+                    "--out" => output_path = args.next().map(PathBuf::from),
+                    _ => bail!("unknown proxy argument `{arg}`"),
+                }
+            }
+            build_proxy(&output_path.ok_or_else(usage)?)
+        }
         _ => Err(usage()),
     }
 }
 
 fn usage() -> anyhow::Error {
     anyhow!(
-        "usage: forest-bake bake --manifest assets/forest.toml --out baked/ | forest-bake inspect <file>"
+        "usage: forest-bake bake --manifest assets/forest.toml --out baked/ | forest-bake voxelize --manifest assets/forest.toml --assets baked/ | forest-bake proxy --out baked/forest.fproxy | forest-bake inspect <file>"
     )
 }
 
@@ -175,6 +205,7 @@ fn bake_one(
         && let Ok(view) = mapped.view()
         && view.header().input_hash == input_hash
     {
+        ensure_tree_voxel(asset, &output_path, output_root)?;
         return summary_from_view(asset.clone(), started.elapsed().as_millis(), true, &view);
     }
 
@@ -227,7 +258,145 @@ fn bake_one(
     fs::rename(&temporary, &output_path)?;
     let mapped = MappedAsset::open(&output_path)?;
     let view = mapped.view()?;
+    ensure_tree_voxel(asset, &output_path, output_root)?;
     summary_from_view(asset.clone(), started.elapsed().as_millis(), false, &view)
+}
+
+fn voxelize_manifest(manifest_path: &Path, asset_dir: &Path) -> Result<()> {
+    let manifest_text = fs::read_to_string(manifest_path)
+        .with_context(|| format!("could not read manifest {}", manifest_path.display()))?;
+    let manifest: Manifest = toml::from_str(&manifest_text)
+        .with_context(|| format!("could not parse manifest {}", manifest_path.display()))?;
+    if manifest.schema != 1 || manifest.assets.is_empty() {
+        bail!("voxelize requires a nonempty schema-1 manifest");
+    }
+    fs::create_dir_all(asset_dir)?;
+    let mut total_bytes = 0u64;
+    let mut count = 0usize;
+    for asset in &manifest.assets {
+        if !is_tree_kind(&asset.kind) {
+            continue;
+        }
+        let asset_path = asset_dir.join(format!("{}.fasset", asset.id));
+        let written = ensure_tree_voxel(asset, &asset_path, asset_dir)?;
+        let bytes = written.unwrap_or_else(|| {
+            fs::metadata(asset_dir.join(format!("{}.fvox", asset.id)))
+                .map(|metadata| metadata.len())
+                .unwrap_or(0)
+        });
+        total_bytes = total_bytes.saturating_add(bytes);
+        count += 1;
+        println!(
+            "{:28} {:>9.2} MiB{}",
+            asset.id,
+            bytes as f64 / (1024.0 * 1024.0),
+            if written.is_none() { " (cached)" } else { "" }
+        );
+    }
+    if count == 0 {
+        bail!("manifest contains no tree, sapling, or medium_tree assets");
+    }
+    println!(
+        "\n{} tree voxel sidecars under {} ({:.2} MiB total)",
+        count,
+        asset_dir.display(),
+        total_bytes as f64 / (1024.0 * 1024.0)
+    );
+    Ok(())
+}
+
+/// Returns the sidecar byte count when it was written and `None` when its hash matched.
+fn ensure_tree_voxel(
+    asset: &ManifestAsset,
+    asset_path: &Path,
+    output_root: &Path,
+) -> Result<Option<u64>> {
+    if !is_tree_kind(&asset.kind) {
+        return Ok(None);
+    }
+    let voxel_path = output_root.join(format!("{}.fvox", asset.id));
+    if let Ok(mapped) = MappedVoxelVolume::open(&voxel_path)
+        && let Ok(view) = mapped.view()
+        && let Ok(mapped_asset) = MappedAsset::open(asset_path)
+        && let Ok(asset_view) = mapped_asset.view()
+        && view.matches_asset(&asset_view.header().input_hash)
+        && view.cells().iter().any(|cell| cell[3] > 0)
+    {
+        return Ok(None);
+    }
+    let mapped = MappedAsset::open(asset_path)
+        .with_context(|| format!("could not map tree asset {}", asset_path.display()))?;
+    let view = mapped
+        .view()
+        .with_context(|| format!("invalid tree asset {}", asset_path.display()))?;
+    let bytes = voxel::build(&view).with_context(|| format!("could not voxelize {}", asset.id))?;
+    let voxel_view = VoxelView::from_bytes(&bytes)?;
+    if !voxel_view.matches_asset(&view.header().input_hash) {
+        bail!("voxel hash mismatch for {}", asset.id);
+    }
+    if !voxel_view.cells().iter().any(|cell| cell[3] > 0) {
+        bail!("voxel volume for {} contains no occupied cells", asset.id);
+    }
+    let byte_count = bytes.len() as u64;
+    atomic_write(&voxel_path, &bytes)?;
+    let mapped_voxel = MappedVoxelVolume::open(&voxel_path)?;
+    let verified = mapped_voxel.view()?;
+    if !verified.matches_asset(&view.header().input_hash)
+        || !verified.cells().iter().any(|cell| cell[3] > 0)
+    {
+        bail!("published voxel sidecar for {} failed validation", asset.id);
+    }
+    eprintln!(
+        "wrote {} ({:.2} MiB)",
+        voxel_path.display(),
+        byte_count as f64 / (1024.0 * 1024.0)
+    );
+    Ok(Some(byte_count))
+}
+
+fn is_tree_kind(kind: &str) -> bool {
+    matches!(kind, "hero" | "sapling" | "medium_tree")
+}
+
+fn build_proxy(output_path: &Path) -> Result<()> {
+    let started = Instant::now();
+    let bytes = proxy::build_default().context("could not generate landscape proxy")?;
+    let view = ProxyView::from_bytes(&bytes)?;
+    let chunk_count = view.chunks().len();
+    atomic_write(output_path, &bytes)?;
+    let mapped = MappedForestProxy::open(output_path)?;
+    let verified = mapped.view()?;
+    if verified.header().file_bytes != bytes.len() as u64 || verified.chunks().len() != chunk_count
+    {
+        bail!("published forest proxy does not match its validated input");
+    }
+    println!(
+        "wrote {}: {} sparse chunks, {:.2} MiB, {:.2}s",
+        output_path.display(),
+        chunk_count,
+        bytes.len() as f64 / (1024.0 * 1024.0),
+        started.elapsed().as_secs_f64()
+    );
+    Ok(())
+}
+
+fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let temporary = path.with_extension(format!(
+        "{}.tmp",
+        path.extension()
+            .and_then(|extension| extension.to_str())
+            .unwrap_or("bin")
+    ));
+    {
+        let mut file = File::create(&temporary)?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+    }
+    fs::rename(&temporary, path)?;
+    Ok(())
 }
 
 fn compute_input_hash(
