@@ -29,10 +29,10 @@ pub struct FogSettings {
 impl Default for FogSettings {
     fn default() -> Self {
         Self {
-            density: 0.00025,
-            falloff: 1.0 / 90.0,
+            density: 0.00011,
+            falloff: 1.0 / 800.0,
             base_height: None,
-            max_opacity: 0.8,
+            max_opacity: 0.93,
         }
     }
 }
@@ -67,8 +67,8 @@ pub struct RenderSettings {
 impl Default for RenderSettings {
     fn default() -> Self {
         Self {
-            sun_azimuth_deg: 215.0,
-            sun_elevation_deg: 32.0,
+            sun_azimuth_deg: 290.0,
+            sun_elevation_deg: 50.0,
             sun_illuminance: 120_000.0,
             ev100: 13.8,
             auto_exposure: true,

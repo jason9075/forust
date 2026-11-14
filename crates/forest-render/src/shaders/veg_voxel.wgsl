@@ -21,6 +21,7 @@ fn vs_voxel(@builtin(vertex_index) vid:u32,@builtin(instance_index) iid:u32,@bui
     out.clip=frame.view_proj*vec4<f32>(world,1.0);out.local=p;out.instance=instance;
     return out;
 }
+fn albedo_trans(n:vec3<f32>)->f32 { return 0.35*max(dot(-n,sun_direction()),0.0)+0.12; }
 fn voxel_normal(v:vec3<f32>)->vec3<f32> {
     if dot(v,v)<1e-10 { return vec3<f32>(0.0,0.0,1.0); }
     return normalize(v);
@@ -79,12 +80,13 @@ fn fs_voxel(in:VoxelVertex,@builtin(front_facing) front:bool)->VoxelOutput {
     // v1 volumes contain factors only; white generic materials have no leaf
     // texels. Use the documented provisional crown palette for those cells.
     if min(min(albedo.r,albedo.g),albedo.b)>0.35 && max(max(albedo.r,albedo.g),albedo.b)-min(min(albedo.r,albedo.g),albedo.b)<0.15 {
-        albedo=vec3<f32>(0.045,0.13,0.022);
+        albedo=CANOPY_ALBEDO;
     }
     let tint=vec3<f32>(f32(inst.tint&255u),f32((inst.tint>>8u)&255u),f32((inst.tint>>16u)&255u))/128.0;
     albedo*=tint;
     let sunlight=sun_illuminance()*cloud_transmittance(world)*sun_shadow(world,n);
-    let radiance=albedo/PI*sunlight*(max(dot(n,sun_direction()),0.0)+0.15*max(dot(-n,sun_direction()),0.0));
+    // Wrapped diffuse plus leaf transmission, matching the geometry crowns' brightness.
+    let radiance=albedo/PI*sunlight*(max(dot(n,sun_direction())*0.8+0.2,0.0)+albedo_trans(n));
     var out:VoxelOutput;
     out.direct=vec4<f32>(radiance*pre_exposure(),1.0);
     out.albedo=vec4<f32>(albedo,mix(0.3,0.8,uv.z));

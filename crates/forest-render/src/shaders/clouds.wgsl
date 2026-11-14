@@ -22,7 +22,7 @@ fn cloud_transmittance(world: vec3<f32>) -> f32 {
     let l = frame.sun_dir.xyz;
     let q = world.xy + l.xy / l.z * (frame.clouds.y + 150.0 - world.z);
     let h = cloud_top(q, 2.5);
-    return mix(1.0, 0.16, smoothstep(20.0, 420.0, h));
+    return mix(1.0, 0.27, smoothstep(20.0, 420.0, h));
 }
 
 // 點 p 的密度 0..1。z = 相對雲底的高度。

@@ -55,9 +55,13 @@ fn height_fog(dir: vec3<f32>, dist: f32) -> Fog {
     let cam_r = max(length(world_to_atmo(cam, frame.world.y)), RG + 1e-3);
     let horizon = textureSampleLevel(skyview_tex, linear_clamp, skyview_lookup_uv(horizon_dir, sun_direction(), cam_r), 0.0).rgb
         * frame.sun_dir.w;
+    // 濕潤空氣的藍霾：內散射色取仰角較高處的天空藍（比地平線的白霾更藍、更暗），遠山才會一層層變藍而不是變白。
+    let blue_dir = normalize(vec3<f32>(hd, 0.22));
+    let blue = textureSampleLevel(skyview_tex, linear_clamp, skyview_lookup_uv(blue_dir, sun_direction(), cam_r), 0.0).rgb
+        * frame.sun_dir.w;
     let c = dot(dir, sun_direction());
-    let glow = sun_illuminance() * henyey_greenstein(c, 0.6) * 0.1;
-    f.inscatter = (horizon + glow) * opacity;
+    let glow = sun_illuminance() * henyey_greenstein(c, 0.6) * 0.05;
+    f.inscatter = (mix(blue * 1.15, horizon, 0.35 + 0.65 * opacity * opacity) + glow) * opacity;
     return f;
 }
 

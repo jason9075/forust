@@ -212,14 +212,15 @@ fn fs_main(in: VsOut) -> GOut {
     var veg = mix(grass, litter, smoothstep(0.35, 0.65, forest));
     veg = mix(veg, moss, smoothstep(0.1, 0.5, patches.x + detail.x * 0.4) * 0.35 * forest);
     let dirt = mix(vec3<f32>(0.13, 0.098, 0.066), vec3<f32>(0.17, 0.135, 0.095), clamp(dry + fine.x * 0.4, 0.0, 1.0));
-    let rock = mix(vec3<f32>(0.16, 0.155, 0.145), vec3<f32>(0.25, 0.235, 0.21), clamp(0.5 + detail.x + fine.x * 0.3, 0.0, 1.0));
+    let rock = mix(vec3<f32>(0.105, 0.095, 0.08), vec3<f32>(0.17, 0.155, 0.13), clamp(0.5 + detail.x + fine.x * 0.3, 0.0, 1.0));
     let gravel = clamp(0.5 + fine.x * 1.4 + detail.x * 0.6, 0.0, 1.0);
     let bed = mix(vec3<f32>(0.040, 0.036, 0.029), vec3<f32>(0.085, 0.080, 0.070), smoothstep(0.55, 0.75, gravel));
     var albedo = veg * veg_w + dirt * dirt_w + rock * rock_w + bed * bed_w;
     // 地形外圈（鏡像延伸、沒有樹實例）：以樹密度著上遠景樹冠色。
     // 地形外：沒有樹實例，完全以樹冠色代表；地形內遠處：填補稀疏化 LOD 之間的縫隙（地面本來就看不到）。
     let outside = in.world.x < 0.0 || in.world.y < 0.0 || in.world.x > frame.world.x || in.world.y > frame.world.x;
-    let canopy_cover = tree_cover(masks.x) * (1.0 - bed_w);
+    // 小溪溝藏在樹冠下；只有夠寬的河道才在遠處露出來。
+    let canopy_cover = max(tree_cover(masks.x), 0.0) * (1.0 - smoothstep(0.75, 0.95, aux.y));
     let stand = stand_tint(textureSample(character_tex, material_sampler, uv).r + macro_n.x * 0.25);
     let dist = distance(cam, in.world);
     let far_canopy = canopy_cover * select(0.9 * smoothstep(150.0, 600.0, dist), 1.0, outside);
@@ -230,7 +231,7 @@ fn fs_main(in: VsOut) -> GOut {
     albedo *= 0.8 + 0.4 * clamp(0.5 + detail.x * 0.5 + fine.x * 0.35, 0.0, 1.0);
     // 林下：隔一段距離看，樹冠縫隙裡是林下層的暗綠，不是土色地面（近處才看得到落葉與泥土）。
     let under = canopy_cover * smoothstep(30.0, 110.0, dist) * (1.0 - far_canopy);
-    albedo = mix(albedo, CANOPY_ALBEDO * stand * 0.7, under);
+    albedo = mix(albedo, CANOPY_ALBEDO * stand * 0.5, under);
 
     // Scanned leaf litter hands over to the distant canopy material smoothly.
     // Alpha in an atlas exposes soil between leaves instead of becoming black.
@@ -274,12 +275,14 @@ fn fs_main(in: VsOut) -> GOut {
     let rough = mix(mix(mix(0.9, 0.7, rock_w), 0.35, bed_w),
         clamp(litter_properties.g * floor_params.controls.w, 0.35, 1.0), litter_cover * floor_params.controls.z);
     let spec = min(ggx_spec(n, v, l, rough, 0.04), 4.0) * clamp(dot(n_geo, v) * 4.0, 0.0, 1.0);
-    let sun_e = sun_illuminance() * cloud_transmittance(in.world) * nl * vis * smoothstep(-0.05, 0.1, geo_nl) * mix(1.0, micro_ao, 0.5);
+    // 遠景樹冠：與幾何樹 / voxel 相同的 wrap 漫射 + 葉片透光，亮度才接得上。
+    let nl_canopy = max(nl * 0.8 + 0.2, 0.0) + 0.12;
+    let sun_e = sun_illuminance() * cloud_transmittance(in.world) * mix(nl, nl_canopy, far_canopy) * vis * smoothstep(-0.05, 0.1, geo_nl) * mix(1.0, micro_ao, 0.5);
     // 樹下：天空被樹冠遮住（直射光的遮蔽由 CSM 提供）。
-    let canopy_ao = mix(1.0, 0.6, smoothstep(0.2, 0.9, masks.x)) * (1.0 - 0.5 * far_canopy) * (1.0 - 0.55 * under);
+    let canopy_ao = mix(1.0, 0.6, smoothstep(0.2, 0.9, masks.x)) * (1.0 - 0.5 * far_canopy) * (1.0 - 0.75 * under);
     let ao = clamp(cavity, 0.0, 1.0) * micro_ao * canopy_ao
         * mix(1.0, litter_properties.r, litter_cover * floor_params.controls.z);
-    let radiance = albedo / PI * sun_e + sun_e * spec * (mix(0.3, 1.0, rock_w) + bed_w * 1.5) * (1.0 - far_canopy);
+    let radiance = albedo / PI * sun_e + sun_e * spec * (mix(0.3, 1.0, rock_w) + bed_w * 1.5) * (1.0 - far_canopy) * (1.0 - smoothstep(250.0, 1200.0, dist));
     var o: GOut;
     o.direct = vec4<f32>(radiance * pre_exposure(), 1.0);
     o.albedo = vec4<f32>(albedo, ao);

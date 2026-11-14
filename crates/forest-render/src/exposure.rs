@@ -13,7 +13,7 @@ const MAPPING: u8 = 2;
 const MAPPED: u8 = 3;
 
 /// 目標平均亮度（pre-exposed 線性值；經 ACES 約為中灰）。
-pub const KEY: f32 = 0.16;
+pub const KEY: f32 = 0.21;
 pub const EV_MIN: f32 = 10.0;
 pub const EV_MAX: f32 = 16.0;
 
