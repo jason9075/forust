@@ -36,6 +36,7 @@ struct VsOut {
     @location(6) crown: vec2<f32>,   // x 相對高度，y 相對樹冠半徑
     @location(7) @interpolate(flat) layer: u32,
     @location(8) world_prev: vec3<f32>,
+    @location(9) sphere: vec3<f32>,  // 由樹冠中心指向頂點（未正規化，世界空間）
 };
 
 struct Posed {
@@ -48,6 +49,7 @@ struct Posed {
     tint: u32,
     layer: u32,
     uv: vec2<f32>,
+    sphere: vec3<f32>,
 };
 
 // 風：整株彎曲（高度平方）+ 葉片抖動（徑向權重 wr，沿法線）。回傳資產座標的位置。
@@ -122,6 +124,10 @@ fn pose(vid: u32, iid: u32, draw:u32) -> Posed {
     o.tint = inst.tint;
     o.layer = a.layer;
     o.uv = vec2<f32>(v.u, v.v);
+    // 樹冠近似成中心在 55% 高度的橢球：法線取橢球面法線（垂直方向壓扁，頂部受光面較大）。
+    let rel = rotate_z(p, inst.yaw) - vec3<f32>(0.0, 0.0, 0.55 * h);
+    let rad = max(a.crown_radius, 0.05);
+    o.sphere = vec3<f32>(rel.xy / (rad * rad), rel.z / max(0.2 * h * h, 0.01));
     return o;
 }
 
@@ -139,6 +145,7 @@ fn vs_main(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32, @
     o.crown = p.crown;
     o.layer = p.layer;
     o.world_prev = p.world_prev;
+    o.sphere = p.sphere;
     return o;
 }
 
@@ -223,7 +230,16 @@ fn shade(in: VsOut, front: bool, masked: bool) -> GOut {
     }
     let leaf = (mat.flags & MAT_LEAF) != 0u;
     let tint = vec3<f32>(f32(in.tint & 255u), f32((in.tint >> 8u) & 255u), f32((in.tint >> 16u) & 255u)) / 128.0;
-    var albedo = base.rgb * select(vec3<f32>(1.0), tint, leaf || in.layer != LAYER_TREE);
+    let crown_leaf = leaf && in.layer == LAYER_TREE;
+    var albedo = base.rgb;
+    if crown_leaf && mat.base_tex != INVALID {
+        // 喬木葉片：保留貼圖的明暗細節（相對於整張貼圖的平均），色相收斂到共用的樹冠基準色，
+        // 讓不同來源的資產、voxel 與遠景地形是同一種綠。
+        let mean = textureSampleLevel(textures[mat.base_tex], tex_sampler, vec2<f32>(0.5), 16.0).rgb * mat.base_color.rgb;
+        let detail = clamp(luminance(base.rgb) / max(luminance(mean), 0.01), 0.45, 1.8);
+        albedo = mix(base.rgb, CANOPY_ALBEDO * detail, 0.75);
+    }
+    albedo *= select(vec3<f32>(1.0), tint, leaf || in.layer != LAYER_TREE);
 
     var n_geo = normalize(in.normal);
     if !front {
@@ -244,10 +260,16 @@ fn shade(in: VsOut, front: bool, masked: bool) -> GOut {
         ao = orm.r;
         rough = clamp(orm.g * mat.roughness / 0.8, 0.3, 1.0);
     }
-    // 樹冠體積感：內側、下方的葉片受天空光較少。
+    // 樹冠體積感：葉片法線往樹冠橢球面的法線靠（整顆樹冠像一球：頂部亮、側面與底部暗）；
+    // 內側、下方的葉片受天空光較少，樹冠下半還被鄰樹擋住。
     var crown_ao = 1.0;
+    if crown_leaf {
+        let ns = normalize(in.sphere);
+        n = normalize(mix(n, ns, 0.6));
+    }
     if in.layer == LAYER_TREE {
-        crown_ao = mix(0.28, 1.0, smoothstep(0.05, 1.05, 0.55 * in.crown.x + 0.75 * in.crown.y));
+        crown_ao = mix(0.22, 1.0, smoothstep(0.05, 1.05, 0.55 * in.crown.x + 0.75 * in.crown.y));
+        crown_ao *= mix(0.45, 1.0, smoothstep(0.25, 0.9, in.crown.x));
         if !leaf {
             crown_ao *= mix(0.55, 1.0, smoothstep(0.0, 0.6, in.crown.x));
         }

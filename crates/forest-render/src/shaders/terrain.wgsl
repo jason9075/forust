@@ -20,6 +20,7 @@ struct TerrainParams {
 @group(1) @binding(6) var material_sampler: sampler;
 // (濕度, 河道, 空地, 植被坡度 / (π/2))
 @group(1) @binding(7) var aux_tex: texture_2d<f32>;
+@group(1) @binding(8) var character_tex: texture_2d<f32>;
 
 struct FloorParams { factor: vec4<f32>, controls: vec4<f32>, }
 @group(2) @binding(0) var<uniform> floor_params: FloorParams;
@@ -218,14 +219,18 @@ fn fs_main(in: VsOut) -> GOut {
     // 地形外圈（鏡像延伸、沒有樹實例）：以樹密度著上遠景樹冠色。
     // 地形外：沒有樹實例，完全以樹冠色代表；地形內遠處：填補稀疏化 LOD 之間的縫隙（地面本來就看不到）。
     let outside = in.world.x < 0.0 || in.world.y < 0.0 || in.world.x > frame.world.x || in.world.y > frame.world.x;
-    let canopy_cover = smoothstep(0.15, 0.6, masks.x);
+    let canopy_cover = tree_cover(masks.x) * (1.0 - bed_w);
+    let stand = stand_tint(textureSample(character_tex, material_sampler, uv).r + macro_n.x * 0.25);
     let dist = distance(cam, in.world);
     let far_canopy = canopy_cover * select(0.9 * smoothstep(150.0, 600.0, dist), 1.0, outside);
     // 外圈沒有真實樹冠的自遮蔽，用較暗、變化較大的顏色接近遠處實際樹冠的平均亮度。
     let proxy = proxy_at(in.world.xy);
-    let canopy_col = mix(vec3<f32>(0.035,0.100,0.014),vec3<f32>(0.055,0.135,0.022),clamp(0.5+macro_n.x*1.5 + (proxy.z-0.5)*0.4*proxy_params.grid.w,0.0,1.0));
+    let canopy_col = CANOPY_ALBEDO * stand * (0.8 + 0.3 * clamp(0.5+macro_n.x*1.5 + (proxy.z-0.5)*0.4*proxy_params.grid.w,0.0,1.0));
     albedo = mix(albedo, canopy_col * (0.65 + 0.7 * clamp(0.5 + macro_n.x + patches.x * 0.6 + detail.x * 0.3, 0.0, 1.0)), far_canopy);
     albedo *= 0.8 + 0.4 * clamp(0.5 + detail.x * 0.5 + fine.x * 0.35, 0.0, 1.0);
+    // 林下：隔一段距離看，樹冠縫隙裡是林下層的暗綠，不是土色地面（近處才看得到落葉與泥土）。
+    let under = canopy_cover * smoothstep(30.0, 110.0, dist) * (1.0 - far_canopy);
+    albedo = mix(albedo, CANOPY_ALBEDO * stand * 0.7, under);
 
     // Scanned leaf litter hands over to the distant canopy material smoothly.
     // Alpha in an atlas exposes soil between leaves instead of becoming black.
@@ -241,7 +246,7 @@ fn fs_main(in: VsOut) -> GOut {
     let litter_nm = mix(vec2<f32>(nm_b.x * 0.8 + nm_b.y * 0.6, -nm_b.x * 0.6 + nm_b.y * 0.8), nm_a, litter_a.a);
     let litter_properties = mix(textureSample(litter_orm, litter_sampler, floor_uv2).rgb,
         textureSample(litter_orm, litter_sampler, floor_uv).rgb, litter_a.a);
-    let litter_cover = floor_params.controls.x * litter_sample.a * (1.0 - far_canopy)
+    let litter_cover = floor_params.controls.x * litter_sample.a * (1.0 - far_canopy) * (1.0 - under)
         * (1.0 - smoothstep(60.0, 160.0, dist)) * (1.0 - rock_w) * (1.0 - bed_w);
     let damp = 1.0 - 0.35 * aux.x;
     albedo = mix(albedo, litter_sample.rgb * damp, litter_cover);
@@ -271,7 +276,7 @@ fn fs_main(in: VsOut) -> GOut {
     let spec = min(ggx_spec(n, v, l, rough, 0.04), 4.0) * clamp(dot(n_geo, v) * 4.0, 0.0, 1.0);
     let sun_e = sun_illuminance() * cloud_transmittance(in.world) * nl * vis * smoothstep(-0.05, 0.1, geo_nl) * mix(1.0, micro_ao, 0.5);
     // 樹下：天空被樹冠遮住（直射光的遮蔽由 CSM 提供）。
-    let canopy_ao = mix(1.0, 0.6, smoothstep(0.2, 0.9, masks.x)) * (1.0 - 0.5 * far_canopy);
+    let canopy_ao = mix(1.0, 0.6, smoothstep(0.2, 0.9, masks.x)) * (1.0 - 0.5 * far_canopy) * (1.0 - 0.55 * under);
     let ao = clamp(cavity, 0.0, 1.0) * micro_ao * canopy_ao
         * mix(1.0, litter_properties.r, litter_cover * floor_params.controls.z);
     let radiance = albedo / PI * sun_e + sun_e * spec * (mix(0.3, 1.0, rock_w) + bed_w * 1.5) * (1.0 - far_canopy);

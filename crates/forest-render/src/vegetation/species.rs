@@ -23,7 +23,7 @@ pub fn layer_config(layer: Layer) -> LayerConfig {
         Layer::Tree => LayerConfig {
             cells: 5,
             capacity: 32,
-            target_density: 0.016,
+            target_density: 0.019,
             sink: 0.15,
         },
         Layer::Understory => LayerConfig {
@@ -64,8 +64,8 @@ fn rule(a: &VegAsset) -> SpeciesGpu {
             let width = (a.bounds_max.x - a.bounds_min.x)
                 .max(a.bounds_max.y - a.bounds_min.y)
                 .max(0.5);
-            s.scale_min = (12.0 / width).clamp(0.8, 5.0);
-            s.scale_max = (16.0 / width).clamp(s.scale_min, 6.0);
+            s.scale_min = (10.5 / width).clamp(0.8, 5.0);
+            s.scale_max = (15.0 / width).clamp(s.scale_min, 6.0);
             s.clump_scale = 70.0;
         }
         ("hero", _) => {

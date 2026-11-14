@@ -87,3 +87,22 @@ fn decode_normal(e: vec2<f32>) -> vec3<f32> {
     return normalize(n);
 }
 
+
+// ---- 樹冠觀感的共用定義（散佈、幾何樹、voxel、遠景地形都用同一套，才不會在交界跳色）----
+
+// 闊葉樹冠的基準 albedo（線性）：亮度約 0.10 的黃綠。
+const CANOPY_ALBEDO: vec3<f32> = vec3<f32>(0.055, 0.130, 0.018);
+
+// 樹遮罩 → 實際樹冠覆蓋率：只有遮罩的核心（崩塌地、河床、空地中央）才露地。
+fn tree_cover(mask: f32) -> f32 {
+    return smoothstep(0.03, 0.30, mask);
+}
+
+// 林相色塊 c（0..1，幾百公尺的斑塊）→ 該片林的色調乘數：深墨綠 → 翠綠 → 新葉黃綠。
+fn stand_tint(c: f32) -> vec3<f32> {
+    let deep = vec3<f32>(0.70, 0.80, 0.82);
+    let mid = vec3<f32>(1.0, 1.0, 1.0);
+    let fresh = vec3<f32>(1.30, 1.16, 0.74);
+    let t = clamp(c, 0.0, 1.0);
+    return mix(mix(deep, mid, smoothstep(0.0, 0.5, t)), fresh, smoothstep(0.5, 1.0, t));
+}
