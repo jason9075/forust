@@ -50,6 +50,7 @@ pub struct RenderSettings {
     /// 自動曝光：開啟時 `ev100` 只當初始值，之後依 GPU 測光平滑調整。
     pub auto_exposure: bool,
     pub taa: bool,
+    pub screen_space_gi: bool,
     /// Fixed animation step for reproducible headless sequences.
     pub fixed_time_step: Option<f32>,
     /// 自動曝光補償（EV，正值＝更亮）。
@@ -70,6 +71,7 @@ impl Default for RenderSettings {
             ev100: 13.8,
             auto_exposure: true,
             taa: true,
+            screen_space_gi: true,
             fixed_time_step: None,
             exposure_compensation: 0.0,
             ground_altitude_km: 0.3,
@@ -101,7 +103,9 @@ pub struct Renderer {
     atmosphere: Atmosphere,
     tonemap: Tonemap,
     taa: crate::taa::Taa,
+    gi: crate::gi::Gi,
     terrain_gpu: Arc<TerrainGpu>,
+    terrain_feature: TerrainFeature,
     features: Vec<Box<dyn RenderFeature>>,
     pub settings: RenderSettings,
     frame_index: u64,
@@ -128,6 +132,7 @@ impl Renderer {
         let atmosphere = Atmosphere::new(&gpu, &shared, &targets, luts);
         let tonemap = Tonemap::new(&gpu, &targets);
         let taa = crate::taa::Taa::new(&gpu, &targets);
+        let gi = crate::gi::Gi::new(&gpu, &shared, &targets);
         let auto_exposure = crate::exposure::AutoExposure::new(&gpu, &targets);
         let maps = TerrainMaps::build(terrain);
         let terrain_gpu = Arc::new(TerrainGpu::new(&gpu, terrain, &maps));
@@ -146,8 +151,10 @@ impl Renderer {
             atmosphere,
             tonemap,
             taa,
+            gi,
             terrain_gpu,
-            features: vec![Box::new(terrain_feature)],
+            terrain_feature,
+            features: Vec::new(),
             settings,
             frame_index: 0,
             start: std::time::Instant::now(),
@@ -193,6 +200,8 @@ impl Renderer {
         &mut self,
         settings: crate::vegetation::VegetationSettings,
     ) -> Result<()> {
+        self.terrain_feature
+            .load_forest_floor(&self.gpu, &settings.baked_dir)?;
         let veg = crate::vegetation::VegetationFeature::new(
             &self.gpu,
             &self.shared,
@@ -215,6 +224,7 @@ impl Renderer {
     /// 各 feature 上一幀的統計。
     pub fn stats(&self) -> Vec<(String, f64)> {
         let mut out = vec![("ev100".to_owned(), self.current_ev as f64)];
+        self.terrain_feature.stats(&mut out);
         for f in &self.features {
             f.stats(&mut out);
         }
@@ -232,9 +242,11 @@ impl Renderer {
         self.targets = Targets::new(&self.gpu.device, size);
         self.atmosphere.resize(&self.gpu, &self.targets);
         self.taa = crate::taa::Taa::new(&self.gpu, &self.targets);
+        self.gi = crate::gi::Gi::new(&self.gpu, &self.shared, &self.targets);
         self.last_view = None;
         self.tonemap.resize(&self.gpu, &self.targets);
         self.auto_exposure.resize(&self.gpu, &self.targets);
+        self.terrain_feature.resize(&self.gpu, &self.targets);
         for f in &mut self.features {
             f.resize(&self.gpu, &self.targets);
         }
@@ -378,10 +390,12 @@ impl Renderer {
                 opaque_cleared: false,
             };
             self.atmosphere.compute(&mut ctx);
+            self.terrain_feature.prepare(&mut ctx);
             for f in &mut features {
                 f.prepare(&mut ctx);
             }
             for c in 0..SHADOW_CASCADES as u32 {
+                self.terrain_feature.shadow(&mut ctx, c);
                 for f in &mut features {
                     f.shadow(&mut ctx, c);
                 }
@@ -389,12 +403,15 @@ impl Renderer {
                     drop(ctx.begin_shadow("shadow:clear", c));
                 }
             }
+            self.terrain_feature.opaque(&mut ctx);
             for f in &mut features {
                 f.opaque(&mut ctx);
             }
             if !ctx.opaque_cleared {
                 drop(ctx.begin_opaque("opaque:clear"));
             }
+            self.gi
+                .record(&mut ctx, self.settings.screen_space_gi, cut, jitter);
             self.atmosphere.composite(&mut ctx);
             self.taa.record(
                 &mut ctx,

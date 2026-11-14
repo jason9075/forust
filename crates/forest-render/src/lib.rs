@@ -5,7 +5,9 @@
 pub mod atmosphere;
 pub mod camera;
 pub mod exposure;
+mod forest_floor;
 pub mod frame;
+mod gi;
 pub mod gpu;
 pub mod presets;
 pub mod renderer;
@@ -13,6 +15,7 @@ pub mod shaders;
 pub mod shadow;
 mod taa;
 pub mod terrain;
+mod textures;
 pub mod timing;
 pub mod tonemap;
 pub mod uniforms;

@@ -559,6 +559,7 @@ pub struct TerrainFeature {
     quad_indices: std::ops::Range<u32>,
     node_buffer: wgpu::Buffer,
     bind_group: wgpu::BindGroup,
+    floor: crate::forest_floor::ForestFloor,
     pipeline: wgpu::RenderPipeline,
     shadow_pipeline: wgpu::RenderPipeline,
     selection: Selection,
@@ -585,6 +586,10 @@ fn grid_indices(n: u32, extent: u32) -> Vec<u16> {
 }
 
 impl TerrainFeature {
+    pub fn load_forest_floor(&mut self, gpu: &Gpu, baked: &std::path::Path) -> anyhow::Result<()> {
+        self.floor.load(gpu, baked)
+    }
+
     pub fn new(
         gpu: &Gpu,
         shared: &Shared,
@@ -713,9 +718,14 @@ impl TerrainFeature {
         });
 
         let module = shaders::module(device, "terrain", &shaders::terrain());
+        let floor = crate::forest_floor::ForestFloor::new(gpu);
         let main_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("terrain"),
-            bind_group_layouts: &[Some(&shared.frame_layout), Some(&layout)],
+            bind_group_layouts: &[
+                Some(&shared.frame_layout),
+                Some(&layout),
+                Some(&floor.layout),
+            ],
             immediate_size: 0,
         });
         let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -776,6 +786,7 @@ impl TerrainFeature {
             quad_indices,
             node_buffer,
             bind_group,
+            floor,
             pipeline,
             shadow_pipeline,
             selection: Selection::default(),
@@ -865,6 +876,7 @@ impl RenderFeature for TerrainFeature {
         let mut pass = ctx.begin_opaque("terrain");
         pass.set_pipeline(&self.pipeline);
         pass.set_bind_group(0, &shared.frame_bind_group, &[]);
+        pass.set_bind_group(2, &self.floor.group, &[]);
         self.draw(&mut pass, 0);
     }
 }

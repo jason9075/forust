@@ -61,7 +61,7 @@ pub fn run(args: &Args) -> Result<()> {
         }
         renderer.render(&moving, &view, OUTPUT_FORMAT);
         renderer.poll_timings(true);
-        if args.motion_test
+        if (args.motion_test || args.capture_frames)
             && [
                 0,
                 (frames / 2).saturating_sub(1),

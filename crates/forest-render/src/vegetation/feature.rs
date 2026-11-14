@@ -11,7 +11,6 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering};
 
 use anyhow::{Context, Result};
-use forest_asset::MappedAsset;
 use glam::Vec3;
 use wgpu::util::DeviceExt;
 
@@ -185,81 +184,10 @@ fn init(
     })
 }
 
-/// 從 mmap 直接上傳 BC 貼圖（CPU 不保留任何解壓或複製後的 mip）。
 fn upload_textures(gpu: &Gpu, lib: &VegLibraryData) -> Result<Vec<wgpu::Texture>> {
     let mut out = Vec::with_capacity(lib.texture_count as usize);
     for a in &lib.assets {
-        let map = MappedAsset::open(&a.path).map_err(|e| anyhow::anyhow!("{}: {e}", a.id))?;
-        let view = map.view().map_err(|e| anyhow::anyhow!("{}: {e}", a.id))?;
-        let err = |e: forest_asset::AssetError| anyhow::anyhow!("{}: {e}", a.id);
-        let mats = view.materials().map_err(err)?;
-        let mips = view.mips().map_err(err)?;
-        for (ti, t) in view.textures().map_err(err)?.iter().enumerate() {
-            let ti = ti as u32;
-            let srgb = mats.iter().any(|m| m.base_color_texture == ti);
-            let format = match t.format {
-                forest_asset::TEXTURE_BC5_RG => wgpu::TextureFormat::Bc5RgUnorm,
-                forest_asset::TEXTURE_BC7_ORM => wgpu::TextureFormat::Bc7RgbaUnorm,
-                forest_asset::TEXTURE_BC7_RGBA if srgb => wgpu::TextureFormat::Bc7RgbaUnormSrgb,
-                forest_asset::TEXTURE_BC7_RGBA => wgpu::TextureFormat::Bc7RgbaUnorm,
-                forest_asset::TEXTURE_BC4_R => wgpu::TextureFormat::Bc4RUnorm,
-                f => anyhow::bail!("{}: 不支援的貼圖格式 {f}", a.id),
-            };
-            // BC 需要 4 的倍數：不是的（例如 1×1 的預設貼圖）補成 4 的倍數、只用第 0 級。
-            let aligned = t.width % 4 == 0 && t.height % 4 == 0;
-            let mip_count = if aligned { t.mip_count } else { 1 };
-            let tex = gpu.device.create_texture(&wgpu::TextureDescriptor {
-                label: Some(&a.id),
-                size: wgpu::Extent3d {
-                    width: t.width.next_multiple_of(4),
-                    height: t.height.next_multiple_of(4),
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: mip_count,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format,
-                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-                view_formats: &[],
-            });
-            let block_bytes = format.block_copy_size(None).unwrap_or(16);
-            for (level, mip) in mips[t.first_mip as usize..(t.first_mip + mip_count) as usize]
-                .iter()
-                .enumerate()
-            {
-                let bytes = view.mip_bytes(mip).map_err(err)?;
-                let bw = mip.width.div_ceil(4);
-                let bh = mip.height.div_ceil(4);
-                anyhow::ensure!(
-                    bytes.len() as u64 >= (bw * bh * block_bytes) as u64,
-                    "{}: mip {level} 資料不足",
-                    a.id
-                );
-                gpu.queue.write_texture(
-                    wgpu::TexelCopyTextureInfo {
-                        texture: &tex,
-                        mip_level: level as u32,
-                        origin: wgpu::Origin3d::ZERO,
-                        aspect: wgpu::TextureAspect::All,
-                    },
-                    &bytes[..(bw * bh * block_bytes) as usize],
-                    wgpu::TexelCopyBufferLayout {
-                        offset: 0,
-                        bytes_per_row: Some(bw * block_bytes),
-                        rows_per_image: Some(bh),
-                    },
-                    wgpu::Extent3d {
-                        width: bw * 4,
-                        height: bh * 4,
-                        depth_or_array_layers: 1,
-                    },
-                );
-            }
-            out.push(tex);
-        }
-        // 每個資產送出一次，讓 wgpu 釋放 staging 記憶體。
-        gpu.queue.submit([]);
-        let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
+        out.extend(crate::textures::upload(gpu, &a.path)?);
     }
     Ok(out)
 }

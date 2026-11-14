@@ -7,7 +7,9 @@ atmosphere-luts（compute：sky-view / aerial perspective LUT、天空 SH）
 → features.prepare（compute / 上傳；地形 CDLOD 選擇；植被散佈與剔除）
 → shadow：每個 cascade 依序呼叫 features.shadow(c)
 → opaque：features.opaque（寫 HDR + 深度）
+→ gi:prep / trace / temporal / resolve（半解析度 AO/SSIL、接觸陰影；環境光只合成一次）
 → sky+atmosphere（全螢幕：天空、aerial perspective、高度霧）
+→ taa（compute：風動畫 motion vector、YCoCg variance clipping、曝光補償；resolved HDR）
 → auto-exposure（GPU 測光，非同步讀回後逐幀調整 EV100）
 → tonemap（ACES → sRGB 輸出，sRGB 空間 ±1 LSB 抖動）
 ```
@@ -98,6 +100,8 @@ Shadow pass 的 `@group(0)`：binding 0、1 同上，7 = `CascadeIndex`。
 `forest-app --headless --camera <ground|mid|aerial> --size 2560x1440 --frames N --out out/x.png --timings out/x.json`
 
 植被：`--baked DIR --manifest TOML`（預設 `baked/`、`assets/forest.toml`）、`--no-hiz`、`--no-veg`、`--lod-px N`、`--yaw/--pitch`（覆寫相機方向）。
+`--no-gi` 停用 AO/SSIL/contact shadow，保留相同的延遲天空環境光，供成對比較。地形會從指定 baked 目錄讀 `dead_leaves_01.fasset` 的 BC base color/normal/ORM；缺少時保留程序化林床。
+TAA 預設開啟，`--no-taa` 可做固定時間對照。`--capture-frames --frames 60` 儲存靜止相機的 000/029/030/058/059；`--motion-test` 使用相同輸出影格，沿相機右方移動 3 m、前方 0.5 m。Headless 風動畫固定 1/60 s 每幀。
 載入資產的執行檔與測試一律用 `tools/capped GB -- …` 執行。
 
 ### v2 hero 與地形適配（p2）

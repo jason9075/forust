@@ -65,6 +65,10 @@ pub fn veg_draw(texture_count: u32) -> String {
     .replace("TEXTURE_COUNT", &texture_count.max(1).to_string())
 }
 
+pub fn gi() -> String {
+    [FRAME_PRELUDE, include_str!("shaders/gi.wgsl")].concat()
+}
+
 pub fn exposure() -> String {
     include_str!("shaders/exposure.wgsl").to_owned()
 }
@@ -130,6 +134,7 @@ mod tests {
         validate("tonemap", &super::tonemap());
         validate("exposure", &super::exposure());
         validate("taa", &super::taa());
+        validate("gi", &super::gi());
         validate("veg_scatter", &super::veg_scatter());
         validate("veg_cull", &super::veg_cull());
         validate("veg_hiz", &super::veg_hiz());

@@ -250,8 +250,7 @@ fn shade(in: VsOut, front: bool, masked: bool) -> GOut {
     let vis = sun_shadow(in.world, n_geo);
     let sun = sun_illuminance();
     let nl = max(dot(n, l), 0.0);
-    // TODO(T5 GI)：GI resolve 接上後，環境光改由延遲 pass 加（G-buffer 已寫入 albedo / 天空可見度）。
-    var radiance = albedo / PI * (sun * nl * vis + sky_irradiance(n) * ao * crown_ao);
+    var radiance = albedo / PI * (sun * nl * vis);
     radiance += sun * nl * vis * ggx(n, v, l, rough) * select(0.25, 0.5, leaf);
     if leaf {
         // 次表面透光：光從葉背進入；正對太陽逆光時更亮（前向散射）。

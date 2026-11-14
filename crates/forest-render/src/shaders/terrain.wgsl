@@ -21,6 +21,13 @@ struct TerrainParams {
 // (濕度, 河道, 空地, 植被坡度 / (π/2))
 @group(1) @binding(7) var aux_tex: texture_2d<f32>;
 
+struct FloorParams { factor: vec4<f32>, controls: vec4<f32>, }
+@group(2) @binding(0) var<uniform> floor_params: FloorParams;
+@group(2) @binding(1) var litter_color: texture_2d<f32>;
+@group(2) @binding(2) var litter_normal: texture_2d<f32>;
+@group(2) @binding(3) var litter_orm: texture_2d<f32>;
+@group(2) @binding(4) var litter_sampler: sampler;
+
 fn terrain_uv(xy: vec2<f32>) -> vec2<f32> {
     return (xy / tp.grid.w + 0.5) / tp.grid.z;
 }
@@ -200,12 +207,35 @@ fn fs_main(in: VsOut) -> GOut {
     albedo = mix(albedo, canopy_col * (0.65 + 0.7 * clamp(0.5 + macro_n.x + patches.x * 0.6 + detail.x * 0.3, 0.0, 1.0)), far_canopy);
     albedo *= 0.8 + 0.4 * clamp(0.5 + detail.x * 0.5 + fine.x * 0.35, 0.0, 1.0);
 
+    // Scanned leaf litter hands over to the distant canopy material smoothly.
+    // Alpha in an atlas exposes soil between leaves instead of becoming black.
+    let floor_uv = in.world.xy / 0.65;
+    let floor_uv2 = vec2<f32>(floor_uv.x * 0.68 - floor_uv.y * 0.51,
+        floor_uv.x * 0.51 + floor_uv.y * 0.68) + vec2<f32>(7.37, 19.13);
+    let litter_a = textureSample(litter_color, litter_sampler, floor_uv) * floor_params.factor;
+    let litter_b = textureSample(litter_color, litter_sampler, floor_uv2) * floor_params.factor;
+    let coverage = litter_a.a + litter_b.a * (1.0 - litter_a.a);
+    let litter_sample = vec4<f32>((litter_a.rgb * litter_a.a + litter_b.rgb * litter_b.a * (1.0 - litter_a.a)) / max(coverage, 1e-4), coverage);
+    let nm_a = textureSample(litter_normal, litter_sampler, floor_uv).rg * 2.0 - 1.0;
+    let nm_b = textureSample(litter_normal, litter_sampler, floor_uv2).rg * 2.0 - 1.0;
+    let litter_nm = mix(vec2<f32>(nm_b.x * 0.8 + nm_b.y * 0.6, -nm_b.x * 0.6 + nm_b.y * 0.8), nm_a, litter_a.a);
+    let litter_properties = mix(textureSample(litter_orm, litter_sampler, floor_uv2).rgb,
+        textureSample(litter_orm, litter_sampler, floor_uv).rgb, litter_a.a);
+    let litter_cover = floor_params.controls.x * litter_sample.a * (1.0 - far_canopy)
+        * (1.0 - smoothstep(60.0, 160.0, dist)) * (1.0 - rock_w) * (1.0 - bed_w);
+    let damp = 1.0 - 0.35 * aux.x;
+    albedo = mix(albedo, litter_sample.rgb * damp, litter_cover);
+
     // 細節法線：高度場 bump（岩石最強），加上細尺度的凹凸。
     let bump = mix(0.22, 0.4, rock_w) + dirt_w * 0.08;
     let grad = detail.yz * bump + fine.yz * 0.05;
     let crown = fbm(in.world.xy, 1.0/10.0, 2, footprint);
     let crown_grad = crown.yz * 3.0;
-    let n = normalize(n_geo + vec3<f32>(-mix(grad,crown_grad,far_canopy),0.0));
+    let base_n = normalize(n_geo + vec3<f32>(-mix(grad,crown_grad,far_canopy),0.0));
+    let tangent = normalize(vec3<f32>(1.0, 0.0, 0.0) - base_n * base_n.x);
+    let bitangent = cross(base_n, tangent);
+    let n = normalize(base_n + (tangent * litter_nm.x + bitangent * litter_nm.y)
+        * litter_cover * floor_params.controls.y * 0.6);
     // 細節凹處的遮蔽（便宜的 micro AO）。
     let micro_ao = clamp(0.8 + detail.x * 0.35 + fine.x * 0.15, 0.45, 1.0);
 
@@ -216,14 +246,15 @@ fn fs_main(in: VsOut) -> GOut {
     if geo_nl > 0.0 {
         vis = sun_shadow(in.world, n_geo);
     }
-    let rough = mix(mix(0.9, 0.7, rock_w), 0.35, bed_w);
+    let rough = mix(mix(mix(0.9, 0.7, rock_w), 0.35, bed_w),
+        clamp(litter_properties.g * floor_params.controls.w, 0.35, 1.0), litter_cover * floor_params.controls.z);
     let spec = min(ggx_spec(n, v, l, rough, 0.04), 4.0) * clamp(dot(n_geo, v) * 4.0, 0.0, 1.0);
     let sun_e = sun_illuminance() * nl * vis * smoothstep(-0.05, 0.1, geo_nl) * mix(1.0, micro_ao, 0.5);
     // 樹下：天空被樹冠遮住（直射光的遮蔽由 CSM 提供）。
     let canopy_ao = mix(1.0, 0.6, smoothstep(0.2, 0.9, masks.x)) * (1.0 - 0.5 * far_canopy);
-    let ao = clamp(cavity, 0.0, 1.0) * micro_ao * canopy_ao;
-    // TODO(T5 GI)：環境光之後移到延遲 GI resolve。
-    let radiance = albedo / PI * (sun_e + sky_irradiance(n) * ao) + sun_e * spec * (mix(0.3, 1.0, rock_w) + bed_w * 1.5) * (1.0 - far_canopy);
+    let ao = clamp(cavity, 0.0, 1.0) * micro_ao * canopy_ao
+        * mix(1.0, litter_properties.r, litter_cover * floor_params.controls.z);
+    let radiance = albedo / PI * sun_e + sun_e * spec * (mix(0.3, 1.0, rock_w) + bed_w * 1.5) * (1.0 - far_canopy);
     var o: GOut;
     o.direct = vec4<f32>(radiance * pre_exposure(), 1.0);
     o.albedo = vec4<f32>(albedo, ao);

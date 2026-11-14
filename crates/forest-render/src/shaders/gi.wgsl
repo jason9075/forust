@@ -8,6 +8,7 @@ struct GiParams {
     trace: vec4<f32>,       // x 半徑（m），y 厚度（m），z 強度（SSIL），w 啟用 AO
     contact: vec4<f32>,     // x 長度（m），y 厚度（m），z 啟用，w 步數
     misc: vec4<f32>,        // x 歷史重置，y 時間混合，z 天空可見度下限，w 未用
+    jitter: vec4<f32>,      // xy current UV jitter, zw previous UV jitter
 };
 
 @group(1) @binding(0) var<uniform> gp: GiParams;
@@ -69,7 +70,7 @@ fn prep(@builtin(global_invocation_id) gid: vec3<u32>) {
     var rad = vec4<f32>(0.0);
     if bd > 0.0 {
         let nm = textureLoad(normal_full, best, 0);
-        geo = vec4<f32>(view_z_from_depth(bd), nm.xy, 0.0);
+        geo = vec4<f32>(view_z_from_depth(bd), nm.xy, f32((best.x & 1) + 2 * (best.y & 1)));
         // 光源輻射：直接光 + 約略的天空漫射（給多次彈跳一點能量）。
         let alb = textureLoad(albedo_full, best, 0);
         let n = decode_normal(nm.xy);
@@ -83,14 +84,17 @@ const SLICES: u32 = 2u;
 const STEPS: u32 = 6u;
 const HALF_PI: f32 = 1.5707963;
 
+// The half-resolution geometry stores which of its 2x2 pixels was selected.
+fn half_uv(px: vec2<i32>, geo: vec4<f32>) -> vec2<f32> {
+    let offset = vec2<i32>(i32(geo.w) & 1, i32(geo.w) >> 1);
+    return (vec2<f32>(px * 2 + offset) + 0.5) * frame.resolution.zw;
+}
 fn sector_bits(lo: f32, hi: f32) -> u32 {
-    let start = u32(clamp(lo, 0.0, 1.0) * 32.0);
-    let count = u32(ceil(clamp(hi - lo, 0.0, 1.0) * 32.0));
-    if count == 0u {
-        return 0u;
-    }
-    let m = select(0xffffffffu >> (32u - count), 0xffffffffu, count >= 32u);
-    return m << min(start, 31u);
+    let start = u32(floor(clamp(lo, 0.0, 1.0) * 32.0));
+    let end = u32(ceil(clamp(hi, 0.0, 1.0) * 32.0));
+    if end <= start { return 0u; }
+    let count = end - start;
+    return (0xffffffffu >> (32u - count)) << start;
 }
 
 // ---- trace：每像素 2 個 slice × 2 側 × 6 步 ----
@@ -108,7 +112,7 @@ fn trace(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
     let vz = geo.x;
     let n = decode_normal(geo.yz);
-    let uv = (vec2<f32>(px) + 0.5) * gp.half_size.zw;
+    let uv = half_uv(px, geo);
     let p = pos_from(uv, vz);
     let cam = frame.camera_pos.xyz;
     let v = normalize(cam - p);
@@ -152,7 +156,7 @@ fn trace(@builtin(global_invocation_id) gid: vec3<u32>) {
                 if sg.x <= 0.0 {
                     continue;
                 }
-                let suv = (vec2<f32>(sp) + 0.5) * gp.half_size.zw;
+                let suv = half_uv(sp, sg);
                 let sq = pos_from(suv, sg.x);
                 let d = sq - p;
                 let dist = length(d);
@@ -180,7 +184,7 @@ fn trace(@builtin(global_invocation_id) gid: vec3<u32>) {
     vis /= f32(SLICES);
     // 均勻輻射半球的估計值 Σ frac·cos = 2/π，換成輻照度乘 π²/2；存成未曝光的單位。
     let e = light / f32(SLICES) * (PI * PI * 0.5) / pre_exposure();
-    textureStore(out_trace, px, vec4<f32>(e, vis));
+    textureStore(out_trace, px, vec4<f32>(clamp(e, vec3<f32>(0.0), vec3<f32>(60000.0)), vis));
 }
 
 // ---- temporal：3×3 深度感知空間濾波 + 重投影歷史混合 ----
@@ -192,35 +196,40 @@ fn temporal(@builtin(global_invocation_id) gid: vec3<u32>) {
         return;
     }
     let geo = textureLoad(geo_tex, px, 0);
-    textureStore(out_geo, px, geo);
     if geo.x <= 0.0 {
         textureStore(out_accum, px, vec4<f32>(0.0, 0.0, 0.0, 1.0));
         return;
     }
     let vz = geo.x;
     var sum = vec4<f32>(0.0);
+    var low = vec4<f32>(1e20);
+    var high = vec4<f32>(-1e20);
     var wsum = 0.0;
     for (var y = -1; y <= 1; y++) {
         for (var x = -1; x <= 1; x++) {
             let q = clamp(px + vec2<i32>(x, y), vec2<i32>(0), hs - 1);
             let g = textureLoad(geo_tex, q, 0).x;
             let w = select(0.0, exp(-abs(g - vz) / (0.03 * vz)), g > 0.0) * select(0.6, 1.0, x == 0 && y == 0);
-            sum += textureLoad(trace_tex, q, 0) * w;
+            let sample = textureLoad(trace_tex, q, 0);
+            sum += sample * w;
+            if w > 0.01 { low = min(low, sample); high = max(high, sample); }
             wsum += w;
         }
     }
     let cur = sum / max(wsum, 1e-4);
     let full = vec2<i32>(textureDimensions(normal_full));
-    let mv = textureLoad(normal_full, min(px * 2, full - 1), 0).zw;
-    let uv = (vec2<f32>(px) + 0.5) * gp.half_size.zw;
-    let puv = uv + mv;
+    let selected = px * 2 + vec2<i32>(i32(geo.w) & 1, i32(geo.w) >> 1);
+    let mv = textureLoad(normal_full, min(selected, full - 1), 0).zw;
+    let uv = half_uv(px, geo);
+    let puv = uv + mv + gp.jitter.zw - gp.jitter.xy;
+    let previous_clip = frame.prev_view_proj * vec4<f32>(pos_from(uv, vz), 1.0);
     var alpha = 1.0;
     var hist = cur;
     if gp.misc.x < 0.5 && all(puv > vec2<f32>(0.0)) && all(puv < vec2<f32>(1.0)) {
         let pp = vec2<i32>(puv * gp.half_size.xy);
         let pz = textureLoad(geo_prev_tex, pp, 0).x;
-        if pz > 0.0 && abs(pz - vz) < 0.08 * vz {
-            hist = textureSampleLevel(hist_tex, linear_clamp, puv, 0.0);
+        if pz > 0.0 && previous_clip.w > 0.0 && abs(pz - previous_clip.w) < max(0.1, 0.02 * previous_clip.w) {
+            hist = clamp(textureSampleLevel(hist_tex, linear_clamp, puv, 0.0), low, high);
             alpha = gp.misc.y;
         }
     }
@@ -299,6 +308,9 @@ fn fs_resolve(in: VsOut) -> @location(0) vec4<f32> {
     let alb = textureLoad(albedo_full, px, 0);
     let nm = textureLoad(normal_full, px, 0);
     let n = decode_normal(nm.xy);
+    if gp.trace.w < 0.5 {
+        return vec4<f32>(alb.rgb / PI * sky_irradiance(n) * max(alb.a, gp.misc.z) * pre_exposure(), 1.0);
+    }
     // 深度感知雙線性上採樣。
     let hp = in.pos.xy * 0.5 - 0.5;
     let base = vec2<i32>(floor(hp));
