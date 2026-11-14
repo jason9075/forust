@@ -16,7 +16,12 @@ pub struct TerrainParams {
 
 impl Default for TerrainParams {
     fn default() -> Self {
-        Self { seed: 1, size: 2048, meters_per_texel: 1.0, relief_m: 220.0 }
+        Self {
+            seed: 1,
+            size: 2048,
+            meters_per_texel: 1.0,
+            relief_m: 220.0,
+        }
     }
 }
 
@@ -30,6 +35,21 @@ pub struct Terrain {
     /// 散佈遮罩，每個 texel 四個 0..=255 的密度：
     /// `[樹, 灌木/蕨類, 草/地被, 裸岩或水邊（不長植被）]`。
     pub scatter_masks: Vec<[u8; 4]>,
+    /// Surface normals in Z-up world space, unit length.
+    pub normals: Vec<[f32; 3]>,
+    /// Slope angle in radians, 0..=pi/2.
+    pub slopes: Vec<f32>,
+    /// Relative drainage moisture, 0..=1, spatially filtered over ~10 m.
+    /// Artificially filled flats are capped before filtering; not water depth.
+    pub moisture: Vec<f32>,
+    /// Channel exposure, 0..=1; one denotes the river bed.
+    pub channels: Vec<f32>,
+    /// Smooth clearing openness, 0 (forest) to 1 (clearing). About 15% of
+    /// texels exceed 0.5, independent of slope/channel vegetation exclusions.
+    pub clearing_openness: Vec<f32>,
+    /// Vegetation-scale slope in radians, from heights filtered over ~12 m.
+    /// Geometric `slopes` and rendering normals retain their original detail.
+    pub vegetation_slopes: Vec<f32>,
 }
 
 impl Terrain {
@@ -56,38 +76,725 @@ impl Terrain {
     }
 }
 
-/// 生成地形。目前是佔位實作（平滑起伏、全域均勻遮罩），API 是穩定契約。
-pub fn generate(params: &TerrainParams) -> Terrain {
-    let n = params.size as usize;
-    let mut heights = vec![0.0f32; n * n];
-    let s = params.meters_per_texel;
-    let phase = params.seed as f32 * 0.37;
+// Integer hash avoids platform RNG state and parallel reduction ordering.
+fn hash(x: i32, y: i32, seed: u32) -> f32 {
+    let mut h = (x as u32).wrapping_mul(374761393) ^ (y as u32).wrapping_mul(668265263) ^ seed;
+    h = (h ^ (h >> 13)).wrapping_mul(1274126177);
+    h = (h ^ (h >> 16)).wrapping_mul(2246822519);
+    ((h ^ (h >> 13)) >> 8) as f32 / 16777215.0
+}
+
+// Quintic gradient noise, rotated between octaves: no value-noise plateaus.
+fn noise(x: f32, y: f32, seed: u32) -> f32 {
+    let (ix, iy) = (x.floor() as i32, y.floor() as i32);
+    let (u, v) = (x - x.floor(), y - y.floor());
+    let fade = |t: f32| t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
+    let dot = |xx, yy, dx, dy| {
+        let k = (hash(xx, yy, seed) * 8.0) as usize % 8;
+        let (gx, gy) = [
+            (1.0, 0.0),
+            (-1.0, 0.0),
+            (0.0, 1.0),
+            (0.0, -1.0),
+            (0.707, 0.707),
+            (-0.707, 0.707),
+            (0.707, -0.707),
+            (-0.707, -0.707),
+        ][k];
+        gx * dx + gy * dy
+    };
+    let a = dot(ix, iy, u, v) * (1.0 - fade(u)) + dot(ix + 1, iy, u - 1.0, v) * fade(u);
+    let b = dot(ix, iy + 1, u, v - 1.0) * (1.0 - fade(u))
+        + dot(ix + 1, iy + 1, u - 1.0, v - 1.0) * fade(u);
+    0.5 + 0.8 * (a * (1.0 - fade(v)) + b * fade(v))
+}
+
+fn fbm(mut x: f32, mut y: f32, seed: u32, octaves: u32) -> f32 {
+    let mut sum = 0.0;
+    let mut amplitude = 0.5;
+    for k in 0..octaves {
+        sum += amplitude * (noise(x, y, seed.wrapping_add(k * 101)) - 0.5) * 2.0;
+        (x, y) = (1.62 * x - 1.28 * y + 13.7, 1.28 * x + 1.62 * y + 9.2);
+        amplitude *= 0.5;
+    }
+    sum
+}
+
+fn smooth(a: f32, b: f32, x: f32) -> f32 {
+    let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+fn sample(a: &[f32], n: usize, x: f32, y: f32) -> f32 {
+    let (x, y) = (x.clamp(0.0, (n - 1) as f32), y.clamp(0.0, (n - 1) as f32));
+    let (ix, iy) = (x as usize, y as usize);
+    let (jx, jy) = ((ix + 1).min(n - 1), (iy + 1).min(n - 1));
+    let (u, v) = (x - ix as f32, y - iy as f32);
+    (a[iy * n + ix] * (1.0 - u) + a[iy * n + jx] * u) * (1.0 - v)
+        + (a[jy * n + ix] * (1.0 - u) + a[jy * n + jx] * u) * v
+}
+
+const NEIGHBORS: [(isize, isize, f32); 8] = [
+    (-1, -1, std::f32::consts::FRAC_1_SQRT_2),
+    (0, -1, 1.0),
+    (1, -1, std::f32::consts::FRAC_1_SQRT_2),
+    (-1, 0, 1.0),
+    (1, 0, 1.0),
+    (-1, 1, std::f32::consts::FRAC_1_SQRT_2),
+    (0, 1, 1.0),
+    (1, 1, std::f32::consts::FRAC_1_SQRT_2),
+];
+
+struct Drainage {
+    filled: Vec<f32>,
+    flow: Vec<f32>,
+    order: Vec<usize>,
+}
+
+// Priority-flood with a FIFO pit queue. Monotonic one-ULP slopes drain flats;
+// deterministic index tie breaks keep both filling and accumulation repeatable.
+fn elevation_key(value: f32) -> u32 {
+    let bits = value.to_bits();
+    if bits & 0x8000_0000 != 0 {
+        !bits
+    } else {
+        bits ^ 0x8000_0000
+    }
+}
+
+fn drainage(h: &[f32], n: usize) -> Drainage {
+    use std::cmp::Reverse;
+    use std::collections::{BinaryHeap, VecDeque};
+    let mut filled = h.to_vec();
+    let mut visited = vec![false; h.len()];
+    let mut heap = BinaryHeap::new();
     for y in 0..n {
         for x in 0..n {
-            let (wx, wy) = (x as f32 * s, y as f32 * s);
-            let h = (wx * 0.004 + phase).sin() * (wy * 0.003).cos() * 0.5
-                + (wx * 0.013).sin() * (wy * 0.011 + phase).sin() * 0.15;
-            heights[y * n + x] = (h * 0.5 + 0.5) * params.relief_m;
+            if x == 0 || y == 0 || x == n - 1 || y == n - 1 {
+                let i = y * n + x;
+                visited[i] = true;
+                heap.push(Reverse((elevation_key(filled[i]), i)));
+            }
         }
     }
-    Terrain {
-        size: params.size,
-        meters_per_texel: s,
-        heights,
-        scatter_masks: vec![[160, 120, 220, 0]; n * n],
+    let mut queue = VecDeque::new();
+    let mut order = Vec::with_capacity(h.len());
+    while !heap.is_empty() || !queue.is_empty() {
+        let i = if let Some(i) = queue.pop_front() {
+            i
+        } else {
+            heap.pop().unwrap().0.1
+        };
+        order.push(i);
+        let (x, y) = ((i % n) as isize, (i / n) as isize);
+        for (dx, dy, _) in NEIGHBORS {
+            let (xx, yy) = (x + dx, y + dy);
+            if xx < 0 || yy < 0 || xx >= n as isize || yy >= n as isize {
+                continue;
+            }
+            let j = yy as usize * n + xx as usize;
+            if visited[j] {
+                continue;
+            }
+            visited[j] = true;
+            if filled[j] <= filled[i] {
+                filled[j] = filled[i].next_up();
+                queue.push_back(j);
+            } else {
+                heap.push(Reverse((elevation_key(filled[j]), j)));
+            }
+        }
     }
+    // Pit FIFO elevations can overtake a neighboring heap cell by a few ULPs.
+    // Sorting makes the MFD DAG explicit, including these filled-flat cells.
+    order.sort_unstable_by(|&a, &b| filled[b].total_cmp(&filled[a]).then(a.cmp(&b)));
+    let mut flow = vec![1.0; h.len()];
+    for &i in &order {
+        let (x, y) = (i % n, i / n);
+        if x == 0 || y == 0 || x == n - 1 || y == n - 1 {
+            continue;
+        }
+        let mut weights = [0.0; 8];
+        let mut total = 0.0;
+        for (k, (dx, dy, distance)) in NEIGHBORS.iter().enumerate() {
+            let j = (y as isize + dy) as usize * n + (x as isize + dx) as usize;
+            let slope = ((filled[i] - filled[j]) * distance).max(0.0);
+            // MFD exponent 1.25, avoiding a single winning grid direction.
+            weights[k] = slope * slope.sqrt().sqrt();
+            total += weights[k];
+        }
+        if total > 0.0 {
+            for (k, (dx, dy, _)) in NEIGHBORS.iter().enumerate() {
+                let j = (y as isize + dy) as usize * n + (x as isize + dx) as usize;
+                flow[j] += flow[i] * (weights[k] / total);
+            }
+        }
+    }
+    Drainage {
+        filled,
+        flow,
+        order,
+    }
+}
+
+fn blur(layer: &mut [f32], n: usize, rounds: usize) {
+    for _ in 0..rounds {
+        let old = layer.to_vec();
+        for y in 0..n {
+            for x in 0..n {
+                let i = y * n + x;
+                let mut sum = old[i] * 4.0;
+                let mut weight = 4.0;
+                for (dx, dy, _) in NEIGHBORS {
+                    let (xx, yy) = (x as isize + dx, y as isize + dy);
+                    if xx >= 0 && yy >= 0 && xx < n as isize && yy < n as isize {
+                        sum += old[yy as usize * n + xx as usize];
+                        weight += 1.0;
+                    }
+                }
+                layer[i] = sum / weight;
+            }
+        }
+    }
+}
+
+// Separable box filter with normalized, truncated footprints at the boundary.
+// Sliding sums are f64 to avoid drift creating directional density bands.
+fn spatial_blur(values: &mut [f32], n: usize, radius: usize, rounds: usize) {
+    let radius = radius.min(n.saturating_sub(1));
+    if radius == 0 {
+        return;
+    }
+    let mut temp = vec![0.0; values.len()];
+    for _ in 0..rounds {
+        for y in 0..n {
+            let mut sum: f64 = values[y * n..y * n + radius + 1]
+                .iter()
+                .map(|&v| v as f64)
+                .sum();
+            for x in 0..n {
+                temp[y * n + x] =
+                    (sum / ((x + radius).min(n - 1) - x.saturating_sub(radius) + 1) as f64) as f32;
+                if x >= radius {
+                    sum -= values[y * n + x - radius] as f64;
+                }
+                if x + radius + 1 < n {
+                    sum += values[y * n + x + radius + 1] as f64;
+                }
+            }
+        }
+        for x in 0..n {
+            let mut sum: f64 = (0..=radius).map(|y| temp[y * n + x] as f64).sum();
+            for y in 0..n {
+                values[y * n + x] =
+                    (sum / ((y + radius).min(n - 1) - y.saturating_sub(radius) + 1) as f64) as f32;
+                if y >= radius {
+                    sum -= temp[(y - radius) * n + x] as f64;
+                }
+                if y + radius + 1 < n {
+                    sum += temp[(y + radius + 1) * n + x] as f64;
+                }
+            }
+        }
+    }
+}
+
+fn moisture_layer(h: &[f32], d: &Drainage, n: usize, cell: f32) -> Vec<f32> {
+    let mut wet: Vec<_> = d
+        .flow
+        .iter()
+        .zip(h)
+        .zip(&d.filled)
+        .map(|((&area, &bed), &filled)| {
+            let raw = smooth(0.0, 10.0, (area * cell * cell).ln());
+            // Filled flats encode an artificial routing surface, not a measured wet
+            // fan. Cap that contribution before spatial filtering, retaining rivers
+            // on the actual bed and damp valley bottoms without saturated polygons.
+            let artificial = smooth(0.002, 0.04, (filled - bed).max(0.0));
+            raw + (raw.min(0.48) - raw) * artificial
+        })
+        .collect();
+    spatial_blur(&mut wet, n, (5.0 / cell).ceil() as usize, 2);
+    wet
+}
+
+fn clearings(n: usize, seed: u32) -> Vec<f32> {
+    let mut field = Vec::with_capacity(n * n);
+    let mut histogram = [0usize; 4096];
+    for y in 0..n {
+        for x in 0..n {
+            let (u, v) = (x as f32 / n as f32, y as f32 / n as f32);
+            let wx = u + 0.08 * fbm(u * 4.3 + 2.8, v * 4.3 + 8.1, seed.wrapping_add(302), 3);
+            let wy = v + 0.08 * fbm(u * 4.3 + 9.3, v * 4.3 + 3.5, seed.wrapping_add(401), 3);
+            let patch = fbm(wx * 5.0 + 3.2, wy * 5.0 + 7.1, seed.wrapping_add(99), 4);
+            let width = 0.25 + 0.20 * noise(wx * 11.0, wy * 11.0, seed.wrapping_add(789));
+            let value = patch / width;
+            field.push(value);
+            histogram[((value + 4.0) * 511.0).clamp(0.0, 4095.0) as usize] += 1;
+        }
+    }
+    let mut count = 0;
+    let threshold = histogram
+        .iter()
+        .position(|amount| {
+            count += amount;
+            count >= ((n * n) as f32 * 0.15).ceil() as usize
+        })
+        .unwrap_or(4095) as f32
+        / 511.0
+        - 4.0;
+    for value in &mut field {
+        *value = 1.0 - smooth(threshold - 1.1, threshold + 1.1, *value);
+    }
+    field
+}
+
+/// Generate mountain ridges and a meandering valley. Hydrology uses priority-flood
+/// depression filling, MFD accumulation and four stream-power/talus iterations at
+/// 1024² core plus a 16-cell halo for the default terrain (native core
+/// resolution for smaller inputs). The halo keeps outlet and derivative boundary
+/// conditions outside the visible terrain.
+/// No domain deformation is applied after solving the drainage network.
+/// Panics for zero size, nonpositive/nonfinite texel spacing or negative relief.
+pub fn generate(params: &TerrainParams) -> Terrain {
+    assert!(
+        params.size > 0
+            && params.meters_per_texel.is_finite()
+            && params.meters_per_texel > 0.0
+            && params.relief_m.is_finite()
+            && params.relief_m >= 0.0
+    );
+    let n = params.size as usize;
+    let halo = if n > 1 { 16 } else { 0 };
+    let core = n.min(1024);
+    let c = core + 2 * halo;
+    let seed = params.seed;
+    let mut h = vec![0.0; c * c];
+    for y in 0..c {
+        for x in 0..c {
+            let (u, v) = (
+                (x as f32 - halo as f32) / (core - 1).max(1) as f32,
+                (y as f32 - halo as f32) / (core - 1).max(1) as f32,
+            );
+            let wx = u + 0.09 * fbm(u * 3.1 + 4.2, v * 3.1 + 2.7, seed, 3);
+            let wy = v + 0.09 * fbm(u * 3.1 + 7.1, v * 3.1 + 5.3, seed.wrapping_add(11), 3);
+            let center = 0.49 + 0.14 * (wy * 6.4 + 0.5).sin() + 0.035 * (wy * 15.0).sin();
+            let distance = (wx - center).abs();
+            // Narrow alluvial floor transitions into steep V walls and dissected spurs.
+            let valley = 1.0 - (-((distance / 0.24).powf(1.4))).exp();
+            let spurs = fbm(wx * 8.0 + 3.7, wy * 8.0 + 7.4, seed.wrapping_add(27), 5);
+            let ridge = (1.0
+                - (2.0 * noise(wx * 4.0 + 4.3, wy * 4.0 + 8.1, seed.wrapping_add(44)) - 1.0).abs())
+            .powi(2);
+            let mountain = valley * (0.68 + 0.38 * spurs + 0.20 * ridge);
+            h[y * c + x] = params.relief_m
+                * (mountain
+                    + 0.13 * wy
+                    + 0.025 * fbm(wx * 30.0, wy * 30.0, seed.wrapping_add(61), 3) * valley);
+        }
+    }
+    let cell = params.meters_per_texel * (n - 1).max(1) as f32 / (core - 1).max(1) as f32;
+    for _ in 0..4 {
+        let d = drainage(&h, c);
+        // Implicit stream power, area in square metres. Filled surface determines
+        // routing; actual bed erosion never deposits artificial filled plateaus.
+        for &i in d.order.iter().rev() {
+            let (x, y) = (i % c, i / c);
+            if x == 0 || y == 0 || x == c - 1 || y == c - 1 {
+                continue;
+            }
+            let mut target = 0.0;
+            let mut total = 0.0;
+            for (dx, dy, inv) in NEIGHBORS {
+                let j = (y as isize + dy) as usize * c + (x as isize + dx) as usize;
+                let w = ((d.filled[i] - d.filled[j]) * inv).max(0.0);
+                target += h[j] * w;
+                total += w;
+            }
+            if total > 0.0 {
+                let drop = (h[i] - target / total).max(0.0);
+                let k = 0.10 * (d.flow[i] * cell * cell).sqrt() / cell;
+                h[i] -= (drop * k / (1.0 + k)).min(params.relief_m * 0.018);
+            }
+        }
+        let mut delta = vec![0.0; h.len()];
+        for y in 0..c {
+            for x in 0..c {
+                let i = y * c + x;
+                for j in [
+                    if x + 1 < c { i + 1 } else { i },
+                    if y + 1 < c { i + c } else { i },
+                ] {
+                    let diff = h[i] - h[j];
+                    let transfer = (diff.abs() - cell * 0.65).max(0.0) * 0.16 * diff.signum();
+                    delta[i] -= transfer;
+                    delta[j] += transfer;
+                }
+            }
+        }
+        for (z, change) in h.iter_mut().zip(delta) {
+            *z += change;
+        }
+    }
+    let d = drainage(&h, c);
+    let wet = moisture_layer(&h, &d, c, cell);
+    let mut broad_height = h.clone();
+    spatial_blur(&mut broad_height, c, (5.0 / cell).ceil() as usize, 3);
+    let mut channel: Vec<_> = d
+        .flow
+        .iter()
+        .map(|a| smooth(7.8, 11.8, (a * cell * cell).ln()))
+        .collect();
+
+    blur(&mut channel, c, 2);
+    let mut broad_channel = channel.clone();
+    spatial_blur(&mut broad_channel, c, (4.0 / cell).ceil() as usize, 2);
+    let mut terrain = Terrain {
+        size: params.size,
+        meters_per_texel: params.meters_per_texel,
+        heights: vec![0.0; n * n],
+        scatter_masks: Vec::with_capacity(n * n),
+        normals: Vec::with_capacity(n * n),
+        slopes: Vec::with_capacity(n * n),
+        moisture: Vec::with_capacity(n * n),
+        channels: Vec::with_capacity(n * n),
+        clearing_openness: clearings(n, seed),
+        vegetation_slopes: Vec::with_capacity(n * n),
+    };
+    let scale = (core - 1) as f32 / (n - 1).max(1) as f32;
+    for y in 0..n {
+        for x in 0..n {
+            let (u, v) = (
+                x as f32 * scale + halo as f32,
+                y as f32 * scale + halo as f32,
+            );
+            terrain.heights[y * n + x] = sample(&h, c, u, v);
+            terrain.moisture.push(sample(&wet, c, u, v));
+            terrain.channels.push(sample(&channel, c, u, v));
+        }
+    }
+    let low = terrain
+        .heights
+        .iter()
+        .copied()
+        .fold(f32::INFINITY, f32::min);
+    let high = terrain
+        .heights
+        .iter()
+        .copied()
+        .fold(f32::NEG_INFINITY, f32::max);
+    for z in &mut terrain.heights {
+        *z = (*z - low) / (high - low).max(1e-6) * params.relief_m;
+    }
+    let gain = params.relief_m / (high - low).max(1e-6);
+    let mut broad_slopes = vec![0.0; c * c];
+    for y in 0..c {
+        for x in 0..c {
+            let (xl, xr, yb, yt) = (
+                x.saturating_sub(1),
+                (x + 1).min(c - 1),
+                y.saturating_sub(1),
+                (y + 1).min(c - 1),
+            );
+            let gx = (broad_height[y * c + xr] - broad_height[y * c + xl]) * gain
+                / ((xr - xl).max(1) as f32 * cell);
+            let gy = (broad_height[yt * c + x] - broad_height[yb * c + x]) * gain
+                / ((yt - yb).max(1) as f32 * cell);
+            broad_slopes[y * c + x] = (gx * gx + gy * gy).sqrt().atan();
+        }
+    }
+    for y in 0..n {
+        for x in 0..n {
+            let i = y * n + x;
+            let z = |xx: isize, yy: isize| {
+                if xx >= 0 && yy >= 0 && xx < n as isize && yy < n as isize {
+                    terrain.heights[yy as usize * n + xx as usize]
+                } else {
+                    (sample(
+                        &h,
+                        c,
+                        xx as f32 * scale + halo as f32,
+                        yy as f32 * scale + halo as f32,
+                    ) - low)
+                        / (high - low).max(1e-6)
+                        * params.relief_m
+                }
+            };
+            let (xx, yy) = (x as isize, y as isize);
+            let dx = if n == 1 {
+                0.0
+            } else {
+                (z(xx + 1, yy) - z(xx - 1, yy)) / (2.0 * params.meters_per_texel)
+            };
+            let dy = if n == 1 {
+                0.0
+            } else {
+                (z(xx, yy + 1) - z(xx, yy - 1)) / (2.0 * params.meters_per_texel)
+            };
+            let normal = glam::Vec3::new(-dx, -dy, 1.0).normalize();
+            let slope = (dx * dx + dy * dy).sqrt().atan();
+            terrain.normals.push(normal.to_array());
+            terrain.slopes.push(slope);
+            let (u, v) = (
+                x as f32 * scale + halo as f32,
+                y as f32 * scale + halo as f32,
+            );
+            let broad_slope = sample(&broad_slopes, c, u, v);
+            terrain.vegetation_slopes.push(broad_slope);
+            let moisture = terrain.moisture[i];
+            let river = smooth(0.12, 0.7, sample(&broad_channel, c, u, v));
+            let opening = terrain.clearing_openness[i];
+            let clearing = smooth(0.30, 0.85, opening);
+            let edge = 4.0 * clearing * (1.0 - clearing);
+            let suitable = 1.0 - smooth(40.0_f32.to_radians(), 57.0_f32.to_radians(), broad_slope);
+            let altitude = terrain.heights[i] / params.relief_m.max(1e-6);
+            let ridge = 1.0 - 0.7 * smooth(0.82, 0.99, altitude);
+            let habitat = (1.0 - smooth(0.12, 0.45, altitude)).max(smooth(0.40, 0.65, moisture));
+            let trees =
+                (0.66 + 0.32 * habitat) * suitable * (1.0 - river) * (1.0 - clearing) * ridge;
+            let shrubs =
+                (0.44 + 0.20 * edge + 0.06 * moisture - 0.08 * clearing) * suitable * (1.0 - river);
+            let grass = (0.40 + 0.46 * clearing + 0.10 * edge) * suitable * (1.0 - river);
+            let bare = river.max(1.0 - suitable);
+            terrain.scatter_masks.push(
+                [trees, shrubs, grass, bare].map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8),
+            );
+        }
+    }
+    terrain
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
     #[test]
-    fn deterministic_and_sized() {
-        let p = TerrainParams { size: 64, ..Default::default() };
-        let (a, b) = (generate(&p), generate(&p));
+    fn filled_flats_do_not_become_saturated_fans() {
+        let n = 64;
+        let mut h = vec![10.0; n * n];
+        for y in 1..n - 1 {
+            for x in 1..n - 1 {
+                h[y * n + x] = 0.0;
+            }
+        }
+        h[32] = 1.0;
+        let d = drainage(&h, n);
+        let wet = moisture_layer(&h, &d, n, 1.0);
+        for y in 16..n - 16 {
+            for x in 16..n - 16 {
+                assert!(wet[y * n + x] <= 0.481, "artificial fan {}", wet[y * n + x]);
+            }
+        }
+        assert!(wet.iter().all(|v| (0.0..=1.0).contains(v)));
+    }
+    #[test]
+    fn spatial_filter_preserves_constant_and_removes_microdetail() {
+        let n = 32;
+        let mut constant = vec![0.42; n * n];
+        spatial_blur(&mut constant, n, 5, 3);
+        assert!(constant.iter().all(|v| (*v - 0.42).abs() < 1e-6));
+        let mut checker: Vec<_> = (0..n * n).map(|i| ((i % n + i / n) % 2) as f32).collect();
+        spatial_blur(&mut checker, n, 5, 3);
+        assert!(checker.iter().all(|v| (*v - 0.5).abs() < 0.01));
+    }
+    #[test]
+    fn default_forest_coverage() {
+        let t = generate(&TerrainParams::default());
+        let count = t.scatter_masks.len() as f64;
+        let mean = |k: usize| {
+            t.scatter_masks
+                .iter()
+                .map(|m| m[k] as f64 / 255.0)
+                .sum::<f64>()
+                / count
+        };
+        let cover = t.scatter_masks.iter().filter(|m| m[0] > 127).count() as f64 / count;
+        assert!((0.55..=0.70).contains(&mean(0)), "tree mean {}", mean(0));
+        assert!(cover >= 0.60, "tree coverage {cover}");
+        assert!((0.40..=0.50).contains(&mean(1)), "shrub mean {}", mean(1));
+        let n = t.size as usize;
+        let variation = |field: &[f32]| {
+            (0..n * n - 1)
+                .filter(|i| i % n < n - 1)
+                .map(|i| (field[i] - field[i + 1]).abs() as f64)
+                .sum::<f64>()
+        };
+        assert!(variation(&t.vegetation_slopes) < variation(&t.slopes) * 0.25);
+    }
+    #[test]
+    fn masks_do_not_acquire_a_black_border() {
+        let n = 192;
+        let t = generate(&TerrainParams {
+            size: n as u32,
+            meters_per_texel: 2048.0 / n as f32,
+            ..Default::default()
+        });
+        for side in 0..4 {
+            let mut edge = 0.0;
+            let mut adjacent = 0.0;
+            for k in 1..n - 1 {
+                let (a, b) = match side {
+                    0 => (k, n + k),
+                    1 => ((n - 1) * n + k, (n - 2) * n + k),
+                    2 => (k * n, k * n + 1),
+                    _ => (k * n + n - 1, k * n + n - 2),
+                };
+                edge += t.scatter_masks[a][1] as f32 + t.scatter_masks[a][2] as f32;
+                adjacent += t.scatter_masks[b][1] as f32 + t.scatter_masks[b][2] as f32;
+            }
+            let ratio = edge / adjacent;
+            assert!((0.65..1.5).contains(&ratio), "side {side}, ratio {ratio}");
+        }
+    }
+    #[test]
+    fn noise_has_no_lattice_seams() {
+        for seed in [1, 42, u32::MAX] {
+            for k in -8..8 {
+                for v in 0..20 {
+                    let other = v as f32 * 0.137;
+                    let k = k as f32;
+                    assert!(
+                        (noise(k - 1e-4, other, seed) - noise(k + 1e-4, other, seed)).abs() < 0.001
+                    );
+                    assert!(
+                        (noise(other, k - 1e-4, seed) - noise(other, k + 1e-4, seed)).abs() < 0.001
+                    );
+                }
+            }
+        }
+    }
+    #[test]
+    fn flood_handles_negative_elevations_and_flat_borders() {
+        let n = 16;
+        let mut h = vec![-2.0; n * n];
+        for y in 1..n - 1 {
+            for x in 1..n - 1 {
+                h[y * n + x] = -10.0;
+            }
+        }
+        h[8] = -3.0;
+        let d = drainage(&h, n);
+        assert!(d.filled[8 * n + 8] > -3.0 && d.filled[8 * n + 8] < -2.99);
+        assert_eq!(d.filled[8], -3.0);
+        let total: f32 = (0..n * n)
+            .filter(|i| i % n == 0 || i % n == n - 1 || i / n == 0 || i / n == n - 1)
+            .map(|i| d.flow[i])
+            .sum();
+        assert!((total - (n * n) as f32).abs() < 0.01);
+    }
+    #[test]
+    fn clearing_coverage_and_smoothness() {
+        for seed in [1, 42, u32::MAX] {
+            let n = 256;
+            let field = clearings(n, seed);
+            let coverage = field.iter().filter(|&&v| v > 0.5).count() as f32 / field.len() as f32;
+            assert!((0.10..=0.20).contains(&coverage), "coverage {coverage}");
+            for y in 0..n - 1 {
+                for x in 0..n - 1 {
+                    let i = y * n + x;
+                    assert!(
+                        (field[i] - field[i + 1]).abs() < 0.24,
+                        "seed={seed} at {x},{y}: {} {}",
+                        field[i],
+                        field[i + 1]
+                    );
+                    assert!(
+                        (field[i] - field[i + n]).abs() < 0.24,
+                        "seed={seed} at {x},{y}: {} {}",
+                        field[i],
+                        field[i + n]
+                    );
+                }
+            }
+        }
+    }
+    #[test]
+    fn mfd_conserves_rain_and_follows_oblique_plane() {
+        let n = 48;
+        let h: Vec<_> = (0..n * n)
+            .map(|i| 1.0 + (i % n) as f32 * 0.31 + (i / n) as f32 * 0.73)
+            .collect();
+        let d = drainage(&h, n);
+        let sum: f32 = (0..n * n)
+            .filter(|i| i % n == 0 || i % n == n - 1 || i / n == 0 || i / n == n - 1)
+            .map(|i| d.flow[i])
+            .sum();
+        assert!((sum - (n * n) as f32).abs() < 0.02);
+        assert!(d.flow[1] > 1.0 && d.flow[n] > 1.0);
+        assert_eq!(d.filled, h);
+    }
+    #[test]
+    fn enclosed_basin_drains_to_boundary() {
+        let n = 32;
+        let mut h = vec![10.0; n * n];
+        for y in 1..n - 1 {
+            for x in 1..n - 1 {
+                h[y * n + x] = 0.0;
+            }
+        }
+        h[16] = 1.0;
+        let flow = drainage(&h, n).flow;
+        let discharged: f32 = (0..n * n)
+            .filter(|i| i % n == 0 || i % n == n - 1 || i / n == 0 || i / n == n - 1)
+            .map(|i| flow[i])
+            .sum();
+        assert!(
+            discharged >= (n * n) as f32 * 0.99,
+            "trapped rainfall: {discharged}"
+        );
+    }
+    #[test]
+    fn deterministic_ranges_and_ecology() {
+        let p = TerrainParams {
+            size: 192,
+            ..Default::default()
+        };
+        let a = generate(&p);
+        let b = generate(&p);
         assert_eq!(a.heights, b.heights);
-        assert_eq!(a.heights.len(), 64 * 64);
-        assert_eq!(a.scatter_masks.len(), 64 * 64);
+        assert_eq!(a.scatter_masks, b.scatter_masks);
+        assert_eq!(a.moisture, b.moisture);
+        assert_eq!(a.normals, b.normals);
+        assert_eq!(a.vegetation_slopes, b.vegetation_slopes);
+        assert_eq!(a.heights.len(), 192 * 192);
+        assert!(
+            a.heights
+                .iter()
+                .all(|h| h.is_finite() && *h >= 0.0 && *h <= p.relief_m)
+        );
+        assert!(
+            a.moisture
+                .iter()
+                .chain(&a.channels)
+                .all(|v| (0.0..=1.0).contains(v))
+        );
+        assert!(
+            a.normals
+                .iter()
+                .all(|v| (glam::Vec3::from_array(*v).length() - 1.0).abs() < 1e-5)
+        );
+        let mean = |steep: bool| {
+            let values: Vec<_> = a
+                .vegetation_slopes
+                .iter()
+                .zip(&a.scatter_masks)
+                .filter(|(s, _)| if steep { **s > 0.65 } else { **s < 0.2 })
+                .map(|(_, m)| m[0] as f32)
+                .collect();
+            assert!(!values.is_empty());
+            values.iter().sum::<f32>() / values.len() as f32
+        };
+        assert!(mean(true) < mean(false) * 0.4);
+        assert_eq!(a.height_at(-1.0, -1.0), a.heights[0]);
+        assert_eq!(a.extent_m(), 192.0);
+    }
+    #[test]
+    fn single_flat_texel() {
+        let a = generate(&TerrainParams {
+            size: 1,
+            relief_m: 0.0,
+            ..Default::default()
+        });
+        assert_eq!(a.heights, vec![0.0]);
+        assert_eq!(a.normals, vec![[0.0, 0.0, 1.0]]);
     }
 }
