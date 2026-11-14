@@ -9,6 +9,3 @@ fn proxy_weight(distance_m:f32)->f32 {
     if frame.canopy.w<=frame.canopy.z { return 0.0; }
     return smoothstep(frame.canopy.z,frame.canopy.w,distance_m);
 }
-fn canopy_palette(character:f32)->vec3<f32> {
-    return vec3<f32>(0.045,0.13,0.022)*mix(0.84,1.16,clamp(character,0.0,1.0));
-}

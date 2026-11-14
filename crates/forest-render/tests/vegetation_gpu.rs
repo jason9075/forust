@@ -55,6 +55,7 @@ fn renderer_with_culling(
     veg.main_tile_culling = main_tiles;
     let gpu = Gpu::headless().ok()?;
     let settings = RenderSettings {
+        fixed_time_step: Some(0.0),
         auto_exposure: false,
         taa: false,
         ..Default::default()
@@ -151,17 +152,20 @@ fn check_hiz_fast_turn(voxels: bool) {
     let mut reference = renderer(&t, false, voxels).unwrap();
     if voxels {
         with_hiz.resize((W + 1, H + 1));
+        reference.resize((W + 1, H + 1));
         render(&mut with_hiz, &cam);
+        render(&mut reference, &cam);
         with_hiz.resize((W, H));
+        reference.resize((W, H));
     }
     // 讓散佈完成並建立可見集合。
     for _ in 0..3 {
         render(&mut with_hiz, &cam);
+        render(&mut reference, &cam);
     }
     let mut turned = cam;
     turned.yaw += 150f32.to_radians();
     let a = render(&mut with_hiz, &turned);
-    render(&mut reference, &turned);
     let b = render(&mut reference, &turned);
     let stats = with_hiz.stats();
     let get = |k: &str| {

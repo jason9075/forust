@@ -240,19 +240,15 @@ impl Shared {
             ..Default::default()
         });
 
-        let cloud_texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("cloud-sky"),
-            size: wgpu::Extent3d {
-                width: 512,
-                height: 256,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: HDR_FORMAT,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::STORAGE_BINDING,
-            view_formats: &[],
+        let cloud_texture = crate::clouds::create_field_texture(device, &gpu.queue);
+        let linear_repeat = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("linear-repeat"),
+            address_mode_u: wgpu::AddressMode::Repeat,
+            address_mode_v: wgpu::AddressMode::Repeat,
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            mipmap_filter: wgpu::MipmapFilterMode::Linear,
+            ..Default::default()
         });
         let cloud_view = cloud_texture.create_view(&Default::default());
         let vis_all = wgpu::ShaderStages::VERTEX_FRAGMENT | wgpu::ShaderStages::COMPUTE;
@@ -269,6 +265,12 @@ impl Shared {
         let frame_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("frame-layout"),
             entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 9,
+                    visibility: vis_all,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
                 wgpu::BindGroupLayoutEntry {
                     binding: 8,
                     visibility: vis_all,
@@ -329,6 +331,10 @@ impl Shared {
             label: Some("frame-bind-group"),
             layout: &frame_layout,
             entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 9,
+                    resource: wgpu::BindingResource::Sampler(&linear_repeat),
+                },
                 wgpu::BindGroupEntry {
                     binding: 8,
                     resource: wgpu::BindingResource::TextureView(&cloud_view),

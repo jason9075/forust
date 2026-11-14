@@ -196,8 +196,8 @@ impl ForestProxy {
                 range: [
                     params.size as f32 * params.meters_per_texel,
                     params.size as f32 * params.meters_per_texel,
-                    1800.0,
-                    2600.0,
+                    h.origin[2] - 24.0,
+                    h.origin[2] + n[2] as f32 * h.cell_size[2] + 24.0,
                 ],
             },
         );

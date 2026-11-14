@@ -55,9 +55,13 @@ fn height_fog(dir: vec3<f32>, dist: f32) -> Fog {
     let cam_r = max(length(world_to_atmo(cam, frame.world.y)), RG + 1e-3);
     let horizon = textureSampleLevel(skyview_tex, linear_clamp, skyview_lookup_uv(horizon_dir, sun_direction(), cam_r), 0.0).rgb
         * frame.sun_dir.w;
+    // 濕潤空氣的藍霾：內散射色取仰角較高處的天空藍（比地平線的白霾更藍、更暗），遠山才會一層層變藍而不是變白。
+    let blue_dir = normalize(vec3<f32>(hd, 0.22));
+    let blue = textureSampleLevel(skyview_tex, linear_clamp, skyview_lookup_uv(blue_dir, sun_direction(), cam_r), 0.0).rgb
+        * frame.sun_dir.w;
     let c = dot(dir, sun_direction());
-    let glow = sun_illuminance() * henyey_greenstein(c, 0.6) * 0.1;
-    f.inscatter = (horizon + glow) * opacity;
+    let glow = sun_illuminance() * henyey_greenstein(c, 0.6) * 0.05;
+    f.inscatter = (mix(blue * 1.15, horizon * 1.3, 0.35 + 0.65 * opacity * opacity) + glow) * opacity;
     return f;
 }
 
@@ -93,11 +97,8 @@ fn fs_composite(in: VsOut) -> FsOut {
             let limb = 1.0 - 0.6 * (1.0 - sqrt(1.0 - x));
             lum += t * e_sun / solid * limb;
         }
-        var cloud=vec4<f32>(0.0,0.0,0.0,1.0);
-        if frame.clouds.x>0.5 {
-            let cuv=vec2<f32>(fract(atan2(dir.y,dir.x)/(2.0*PI)+1.0),acos(clamp(dir.z,0.0,1.0))/(0.5*PI));
-            cloud=textureSampleLevel(cloud_sky_map,linear_clamp,cuv,0.0);
-        }
+        let cn = fract(52.9829189 * fract(dot(in.pos.xy + vec2<f32>(5.588238, 3.137) * select(0.0, frame.exposure.w % 64.0, frame.taa.w > 0.5), vec2<f32>(0.06711056, 0.00583715))));
+        let cloud = cloud_march(dir, cn);
         lum=lum*cloud.a+cloud.rgb;
         let fog = height_fog(dir, 20000.0);
         let col = (lum * fog.tr + fog.inscatter) * exposure;

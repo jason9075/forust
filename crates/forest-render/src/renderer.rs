@@ -29,10 +29,10 @@ pub struct FogSettings {
 impl Default for FogSettings {
     fn default() -> Self {
         Self {
-            density: 0.00025,
-            falloff: 1.0 / 90.0,
+            density: 0.00011,
+            falloff: 1.0 / 800.0,
             base_height: None,
-            max_opacity: 0.8,
+            max_opacity: 0.93,
         }
     }
 }
@@ -67,15 +67,15 @@ pub struct RenderSettings {
 impl Default for RenderSettings {
     fn default() -> Self {
         Self {
-            sun_azimuth_deg: 215.0,
-            sun_elevation_deg: 32.0,
+            sun_azimuth_deg: 290.0,
+            sun_elevation_deg: 50.0,
             sun_illuminance: 120_000.0,
             ev100: 13.8,
             auto_exposure: true,
             taa: true,
             screen_space_gi: true,
             terrain_depth_prepass: true,
-            clouds: false,
+            clouds: true,
             fixed_time_step: None,
             exposure_compensation: 0.0,
             ground_altitude_km: 0.3,
@@ -108,7 +108,6 @@ pub struct Renderer {
     tonemap: Tonemap,
     taa: crate::taa::Taa,
     gi: crate::gi::Gi,
-    clouds: crate::clouds::Clouds,
     terrain_gpu: Arc<TerrainGpu>,
     terrain_feature: TerrainFeature,
     features: Vec<Box<dyn RenderFeature>>,
@@ -138,7 +137,6 @@ impl Renderer {
         let tonemap = Tonemap::new(&gpu, &targets);
         let taa = crate::taa::Taa::new(&gpu, &targets);
         let gi = crate::gi::Gi::new(&gpu, &shared, &targets);
-        let clouds = crate::clouds::Clouds::new(&gpu, &shared);
         let auto_exposure = crate::exposure::AutoExposure::new(&gpu, &targets);
         let maps = TerrainMaps::build(terrain);
         let terrain_gpu = Arc::new(TerrainGpu::new(&gpu, terrain, &maps));
@@ -158,7 +156,6 @@ impl Renderer {
             tonemap,
             taa,
             gi,
-            clouds,
             terrain_gpu,
             terrain_feature,
             features: Vec::new(),
@@ -328,7 +325,7 @@ impl Renderer {
                     0.0
                 },
             ],
-            clouds: [f32::from(s.clouds), 2500.0, 1.0 / 1600.0, 0.0],
+            clouds: [f32::from(s.clouds), 2900.0, 0.0, 0.0],
             taa: [
                 jitter[0],
                 jitter[1],
@@ -427,9 +424,6 @@ impl Renderer {
                 opaque_cleared: false,
             };
             self.atmosphere.compute(&mut ctx);
-            if self.settings.clouds {
-                self.clouds.record(&mut ctx);
-            }
             self.terrain_feature.prepare(&mut ctx);
             for f in &mut features {
                 f.prepare(&mut ctx);
@@ -453,13 +447,13 @@ impl Renderer {
             for f in &mut features {
                 f.opaque(&mut ctx);
             }
+            self.terrain_feature.proxy(&mut ctx);
             if terrain_prepass {
                 self.terrain_feature.opaque(&mut ctx);
             }
             if !ctx.opaque_cleared {
                 drop(ctx.begin_opaque("opaque:clear"));
             }
-            self.terrain_feature.proxy(&mut ctx);
             self.gi
                 .record(&mut ctx, self.settings.screen_space_gi, cut, jitter);
             self.atmosphere.composite(&mut ctx);
@@ -586,7 +580,12 @@ mod tests {
         assert!(up.z > up.x, "天空光應偏藍");
         assert!((50_000.0..120_000.0).contains(&sun.y), "日光 {sun:?}");
         assert!(sun.x > sun.z, "穿過大氣的日光應偏暖");
-        assert!(down.y < up.y);
+        // 朝下的面只收到地面反射：不超過水平面總照度（天空 + 直射）的 25%（地面 albedo 遠低於此）。
+        let horizontal = up.y + sun.y * r.settings.sun_dir().z;
+        assert!(
+            down.y < 0.25 * horizontal,
+            "地面反射 {down:?} vs {horizontal}"
+        );
         assert!(r.timer().last().total_ms > 0.0 || !r.timer().enabled());
         assert!(
             r.stats()

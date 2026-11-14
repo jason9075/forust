@@ -49,7 +49,7 @@ pub struct Args {
 }
 
 const USAGE: &str = "用法: forest-app [--headless] [--camera ground|mid|aerial] [--size WxH] \
-[--frames N] [--out x.png] [--timings x.json] [--sun-azimuth 度] [--sun-elevation 度] [--ev100 EV] [--seed N] [--baked DIR] [--manifest TOML] [--no-veg] [--no-hiz] [--voxels] [--proxy] [--clouds] [--no-shadow-tiles] [--no-main-tiles] [--freeze-time] [--no-auto-exposure] [--no-terrain-prepass] [--no-taa] [--no-gi] [--motion-test] [--capture-frames] [--yaw 度] [--pitch 度] [--lod-px N]";
+[--frames N] [--out x.png] [--timings x.json] [--sun-azimuth 度] [--sun-elevation 度] [--ev100 EV] [--seed N] [--baked DIR] [--manifest TOML] [--no-veg] [--no-hiz] [--no-voxels] [--proxy] [--no-clouds] [--no-shadow-tiles] [--no-main-tiles] [--freeze-time] [--no-auto-exposure] [--no-terrain-prepass] [--no-taa] [--no-gi] [--motion-test] [--capture-frames] [--yaw 度] [--pitch 度] [--lod-px N]";
 
 fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args> {
     let mut a = Args {
@@ -70,10 +70,10 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args> {
         pitch: None,
         lod_px: None,
         hiz: true,
-        voxels: false,
+        voxels: true,
         proxy: false,
         terrain_prepass: true,
-        clouds: false,
+        clouds: true,
         shadow_tiles: true,
         main_tiles: true,
         freeze_time: false,
@@ -117,8 +117,11 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args> {
             "--lod-px" => a.lod_px = Some(val()?.parse()?),
             "--no-hiz" => a.hiz = false,
             "--voxels" => a.voxels = true,
+            "--no-voxels" => a.voxels = false,
             "--proxy" => a.proxy = true,
+            "--no-proxy" => a.proxy = false,
             "--clouds" => a.clouds = true,
+            "--no-clouds" => a.clouds = false,
             "--no-shadow-tiles" => a.shadow_tiles = false,
             "--no-main-tiles" => a.main_tiles = false,
             "--freeze-time" => a.freeze_time = true,

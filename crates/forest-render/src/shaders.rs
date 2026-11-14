@@ -22,10 +22,6 @@ pub fn atmosphere_luts() -> String {
     .concat()
 }
 
-pub fn cloud_sky() -> String {
-    [FRAME_PRELUDE, include_str!("shaders/cloud_sky.wgsl")].concat()
-}
-
 pub fn sky() -> String {
     [FRAME_PRELUDE, include_str!("shaders/sky.wgsl")].concat()
 }
@@ -160,7 +156,6 @@ mod tests {
     fn shaders_validate() {
         validate("atmosphere_luts", &super::atmosphere_luts());
         validate("sky", &super::sky());
-        validate("cloud_sky", &super::cloud_sky());
         validate("terrain", &super::terrain());
         validate("tonemap", &super::tonemap());
         validate("exposure", &super::exposure());

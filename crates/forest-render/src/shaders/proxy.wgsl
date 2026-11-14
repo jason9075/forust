@@ -19,6 +19,8 @@ fn proxy_crowns(xy:vec2<f32>)->vec4<f32> {
     let block_data=proxy_at(xy);
     let cover=smoothstep(0.05,0.35,block_data.w);
     let ground=height_at(xy,0.0);
+    let terrain_n=textureSampleLevel(normal_tex,material_sampler,terrain_uv(xy),0.0).xyz;
+    let terrain_gradient=-terrain_n.xy/max(terrain_n.z,0.15);
     var best=vec4<f32>(ground+3.0,0.0,0.0,0.0);
     let spacing=12.0;let cell=vec2<i32>(floor(xy/spacing));
     for(var y=-1;y<=1;y++) { for(var x=-1;x<=1;x++) {
@@ -31,7 +33,7 @@ fn proxy_crowns(xy:vec2<f32>)->vec4<f32> {
         if r2<1.0 {
             let dome=sqrt(1.0-r2);
             let height=7.0+block_data.y*2.5+random.y*2.5;
-            let z=height_at(center,0.0)+6.0+height*dome;
+            let z=ground+dot(center-xy,terrain_gradient)+6.0+height*dome;
             if z>best.x {
                 let gradient=-height*delta/(radius*max(dome,0.15));
                 best=vec4<f32>(z,gradient,dome);
@@ -42,6 +44,12 @@ fn proxy_crowns(xy:vec2<f32>)->vec4<f32> {
 }
 @vertex
 fn vs_proxy(@builtin(vertex_index) vid:u32,@builtin(instance_index) inst:u32)->VsOut {
+    let node=nodes[inst];
+    let farthest=distance(frame.camera_pos.xy,node.origin+node.size*0.5)+node.size*0.708;
+    let vertical=max(abs(frame.camera_pos.z-proxy_params.range.z),abs(frame.camera_pos.z-proxy_params.range.w));
+    if length(vec2<f32>(farthest,vertical))<frame.canopy.z {
+        var culled:VsOut;culled.pos=vec4<f32>(0.0,0.0,0.0,1.0);culled.world=vec3<f32>(0.0);return culled;
+    }
     let v=terrain_vertex_grid(vid,inst,PROXY_GRID_N);
     let crown=proxy_crowns(v.world.xy);
     var out:VsOut;out.world=vec3<f32>(v.world.xy,crown.x);
@@ -54,22 +62,19 @@ fn fs_proxy(in:VsOut)->GOut {
     let weight=proxy_weight(dist)*smoothstep(0.05,0.35,block_data.w);
     if representation_noise(in.pos.xy)>=weight { discard; }
     let crown=proxy_crowns(in.world.xy);
-    let n=normalize(vec3<f32>(-crown.y,-crown.z,1.0));
     let surface=vec3<f32>(in.world.xy,crown.x+0.25);
     let l=sun_direction();
     var self_shadow=1.0;
     if l.z>0.05 {
-        for(var i=1;i<=3;i++) {
-            let t=f32(i)*5.0;
+        for(var i=1;i<=2;i++) {
+            let t=f32(i)*8.0;
             let q=surface+l*t;
             let top=proxy_crowns(q.xy).x;
             self_shadow=min(self_shadow,smoothstep(-0.5,1.0,q.z-top));
         }
     }
-    let albedo=canopy_palette(block_data.z)*mix(0.72,1.12,crown.w);
-    let ao=mix(0.18,0.72,crown.w);
-    let sun=sun_illuminance()*cloud_transmittance(in.world)*sun_shadow(in.world,n)*self_shadow;
-    var out:GOut;out.direct=vec4<f32>(albedo/PI*sun*max(dot(n,l),0.0)*pre_exposure(),1.0);
-    out.albedo=vec4<f32>(albedo,ao);out.normal=vec4<f32>(encode_normal(n),motion_vector(in.world,in.world));
+    // Keep the accepted terrain crown-ball material on the displaced proxy.
+    var out=shade_terrain(in);
+    out.direct=vec4<f32>(out.direct.rgb*self_shadow,1.0);
     return out;
 }

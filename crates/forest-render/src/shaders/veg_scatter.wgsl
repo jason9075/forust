@@ -53,6 +53,7 @@ struct TileRequest {
 @group(0) @binding(5) var mask_tex: texture_2d<f32>;
 @group(0) @binding(6) var aux_tex: texture_2d<f32>;
 @group(0) @binding(7) var lin: sampler;
+@group(0) @binding(8) var character_tex: texture_2d<f32>;
 
 var<workgroup> tile_count: atomic<u32>;
 
@@ -119,18 +120,19 @@ fn scatter(@builtin(workgroup_id) wg: vec3<u32>, @builtin(num_workgroups) groups
         let m = textureSampleLevel(mask_tex, lin, uv, 0.0);
         let aux = textureSampleLevel(aux_tex, lin, uv, 0.0); // moisture, channel, clearing, veg slope/(π/2)
         let height = textureSampleLevel(height_tex, lin, uv, 0.0).r;
-        var layer_mask = m.x;
+        var layer_mask = tree_cover(m.x);
         if req.layer == LAYER_UNDERSTORY {
             layer_mask = max(m.y, 0.35 * m.x);
         } else if req.layer == LAYER_GROUND {
             layer_mask = max(m.z, 0.6 * m.x);
         }
         layer_mask *= 1.0 - smoothstep(0.2, 0.6, aux.y);   // 河床不長
-        let canopy = m.x;
+        let canopy = tree_cover(m.x);
         let slope = aux.w * 1.5707963;
         let alt = (height - params.height_min) / max(params.height_max - params.height_min, 1.0);
 
         // 各物種權重：manifest 密度 × 適性 × 叢聚。
+        let clump_floor = select(0.15, 0.4, req.layer == LAYER_TREE);
         var total = 0.0;
         var max_w = 0.0;
         for (var s = 0u; s < info.species_count; s++) {
@@ -140,7 +142,7 @@ fn scatter(@builtin(workgroup_id) wg: vec3<u32>, @builtin(num_workgroups) groups
             suit *= 1.0 - smoothstep(sp.slope_max * 0.7, sp.slope_max, slope);
             suit *= band(alt, sp.alt_lo, sp.alt_hi);
             let clump = smoothstep(0.25, 0.75, value_noise(p / sp.clump_scale, sp.asset * 131u + 17u));
-            total += sp.weight * suit * (0.15 + 0.85 * clump);
+            total += sp.weight * suit * (clump_floor + (1.0 - clump_floor) * clump);
             max_w = max(max_w, sp.weight);
         }
         if total <= 0.0 {
@@ -164,7 +166,7 @@ fn scatter(@builtin(workgroup_id) wg: vec3<u32>, @builtin(num_workgroups) groups
             suit *= 1.0 - smoothstep(sp.slope_max * 0.7, sp.slope_max, slope);
             suit *= band(alt, sp.alt_lo, sp.alt_hi);
             let clump = smoothstep(0.25, 0.75, value_noise(p / sp.clump_scale, sp.asset * 131u + 17u));
-            let w = sp.weight * suit * (0.15 + 0.85 * clump);
+            let w = sp.weight * suit * (clump_floor + (1.0 - clump_floor) * clump);
             chosen = info.first_species + s;
             if pick < w {
                 break;
@@ -178,10 +180,22 @@ fn scatter(@builtin(workgroup_id) wg: vec3<u32>, @builtin(num_workgroups) groups
         }
         let h3 = hash_u32(h2 ^ 0x1234567u);
         let scale = mix(sp.scale_min, sp.scale_max, hash_f(h3));
-        // 色調：亮度 ±12%、黃綠偏移。
+        // 色調：林相色塊（成片）× 幾十公尺的小群 × 每棵樹的亮度 / 色相；少數新葉樹特別黃亮。
+        var tint = vec3<f32>(1.0);
         let hue = hash_f(h3 ^ 0x77u);
-        let bright = 0.88 + 0.24 * hash_f(h3 ^ 0x99u);
-        let tint = vec3<f32>(bright * (1.0 + 0.10 * (hue - 0.5)), bright, bright * (1.0 - 0.14 * (hue - 0.5)));
+        let bright = hash_f(h3 ^ 0x99u);
+        if req.layer == LAYER_TREE {
+            let c = textureSampleLevel(character_tex, lin, uv, 0.0).r;
+            let grove = value_noise(p / 38.0, 7919u);
+            let stand = clamp(c + (grove - 0.5) * 0.5 + (hue - 0.5) * 0.3, 0.0, 1.0);
+            tint = stand_tint(stand) * (0.80 + 0.40 * bright);
+            if hash_f(h3 ^ 0x4242u) < 0.03 + 0.07 * c {
+                tint = vec3<f32>(1.45, 1.28, 0.70) * (0.9 + 0.2 * bright);
+            }
+        } else {
+            let b = 0.88 + 0.24 * bright;
+            tint = vec3<f32>(b * (1.0 + 0.10 * (hue - 0.5)), b, b * (1.0 - 0.14 * (hue - 0.5)));
+        }
         let t8 = vec3<u32>(clamp(tint * 128.0, vec3<f32>(0.0), vec3<f32>(255.0)));
         var inst: VegInstance;
         inst.px = p.x;

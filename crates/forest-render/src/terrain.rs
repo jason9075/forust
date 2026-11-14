@@ -56,6 +56,8 @@ pub struct TerrainMaps {
     pub mask_mips: Vec<Vec<[u8; 4]>>,
     /// 每層 mip 的輔助圖層：(濕度, 河道, 空地, 植被坡度 / (π/2))，0..255。
     pub aux_mips: Vec<Vec<[u8; 4]>>,
+    /// `forest_terrain::Terrain::forest_character`（林相色塊，0..=255）。
+    pub character_mips: Vec<Vec<u8>>,
 }
 
 fn mip_count(size: u32) -> u32 {
@@ -144,6 +146,11 @@ impl TerrainMaps {
             })
             .collect();
         let mut aux_mips = vec![aux0];
+        let mut character_mips: Vec<Vec<u8>> = vec![
+            (0..n * n)
+                .map(|i| q(layer(&t.forest_character, i)))
+                .collect(),
+        ];
         let mut m = n;
         for _ in 1..levels {
             let hp = downsample(height_mips.last().unwrap(), m, |v| {
@@ -169,6 +176,9 @@ impl TerrainMaps {
             };
             let mp = downsample(mask_mips.last().unwrap(), m, avg4);
             aux_mips.push(downsample(aux_mips.last().unwrap(), m, avg4));
+            character_mips.push(downsample(character_mips.last().unwrap(), m, |v| {
+                ((v.iter().map(|&c| c as u32).sum::<u32>() + 2) / 4) as u8
+            }));
             height_mips.push(hp);
             normal_mips.push(np);
             mask_mips.push(mp);
@@ -180,6 +190,7 @@ impl TerrainMaps {
             normal_mips,
             mask_mips,
             aux_mips,
+            character_mips,
         }
     }
 }
@@ -225,6 +236,9 @@ pub struct TerrainGpu {
     /// Rgba8Unorm：(濕度, 河道, 空地, 植被坡度 / (π/2))，見 [`TerrainMaps::aux_mips`]。
     pub aux: wgpu::Texture,
     pub aux_view: wgpu::TextureView,
+    /// R8Unorm：林相色塊（幾百公尺的斑塊，樹冠色調用）。
+    pub character: wgpu::Texture,
+    pub character_view: wgpu::TextureView,
     /// 線性 + MirrorRepeat（高度取樣）。
     pub height_sampler: wgpu::Sampler,
     /// 各向異性 + MirrorRepeat（材質取樣）。
@@ -255,6 +269,7 @@ impl TerrainGpu {
         let normal = make("terrain-normal", wgpu::TextureFormat::Rgba16Float);
         let masks = make("terrain-masks", wgpu::TextureFormat::Rgba8Unorm);
         let aux = make("terrain-aux", wgpu::TextureFormat::Rgba8Unorm);
+        let character = make("terrain-character", wgpu::TextureFormat::R8Unorm);
         let upload = |tex: &wgpu::Texture, level: u32, bytes: &[u8], bpp: u32| {
             let w = (t.size >> level).max(1);
             gpu.queue.write_texture(
@@ -296,6 +311,7 @@ impl TerrainGpu {
                 4,
             );
             upload(&aux, l as u32, bytemuck::cast_slice(&maps.aux_mips[l]), 4);
+            upload(&character, l as u32, &maps.character_mips[l], 1);
         }
         let mirror = wgpu::AddressMode::MirrorRepeat;
         let height_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
@@ -331,6 +347,8 @@ impl TerrainGpu {
             normal_view: normal.create_view(&Default::default()),
             masks_view: masks.create_view(&Default::default()),
             aux_view: aux.create_view(&Default::default()),
+            character_view: character.create_view(&Default::default()),
+            character,
             aux,
             height,
             normal,
@@ -722,6 +740,7 @@ impl TerrainFeature {
                 samp(5),
                 samp(6),
                 tex(7),
+                tex(8),
             ],
         });
         let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -759,6 +778,10 @@ impl TerrainFeature {
                 wgpu::BindGroupEntry {
                     binding: 7,
                     resource: wgpu::BindingResource::TextureView(&data.aux_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 8,
+                    resource: wgpu::BindingResource::TextureView(&data.character_view),
                 },
             ],
         });
@@ -973,7 +996,12 @@ impl RenderFeature for TerrainFeature {
         let node_bytes = size_of::<TerrainNodeGpu>() as u64;
         for v in 0..VIEWS {
             let planes = if v == 0 {
-                ctx.view.frustum.map(|mut plane| { if self.proxy.enabled { plane.w+=24.0; } plane })
+                ctx.view.frustum.map(|mut plane| {
+                    if self.proxy.enabled {
+                        plane.w += 24.0;
+                    }
+                    plane
+                })
             } else {
                 ctx.view.cascades[v - 1].planes
             };
