@@ -15,7 +15,7 @@ pub const FIELD_SIZE: u32 = 1024;
 #[cfg_attr(not(test), allow(dead_code))]
 pub const FIELD_TILE_M: f32 = 32_000.0;
 /// 有雲的面積比例（高度場 > 0）。
-pub const COVERAGE: f32 = 0.33;
+pub const COVERAGE: f32 = 0.27;
 
 fn hash(x: i32, y: i32, seed: u32) -> u32 {
     let mut h = (x as u32)

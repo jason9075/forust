@@ -564,7 +564,12 @@ mod tests {
         assert!(up.z > up.x, "天空光應偏藍");
         assert!((50_000.0..120_000.0).contains(&sun.y), "日光 {sun:?}");
         assert!(sun.x > sun.z, "穿過大氣的日光應偏暖");
-        assert!(down.y < up.y);
+        // 朝下的面只收到地面反射：不超過水平面總照度（天空 + 直射）的 25%（地面 albedo 遠低於此）。
+        let horizontal = up.y + sun.y * r.settings.sun_dir().z;
+        assert!(
+            down.y < 0.25 * horizontal,
+            "地面反射 {down:?} vs {horizontal}"
+        );
         assert!(r.timer().last().total_ms > 0.0 || !r.timer().enabled());
         assert!(
             r.stats()

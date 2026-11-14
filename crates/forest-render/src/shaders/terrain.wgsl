@@ -29,6 +29,8 @@ struct FloorParams { factor: vec4<f32>, controls: vec4<f32>, }
 @group(2) @binding(3) var litter_orm: texture_2d<f32>;
 @group(2) @binding(4) var litter_sampler: sampler;
 
+const CROWN_CELL: f32 = 12.0; // 遠景樹冠球的間距（m）
+
 struct ProxyParams { grid:vec4<f32>, range:vec4<f32>, }
 @group(3) @binding(0) var<uniform> proxy_params:ProxyParams;
 @group(3) @binding(1) var proxy_surface:texture_2d<f32>;
@@ -155,6 +157,28 @@ fn fbm(p: vec2<f32>, base_freq: f32, octaves: i32, footprint: f32) -> vec3<f32> 
     return sum;
 }
 
+// 遠景樹冠的「一球一球」：每個 Worley cell 當作一顆樹冠。
+// 回傳 x = 球面高度（球心 1 → 邊緣 0），yz = 由該點指向球心的水平向量（cell 單位）。
+fn crown_cells(p: vec2<f32>) -> vec3<f32> {
+    let g = floor(p);
+    var best = 9.0;
+    var to_center = vec2<f32>(0.0);
+    for (var y = -1; y <= 1; y++) {
+        for (var x = -1; x <= 1; x++) {
+            let c = vec2<i32>(g) + vec2<i32>(x, y);
+            let h = pcg2d(bitcast<vec2<u32>>(c));
+            let pt = vec2<f32>(c) + vec2<f32>(h) * (1.0 / 4294967296.0);
+            let d = pt - p;
+            let dd = dot(d, d);
+            if dd < best {
+                best = dd;
+                to_center = d;
+            }
+        }
+    }
+    return vec3<f32>(clamp(1.0 - best * 1.25, 0.0, 1.0), to_center);
+}
+
 fn ggx_spec(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, rough: f32, f0: f32) -> f32 {
     let h = normalize(v + l);
     let nh = max(dot(n, h), 0.0);
@@ -212,7 +236,7 @@ fn fs_main(in: VsOut) -> GOut {
     var veg = mix(grass, litter, smoothstep(0.35, 0.65, forest));
     veg = mix(veg, moss, smoothstep(0.1, 0.5, patches.x + detail.x * 0.4) * 0.35 * forest);
     let dirt = mix(vec3<f32>(0.13, 0.098, 0.066), vec3<f32>(0.17, 0.135, 0.095), clamp(dry + fine.x * 0.4, 0.0, 1.0));
-    let rock = mix(vec3<f32>(0.105, 0.095, 0.08), vec3<f32>(0.17, 0.155, 0.13), clamp(0.5 + detail.x + fine.x * 0.3, 0.0, 1.0));
+    let rock = mix(vec3<f32>(0.125, 0.098, 0.070), vec3<f32>(0.20, 0.165, 0.125), clamp(0.5 + detail.x + fine.x * 0.3, 0.0, 1.0));
     let gravel = clamp(0.5 + fine.x * 1.4 + detail.x * 0.6, 0.0, 1.0);
     let bed = mix(vec3<f32>(0.040, 0.036, 0.029), vec3<f32>(0.085, 0.080, 0.070), smoothstep(0.55, 0.75, gravel));
     var albedo = veg * veg_w + dirt * dirt_w + rock * rock_w + bed * bed_w;
@@ -227,7 +251,7 @@ fn fs_main(in: VsOut) -> GOut {
     // 外圈沒有真實樹冠的自遮蔽，用較暗、變化較大的顏色接近遠處實際樹冠的平均亮度。
     let proxy = proxy_at(in.world.xy);
     let canopy_col = CANOPY_ALBEDO * stand * (0.8 + 0.3 * clamp(0.5+macro_n.x*1.5 + (proxy.z-0.5)*0.4*proxy_params.grid.w,0.0,1.0));
-    albedo = mix(albedo, canopy_col * (0.65 + 0.7 * clamp(0.5 + macro_n.x + patches.x * 0.6 + detail.x * 0.3, 0.0, 1.0)), far_canopy);
+    albedo = mix(albedo, canopy_col * (0.82 + 0.36 * clamp(0.5 + macro_n.x + patches.x * 0.6 + detail.x * 0.3, 0.0, 1.0)), far_canopy);
     albedo *= 0.8 + 0.4 * clamp(0.5 + detail.x * 0.5 + fine.x * 0.35, 0.0, 1.0);
     // 林下：隔一段距離看，樹冠縫隙裡是林下層的暗綠，不是土色地面（近處才看得到落葉與泥土）。
     let under = canopy_cover * smoothstep(30.0, 110.0, dist) * (1.0 - far_canopy);
@@ -255,8 +279,11 @@ fn fs_main(in: VsOut) -> GOut {
     // 細節法線：高度場 bump（岩石最強），加上細尺度的凹凸。
     let bump = mix(0.22, 0.4, rock_w) + dirt_w * 0.08;
     let grad = detail.yz * bump + fine.yz * 0.05;
-    let crown = fbm(in.world.xy, 1.0/10.0, 2, footprint);
-    let crown_grad = crown.yz * 3.0;
+    // 樹冠球：球頂朝天、側面朝外，縫隙暗。像素涵蓋範圍接近樹冠大小時淡出成平均值。
+    let crown_fade = far_canopy * clamp(CROWN_CELL / (footprint * 2.2) - 0.35, 0.0, 1.0);
+    let crown = crown_cells(in.world.xy / CROWN_CELL + patches.yz * 0.02);
+    let crown_grad = crown.yz * 1.7 * crown_fade;
+    albedo *= mix(1.0, mix(0.52, 1.16, crown.x), crown_fade);
     let base_n = normalize(n_geo + vec3<f32>(-mix(grad,crown_grad,far_canopy),0.0));
     let tangent = normalize(vec3<f32>(1.0, 0.0, 0.0) - base_n * base_n.x);
     let bitangent = cross(base_n, tangent);
@@ -279,7 +306,8 @@ fn fs_main(in: VsOut) -> GOut {
     let nl_canopy = max(nl * 0.8 + 0.2, 0.0) + 0.12;
     let sun_e = sun_illuminance() * cloud_transmittance(in.world) * mix(nl, nl_canopy, far_canopy) * vis * smoothstep(-0.05, 0.1, geo_nl) * mix(1.0, micro_ao, 0.5);
     // 樹下：天空被樹冠遮住（直射光的遮蔽由 CSM 提供）。
-    let canopy_ao = mix(1.0, 0.6, smoothstep(0.2, 0.9, masks.x)) * (1.0 - 0.5 * far_canopy) * (1.0 - 0.75 * under);
+    let crown_ao = mix(1.0, mix(0.35, 1.15, crown.x), crown_fade);
+    let canopy_ao = crown_ao * mix(1.0, 0.6, smoothstep(0.2, 0.9, masks.x)) * (1.0 - 0.5 * far_canopy) * (1.0 - 0.75 * under);
     let ao = clamp(cavity, 0.0, 1.0) * micro_ao * canopy_ao
         * mix(1.0, litter_properties.r, litter_cover * floor_params.controls.z);
     let radiance = albedo / PI * sun_e + sun_e * spec * (mix(0.3, 1.0, rock_w) + bed_w * 1.5) * (1.0 - far_canopy) * (1.0 - smoothstep(250.0, 1200.0, dist));

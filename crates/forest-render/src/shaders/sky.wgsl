@@ -61,7 +61,7 @@ fn height_fog(dir: vec3<f32>, dist: f32) -> Fog {
         * frame.sun_dir.w;
     let c = dot(dir, sun_direction());
     let glow = sun_illuminance() * henyey_greenstein(c, 0.6) * 0.05;
-    f.inscatter = (mix(blue * 1.15, horizon, 0.35 + 0.65 * opacity * opacity) + glow) * opacity;
+    f.inscatter = (mix(blue * 1.15, horizon * 1.3, 0.35 + 0.65 * opacity * opacity) + glow) * opacity;
     return f;
 }
 

@@ -4,7 +4,7 @@ wgpu 30 + WGSL 的森林渲染器。`Renderer::render` 每幀依序執行：
 
 ```
 atmosphere-luts（compute：sky-view / aerial perspective LUT、天空 SH）
-→ clouds（可選；512×256 方向 LUT 的體積雲積分）
+（雲沒有獨立 pass：積雲在 sky+atmosphere 逐像素 ray march，見下方）
 → features.prepare（compute / 上傳；地形 CDLOD 選擇；植被散佈與剔除）
 → shadow：每個 cascade 依序呼叫 features.shadow(c)
 → terrain:depth（有植被時先填深度；--no-terrain-prepass 可對照）
@@ -59,7 +59,7 @@ impl RenderFeature for Trees {
 | 2 / 3 | shadow map（`texture_depth_2d_array`）/ 比較 sampler（`LessEqual`） |
 | 4 | `SkyLighting`（storage, read）：L2 SH 輻照度（lux，已卷積）+ 地面日光照度 |
 | 5 / 6 | linear clamp sampler / transmittance LUT |
-| 8 | cloud sky LUT（compute 以獨立 layout 寫入，避免讀寫衝突） |
+| 8 / 9 | 雲場貼圖（`clouds.rs`，靜態）/ linear repeat sampler |
 
 Shadow pass 的 `@group(0)`：binding 0、1 同上，7 = `CascadeIndex`。
 
@@ -112,7 +112,7 @@ TAA 預設開啟，`--no-taa` 可做固定時間對照。`--capture-frames --fra
 
 LOD 依幾何誤差 × 實例縮放 × 投影倍率 / 到包圍球的距離，選擇預算內最粗一級。近景 tracer 暫保留原型鏈最後兩級，後接四級整棵 LOD；M4 才接完整 cluster 選擇。`FOREST_VEG_V1=1` 可在相同檔案上重現舊載入決策供比較。
 
-目前預設 LOD 預算 64 px、植被陰影 2 cascades / 500 m、逐棵幾何 2.5 km（最後 20% 平滑淡出）。這是 M5/M6 前的暫時範圍：遠山地形樹冠材質尚未有 voxel/proxy 的幾何輪廓，不能當作台灣山林畫質驗收完成。一般網格的 v2 覆蓋率補償不再重複做執行期葉片稀疏化。
+目前預設 LOD 預算 96 px（T6 為了閉合樹冠把喬木密度提高約 1.3 倍後，以較早切換到整棵 LOD 抵銷三角形數）、植被陰影 2 cascades / 500 m、逐棵幾何 2.5 km（最後 20% 平滑淡出）。這是 M5/M6 前的暫時範圍：遠山地形樹冠材質尚未有 voxel/proxy 的幾何輪廓，不能當作台灣山林畫質驗收完成。一般網格的 v2 覆蓋率補償不再重複做執行期葉片稀疏化。
 
 8 km 地形散佈改用二維 workgroup dispatch，避免超過 Vulkan 單軸 65535 上限。CDLOD 距離與 morph 使用同一個 XY 距離，morph 後座標取同一高度 mip，避免高落差節點接縫。
 
@@ -122,6 +122,12 @@ LOD 依幾何誤差 × 實例縮放 × 投影倍率 / 到包圍球的距離，�
 
 `--proxy` enables the no-instance M6 envelope from `forest.fproxy`: a bounded column surface read from the macro volume, sampled by terrain geometry/materials from1.8–2.6km and mirrored outside the central tile. It validates the producer recipe/source hash; the temporary validator mirrors the baker's private hash recipe until p3 exposes a shared helper. This is a coarse envelope, not individual distant crown detail.
 
-`--clouds` enables a moving3D cloud slab (350–1100m thickness), integrated into a directional LUT; surface shadows use the same density with a single-column approximation. Cloud appearance and temporal stability remain provisional. These switches are off by default and are recorded in timing JSON. Compact broadleaf sources (<8m tall) are scaled to the canopy spacing; native taller alder/hornbeam retain their scale. Understory CSM shadows fade28–35m; tree casters retain500m.
+Clouds are on by default (`--no-clouds` disables). `clouds.rs` bakes a tileable cloud field at startup (R = cloud-top height above a flat base, G/B = erosion detail; 1024², 32 km period, `@group(0) @binding(8)` with the repeat sampler at binding 9). The sky pass ray-marches it per sky pixel (30 steps, mip chosen from step length, bisection on the first hit so silhouettes do not dither); `cloud_transmittance()` projects a surface point along the sun onto the same field for cloud shadows. There is no separate cloud pass: the cost is inside `sky+atmosphere`.
+
+### Canopy look (T6)
+
+One definition of "canopy green" is shared by every tree representation (`common_types.wgsl`): `CANOPY_ALBEDO`, `tree_cover()` (tree mask → actual cover; only the cores of clearings stay bare) and `stand_tint()` (terrain `forest_character` → deep / mid / fresh-leaf multiplier). Scatter writes the stand tint, a ~40 m grove variation and a per-tree brightness into each instance tint, so geometry and voxel crowns agree; the terrain samples the same character texture (`TerrainGpu::character`, terrain binding 8, scatter binding 8) for its distant canopy colour. Tree-layer leaves keep their texture detail relative to the texture mean but converge on the shared hue, and are lit with an ellipsoid crown normal (bright top, dark sides and gaps). Beyond ~100 m the ground under tree cover shows dark understory green instead of soil, and the distant terrain canopy gets Worley "crown balls" (normal, albedo and sky visibility) that fade out as the pixel footprint approaches crown size.
+
+The haze is a tall (800 m scale height) height fog whose in-scatter colour is taken from the sky above the horizon, so ridges recede through green → blue-green → pale blue. Exposure metering caps highlights at ~2 stops above the key so clouds do not darken the land.
 
 Per-asset `veg_triangles:<id>` counters identify geometry cost, including12 box triangles per voxel instance. Full-resolution geometry/voxel timing labels remain separate.

@@ -3,7 +3,7 @@
 
 const CLOUD_TILE: f32 = 32000.0; // 高度場的平鋪週期（m），= clouds.rs FIELD_TILE_M
 const CLOUD_DEPTH: f32 = 1050.0;      // 最高的雲頂相對雲底（m）
-const CLOUD_SIGMA: f32 = 0.022;       // 消光係數（1/m）
+const CLOUD_SIGMA: f32 = 0.013;       // 消光係數（1/m）
 
 fn cloud_uv(xy: vec2<f32>) -> vec2<f32> {
     return (xy - frame.exposure.z * vec2<f32>(8.0, 3.0)) / CLOUD_TILE;
@@ -38,9 +38,9 @@ fn cloud_density(xy: vec2<f32>, z: f32, lod: f32) -> f32 {
         return 0.0;
     }
     let d = textureSampleLevel(cloud_field, linear_repeat, uv * 13.0 + vec2<f32>(z, -z) * 0.0004, lod + 3.7).g;
-    let edge = min((top - z) / 220.0, 1.0);
+    let edge = min((top - z) / 280.0, 1.0);
     let base = clamp(z / 40.0, 0.0, 1.0);
-    return clamp((edge - (1.0 - d) * 0.55) * 3.0, 0.0, 1.0) * base;
+    return clamp((edge - (1.0 - d) * 0.6) * 2.2, 0.0, 1.0) * base;
 }
 
 fn cloud_hg(c: f32, g: f32) -> f32 {
@@ -60,7 +60,7 @@ fn cloud_march(dir: vec3<f32>, noise: f32) -> vec4<f32> {
         return vec4<f32>(0.0, 0.0, 0.0, 1.0);
     }
     let span = min(CLOUD_DEPTH / dir.z, 14000.0);
-    let steps = 36u;
+    let steps = 30u;
     let dt = span / f32(steps);
     // 步距越長取越粗的 mip：遠處的雲是預先濾過的平滑團塊，不會因取樣不足而閃爍。
     let lod = clamp(log2(dt / (CLOUD_TILE / 1024.0)) - 0.5, 0.0, 6.0);
@@ -111,10 +111,10 @@ fn cloud_march(dir: vec3<f32>, noise: f32) -> vec4<f32> {
         let d2 = max(cloud_top(s2.xy, lod + 2.0) - (s2.z - base), 0.0);
         let depth = d1 * 200.0 + min(d2, 340.0) * 0.8 + max(top - z, 0.0) * 0.22;
         // Beer + powder：迎光面亮、深處暗，但不會全黑（多重散射）。
-        let sun_t = exp(-depth * 0.0075) * 0.88 + exp(-depth * 0.0012) * 0.12;
+        let sun_t = exp(-depth * 0.0065) * 0.80 + exp(-depth * 0.0010) * 0.20;
         let hrel = clamp(z / max(top, 1.0), 0.0, 1.0);
-        let amb = sky_up * mix(0.30, 1.0, hrel) + ground * (1.0 - hrel);
-        let lum = e_sun * phase * sun_t + amb * 0.9;
+        let amb = sky_up * mix(0.50, 1.0, hrel) + ground * (1.0 - hrel);
+        let lum = e_sun * phase * sun_t + amb * 1.1;
         let alpha = 1.0 - exp(-dens * CLOUD_SIGMA * seg);
         radiance += trans * alpha * lum;
         trans *= 1.0 - alpha;
