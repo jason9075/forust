@@ -43,12 +43,22 @@ fn hash12(p: vec2<f32>) -> f32 {
     return fract((p3.x + p3.y) * p3.z);
 }
 
+fn linear_to_srgb(c: vec3<f32>) -> vec3<f32> {
+    return select(1.055 * pow(c, vec3<f32>(1.0 / 2.4)) - 0.055, c * 12.92, c <= vec3<f32>(0.0031308));
+}
+
+fn srgb_to_linear(c: vec3<f32>) -> vec3<f32> {
+    return select(pow((c + 0.055) / 1.055, vec3<f32>(2.4)), c / 12.92, c <= vec3<f32>(0.04045));
+}
+
 @fragment
 fn fs_tonemap(in: VsOut) -> @location(0) vec4<f32> {
     let hdr = textureLoad(hdr_tex, vec2<i32>(in.pos.xy), 0).rgb;
-    var c = aces_fitted(max(hdr, vec3<f32>(0.0)));
-    // 輸出目標是 sRGB 格式；在線性空間加極小的三角分佈抖動以壓天空色帶。
-    let n = hash12(in.pos.xy) + hash12(in.pos.xy + 17.0) - 1.0;
-    c = max(c + n * c * (1.0 / 255.0) * 2.0, vec3<f32>(0.0));
-    return vec4<f32>(c, 1.0);
+    let c = aces_fitted(max(hdr, vec3<f32>(0.0)));
+    // 輸出是 sRGB 格式：在 sRGB 編碼空間加 ±1 LSB 的三角分佈抖動，再解回線性交給硬體編碼，
+    // 讓天空等平滑漸層不出現 8-bit 色帶。
+    let n = hash12(in.pos.xy) + hash12(in.pos.xy + vec2<f32>(17.3, 5.1)) - 1.0;
+    let s = linear_to_srgb(c) + vec3<f32>(n / 255.0);
+    let out = srgb_to_linear(clamp(s, vec3<f32>(0.0), vec3<f32>(1.0)));
+    return vec4<f32>(out, 1.0);
 }

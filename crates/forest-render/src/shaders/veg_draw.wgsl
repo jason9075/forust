@@ -1,0 +1,246 @@
+// ---- 植被繪製：vertex pulling、風、葉片 / 樹皮著色。前面接 FRAME_PRELUDE + veg_common。----
+// TEXTURE_COUNT 在建立 module 時代換成實際貼圖數。
+
+const MAT_ALPHA_TEST: u32 = 1u;
+const MAT_LEAF: u32 = 4u;
+const MAT_BARK: u32 = 8u;
+const MAT_SUBSURFACE: u32 = 16u;
+const MAT_WIND: u32 = 32u;
+
+struct DrawPass {
+    fade: vec4<f32>,      // x,y 林下淡出；z,w 地被淡出（公尺）
+    wind: vec4<f32>,      // xy 風向，z 強度，w 未用
+};
+
+@group(1) @binding(0) var<storage, read> vertices: array<VegVertex>;
+@group(1) @binding(1) var<storage, read> instances: array<VegInstance>;
+@group(1) @binding(2) var<storage, read> visible: array<u32>;
+@group(1) @binding(3) var<storage, read> materials: array<VegMaterial>;
+@group(1) @binding(4) var<storage, read> assets: array<VegAsset>;
+@group(1) @binding(5) var textures: binding_array<texture_2d<f32>, TEXTURE_COUNT>;
+@group(1) @binding(6) var tex_sampler: sampler;
+@group(1) @binding(7) var<storage, read> dp: DrawPass;
+
+struct VsOut {
+    @builtin(position) pos: vec4<f32>,
+    @location(0) world: vec3<f32>,
+    @location(1) normal: vec3<f32>,
+    @location(2) tangent: vec4<f32>,
+    @location(3) uv: vec2<f32>,
+    @location(4) @interpolate(flat) material: u32,
+    @location(5) @interpolate(flat) tint: u32,
+    @location(6) crown: vec2<f32>,   // x 相對高度，y 相對樹冠半徑
+    @location(7) @interpolate(flat) layer: u32,
+};
+
+struct Posed {
+    world: vec3<f32>,
+    normal: vec3<f32>,
+    tangent: vec4<f32>,
+    crown: vec2<f32>,
+    material: u32,
+    tint: u32,
+    layer: u32,
+    uv: vec2<f32>,
+};
+
+fn pose(vid: u32, iid: u32) -> Posed {
+    let inst = instances[visible[iid]];
+    let a = assets[inst.asset];
+    let v = vertices[vid];
+    var p = vec3<f32>(v.px, v.py, v.pz);
+    var n = decode_oct(v.normal);
+    let t = decode_oct(v.tangent);
+    let pos = instance_pos(inst);
+    let h = max(a.height, 0.05);
+    let hrel = clamp(p.z / h, 0.0, 1.0);
+    let rrel = clamp(length(p.xy) / max(a.crown_radius, 0.05), 0.0, 1.5);
+
+    // 距離淡出邊界上的實例縮小消失（避免突然出現 / 消失）。
+    var scale = inst.scale;
+    let dist = distance(frame.camera_pos.xyz, pos);
+    if a.layer == LAYER_UNDERSTORY {
+        scale *= clamp((1.0 - smoothstep(dp.fade.x, dp.fade.y, dist) - inst.rank) * 12.0, 0.0, 1.0);
+    } else if a.layer == LAYER_GROUND {
+        scale *= clamp((1.0 - smoothstep(dp.fade.z, dp.fade.w, dist) - inst.rank) * 12.0, 0.0, 1.0);
+    }
+
+    // 風：整株彎曲（高度平方）+ 葉片抖動（徑向權重，沿法線）。
+    let time = frame.exposure.z;
+    let ph = inst.rank * 6.2831853;
+    let wdir = dp.wind.xy;
+    let strength = dp.wind.z;
+    let gust = 0.6 + 0.4 * sin(time * 0.37 + pos.x * 0.013 + pos.y * 0.011);
+    var bend_amp = 0.010 * h;
+    if a.layer == LAYER_GROUND {
+        bend_amp = 0.12 * h;
+    } else if a.layer == LAYER_UNDERSTORY {
+        bend_amp = 0.05 * h;
+    }
+    let sway = (sin(time * 0.9 + ph) * 0.7 + sin(time * 2.3 + ph * 1.7) * 0.3) * gust * strength;
+    let bend = hrel * hrel * bend_amp * (0.6 + sway);
+    // 以 yaw 反轉風向到資產座標。
+    let local_wind = rotate_z(vec3<f32>(wdir, 0.0), -inst.yaw).xy;
+    p = vec3<f32>(p.xy + local_wind * bend, p.z - bend * bend / max(2.0 * h, 0.1));
+    let mat = materials[v.misc & 0xfffu];
+    if (mat.flags & MAT_LEAF) != 0u {
+        let wr = f32((v.misc >> 16u) & 0x7fu) / 127.0;
+        let flutter = sin(time * 7.3 + dot(p, vec3<f32>(3.1, 2.3, 4.7)) + ph) * 0.025 * wr * strength * gust;
+        p += n * flutter;
+    }
+
+    var o: Posed;
+    o.world = pos + rotate_z(p, inst.yaw) * scale;
+    o.normal = rotate_z(n, inst.yaw);
+    let sign = select(1.0, -1.0, (v.misc & 0x1000u) != 0u);
+    o.tangent = vec4<f32>(rotate_z(t, inst.yaw), sign);
+    o.crown = vec2<f32>(hrel, rrel);
+    o.material = v.misc & 0xfffu;
+    o.tint = inst.tint;
+    o.layer = a.layer;
+    o.uv = vec2<f32>(v.u, v.v);
+    return o;
+}
+
+@vertex
+fn vs_main(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) -> VsOut {
+    let p = pose(vid, iid);
+    var o: VsOut;
+    o.pos = frame.view_proj * vec4<f32>(p.world, 1.0);
+    o.world = p.world;
+    o.normal = p.normal;
+    o.tangent = p.tangent;
+    o.uv = p.uv;
+    o.material = p.material;
+    o.tint = p.tint;
+    o.crown = p.crown;
+    o.layer = p.layer;
+    return o;
+}
+
+struct ShadowOut {
+    @builtin(position) pos: vec4<f32>,
+    @location(0) uv: vec2<f32>,
+    @location(1) @interpolate(flat) material: u32,
+};
+
+@vertex
+fn vs_shadow(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) -> ShadowOut {
+    let p = pose(vid, iid);
+    var o: ShadowOut;
+    o.pos = shadow.view_proj[cascade.index] * vec4<f32>(p.world, 1.0);
+    o.uv = p.uv;
+    o.material = p.material;
+    return o;
+}
+
+fn sample_tex(i: u32, uv: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f32> {
+    return textureSampleGrad(textures[i], tex_sampler, uv, dx, dy);
+}
+
+@fragment
+fn fs_shadow_masked(in: ShadowOut) {
+    let dx = dpdx(in.uv);
+    let dy = dpdy(in.uv);
+    let mat = materials[in.material];
+    if mat.base_tex != INVALID {
+        let a = sample_tex(mat.base_tex, in.uv, dx, dy).a * mat.base_color.a;
+        if a < mat.alpha_cutoff {
+            discard;
+        }
+    }
+}
+
+fn ggx(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, rough: f32) -> f32 {
+    let h = normalize(v + l);
+    let nh = max(dot(n, h), 0.0);
+    let nv = clamp(dot(n, v), 0.05, 1.0);
+    let nl = max(dot(n, l), 0.0);
+    let a = max(rough * rough, 0.02);
+    let a2 = a * a;
+    let d = nh * nh * (a2 - 1.0) + 1.0;
+    let k = a * 0.5;
+    let vis = 0.25 / ((nl * (1.0 - k) + k) * (nv * (1.0 - k) + k));
+    let f = 0.04 + 0.96 * pow(1.0 - max(dot(v, h), 0.0), 5.0);
+    return min(a2 / (PI * d * d) * vis * f, 8.0);
+}
+
+fn shade(in: VsOut, front: bool, masked: bool) -> vec4<f32> {
+    let dx = dpdx(in.uv);
+    let dy = dpdy(in.uv);
+    let mat = materials[in.material];
+    var base = mat.base_color;
+    if mat.base_tex != INVALID {
+        base *= sample_tex(mat.base_tex, in.uv, dx, dy);
+    }
+    if masked {
+        // 抗鋸齒 alpha test（Golus）：以 alpha 的螢幕導數銳化，遠處依賴 baker 的覆蓋率保持 mip。
+        let w = max(fwidth(base.a), 1e-4);
+        if (base.a - mat.alpha_cutoff) / w + 0.5 < 0.5 {
+            discard;
+        }
+    }
+    let leaf = (mat.flags & MAT_LEAF) != 0u;
+    let tint = vec3<f32>(f32(in.tint & 255u), f32((in.tint >> 8u) & 255u), f32((in.tint >> 16u) & 255u)) / 128.0;
+    var albedo = base.rgb * select(vec3<f32>(1.0), tint, leaf || in.layer != LAYER_TREE);
+
+    var n_geo = normalize(in.normal);
+    if !front {
+        n_geo = -n_geo;
+    }
+    var n = n_geo;
+    if mat.normal_tex != INVALID {
+        let nm = sample_tex(mat.normal_tex, in.uv, dx, dy).rg * 2.0 - 1.0;
+        let nz = sqrt(max(1.0 - dot(nm, nm), 0.0));
+        let t = normalize(in.tangent.xyz - n_geo * dot(n_geo, in.tangent.xyz));
+        let b = cross(n_geo, t) * in.tangent.w * select(-1.0, 1.0, front);
+        n = normalize(t * nm.x + b * nm.y + n_geo * nz);
+    }
+    var ao = 1.0;
+    var rough = mat.roughness;
+    if mat.orm_tex != INVALID {
+        let orm = sample_tex(mat.orm_tex, in.uv, dx, dy);
+        ao = orm.r;
+        rough = clamp(orm.g * mat.roughness / 0.8, 0.3, 1.0);
+    }
+    // 樹冠體積感：內側、下方的葉片受天空光較少。
+    var crown_ao = 1.0;
+    if in.layer == LAYER_TREE {
+        crown_ao = mix(0.28, 1.0, smoothstep(0.05, 1.05, 0.55 * in.crown.x + 0.75 * in.crown.y));
+        if !leaf {
+            crown_ao *= mix(0.55, 1.0, smoothstep(0.0, 0.6, in.crown.x));
+        }
+    } else {
+        crown_ao = mix(0.55, 1.0, in.crown.x);
+    }
+
+    let v = normalize(frame.camera_pos.xyz - in.world);
+    let l = sun_direction();
+    let vis = sun_shadow(in.world, n_geo);
+    let sun = sun_illuminance();
+    let nl = max(dot(n, l), 0.0);
+    let ambient = sky_irradiance(n) * ao * crown_ao;
+    var radiance = albedo / PI * (sun * nl * vis + ambient);
+    radiance += sun * nl * vis * ggx(n, v, l, rough) * select(0.25, 0.5, leaf);
+    if leaf {
+        // 次表面透光：光從葉背進入；正對太陽逆光時更亮（前向散射）。
+        let ss = max(mat.subsurface, 0.35);
+        let back = max(dot(-n_geo, l), 0.0);
+        let forward = pow(max(dot(-v, l), 0.0), 6.0);
+        // 透射光：葉肉吸收藍光，偏黃綠。
+        let trans_color = albedo * vec3<f32>(1.1, 1.35, 0.45);
+        radiance += trans_color / PI * sun * vis * ss * (back * 1.1 + forward * 3.0);
+        radiance += albedo / PI * sky_irradiance(-n) * ss * 0.35 * crown_ao;
+    }
+    return vec4<f32>(radiance * pre_exposure(), 1.0);
+}
+
+@fragment
+fn fs_opaque(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+    return shade(in, front, false);
+}
+
+@fragment
+fn fs_masked(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+    return shade(in, front, true);
+}

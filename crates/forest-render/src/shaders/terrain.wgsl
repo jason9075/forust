@@ -18,6 +18,8 @@ struct TerrainParams {
 @group(1) @binding(4) var mask_tex: texture_2d<f32>;
 @group(1) @binding(5) var height_sampler: sampler;
 @group(1) @binding(6) var material_sampler: sampler;
+// (濕度, 河道, 空地, 植被坡度 / (π/2))
+@group(1) @binding(7) var aux_tex: texture_2d<f32>;
 
 fn terrain_uv(xy: vec2<f32>) -> vec2<f32> {
     return (xy / tp.grid.w + 0.5) / tp.grid.z;
@@ -148,6 +150,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let n_geo = normalize(ns.xyz);
     let cavity = ns.w;
     let masks = textureSample(mask_tex, material_sampler, uv);
+    let aux = textureSample(aux_tex, material_sampler, uv);
     let cam = frame.camera_pos.xyz;
     let v = normalize(cam - in.world);
     let footprint = max(length(fwidth(in.world)), 1e-3);
@@ -160,9 +163,12 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let slope = 1.0 - n_geo.z;
 
     // 材質權重：岩石（陡坡 / 裸地遮罩），泥土（中坡），植被地表（其餘）。
-    let rock_w = smoothstep(0.30, 0.45, slope + macro_n.x * 0.08 + detail.x * 0.04 + masks.w * 0.25);
+    // 河床：深色濕泥 / 礫石（河道遮罩），不再把河道的「裸地」當成岩石。
+    let bed_w = smoothstep(0.2, 0.6, aux.y + detail.x * 0.08);
+    let bare = masks.w * (1.0 - smoothstep(0.05, 0.3, aux.y));
+    let rock_w = (1.0 - bed_w) * smoothstep(0.30, 0.45, slope + macro_n.x * 0.08 + detail.x * 0.04 + bare * 0.25);
     let dirt_w = (1.0 - rock_w) * smoothstep(0.14, 0.26, slope + macro_n.x * 0.06 + detail.x * 0.05 + patches.x * 0.04);
-    let veg_w = 1.0 - rock_w - dirt_w;
+    let veg_w = max(1.0 - rock_w - dirt_w - bed_w, 0.0);
 
     // 植被地表：草（乾 / 濕）、林床落葉、苔蘚，依遮罩與斑塊噪聲混合。
     let dry = clamp(0.5 + macro_n.x * 0.9 + patches.x * 0.3, 0.0, 1.0);
@@ -171,10 +177,21 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let moss = vec3<f32>(0.045, 0.072, 0.025);
     let forest = clamp(masks.x * 1.2 - masks.z * 0.3 + patches.x * 0.5, 0.0, 1.0);
     var veg = mix(grass, litter, smoothstep(0.35, 0.65, forest));
-    veg = mix(veg, moss, smoothstep(-0.1, 0.4, patches.x + detail.x * 0.4) * 0.65 * forest);
+    veg = mix(veg, moss, smoothstep(0.1, 0.5, patches.x + detail.x * 0.4) * 0.35 * forest);
     let dirt = mix(vec3<f32>(0.13, 0.098, 0.066), vec3<f32>(0.17, 0.135, 0.095), clamp(dry + fine.x * 0.4, 0.0, 1.0));
     let rock = mix(vec3<f32>(0.16, 0.155, 0.145), vec3<f32>(0.25, 0.235, 0.21), clamp(0.5 + detail.x + fine.x * 0.3, 0.0, 1.0));
-    var albedo = veg * veg_w + dirt * dirt_w + rock * rock_w;
+    let gravel = clamp(0.5 + fine.x * 1.4 + detail.x * 0.6, 0.0, 1.0);
+    let bed = mix(vec3<f32>(0.040, 0.036, 0.029), vec3<f32>(0.085, 0.080, 0.070), smoothstep(0.55, 0.75, gravel));
+    var albedo = veg * veg_w + dirt * dirt_w + rock * rock_w + bed * bed_w;
+    // 地形外圈（鏡像延伸、沒有樹實例）：以樹密度著上遠景樹冠色。
+    // 地形外：沒有樹實例，完全以樹冠色代表；地形內遠處：填補稀疏化 LOD 之間的縫隙（地面本來就看不到）。
+    let outside = in.world.x < 0.0 || in.world.y < 0.0 || in.world.x > frame.world.x || in.world.y > frame.world.x;
+    let canopy_cover = smoothstep(0.15, 0.6, masks.x);
+    let dist = distance(cam, in.world);
+    let far_canopy = canopy_cover * select(0.9 * smoothstep(150.0, 600.0, dist), 1.0, outside);
+    // 外圈沒有真實樹冠的自遮蔽，用較暗、變化較大的顏色接近遠處實際樹冠的平均亮度。
+    let canopy_col = select(vec3<f32>(0.050, 0.072, 0.030), vec3<f32>(0.034, 0.052, 0.022), outside);
+    albedo = mix(albedo, canopy_col * (0.65 + 0.7 * clamp(0.5 + macro_n.x + patches.x * 0.6 + detail.x * 0.3, 0.0, 1.0)), far_canopy);
     albedo *= 0.8 + 0.4 * clamp(0.5 + detail.x * 0.5 + fine.x * 0.35, 0.0, 1.0);
 
     // 細節法線：高度場 bump（岩石最強），加上細尺度的凹凸。
@@ -191,11 +208,13 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     if geo_nl > 0.0 {
         vis = sun_shadow(in.world, n_geo);
     }
-    let rough = mix(0.9, 0.7, rock_w);
+    let rough = mix(mix(0.9, 0.7, rock_w), 0.35, bed_w);
     let spec = min(ggx_spec(n, v, l, rough, 0.04), 4.0) * clamp(dot(n_geo, v) * 4.0, 0.0, 1.0);
     let sun_e = sun_illuminance() * nl * vis * smoothstep(-0.05, 0.1, geo_nl) * mix(1.0, micro_ao, 0.5);
-    let ao = clamp(cavity, 0.0, 1.0) * micro_ao;
+    // 樹下：天空被樹冠遮住（直射光的遮蔽由 CSM 提供）。
+    let canopy_ao = mix(1.0, 0.6, smoothstep(0.2, 0.9, masks.x)) * (1.0 - 0.5 * far_canopy);
+    let ao = clamp(cavity, 0.0, 1.0) * micro_ao * canopy_ao;
     let ambient = sky_irradiance(n) * ao;
-    let radiance = albedo / PI * (sun_e + ambient) + sun_e * spec * mix(0.3, 1.0, rock_w);
+    let radiance = albedo / PI * (sun_e + ambient) + sun_e * spec * (mix(0.3, 1.0, rock_w) + bed_w * 1.5) * (1.0 - far_canopy);
     return vec4<f32>(radiance * pre_exposure(), 1.0);
 }

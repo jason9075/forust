@@ -53,6 +53,8 @@ pub struct TerrainMaps {
     /// 每層 mip 的 (法線 xyz, cavity AO)。
     pub normal_mips: Vec<Vec<[f32; 4]>>,
     pub mask_mips: Vec<Vec<[u8; 4]>>,
+    /// 每層 mip 的輔助圖層：(濕度, 河道, 空地, 植被坡度 / (π/2))，0..255。
+    pub aux_mips: Vec<Vec<[u8; 4]>>,
 }
 
 fn mip_count(size: u32) -> u32 {
@@ -128,6 +130,19 @@ impl TerrainMaps {
         let mut height_mips = vec![h.clone()];
         let mut normal_mips = vec![normals];
         let mut mask_mips = vec![t.scatter_masks.clone()];
+        let q = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+        let layer = |v: &Vec<f32>, i: usize| v.get(i).copied().unwrap_or(0.0);
+        let aux0: Vec<[u8; 4]> = (0..n * n)
+            .map(|i| {
+                [
+                    q(layer(&t.moisture, i)),
+                    q(layer(&t.channels, i)),
+                    q(layer(&t.clearing_openness, i)),
+                    q(layer(&t.vegetation_slopes, i) / std::f32::consts::FRAC_PI_2),
+                ]
+            })
+            .collect();
+        let mut aux_mips = vec![aux0];
         let mut m = n;
         for _ in 1..levels {
             let hp = downsample(height_mips.last().unwrap(), m, |v| {
@@ -143,14 +158,16 @@ impl TerrainMaps {
                 let l = Vec3::new(o[0], o[1], o[2]).normalize_or(Vec3::Z);
                 [l.x, l.y, l.z, o[3]]
             });
-            let mp = downsample(mask_mips.last().unwrap(), m, |v| {
+            let avg4 = |v: [[u8; 4]; 4]| {
                 let mut o = [0u8; 4];
                 for (k, item) in o.iter_mut().enumerate() {
                     let sum: u32 = v.iter().map(|c| c[k] as u32).sum();
                     *item = ((sum + 2) / 4) as u8;
                 }
                 o
-            });
+            };
+            let mp = downsample(mask_mips.last().unwrap(), m, avg4);
+            aux_mips.push(downsample(aux_mips.last().unwrap(), m, avg4));
             height_mips.push(hp);
             normal_mips.push(np);
             mask_mips.push(mp);
@@ -161,6 +178,7 @@ impl TerrainMaps {
             height_mips,
             normal_mips,
             mask_mips,
+            aux_mips,
         }
     }
 }
@@ -203,6 +221,9 @@ pub struct TerrainGpu {
     /// Rgba8Unorm：`forest_terrain::Terrain::scatter_masks`（樹、灌木、草、裸地）。
     pub masks: wgpu::Texture,
     pub masks_view: wgpu::TextureView,
+    /// Rgba8Unorm：(濕度, 河道, 空地, 植被坡度 / (π/2))，見 [`TerrainMaps::aux_mips`]。
+    pub aux: wgpu::Texture,
+    pub aux_view: wgpu::TextureView,
     /// 線性 + MirrorRepeat（高度取樣）。
     pub height_sampler: wgpu::Sampler,
     /// 各向異性 + MirrorRepeat（材質取樣）。
@@ -232,6 +253,7 @@ impl TerrainGpu {
         let height = make("terrain-height", wgpu::TextureFormat::R32Float);
         let normal = make("terrain-normal", wgpu::TextureFormat::Rgba16Float);
         let masks = make("terrain-masks", wgpu::TextureFormat::Rgba8Unorm);
+        let aux = make("terrain-aux", wgpu::TextureFormat::Rgba8Unorm);
         let upload = |tex: &wgpu::Texture, level: u32, bytes: &[u8], bpp: u32| {
             let w = (t.size >> level).max(1);
             gpu.queue.write_texture(
@@ -272,6 +294,7 @@ impl TerrainGpu {
                 bytemuck::cast_slice(&maps.mask_mips[l]),
                 4,
             );
+            upload(&aux, l as u32, bytemuck::cast_slice(&maps.aux_mips[l]), 4);
         }
         let mirror = wgpu::AddressMode::MirrorRepeat;
         let height_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
@@ -306,6 +329,8 @@ impl TerrainGpu {
             height_view: height.create_view(&Default::default()),
             normal_view: normal.create_view(&Default::default()),
             masks_view: masks.create_view(&Default::default()),
+            aux_view: aux.create_view(&Default::default()),
+            aux,
             height,
             normal,
             masks,
@@ -640,6 +665,7 @@ impl TerrainFeature {
                 tex(4),
                 samp(5),
                 samp(6),
+                tex(7),
             ],
         });
         let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -673,6 +699,10 @@ impl TerrainFeature {
                 wgpu::BindGroupEntry {
                     binding: 6,
                     resource: wgpu::BindingResource::Sampler(&data.material_sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 7,
+                    resource: wgpu::BindingResource::TextureView(&data.aux_view),
                 },
             ],
         });

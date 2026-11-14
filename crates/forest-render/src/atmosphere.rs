@@ -6,7 +6,7 @@ use crate::shaders;
 
 const TRANSMITTANCE_SIZE: (u32, u32) = (256, 64);
 const MS_SIZE: u32 = 32;
-const SKYVIEW_SIZE: (u32, u32) = (192, 108);
+const SKYVIEW_SIZE: (u32, u32) = (288, 180);
 const AP_SIZE: u32 = 32;
 const LUT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 

@@ -11,3 +11,7 @@ glam.workspace = true
 wgpu.workspace = true
 anyhow.workspace = true
 pollster.workspace = true
+forest-asset = { path = "../forest-asset" }
+serde.workspace = true
+toml.workspace = true
+rayon.workspace = true

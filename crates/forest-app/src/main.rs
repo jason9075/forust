@@ -23,10 +23,21 @@ pub struct Args {
     pub sun_elevation: Option<f32>,
     pub ev100: Option<f32>,
     pub seed: Option<u32>,
+    /// 烘焙資產目錄（預設 `FOREST_BAKED` 或 `baked/`）。
+    pub baked: Option<String>,
+    /// 植被 manifest（預設 assets/forest.toml）。
+    pub manifest: Option<String>,
+    pub vegetation: bool,
+    /// 覆寫 preset 相機方向（度）。
+    pub yaw: Option<f32>,
+    pub pitch: Option<f32>,
+    /// 植被 LOD 螢幕誤差預算（像素）。
+    pub lod_px: Option<f32>,
+    pub hiz: bool,
 }
 
 const USAGE: &str = "用法: forest-app [--headless] [--camera ground|mid|aerial] [--size WxH] \
-[--frames N] [--out x.png] [--timings x.json] [--sun-azimuth 度] [--sun-elevation 度] [--ev100 EV] [--seed N]";
+[--frames N] [--out x.png] [--timings x.json] [--sun-azimuth 度] [--sun-elevation 度] [--ev100 EV] [--seed N] [--baked DIR] [--manifest TOML] [--no-veg] [--no-hiz] [--yaw 度] [--pitch 度] [--lod-px N]";
 
 fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args> {
     let mut a = Args {
@@ -40,6 +51,13 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args> {
         sun_elevation: None,
         ev100: None,
         seed: None,
+        baked: None,
+        manifest: None,
+        vegetation: true,
+        yaw: None,
+        pitch: None,
+        lod_px: None,
+        hiz: true,
     };
     let mut it = args.into_iter();
     while let Some(arg) = it.next() {
@@ -67,6 +85,13 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args> {
             "--sun-elevation" => a.sun_elevation = Some(val()?.parse()?),
             "--ev100" => a.ev100 = Some(val()?.parse()?),
             "--seed" => a.seed = Some(val()?.parse()?),
+            "--baked" => a.baked = Some(val()?),
+            "--manifest" => a.manifest = Some(val()?),
+            "--no-veg" => a.vegetation = false,
+            "--yaw" => a.yaw = Some(val()?.parse()?),
+            "--pitch" => a.pitch = Some(val()?.parse()?),
+            "--lod-px" => a.lod_px = Some(val()?.parse()?),
+            "--no-hiz" => a.hiz = false,
             "-h" | "--help" => {
                 println!("{USAGE}");
                 std::process::exit(0);
@@ -75,6 +100,47 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args> {
         }
     }
     Ok(a)
+}
+
+/// 依參數加入植被；找不到烘焙目錄時只警告（地形照常渲染）。
+pub fn add_vegetation(renderer: &mut forest_render::Renderer, args: &Args) -> Result<()> {
+    if !args.vegetation {
+        return Ok(());
+    }
+    let mut v = forest_render::vegetation::VegetationSettings::default();
+    if let Some(b) = &args.baked {
+        v.baked_dir = b.into();
+    }
+    if let Some(m) = &args.manifest {
+        v.manifest = m.into();
+    }
+    v.hiz = args.hiz;
+    if let Some(px) = args.lod_px {
+        v.lod_budget_px = px;
+    }
+    if !v.baked_dir.exists() {
+        eprintln!(
+            "警告：找不到烘焙目錄 {}，略過植被（用 --baked 指定）",
+            v.baked_dir.display()
+        );
+        return Ok(());
+    }
+    let t0 = std::time::Instant::now();
+    renderer.add_vegetation(v)?;
+    eprintln!("植被載入 {:.2} s", t0.elapsed().as_secs_f32());
+    Ok(())
+}
+
+/// preset 相機，套用 `--yaw` / `--pitch` 覆寫。
+pub fn camera_from(args: &Args, terrain: &forest_terrain::Terrain) -> forest_render::Camera {
+    let mut c = args.camera.camera(terrain);
+    if let Some(y) = args.yaw {
+        c.yaw = y.to_radians();
+    }
+    if let Some(p) = args.pitch {
+        c.pitch = p.to_radians();
+    }
+    c
 }
 
 pub fn settings_from(args: &Args) -> RenderSettings {

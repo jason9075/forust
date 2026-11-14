@@ -4,6 +4,7 @@
 
 pub mod atmosphere;
 pub mod camera;
+pub mod exposure;
 pub mod frame;
 pub mod gpu;
 pub mod presets;
@@ -14,6 +15,7 @@ pub mod terrain;
 pub mod timing;
 pub mod tonemap;
 pub mod uniforms;
+pub mod vegetation;
 
 pub use camera::Camera;
 pub use frame::{FrameCtx, RenderFeature, Shared, Targets, ViewState};

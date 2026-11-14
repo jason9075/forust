@@ -87,12 +87,13 @@ impl App<'_> {
             format,
             present_mode
         );
-        let renderer = Renderer::new(
+        let mut renderer = Renderer::new(
             gpu,
             (config.width, config.height),
             &self.terrain,
             crate::settings_from(self.args),
         )?;
+        crate::add_vegetation(&mut renderer, self.args)?;
         self.state = Some(State {
             window,
             surface,
@@ -293,7 +294,7 @@ impl ApplicationHandler for App<'_> {
 
 pub fn run(args: &Args) -> Result<()> {
     let terrain = crate::make_terrain(args);
-    let camera = args.camera.camera(&terrain);
+    let camera = crate::camera_from(args, &terrain);
     let el = EventLoop::new()?;
     el.set_control_flow(ControlFlow::Poll);
     let mut app = App {

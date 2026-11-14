@@ -16,11 +16,12 @@ pub fn run(args: &Args) -> Result<()> {
     let adapter = gpu.adapter_name();
     eprintln!("adapter: {adapter}");
     let mut renderer = Renderer::new(gpu, args.size, &terrain, crate::settings_from(args))?;
+    crate::add_vegetation(&mut renderer, args)?;
     anyhow::ensure!(
         renderer.timer().enabled(),
         "adapter 不支援 TIMESTAMP_QUERY，無法量測"
     );
-    let camera = args.camera.camera(&terrain);
+    let camera = crate::camera_from(args, &terrain);
     eprintln!(
         "camera {}: pos {:.1?} yaw {:.1}° pitch {:.1}°",
         args.camera.name(),

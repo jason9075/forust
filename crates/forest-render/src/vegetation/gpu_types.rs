@@ -1,0 +1,252 @@
+//! 植被 GPU 佈局，與 `shaders/veg_*.wgsl` 逐欄位對齊（`tests` 用 naga 比對）。
+
+use bytemuck::{Pod, Zeroable};
+
+pub const INVALID: u32 = u32::MAX;
+pub const MAX_VEG_LODS: usize = 8;
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+pub struct VegInstanceGpu {
+    pub position: [f32; 3],
+    pub scale: f32,
+    pub yaw: f32,
+    pub asset: u32,
+    pub tint: u32,
+    pub rank: f32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod, Zeroable, Default)]
+pub struct VegAssetGpu {
+    pub sphere: [f32; 4],
+    pub lod_error: [f32; MAX_VEG_LODS],
+    pub lod_count: u32,
+    pub layer: u32,
+    pub bucket_base: u32,
+    pub flags: u32,
+    pub height: f32,
+    pub crown_radius: f32,
+    pub _pad: [f32; 2],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod, Zeroable, Default, PartialEq)]
+pub struct BucketGpu {
+    pub opaque_first: u32,
+    pub opaque_count: u32,
+    pub masked_first: u32,
+    pub masked_count: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+pub struct CullViewGpu {
+    pub view_proj: [[f32; 4]; 4],
+    pub planes: [[f32; 4]; 6],
+    pub camera: [f32; 4],
+    pub lod: [f32; 4],
+    pub fade: [f32; 4],
+    pub pass_index: u32,
+    pub mode: u32,
+    pub layer_mask: u32,
+    pub instance_count: u32,
+    pub hiz_size: [f32; 2],
+    pub hiz_mips: u32,
+    pub bucket_count: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+pub struct DrawArgsGpu {
+    pub index_count: u32,
+    pub instance_count: u32,
+    pub first_index: u32,
+    pub base_vertex: i32,
+    pub first_instance: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+pub struct DrawPassGpu {
+    pub fade: [f32; 4],
+    pub wind: [f32; 4],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+pub struct SpeciesGpu {
+    pub asset: u32,
+    pub layer: u32,
+    pub weight: f32,
+    pub clump_scale: f32,
+    pub moist_lo: f32,
+    pub moist_hi: f32,
+    pub shade: f32,
+    pub slope_max: f32,
+    pub alt_lo: f32,
+    pub alt_hi: f32,
+    pub scale_min: f32,
+    pub scale_max: f32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod, Zeroable, Default)]
+pub struct LayerInfoGpu {
+    pub first_species: u32,
+    pub species_count: u32,
+    pub cells: u32,
+    pub capacity: u32,
+    pub slot_base: u32,
+    pub target_density: f32,
+    pub sink: f32,
+    pub _pad: f32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+pub struct ScatterParamsGpu {
+    pub layers: [LayerInfoGpu; 3],
+    pub tile_size: f32,
+    pub extent: f32,
+    pub m_per_texel: f32,
+    pub texels: f32,
+    pub height_min: f32,
+    pub height_max: f32,
+    pub seed: u32,
+    pub request_count: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod, Zeroable, PartialEq, Eq)]
+pub struct TileRequestGpu {
+    pub tile_x: i32,
+    pub tile_y: i32,
+    pub slot: u32,
+    pub layer: u32,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::shaders::wgsl_struct_layout;
+    use crate::vegetation::library::{VegMaterialGpu, VegVertex};
+
+    fn check<T>(src: &str, name: &str, rust_offsets: &[usize]) {
+        let (size, members) = wgsl_struct_layout(src, name);
+        assert_eq!(size as usize, size_of::<T>(), "{name} 大小");
+        let wgsl: Vec<u32> = members.iter().map(|m| m.1).collect();
+        // WGSL 可能把 Rust 陣列拆成多個欄位：只比對 Rust 欄位起點都存在於 WGSL offset 中。
+        for o in rust_offsets {
+            assert!(
+                wgsl.contains(&(*o as u32)),
+                "{name}: Rust offset {o} 不在 WGSL {wgsl:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn layouts_match_wgsl() {
+        use std::mem::offset_of;
+        let common = [crate::shaders::COMMON_TYPES, crate::shaders::VEG_COMMON].concat();
+        check::<VegVertex>(
+            &common,
+            "VegVertex",
+            &[
+                offset_of!(VegVertex, position),
+                offset_of!(VegVertex, normal),
+                offset_of!(VegVertex, tangent),
+                offset_of!(VegVertex, uv),
+                offset_of!(VegVertex, misc),
+            ],
+        );
+        check::<VegInstanceGpu>(
+            &common,
+            "VegInstance",
+            &[
+                offset_of!(VegInstanceGpu, scale),
+                offset_of!(VegInstanceGpu, yaw),
+                offset_of!(VegInstanceGpu, asset),
+                offset_of!(VegInstanceGpu, tint),
+                offset_of!(VegInstanceGpu, rank),
+            ],
+        );
+        check::<VegMaterialGpu>(
+            &common,
+            "VegMaterial",
+            &[
+                offset_of!(VegMaterialGpu, base_tex),
+                offset_of!(VegMaterialGpu, flags),
+                offset_of!(VegMaterialGpu, alpha_cutoff),
+                offset_of!(VegMaterialGpu, subsurface),
+            ],
+        );
+        check::<VegAssetGpu>(
+            &common,
+            "VegAsset",
+            &[
+                offset_of!(VegAssetGpu, lod_error),
+                offset_of!(VegAssetGpu, lod_count),
+                offset_of!(VegAssetGpu, bucket_base),
+                offset_of!(VegAssetGpu, height),
+                offset_of!(VegAssetGpu, crown_radius),
+            ],
+        );
+        check::<BucketGpu>(&common, "Bucket", &[offset_of!(BucketGpu, masked_count)]);
+        check::<CullViewGpu>(
+            &common,
+            "CullView",
+            &[
+                offset_of!(CullViewGpu, planes),
+                offset_of!(CullViewGpu, camera),
+                offset_of!(CullViewGpu, lod),
+                offset_of!(CullViewGpu, fade),
+                offset_of!(CullViewGpu, pass_index),
+                offset_of!(CullViewGpu, instance_count),
+                offset_of!(CullViewGpu, hiz_size),
+                offset_of!(CullViewGpu, hiz_mips),
+                offset_of!(CullViewGpu, bucket_count),
+            ],
+        );
+        let cull = crate::shaders::veg_cull();
+        check::<DrawArgsGpu>(
+            &cull,
+            "DrawArgs",
+            &[offset_of!(DrawArgsGpu, first_instance)],
+        );
+        let scatter = crate::shaders::veg_scatter();
+        check::<SpeciesGpu>(
+            &scatter,
+            "Species",
+            &[
+                offset_of!(SpeciesGpu, weight),
+                offset_of!(SpeciesGpu, shade),
+                offset_of!(SpeciesGpu, scale_max),
+            ],
+        );
+        check::<LayerInfoGpu>(
+            &scatter,
+            "LayerInfo",
+            &[
+                offset_of!(LayerInfoGpu, slot_base),
+                offset_of!(LayerInfoGpu, sink),
+            ],
+        );
+        check::<ScatterParamsGpu>(
+            &scatter,
+            "ScatterParams",
+            &[
+                offset_of!(ScatterParamsGpu, tile_size),
+                offset_of!(ScatterParamsGpu, height_max),
+                offset_of!(ScatterParamsGpu, request_count),
+            ],
+        );
+        check::<TileRequestGpu>(
+            &scatter,
+            "TileRequest",
+            &[offset_of!(TileRequestGpu, layer)],
+        );
+        let draw = crate::shaders::veg_draw(4);
+        check::<DrawPassGpu>(&draw, "DrawPass", &[offset_of!(DrawPassGpu, wind)]);
+    }
+}

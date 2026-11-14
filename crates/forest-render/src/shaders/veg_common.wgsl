@@ -1,0 +1,120 @@
+// ---- 植被共用型別（與 src/vegetation/gpu_types.rs 逐欄位對齊）。----
+
+const INVALID: u32 = 0xffffffffu;
+const MAX_VEG_LODS: u32 = 8u;
+const LAYER_TREE: u32 = 0u;
+const LAYER_UNDERSTORY: u32 = 1u;
+const LAYER_GROUND: u32 = 2u;
+
+// 合併頂點：資產座標（Z-up、公尺）。
+struct VegVertex {
+    px: f32,
+    py: f32,
+    pz: f32,
+    normal: u32,
+    tangent: u32,
+    u: f32,
+    v: f32,
+    misc: u32,    // 0..12 材質、12 切線負號、16..23 徑向風權重、24..31 高度風權重
+};
+
+struct VegInstance {
+    px: f32,
+    py: f32,
+    pz: f32,
+    scale: f32,
+    yaw: f32,
+    asset: u32,   // INVALID = 空 slot
+    tint: u32,    // rgba8：色調乘數（128 = 1.0）
+    rank: f32,    // 0..1 隨機，距離淡出稀疏化用
+};
+
+struct VegMaterial {
+    base_color: vec4<f32>,
+    base_tex: u32,
+    normal_tex: u32,
+    orm_tex: u32,
+    flags: u32,
+    alpha_cutoff: f32,
+    roughness: f32,
+    subsurface: f32,
+    _pad: f32,
+};
+
+struct VegAsset {
+    sphere: vec4<f32>,         // 資產座標包圍球
+    lod_error_a: vec4<f32>,    // LOD 0..3 誤差（公尺）
+    lod_error_b: vec4<f32>,    // LOD 4..7
+    lod_count: u32,
+    layer: u32,
+    bucket_base: u32,
+    flags: u32,
+    height: f32,
+    crown_radius: f32,
+    _pad0: f32,
+    _pad1: f32,
+};
+
+struct Bucket {
+    opaque_first: u32,
+    opaque_count: u32,
+    masked_first: u32,
+    masked_count: u32,
+};
+
+// 每個剔除 pass 的參數。
+struct CullView {
+    view_proj: mat4x4<f32>,
+    planes: array<vec4<f32>, 6>,
+    camera: vec4<f32>,         // xyz 主相機位置（LOD / 淡出一律以主相機計），w = proj 係數 H/(2tan(fov/2))
+    lod: vec4<f32>,            // x 誤差預算（px），y 最低 LOD 偏移，z 林下淡出起點，w 林下淡出終點
+    fade: vec4<f32>,           // x 地被淡出起點，y 終點，z 樹最遠距離，w 未用
+    pass_index: u32,           // 0 主 phase1、1 主 phase2、2..5 cascade
+    mode: u32,                 // 0 shadow、1 phase1、2 phase2、3 phase2 但不做 Hi-Z
+    layer_mask: u32,           // bit = 該層參與
+    instance_count: u32,       // slot 總數
+    hiz_size: vec2<f32>,       // Hi-Z mip0 尺寸
+    hiz_mips: u32,
+    bucket_count: u32,
+};
+
+fn decode_oct(e: u32) -> vec3<f32> {
+    let x = f32(bitcast<i32>(e << 16u) >> 16u) / 32767.0;
+    let y = f32(bitcast<i32>(e) >> 16u) / 32767.0;
+    var n = vec3<f32>(x, y, 1.0 - abs(x) - abs(y));
+    let t = max(-n.z, 0.0);
+    n.x += select(t, -t, n.x >= 0.0);
+    n.y += select(t, -t, n.y >= 0.0);
+    return normalize(n);
+}
+
+fn lod_error(a: VegAsset, l: u32) -> f32 {
+    if l < 4u {
+        return a.lod_error_a[l];
+    }
+    return a.lod_error_b[l - 4u];
+}
+
+fn rotate_z(p: vec3<f32>, yaw: f32) -> vec3<f32> {
+    let c = cos(yaw);
+    let s = sin(yaw);
+    return vec3<f32>(c * p.x - s * p.y, s * p.x + c * p.y, p.z);
+}
+
+fn instance_pos(i: VegInstance) -> vec3<f32> {
+    return vec3<f32>(i.px, i.py, i.pz);
+}
+
+fn hash_u32(x_in: u32) -> u32 {
+    var x = x_in;
+    x ^= x >> 16u;
+    x *= 0x7feb352du;
+    x ^= x >> 15u;
+    x *= 0x846ca68bu;
+    x ^= x >> 16u;
+    return x;
+}
+
+fn hash_f(x: u32) -> f32 {
+    return f32(hash_u32(x) >> 8u) * (1.0 / 16777216.0);
+}

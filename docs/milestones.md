@@ -30,6 +30,40 @@ forest-app --headless --camera <ground|mid|aerial> --size 2560x1440 --frames 300
 - 視窗模式（`DISPLAY=:0`）實際啟動 8 秒：448 幀、無 panic；標題列顯示 CPU 幀時間與各 pass GPU 毫秒（Fifo 垂直同步 60 fps；低負載下 GPU 降頻，視窗模式的 GPU 毫秒高於 headless，benchmark 以 headless 為準）。
 - 已知缺陷：terrain pass 的程序化材質（4 組 fbm）是主要成本，可改烘焙細節貼圖；陰影尚未做 SDSM（鳥瞰時近 cascade 覆蓋空中）；鏡像延伸的外圈地形會重複；尚無 TAA，細節法線在遠處靠 footprint 淡出抑制閃爍。
 
+## M2 / M3
+
+### T4 — 2026-11-14
+
+環境：RTX 3080 Ti（Vulkan，wgpu 30），2560×1440，headless，release，300 幀（前 30 幀暖機），自動曝光已收斂。資產：`out/t4-baked/` + 開發 manifest `out/t4/forest-dev.toml`（見下方「選材」）。指令：
+
+```
+tools/capped 10 -- forest-app --headless --camera <cam> --size 2560x1440 --frames 300 \
+  --baked out/t4-baked --manifest out/t4/forest-dev.toml --out out/m2/<cam>.png --timings out/m2/<cam>.json [--no-hiz]
+```
+
+| GPU ms | ground | ground（Hi-Z 關） | mid | mid（Hi-Z 關） | aerial | aerial（Hi-Z 關） |
+|---|---:|---:|---:|---:|---:|---:|
+| veg:cull（陰影 + phase 1） | 0.14 | 0.13 | 0.15 | 0.13 | 0.14 | 0.12 |
+| shadow:terrain | 0.31 | 0.31 | 0.28 | 0.28 | 0.12 | 0.12 |
+| shadow:veg（cascade 0–2） | 2.02 | 2.01 | 1.31 | 1.31 | 0.32 | 0.32 |
+| terrain | 0.58 | 0.58 | 0.82 | 0.81 | 0.70 | 0.70 |
+| veg:phase1 | 3.90 | — | 5.72 | — | 1.77 | — |
+| veg:hiz + veg:cull2 | 0.08 | 0.03 | 0.09 | 0.03 | 0.08 | 0.03 |
+| veg:phase2 | 0.01 | 4.79 | 0.00 | 5.61 | 0.00 | 1.77 |
+| 其他（大氣、曝光、tonemap） | 0.20 | 0.20 | 0.20 | 0.20 | 0.20 | 0.20 |
+| **GPU 幀** | **7.35** | **8.15** | **8.68** | **8.49** | **3.45** | **3.36** |
+| 目標 | ≤ 12.5 | | ≤ 10 | | ≤ 10 | |
+| 主視角可見實例 | 6,173 | 11,400 | 22,394 | 24,605 | 28,503 | 28,504 |
+| 主視角植被三角形 | 12.7 M | 19.8 M | 19.1 M | 19.2 M | 3.7 M | 3.7 M |
+| 陰影實例 / 三角形 | 40.3 k / 7.4 M | 同左 | 36.5 k / 4.2 M | 同左 | 20.1 k / 1.0 M | 同左 |
+
+- 截圖：`out/m2/ground.png`、`out/m2/mid.png`、`out/m2/aerial.png`、逆光 `out/m2/ground-backlit.png`（太陽方位 135°、仰角 18°，相機 yaw 160° pitch 22°；7.78 ms）、四合一 `out/m2/overview.png`。Hi-Z 關閉的對照圖為 `*-nohiz.png`。
+- 實例 slot 共 262,416 個（樹 64×64 tile × 32、林下 81 × 1024、地被 25 × 1936）；地形全域的樹在啟動時一次生成，林下 / 地被只在相機跨 tile 時重算。CPU 每幀工作量與實例數無關。
+- Hi-Z：ground（樹幹與灌叢互相遮擋）主視角三角形 19.8 M → 12.7 M、8.15 → 7.35 ms；mid / aerial 從上方看樹冠，alpha-test 樹冠的深度到處是孔洞，Hi-Z 幾乎剔不掉東西，開 / 關差異在量測誤差內（+0.1–0.2 ms 的 Hi-Z 建構成本）。急轉 150° 的端到端測試（`tests/vegetation_gpu.rs`）與不做遮擋剔除的參考畫面逐像素一致（差異 0 像素）。
+- 已親眼看過：ground 有樹幹、樹冠、灌叢、蕨類、草、落葉與穿過樹冠的光斑；mid 俯視空地與林緣；aerial 為連綿樹冠；逆光時樹冠在太陽附近透光發亮。順帶修掉 T1 的鳥瞰天空色帶（sRGB 空間抖動 + sky-view LUT 288×180）與河道白色岩石條紋（改為深色濕泥 / 礫石）。
+- 選材：`assets/forest.toml` 的 `EuropeanHornbeam_Forest_*` / 樹苗全是**冬季無葉**版本（貼圖 `TwoSided_Winter_Albedo`，JPG 無 alpha），畫出來是褐色多邊形；megaplant hero 樹與 huckleberry 灌木展開後 0.08–4 億頂點，載入時在配置前排除（等 T2 的 v2 整棵合併 LOD）。因此開發 manifest 暫以 RuralAustralia `SM_Tree_M_01–04 / S_01 / L_01`（帶 alpha 的綠葉、單一 mesh）代替喬木、加 `SM_Elderberry_09` 灌木；尤加利不是溫帶樹種，這是暫代，需要使用者 / T2 決定正式選材。預設路徑（`baked/` + `assets/forest.toml`）同樣可執行（mid 1.5 ms，冬季樹）。
+- 已知缺陷：遠景葉片用「卡片重排取前綴 + 放大」的稀疏化等級（只重排已烘焙三角形，不做簡化），應改由 baker 離線產生；地形外圈以樹密度上色代表樹冠，與真實樹冠亮度仍不完全一致（M6 範疇）；尚無 TAA，遠處 alpha-test 葉片靠 baker 的覆蓋率保持 mip 與 Golus 銳化抑制閃爍，只以靜態截圖驗證過。
+
 ## 資產管線
 
 ### T2 — 2026-11-14（重啟後完成驗證）

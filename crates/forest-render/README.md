@@ -4,11 +4,12 @@ wgpu 30 + WGSL 的森林渲染器。`Renderer::render` 每幀依序執行：
 
 ```
 atmosphere-luts（compute：sky-view / aerial perspective LUT、天空 SH）
-→ features.prepare（compute / 上傳；地形 CDLOD 選擇）
+→ features.prepare（compute / 上傳；地形 CDLOD 選擇；植被散佈與剔除）
 → shadow：每個 cascade 依序呼叫 features.shadow(c)
 → opaque：features.opaque（寫 HDR + 深度）
 → sky+atmosphere（全螢幕：天空、aerial perspective、高度霧）
-→ tonemap（ACES → sRGB 輸出）
+→ auto-exposure（GPU 測光，非同步讀回後逐幀調整 EV100）
+→ tonemap（ACES → sRGB 輸出，sRGB 空間 ±1 LSB 抖動）
 ```
 
 ## 加一個新 pass
@@ -64,6 +65,37 @@ Shadow pass 的 `@group(0)`：binding 0、1 同上，7 = `CascadeIndex`。
 - **光照單位**：照度 lux、亮度 cd/m²。寫進 HDR（`Rgba16Float`）的值一律先乘 `pre_exposure()`（= 1 / (1.2·2^EV100)），避免 f16 溢位。
 - **大氣**：Hillaire 2020（transmittance / multi-scattering / sky-view / AP 3D LUT），公里單位，Mie 霾比晴朗預設濃 10 倍。
 
+## 植被 pass（`vegetation/`）
+
+```text
+載入（CPU，一次）  forest.toml + baked/*.fasset
+  library.rs   只讀表頭估算展開規模 → 超過上限（PointInstancer 巨型樹）在配置前排除
+               展開可接受的資產 → 合併頂點（VegVertex 32 B，vertex pulling）+ 全域 index
+               每級 LOD 一段 index range，分不透明 / alpha-test 兩段；葉片卡片的遠景稀疏化等級
+  feature.rs   BC 貼圖從 mmap 直接 write_texture（CPU 不保留 mip），binding array
+
+每幀（GPU）
+  veg:scatter  只在相機跨 32 m tile 時：tile 請求 → compute 以 jittered grid + 遮罩 + 物種適性
+               寫入固定 slot（樹：全地形一次；林下 9×9 tile；地被 5×5 tile）
+  veg:cull     對 pass 2..5（cascade）與 pass 0（phase 1：上一幀可見者）各跑
+               clear → classify（視錐 / 距離稀疏化 / LOD → atomicAdd bucket）
+               → build（bucket 前綴和 + DrawIndexedIndirect 命令 + 命令數）→ compact（可見清單）
+  shadow:veg   cascade 0..2：multi_draw_indexed_indirect_count（不透明 / alpha-test 兩次）
+  veg:phase1   主視角畫 phase 1
+  veg:hiz      從深度（地形 + phase 1）建 Hi-Z 金字塔（reverse-Z 取 min）
+  veg:cull2    pass 1（phase 2）：所有視錐內實例對 Hi-Z 測試、更新可見位元，只輸出 phase 1 沒畫的
+  veg:phase2   主視角畫 phase 2
+```
+
+- bucket = (資產, LOD)，命令的 `first_instance` 指向該 bucket 在可見清單的起點；VS 以 `instance_index` 取可見清單 → 實例 → 資產。
+- 佈局：`vegetation/gpu_types.rs` ↔ `shaders/veg_common.wgsl` / `veg_cull.wgsl` / `veg_scatter.wgsl` / `veg_draw.wgsl`（`layouts_match_wgsl` 測試比對）。
+- 物種分佈規則在 `vegetation/species.rs`（濕度、遮蔭、坡度、海拔、叢聚尺度、縮放），權重取 manifest 的 `density_per_m2`。
+- 設定：`VegetationSettings`（LOD 像素預算、陰影 LOD 倍數、林下 / 地被淡出距離、投影的 cascade 數、風、Hi-Z 開關）。
+- M4（cluster LOD）會沿用合併頂點 buffer；只需另加 cluster 表與 cluster 級的 classify。
+
 ## 驗證
 
 `forest-app --headless --camera <ground|mid|aerial> --size 2560x1440 --frames N --out out/x.png --timings out/x.json`
+
+植被：`--baked DIR --manifest TOML`（預設 `baked/`、`assets/forest.toml`）、`--no-hiz`、`--no-veg`、`--lod-px N`、`--yaw/--pitch`（覆寫相機方向）。
+載入資產的執行檔與測試一律用 `tools/capped GB -- …` 執行。

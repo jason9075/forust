@@ -1,0 +1,1230 @@
+//! `VegetationFeature`：把植被接進 Renderer 的幀流程。
+//!
+//! ```text
+//! prepare: tile 散佈（只在相機跨 tile 時）→ 剔除 pass 2..5（陰影 cascade）→ pass 0（phase 1：上一幀可見者）
+//! shadow(c): 畫 pass 2+c 的 indirect 命令
+//! opaque: 畫 pass 0 → 建 Hi-Z → 剔除 pass 1（phase 2：其餘實例對 Hi-Z 測試、更新可見位元）→ 畫 pass 1
+//! ```
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU8, Ordering};
+
+use anyhow::{Context, Result};
+use forest_asset::MappedAsset;
+use glam::Vec3;
+use wgpu::util::DeviceExt;
+
+use super::gpu_types::*;
+use super::library::{Layer, VegLibraryData, VegVertex};
+use super::species::{TILE_SIZE, build_species};
+use super::tiles::TileWindow;
+use crate::frame::{FrameCtx, HDR_FORMAT, RenderFeature, Shared, Targets};
+use crate::gpu::{Gpu, VEGETATION_FEATURES};
+use crate::shaders;
+use crate::terrain::TerrainGpu;
+use crate::uniforms::SHADOW_CASCADES;
+
+/// 剔除 pass：0 主 phase1、1 主 phase2、2..5 cascade。
+pub const PASSES: usize = 2 + SHADOW_CASCADES;
+const UNDERSTORY_RADIUS: i32 = 4;
+const GROUND_RADIUS: i32 = 2;
+
+#[derive(Clone, Debug)]
+pub struct VegetationSettings {
+    pub manifest: PathBuf,
+    pub baked_dir: PathBuf,
+    /// 兩階段 Hi-Z 遮擋剔除。關掉時所有視錐內實例一次畫完。
+    pub hiz: bool,
+    /// LOD 選擇的螢幕誤差預算（像素）。
+    pub lod_budget_px: f32,
+    /// 陰影 pass 的誤差預算倍數（較粗的 LOD）。
+    pub shadow_lod_scale: f32,
+    pub understory_fade: (f32, f32),
+    pub ground_fade: (f32, f32),
+    /// 樹最遠繪製距離（公尺）。
+    pub tree_max_distance: f32,
+    /// 植被投影到前幾層 cascade（其餘 cascade 只有地形）。
+    pub shadow_cascades: u32,
+    /// (風向 x, 風向 y, 強度)。
+    pub wind: [f32; 3],
+    pub seed: u32,
+}
+
+impl Default for VegetationSettings {
+    fn default() -> Self {
+        Self {
+            manifest: PathBuf::from("assets/forest.toml"),
+            baked_dir: super::library::default_baked_dir(),
+            hiz: true,
+            lod_budget_px: 4.0,
+            shadow_lod_scale: 4.0,
+            understory_fade: (55.0, 110.0),
+            ground_fade: (22.0, 46.0),
+            tree_max_distance: 6000.0,
+            shadow_cascades: 3,
+            wind: [0.8, 0.6, 1.0],
+            seed: 1,
+        }
+    }
+}
+
+/// 上一次讀回的統計。
+#[derive(Clone, Debug, Default)]
+pub struct VegStats {
+    /// 每個 pass 的可見實例數。
+    pub instances: [u64; PASSES],
+    /// 每個 pass 的三角形數。
+    pub triangles: [u64; PASSES],
+    pub instance_slots: u32,
+    pub trees_generated: u64,
+}
+
+const STAGE_IDLE: u8 = 0;
+const STAGE_COPIED: u8 = 1;
+const STAGE_MAPPING: u8 = 2;
+const STAGE_MAPPED: u8 = 3;
+
+struct HiZ {
+    texture: wgpu::Texture,
+    size: (u32, u32),
+    mips: u32,
+    full_view: wgpu::TextureView,
+    bind_groups: Vec<wgpu::BindGroup>,
+}
+
+pub struct VegetationFeature {
+    settings: VegetationSettings,
+    bucket_count: u32,
+    bucket_tris: Vec<u64>,
+    instance_count: u32,
+    layer_slot_base: [u32; 3],
+    layer_capacity: [u32; 3],
+    tiles_per_side: i32,
+    understory: TileWindow,
+    ground: TileWindow,
+    trees_pending: bool,
+
+    _vertex_buffer: wgpu::Buffer,
+    index_buffer: wgpu::Buffer,
+    _textures: Vec<wgpu::Texture>,
+    scatter_params: ScatterParamsGpu,
+    scatter_params_buffer: wgpu::Buffer,
+    request_buffer: wgpu::Buffer,
+    request_capacity: u32,
+    scatter_pipeline: wgpu::ComputePipeline,
+    scatter_bg: wgpu::BindGroup,
+
+    cull_views: Vec<wgpu::Buffer>,
+    cull_layout: wgpu::BindGroupLayout,
+    cull_bgs: Vec<wgpu::BindGroup>,
+    cull_clear: wgpu::ComputePipeline,
+    cull_classify: wgpu::ComputePipeline,
+    cull_build: wgpu::ComputePipeline,
+    cull_compact: wgpu::ComputePipeline,
+    counts: wgpu::Buffer,
+    commands: wgpu::Buffer,
+    command_counts: wgpu::Buffer,
+    cull_buffers: CullBuffers,
+
+    hiz_from_depth: wgpu::ComputePipeline,
+    hiz_down: wgpu::ComputePipeline,
+    hiz: HiZ,
+
+    draw_bg: wgpu::BindGroup,
+    main_opaque: wgpu::RenderPipeline,
+    main_masked: wgpu::RenderPipeline,
+    shadow_opaque: wgpu::RenderPipeline,
+    shadow_masked: wgpu::RenderPipeline,
+
+    stats_staging: wgpu::Buffer,
+    stats_state: Arc<AtomicU8>,
+    stats: VegStats,
+    pub asset_ids: Vec<String>,
+    pub rejected: Vec<(String, String)>,
+}
+
+/// 與 Hi-Z 無關、建立 cull bind group 需要的 buffer。
+struct CullBuffers {
+    instances: wgpu::Buffer,
+    assets: wgpu::Buffer,
+    buckets: wgpu::Buffer,
+    offsets: wgpu::Buffer,
+    picks: wgpu::Buffer,
+    visible: wgpu::Buffer,
+    vis_bits: wgpu::Buffer,
+}
+
+fn storage(
+    device: &wgpu::Device,
+    label: &str,
+    size: u64,
+    extra: wgpu::BufferUsages,
+) -> wgpu::Buffer {
+    device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some(label),
+        size: size.max(16),
+        usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST | extra,
+        mapped_at_creation: false,
+    })
+}
+
+fn init(
+    device: &wgpu::Device,
+    label: &str,
+    bytes: &[u8],
+    usage: wgpu::BufferUsages,
+) -> wgpu::Buffer {
+    device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+        label: Some(label),
+        contents: bytes,
+        usage,
+    })
+}
+
+/// 從 mmap 直接上傳 BC 貼圖（CPU 不保留任何解壓或複製後的 mip）。
+fn upload_textures(gpu: &Gpu, lib: &VegLibraryData) -> Result<Vec<wgpu::Texture>> {
+    let mut out = Vec::with_capacity(lib.texture_count as usize);
+    for a in &lib.assets {
+        let map = MappedAsset::open(&a.path).map_err(|e| anyhow::anyhow!("{}: {e}", a.id))?;
+        let view = map.view().map_err(|e| anyhow::anyhow!("{}: {e}", a.id))?;
+        let err = |e: forest_asset::AssetError| anyhow::anyhow!("{}: {e}", a.id);
+        let mats = view.materials().map_err(err)?;
+        let mips = view.mips().map_err(err)?;
+        for (ti, t) in view.textures().map_err(err)?.iter().enumerate() {
+            let ti = ti as u32;
+            let srgb = mats.iter().any(|m| m.base_color_texture == ti);
+            let format = match t.format {
+                forest_asset::TEXTURE_BC5_RG => wgpu::TextureFormat::Bc5RgUnorm,
+                forest_asset::TEXTURE_BC7_ORM => wgpu::TextureFormat::Bc7RgbaUnorm,
+                forest_asset::TEXTURE_BC7_RGBA if srgb => wgpu::TextureFormat::Bc7RgbaUnormSrgb,
+                forest_asset::TEXTURE_BC7_RGBA => wgpu::TextureFormat::Bc7RgbaUnorm,
+                forest_asset::TEXTURE_BC4_R => wgpu::TextureFormat::Bc4RUnorm,
+                f => anyhow::bail!("{}: 不支援的貼圖格式 {f}", a.id),
+            };
+            // BC 需要 4 的倍數：不是的（例如 1×1 的預設貼圖）補成 4 的倍數、只用第 0 級。
+            let aligned = t.width % 4 == 0 && t.height % 4 == 0;
+            let mip_count = if aligned { t.mip_count } else { 1 };
+            let tex = gpu.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some(&a.id),
+                size: wgpu::Extent3d {
+                    width: t.width.next_multiple_of(4),
+                    height: t.height.next_multiple_of(4),
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: mip_count,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+            });
+            let block_bytes = format.block_copy_size(None).unwrap_or(16);
+            for (level, mip) in mips[t.first_mip as usize..(t.first_mip + mip_count) as usize]
+                .iter()
+                .enumerate()
+            {
+                let bytes = view.mip_bytes(mip).map_err(err)?;
+                let bw = mip.width.div_ceil(4);
+                let bh = mip.height.div_ceil(4);
+                anyhow::ensure!(
+                    bytes.len() as u64 >= (bw * bh * block_bytes) as u64,
+                    "{}: mip {level} 資料不足",
+                    a.id
+                );
+                gpu.queue.write_texture(
+                    wgpu::TexelCopyTextureInfo {
+                        texture: &tex,
+                        mip_level: level as u32,
+                        origin: wgpu::Origin3d::ZERO,
+                        aspect: wgpu::TextureAspect::All,
+                    },
+                    &bytes[..(bw * bh * block_bytes) as usize],
+                    wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(bw * block_bytes),
+                        rows_per_image: Some(bh),
+                    },
+                    wgpu::Extent3d {
+                        width: bw * 4,
+                        height: bh * 4,
+                        depth_or_array_layers: 1,
+                    },
+                );
+            }
+            out.push(tex);
+        }
+        // 每個資產送出一次，讓 wgpu 釋放 staging 記憶體。
+        gpu.queue.submit([]);
+        let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
+    }
+    Ok(out)
+}
+
+impl VegetationFeature {
+    pub fn new(
+        gpu: &Gpu,
+        shared: &Shared,
+        targets: &Targets,
+        terrain: &Arc<TerrainGpu>,
+        settings: VegetationSettings,
+    ) -> Result<Self> {
+        anyhow::ensure!(
+            gpu.features.contains(VEGETATION_FEATURES),
+            "adapter 缺少植被需要的 feature: {:?}",
+            VEGETATION_FEATURES - gpu.features
+        );
+        let device = &gpu.device;
+        let lib = VegLibraryData::load(&settings.manifest, &settings.baked_dir)
+            .with_context(|| format!("載入植被庫 {}", settings.baked_dir.display()))?;
+        anyhow::ensure!(
+            !lib.assets.is_empty(),
+            "植被庫沒有可用資產（{}）",
+            settings.baked_dir.display()
+        );
+
+        // ---- 資產 / bucket 表 ----
+        let mut assets_gpu = Vec::new();
+        let mut buckets = Vec::new();
+        let mut bucket_tris = Vec::new();
+        for a in &lib.assets {
+            let lods = &a.lods[..a.lods.len().min(MAX_VEG_LODS)];
+            let mut err = [0.0f32; MAX_VEG_LODS];
+            for (i, l) in lods.iter().enumerate() {
+                err[i] = l.error;
+            }
+            let crown = a
+                .bounds_min
+                .truncate()
+                .abs()
+                .max(a.bounds_max.truncate().abs())
+                .max_element();
+            assets_gpu.push(VegAssetGpu {
+                sphere: a.sphere,
+                lod_error: err,
+                lod_count: lods.len() as u32,
+                layer: a.layer.index(),
+                bucket_base: buckets.len() as u32,
+                flags: 0,
+                height: a.bounds_max.z.max(0.05),
+                crown_radius: crown,
+                _pad: [0.0; 2],
+            });
+            for l in lods {
+                buckets.push(BucketGpu {
+                    opaque_first: l.opaque_first,
+                    opaque_count: l.opaque_count,
+                    masked_first: l.masked_first,
+                    masked_count: l.masked_count,
+                });
+                bucket_tris.push(l.triangles() as u64);
+            }
+        }
+        let bucket_count = buckets.len() as u32;
+        anyhow::ensure!(
+            bucket_count <= 1024,
+            "bucket 數 {bucket_count} 超過 build shader 的 1024"
+        );
+
+        // ---- 實例 slot 配置 ----
+        let tiles_per_side = (terrain.extent / TILE_SIZE).ceil() as i32;
+        let (species, mut layers) = build_species(&lib.assets);
+        let understory = TileWindow::new(UNDERSTORY_RADIUS, tiles_per_side);
+        let ground = TileWindow::new(GROUND_RADIUS, tiles_per_side);
+        let slot_counts = [
+            (tiles_per_side * tiles_per_side) as u32,
+            understory.slot_count(),
+            ground.slot_count(),
+        ];
+        let mut base = 0u32;
+        let mut layer_slot_base = [0u32; 3];
+        let mut layer_capacity = [0u32; 3];
+        for l in 0..3 {
+            layers[l].slot_base = base;
+            layer_slot_base[l] = base;
+            layer_capacity[l] = layers[l].capacity;
+            base += slot_counts[l] * layers[l].capacity;
+        }
+        let instance_count = base;
+
+        // ---- 幾何 / 材質 / 貼圖 ----
+        let vertex_buffer = init(
+            device,
+            "veg-vertices",
+            bytemuck::cast_slice(&lib.vertices),
+            wgpu::BufferUsages::STORAGE,
+        );
+        let index_buffer = init(
+            device,
+            "veg-indices",
+            bytemuck::cast_slice(&lib.indices),
+            wgpu::BufferUsages::INDEX,
+        );
+        let material_buffer = init(
+            device,
+            "veg-materials",
+            bytemuck::cast_slice(&lib.materials),
+            wgpu::BufferUsages::STORAGE,
+        );
+        let asset_buffer = init(
+            device,
+            "veg-assets",
+            bytemuck::cast_slice(&assets_gpu),
+            wgpu::BufferUsages::STORAGE,
+        );
+        let bucket_buffer = init(
+            device,
+            "veg-buckets",
+            bytemuck::cast_slice(&buckets),
+            wgpu::BufferUsages::STORAGE,
+        );
+        let textures = upload_textures(gpu, &lib)?;
+        let texture_views: Vec<wgpu::TextureView> = textures
+            .iter()
+            .map(|t| t.create_view(&Default::default()))
+            .collect();
+        let tex_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("veg-material"),
+            address_mode_u: wgpu::AddressMode::Repeat,
+            address_mode_v: wgpu::AddressMode::Repeat,
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            mipmap_filter: wgpu::MipmapFilterMode::Linear,
+            anisotropy_clamp: 8,
+            ..Default::default()
+        });
+
+        // ---- 實例與剔除 buffer ----
+        let n = instance_count as u64;
+        let instances = storage(
+            device,
+            "veg-instances",
+            n * size_of::<VegInstanceGpu>() as u64,
+            wgpu::BufferUsages::empty(),
+        );
+        let picks = storage(device, "veg-picks", n * 8, wgpu::BufferUsages::empty());
+        let visible = storage(
+            device,
+            "veg-visible",
+            n * 4 * PASSES as u64,
+            wgpu::BufferUsages::empty(),
+        );
+        let vis_bits = storage(device, "veg-vis-bits", n * 4, wgpu::BufferUsages::empty());
+        let nb = bucket_count as u64;
+        let counts = storage(
+            device,
+            "veg-counts",
+            nb * 4 * PASSES as u64,
+            wgpu::BufferUsages::COPY_SRC,
+        );
+        let offsets = storage(
+            device,
+            "veg-offsets",
+            nb * 4 * PASSES as u64,
+            wgpu::BufferUsages::empty(),
+        );
+        let commands = storage(
+            device,
+            "veg-commands",
+            nb * 2 * PASSES as u64 * size_of::<DrawArgsGpu>() as u64,
+            wgpu::BufferUsages::INDIRECT,
+        );
+        let command_counts = storage(
+            device,
+            "veg-command-counts",
+            2 * PASSES as u64 * 4,
+            wgpu::BufferUsages::INDIRECT,
+        );
+        // 全部 slot 先標成空。
+        {
+            let empty = VegInstanceGpu {
+                position: [0.0; 3],
+                scale: 0.0,
+                yaw: 0.0,
+                asset: INVALID,
+                tint: 0,
+                rank: 0.0,
+            };
+            let chunk = vec![empty; 65536];
+            let mut off = 0u64;
+            while off < n {
+                let k = (n - off).min(chunk.len() as u64) as usize;
+                gpu.queue.write_buffer(
+                    &instances,
+                    off * size_of::<VegInstanceGpu>() as u64,
+                    bytemuck::cast_slice(&chunk[..k]),
+                );
+                off += k as u64;
+            }
+        }
+
+        // ---- 散佈 ----
+        let scatter_params = ScatterParamsGpu {
+            layers,
+            tile_size: TILE_SIZE,
+            extent: terrain.extent,
+            m_per_texel: terrain.meters_per_texel,
+            texels: terrain.size as f32,
+            height_min: terrain.min_height,
+            height_max: terrain.max_height,
+            seed: settings.seed,
+            request_count: 0,
+        };
+        let scatter_params_buffer = init(
+            device,
+            "veg-scatter-params",
+            bytemuck::bytes_of(&scatter_params),
+            wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        );
+        let request_capacity = slot_counts[0] + slot_counts[1] + slot_counts[2];
+        let request_buffer = storage(
+            device,
+            "veg-tile-requests",
+            request_capacity as u64 * size_of::<TileRequestGpu>() as u64,
+            wgpu::BufferUsages::empty(),
+        );
+        let species_buffer = init(
+            device,
+            "veg-species",
+            bytemuck::cast_slice(&species),
+            wgpu::BufferUsages::STORAGE,
+        );
+        let scatter_module = shaders::module(device, "veg-scatter", &shaders::veg_scatter());
+        let scatter_pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: Some("veg-scatter"),
+            layout: None,
+            module: &scatter_module,
+            entry_point: Some("scatter"),
+            compilation_options: Default::default(),
+            cache: None,
+        });
+        let lin = device.create_sampler(&wgpu::SamplerDescriptor {
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            ..Default::default()
+        });
+        let scatter_bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("veg-scatter"),
+            layout: &scatter_pipeline.get_bind_group_layout(0),
+            entries: &[
+                bge(0, scatter_params_buffer.as_entire_binding()),
+                bge(1, request_buffer.as_entire_binding()),
+                bge(2, species_buffer.as_entire_binding()),
+                bge(3, instances.as_entire_binding()),
+                bge(4, wgpu::BindingResource::TextureView(&terrain.height_view)),
+                bge(5, wgpu::BindingResource::TextureView(&terrain.masks_view)),
+                bge(6, wgpu::BindingResource::TextureView(&terrain.aux_view)),
+                bge(7, wgpu::BindingResource::Sampler(&lin)),
+            ],
+        });
+
+        // ---- 剔除 ----
+        let cull_module = shaders::module(device, "veg-cull", &shaders::veg_cull());
+        let cs = wgpu::ShaderStages::COMPUTE;
+        let buf = |binding, read_only| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: cs,
+            ty: wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Storage { read_only },
+                has_dynamic_offset: false,
+                min_binding_size: None,
+            },
+            count: None,
+        };
+        let cull_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("veg-cull"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: cs,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
+                buf(1, true),
+                buf(2, true),
+                buf(3, true),
+                buf(4, false),
+                buf(5, false),
+                buf(6, false),
+                buf(7, false),
+                buf(8, false),
+                buf(9, false),
+                buf(10, false),
+                wgpu::BindGroupLayoutEntry {
+                    binding: 11,
+                    visibility: cs,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+            ],
+        });
+        let cull_pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("veg-cull"),
+            bind_group_layouts: &[Some(&cull_layout)],
+            immediate_size: 0,
+        });
+        let cull_pipe = |entry: &str| {
+            device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+                label: Some(entry),
+                layout: Some(&cull_pl),
+                module: &cull_module,
+                entry_point: Some(entry),
+                compilation_options: Default::default(),
+                cache: None,
+            })
+        };
+        let cull_views: Vec<wgpu::Buffer> = (0..PASSES)
+            .map(|_| {
+                device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("veg-cull-view"),
+                    size: size_of::<CullViewGpu>() as u64,
+                    usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                })
+            })
+            .collect();
+
+        let hiz_module = shaders::module(device, "veg-hiz", &shaders::veg_hiz());
+        let hiz_pipe = |entry: &str| {
+            device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+                label: Some(entry),
+                layout: None,
+                module: &hiz_module,
+                entry_point: Some(entry),
+                compilation_options: Default::default(),
+                cache: None,
+            })
+        };
+        let hiz_from_depth = hiz_pipe("hiz_from_depth");
+        let hiz_down = hiz_pipe("hiz_downsample");
+
+        // ---- 繪製 ----
+        let draw_pass = DrawPassGpu {
+            fade: [
+                settings.understory_fade.0,
+                settings.understory_fade.1,
+                settings.ground_fade.0,
+                settings.ground_fade.1,
+            ],
+            wind: [settings.wind[0], settings.wind[1], settings.wind[2], 0.0],
+        };
+        let draw_pass_buffer = init(
+            device,
+            "veg-draw-pass",
+            bytemuck::bytes_of(&draw_pass),
+            wgpu::BufferUsages::STORAGE,
+        );
+        let vf = wgpu::ShaderStages::VERTEX_FRAGMENT;
+        let ro = |binding| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: vf,
+            ty: wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Storage { read_only: true },
+                has_dynamic_offset: false,
+                min_binding_size: None,
+            },
+            count: None,
+        };
+        let tex_count = texture_views.len().max(1) as u32;
+        let draw_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("veg-draw"),
+            entries: &[
+                ro(0),
+                ro(1),
+                ro(2),
+                ro(3),
+                ro(4),
+                wgpu::BindGroupLayoutEntry {
+                    binding: 5,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: std::num::NonZeroU32::new(tex_count),
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 6,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+                ro(7),
+            ],
+        });
+        let view_refs: Vec<&wgpu::TextureView> = texture_views.iter().collect();
+        let draw_bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("veg-draw"),
+            layout: &draw_layout,
+            entries: &[
+                bge(0, vertex_buffer.as_entire_binding()),
+                bge(1, instances.as_entire_binding()),
+                bge(2, visible.as_entire_binding()),
+                bge(3, material_buffer.as_entire_binding()),
+                bge(4, asset_buffer.as_entire_binding()),
+                bge(5, wgpu::BindingResource::TextureViewArray(&view_refs)),
+                bge(6, wgpu::BindingResource::Sampler(&tex_sampler)),
+                bge(7, draw_pass_buffer.as_entire_binding()),
+            ],
+        });
+        let draw_module = shaders::module(device, "veg-draw", &shaders::veg_draw(tex_count));
+        let main_pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("veg-main"),
+            bind_group_layouts: &[Some(&shared.frame_layout), Some(&draw_layout)],
+            immediate_size: 0,
+        });
+        let shadow_pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("veg-shadow"),
+            bind_group_layouts: &[Some(&shared.shadow_pass_layout), Some(&draw_layout)],
+            immediate_size: 0,
+        });
+        let main_pipe = |fs: &str| {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some(fs),
+                layout: Some(&main_pl),
+                vertex: wgpu::VertexState {
+                    module: &draw_module,
+                    entry_point: Some("vs_main"),
+                    compilation_options: Default::default(),
+                    buffers: &[],
+                },
+                primitive: wgpu::PrimitiveState {
+                    cull_mode: None,
+                    ..Default::default()
+                },
+                depth_stencil: Some(shared.opaque_depth_state()),
+                multisample: Default::default(),
+                fragment: Some(wgpu::FragmentState {
+                    module: &draw_module,
+                    entry_point: Some(fs),
+                    compilation_options: Default::default(),
+                    targets: &[Some(HDR_FORMAT.into())],
+                }),
+                multiview_mask: None,
+                cache: None,
+            })
+        };
+        let shadow_pipe = |fs: Option<&str>| {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("veg-shadow"),
+                layout: Some(&shadow_pl),
+                vertex: wgpu::VertexState {
+                    module: &draw_module,
+                    entry_point: Some("vs_shadow"),
+                    compilation_options: Default::default(),
+                    buffers: &[],
+                },
+                primitive: wgpu::PrimitiveState {
+                    cull_mode: None,
+                    unclipped_depth: shared.unclipped_depth,
+                    ..Default::default()
+                },
+                depth_stencil: Some(shared.shadow_depth_state()),
+                multisample: Default::default(),
+                fragment: fs.map(|fs| wgpu::FragmentState {
+                    module: &draw_module,
+                    entry_point: Some(fs),
+                    compilation_options: Default::default(),
+                    targets: &[],
+                }),
+                multiview_mask: None,
+                cache: None,
+            })
+        };
+        let main_opaque = main_pipe("fs_opaque");
+        let main_masked = main_pipe("fs_masked");
+        let shadow_opaque = shadow_pipe(None);
+        let shadow_masked = shadow_pipe(Some("fs_shadow_masked"));
+
+        let stats_staging = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("veg-stats"),
+            size: nb * 4 * PASSES as u64,
+            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+
+        let cull_buffers = CullBuffers {
+            instances,
+            assets: asset_buffer,
+            buckets: bucket_buffer,
+            offsets,
+            picks,
+            visible,
+            vis_bits,
+        };
+        let hiz = Self::make_hiz(device, targets, &hiz_from_depth, &hiz_down);
+        let mut me = Self {
+            settings,
+            bucket_count,
+            bucket_tris,
+            instance_count,
+            layer_slot_base,
+            layer_capacity,
+            tiles_per_side,
+            understory,
+            ground,
+            trees_pending: true,
+            _vertex_buffer: vertex_buffer,
+            index_buffer,
+            _textures: textures,
+            scatter_params,
+            scatter_params_buffer,
+            request_buffer,
+            request_capacity,
+            scatter_pipeline,
+            scatter_bg,
+            cull_views,
+            cull_layout,
+            cull_bgs: Vec::new(),
+            cull_clear: cull_pipe("clear"),
+            cull_classify: cull_pipe("classify"),
+            cull_build: cull_pipe("build"),
+            cull_compact: cull_pipe("compact"),
+            counts,
+            commands,
+            command_counts,
+            cull_buffers,
+            hiz_from_depth,
+            hiz_down,
+            hiz,
+            draw_bg,
+            main_opaque,
+            main_masked,
+            shadow_opaque,
+            shadow_masked,
+            stats_staging,
+            stats_state: Arc::new(AtomicU8::new(STAGE_IDLE)),
+            stats: VegStats::default(),
+            asset_ids: lib.assets.iter().map(|a| a.id.clone()).collect(),
+            rejected: lib.rejected.clone(),
+        };
+        me.stats.instance_slots = instance_count;
+        me.cull_bgs = me.make_cull_bgs(device);
+        Ok(me)
+    }
+
+    fn make_hiz(
+        device: &wgpu::Device,
+        targets: &Targets,
+        from_depth: &wgpu::ComputePipeline,
+        down: &wgpu::ComputePipeline,
+    ) -> HiZ {
+        let size = (
+            targets.size.0.div_ceil(2).max(1),
+            targets.size.1.div_ceil(2).max(1),
+        );
+        let mips = 32 - size.0.max(size.1).leading_zeros();
+        let texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("veg-hiz"),
+            size: wgpu::Extent3d {
+                width: size.0,
+                height: size.1,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: mips,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::R32Float,
+            usage: wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+        let mip_view = |m: u32| {
+            texture.create_view(&wgpu::TextureViewDescriptor {
+                base_mip_level: m,
+                mip_level_count: Some(1),
+                ..Default::default()
+            })
+        };
+        let mut bind_groups = Vec::new();
+        bind_groups.push(device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("hiz-0"),
+            layout: &from_depth.get_bind_group_layout(0),
+            entries: &[
+                bge(0, wgpu::BindingResource::TextureView(&targets.depth_view)),
+                bge(2, wgpu::BindingResource::TextureView(&mip_view(0))),
+            ],
+        }));
+        for m in 1..mips {
+            bind_groups.push(device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("hiz-n"),
+                layout: &down.get_bind_group_layout(0),
+                entries: &[
+                    bge(1, wgpu::BindingResource::TextureView(&mip_view(m - 1))),
+                    bge(2, wgpu::BindingResource::TextureView(&mip_view(m))),
+                ],
+            }));
+        }
+        HiZ {
+            full_view: texture.create_view(&Default::default()),
+            texture,
+            size,
+            mips,
+            bind_groups,
+        }
+    }
+
+    fn make_cull_bgs(&self, device: &wgpu::Device) -> Vec<wgpu::BindGroup> {
+        let b = &self.cull_buffers;
+        self.cull_views
+            .iter()
+            .map(|view| {
+                device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: Some("veg-cull"),
+                    layout: &self.cull_layout,
+                    entries: &[
+                        bge(0, view.as_entire_binding()),
+                        bge(1, b.instances.as_entire_binding()),
+                        bge(2, b.assets.as_entire_binding()),
+                        bge(3, b.buckets.as_entire_binding()),
+                        bge(4, self.counts.as_entire_binding()),
+                        bge(5, b.offsets.as_entire_binding()),
+                        bge(6, b.picks.as_entire_binding()),
+                        bge(7, b.visible.as_entire_binding()),
+                        bge(8, self.commands.as_entire_binding()),
+                        bge(9, self.command_counts.as_entire_binding()),
+                        bge(10, b.vis_bits.as_entire_binding()),
+                        bge(11, wgpu::BindingResource::TextureView(&self.hiz.full_view)),
+                    ],
+                })
+            })
+            .collect()
+    }
+
+    pub fn stats(&self) -> &VegStats {
+        &self.stats
+    }
+
+    pub fn settings(&self) -> &VegetationSettings {
+        &self.settings
+    }
+
+    /// 相機所在 tile 變了就產生散佈請求。
+    fn tile_requests(&mut self, cam: Vec3) -> Vec<TileRequestGpu> {
+        let mut req = Vec::new();
+        if self.trees_pending {
+            self.trees_pending = false;
+            let n = self.tiles_per_side;
+            for y in 0..n {
+                for x in 0..n {
+                    req.push(TileRequestGpu {
+                        tile_x: x,
+                        tile_y: y,
+                        slot: (y * n + x) as u32,
+                        layer: Layer::Tree.index(),
+                    });
+                }
+            }
+        }
+        let tile = (
+            (cam.x / TILE_SIZE).floor() as i32,
+            (cam.y / TILE_SIZE).floor() as i32,
+        );
+        let free_before_u: Vec<u32> = self.understory.free_slots().to_vec();
+        let free_before_g: Vec<u32> = self.ground.free_slots().to_vec();
+        for ((x, y), slot) in self.understory.update(tile) {
+            req.push(TileRequestGpu {
+                tile_x: x,
+                tile_y: y,
+                slot,
+                layer: Layer::Understory.index(),
+            });
+        }
+        for ((x, y), slot) in self.ground.update(tile) {
+            req.push(TileRequestGpu {
+                tile_x: x,
+                tile_y: y,
+                slot,
+                layer: Layer::Groundcover.index(),
+            });
+        }
+        // 剛釋放（tile 移出視窗、沒有新 tile 接手）的 slot 要清空：用地形外的 tile 生成＝只清空。
+        for (window, before, layer) in [
+            (&self.understory, free_before_u, Layer::Understory),
+            (&self.ground, free_before_g, Layer::Groundcover),
+        ] {
+            for &s in window.free_slots() {
+                if !before.contains(&s) {
+                    req.push(TileRequestGpu {
+                        tile_x: -1000,
+                        tile_y: -1000,
+                        slot: s,
+                        layer: layer.index(),
+                    });
+                }
+            }
+        }
+        req
+    }
+
+    fn cull_view(&self, ctx: &FrameCtx, pass: usize) -> CullViewGpu {
+        let v = ctx.view;
+        let (w, h) = v.size;
+        let proj_factor = h as f32 / (2.0 * (v.camera.fov_y * 0.5).tan());
+        let shadow = pass >= 2;
+        let (view_proj, planes) = if shadow {
+            let c = &v.cascades[pass - 2];
+            (c.view_proj, c.planes)
+        } else {
+            (v.view_proj, v.frustum)
+        };
+        let s = &self.settings;
+        let mode = match pass {
+            0 => 1,
+            1 if s.hiz => 2,
+            1 => 3,
+            _ => 0,
+        };
+        let mut layer_mask = 0b111u32;
+        if shadow {
+            let c = (pass - 2) as u32;
+            layer_mask = if c >= s.shadow_cascades {
+                0
+            } else if c == 0 {
+                0b011 // 地被不投影
+            } else {
+                0b001
+            };
+        }
+        if pass == 0 && !s.hiz {
+            layer_mask = 0;
+        }
+        let _ = w;
+        CullViewGpu {
+            view_proj: view_proj.to_cols_array_2d(),
+            planes: planes.map(|p| p.to_array()),
+            camera: v.camera.position.extend(proj_factor).to_array(),
+            lod: [
+                s.lod_budget_px * if shadow { s.shadow_lod_scale } else { 1.0 },
+                // cascade ≥ 1 一律用最粗的 LOD。
+                if pass >= 3 { 99.0 } else { 0.0 },
+                s.understory_fade.0,
+                s.understory_fade.1,
+            ],
+            fade: [s.ground_fade.0, s.ground_fade.1, s.tree_max_distance, 0.0],
+            pass_index: pass as u32,
+            mode,
+            layer_mask,
+            instance_count: self.instance_count,
+            hiz_size: [self.hiz.size.0 as f32, self.hiz.size.1 as f32],
+            hiz_mips: self.hiz.mips,
+            bucket_count: self.bucket_count,
+        }
+    }
+
+    fn run_cull(&self, pass: &mut wgpu::ComputePass<'_>, p: usize) {
+        let groups = self.instance_count.div_ceil(256);
+        pass.set_bind_group(0, &self.cull_bgs[p], &[]);
+        pass.set_pipeline(&self.cull_clear);
+        pass.dispatch_workgroups(self.bucket_count.div_ceil(64).max(1), 1, 1);
+        pass.set_pipeline(&self.cull_classify);
+        pass.dispatch_workgroups(groups, 1, 1);
+        pass.set_pipeline(&self.cull_build);
+        pass.dispatch_workgroups(1, 1, 1);
+        pass.set_pipeline(&self.cull_compact);
+        pass.dispatch_workgroups(groups, 1, 1);
+    }
+
+    fn draw(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        p: usize,
+        opaque: &wgpu::RenderPipeline,
+        masked: &wgpu::RenderPipeline,
+    ) {
+        let nb = self.bucket_count as u64;
+        let stride = size_of::<DrawArgsGpu>() as u64;
+        pass.set_bind_group(1, &self.draw_bg, &[]);
+        pass.set_index_buffer(self.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
+        pass.set_pipeline(opaque);
+        pass.multi_draw_indexed_indirect_count(
+            &self.commands,
+            (p as u64 * 2 * nb) * stride,
+            &self.command_counts,
+            (p as u64 * 2) * 4,
+            self.bucket_count,
+        );
+        pass.set_pipeline(masked);
+        pass.multi_draw_indexed_indirect_count(
+            &self.commands,
+            (p as u64 * 2 * nb + nb) * stride,
+            &self.command_counts,
+            (p as u64 * 2 + 1) * 4,
+            self.bucket_count,
+        );
+    }
+
+    fn poll_stats(&mut self) {
+        match self.stats_state.load(Ordering::Acquire) {
+            STAGE_COPIED => {
+                self.stats_state.store(STAGE_MAPPING, Ordering::Release);
+                let st = self.stats_state.clone();
+                self.stats_staging
+                    .slice(..)
+                    .map_async(wgpu::MapMode::Read, move |r| {
+                        st.store(
+                            if r.is_ok() { STAGE_MAPPED } else { STAGE_IDLE },
+                            Ordering::Release,
+                        );
+                    });
+            }
+            STAGE_MAPPED => {
+                if let Ok(view) = self.stats_staging.slice(..).get_mapped_range() {
+                    let counts: &[u32] = bytemuck::cast_slice(&view);
+                    let nb = self.bucket_count as usize;
+                    for p in 0..PASSES {
+                        let c = &counts[p * nb..(p + 1) * nb];
+                        self.stats.instances[p] = c.iter().map(|&x| x as u64).sum();
+                        self.stats.triangles[p] = c
+                            .iter()
+                            .zip(&self.bucket_tris)
+                            .map(|(&x, &t)| x as u64 * t)
+                            .sum();
+                    }
+                }
+                self.stats_staging.unmap();
+                self.stats_state.store(STAGE_IDLE, Ordering::Release);
+            }
+            _ => {}
+        }
+    }
+}
+
+fn bge(binding: u32, resource: wgpu::BindingResource<'_>) -> wgpu::BindGroupEntry<'_> {
+    wgpu::BindGroupEntry { binding, resource }
+}
+
+impl RenderFeature for VegetationFeature {
+    fn name(&self) -> &str {
+        "vegetation"
+    }
+
+    fn resize(&mut self, gpu: &Gpu, targets: &Targets) {
+        self.hiz = Self::make_hiz(&gpu.device, targets, &self.hiz_from_depth, &self.hiz_down);
+        self.cull_bgs = self.make_cull_bgs(&gpu.device);
+    }
+
+    fn prepare(&mut self, ctx: &mut FrameCtx) {
+        self.poll_stats();
+        let req = self.tile_requests(ctx.view.camera.position);
+        let q = &ctx.gpu.queue;
+        for p in 0..PASSES {
+            q.write_buffer(
+                &self.cull_views[p],
+                0,
+                bytemuck::bytes_of(&self.cull_view(ctx, p)),
+            );
+        }
+        if !req.is_empty() {
+            assert!(req.len() as u32 <= self.request_capacity);
+            self.scatter_params.request_count = req.len() as u32;
+            q.write_buffer(
+                &self.scatter_params_buffer,
+                0,
+                bytemuck::bytes_of(&self.scatter_params),
+            );
+            q.write_buffer(&self.request_buffer, 0, bytemuck::cast_slice(&req));
+            let mut pass = ctx.begin_compute("veg:scatter");
+            pass.set_pipeline(&self.scatter_pipeline);
+            pass.set_bind_group(0, &self.scatter_bg, &[]);
+            pass.dispatch_workgroups(req.len() as u32, 1, 1);
+        }
+        let mut pass = ctx.begin_compute("veg:cull");
+        for p in [2, 3, 4, 5, 0] {
+            self.run_cull(&mut pass, p);
+        }
+    }
+
+    fn shadow(&mut self, ctx: &mut FrameCtx, cascade: u32) {
+        if cascade >= self.settings.shadow_cascades {
+            return;
+        }
+        let shared = ctx.shared;
+        let mut pass = ctx.begin_shadow("shadow:veg", cascade);
+        pass.set_bind_group(0, shared.shadow_bind_group(cascade), &[]);
+        self.draw(
+            &mut pass,
+            2 + cascade as usize,
+            &self.shadow_opaque,
+            &self.shadow_masked,
+        );
+    }
+
+    fn opaque(&mut self, ctx: &mut FrameCtx) {
+        let shared = ctx.shared;
+        if self.settings.hiz {
+            let mut pass = ctx.begin_opaque("veg:phase1");
+            pass.set_bind_group(0, &shared.frame_bind_group, &[]);
+            self.draw(&mut pass, 0, &self.main_opaque, &self.main_masked);
+            drop(pass);
+            let mut pass = ctx.begin_compute("veg:hiz");
+            for (m, bg) in self.hiz.bind_groups.iter().enumerate() {
+                let w = (self.hiz.size.0 >> m).max(1);
+                let h = (self.hiz.size.1 >> m).max(1);
+                pass.set_pipeline(if m == 0 {
+                    &self.hiz_from_depth
+                } else {
+                    &self.hiz_down
+                });
+                pass.set_bind_group(0, bg, &[]);
+                pass.dispatch_workgroups(w.div_ceil(8), h.div_ceil(8), 1);
+            }
+        }
+        {
+            let mut pass = ctx.begin_compute("veg:cull2");
+            self.run_cull(&mut pass, 1);
+        }
+        {
+            let mut pass = ctx.begin_opaque("veg:phase2");
+            pass.set_bind_group(0, &shared.frame_bind_group, &[]);
+            self.draw(&mut pass, 1, &self.main_opaque, &self.main_masked);
+        }
+        if self.stats_state.load(Ordering::Acquire) == STAGE_IDLE {
+            ctx.encoder.copy_buffer_to_buffer(
+                &self.counts,
+                0,
+                &self.stats_staging,
+                0,
+                self.stats_staging.size(),
+            );
+            self.stats_state.store(STAGE_COPIED, Ordering::Release);
+        }
+    }
+
+    fn stats(&self, out: &mut Vec<(String, f64)>) {
+        let s = &self.stats;
+        let main_inst = s.instances[0] + s.instances[1];
+        let main_tris = s.triangles[0] + s.triangles[1];
+        out.push(("veg_instances_main".into(), main_inst as f64));
+        out.push(("veg_triangles_main".into(), main_tris as f64));
+        out.push(("veg_instances_phase1".into(), s.instances[0] as f64));
+        out.push(("veg_instances_phase2".into(), s.instances[1] as f64));
+        out.push((
+            "veg_instances_shadow".into(),
+            s.instances[2..].iter().sum::<u64>() as f64,
+        ));
+        out.push((
+            "veg_triangles_shadow".into(),
+            s.triangles[2..].iter().sum::<u64>() as f64,
+        ));
+        out.push(("veg_instance_slots".into(), s.instance_slots as f64));
+        let _ = (
+            &self.layer_slot_base,
+            &self.layer_capacity,
+            &self.hiz.texture,
+        );
+    }
+}
+
+#[allow(dead_code)]
+fn _assert_vertex_size() {
+    const { assert!(size_of::<VegVertex>() == 32) };
+}

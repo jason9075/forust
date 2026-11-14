@@ -47,6 +47,10 @@ pub struct RenderSettings {
     pub sun_illuminance: f32,
     /// 曝光值（ISO 100）。
     pub ev100: f32,
+    /// 自動曝光：開啟時 `ev100` 只當初始值，之後依 GPU 測光平滑調整。
+    pub auto_exposure: bool,
+    /// 自動曝光補償（EV，正值＝更亮）。
+    pub exposure_compensation: f32,
     /// 地形 z = 0 的海拔（公里，大氣用）。
     pub ground_altitude_km: f32,
     pub fog: FogSettings,
@@ -61,6 +65,8 @@ impl Default for RenderSettings {
             sun_elevation_deg: 32.0,
             sun_illuminance: 120_000.0,
             ev100: 13.8,
+            auto_exposure: true,
+            exposure_compensation: 0.0,
             ground_altitude_km: 0.3,
             fog: FogSettings::default(),
             shadow: ShadowSettings::default(),
@@ -95,6 +101,9 @@ pub struct Renderer {
     frame_index: u64,
     start: std::time::Instant,
     last_view: Option<ViewState>,
+    auto_exposure: crate::exposure::AutoExposure,
+    /// 目前實際使用的 EV100。
+    current_ev: f32,
 }
 
 impl Renderer {
@@ -110,6 +119,7 @@ impl Renderer {
         let timer = GpuTimer::new(&gpu.device, &gpu.queue);
         let atmosphere = Atmosphere::new(&gpu, &shared, &targets, luts);
         let tonemap = Tonemap::new(&gpu, &targets);
+        let auto_exposure = crate::exposure::AutoExposure::new(&gpu, &targets);
         let maps = TerrainMaps::build(terrain);
         let terrain_gpu = Arc::new(TerrainGpu::new(&gpu, terrain, &maps));
         let terrain_feature = TerrainFeature::new(
@@ -132,6 +142,8 @@ impl Renderer {
             frame_index: 0,
             start: std::time::Instant::now(),
             last_view: None,
+            auto_exposure,
+            current_ev: settings.ev100,
         })
     }
 
@@ -165,9 +177,33 @@ impl Renderer {
         self.features.push(feature);
     }
 
+    /// 載入植被並加進幀流程（在地形之後）。
+    pub fn add_vegetation(
+        &mut self,
+        settings: crate::vegetation::VegetationSettings,
+    ) -> Result<()> {
+        let veg = crate::vegetation::VegetationFeature::new(
+            &self.gpu,
+            &self.shared,
+            &self.targets,
+            &self.terrain_gpu,
+            settings,
+        )?;
+        for (id, why) in &veg.rejected {
+            eprintln!("植被：排除 {id}（{why}）");
+        }
+        self.features.push(Box::new(veg));
+        Ok(())
+    }
+
+    /// 目前使用的 EV100（自動曝光開啟時會變動）。
+    pub fn current_ev(&self) -> f32 {
+        self.current_ev
+    }
+
     /// 各 feature 上一幀的統計。
     pub fn stats(&self) -> Vec<(String, f64)> {
-        let mut out = Vec::new();
+        let mut out = vec![("ev100".to_owned(), self.current_ev as f64)];
         for f in &self.features {
             f.stats(&mut out);
         }
@@ -185,6 +221,7 @@ impl Renderer {
         self.targets = Targets::new(&self.gpu.device, size);
         self.atmosphere.resize(&self.gpu, &self.targets);
         self.tonemap.resize(&self.gpu, &self.targets);
+        self.auto_exposure.resize(&self.gpu, &self.targets);
         for f in &mut self.features {
             f.resize(&self.gpu, &self.targets);
         }
@@ -203,8 +240,8 @@ impl Renderer {
             sun_dir: view.sun_dir.extend(s.sun_illuminance).to_array(),
             resolution: [w as f32, h as f32, 1.0 / w as f32, 1.0 / h as f32],
             exposure: [
-                s.pre_exposure(),
-                s.ev100,
+                1.0 / (1.2 * 2f32.powf(self.current_ev)),
+                self.current_ev,
                 self.start.elapsed().as_secs_f32(),
                 self.frame_index as f32,
             ],
@@ -226,6 +263,15 @@ impl Renderer {
         output: &wgpu::TextureView,
         format: wgpu::TextureFormat,
     ) {
+        if self.settings.auto_exposure {
+            self.auto_exposure.poll(self.settings.exposure_compensation);
+            if let Some(t) = self.auto_exposure.target {
+                // 逐幀趨近（以幀計而非時間，headless 可重現）。
+                self.current_ev += (t - self.current_ev) * 0.12;
+            }
+        } else {
+            self.current_ev = self.settings.ev100;
+        }
         let (w, h) = self.targets.size;
         let aspect = w as f32 / h as f32;
         let sun_dir = self.settings.sun_dir();
@@ -295,6 +341,9 @@ impl Renderer {
                 drop(ctx.begin_opaque("opaque:clear"));
             }
             self.atmosphere.composite(&mut ctx);
+            if self.settings.auto_exposure {
+                self.auto_exposure.record(&mut ctx, self.current_ev);
+            }
             self.tonemap.run(&mut ctx, output, format);
         }
         self.features = features;

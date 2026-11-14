@@ -1,0 +1,211 @@
+// ---- 剔除 + LOD + indirect 命令。每個 pass：clear → classify → build（prefix + 命令）→ compact。----
+
+struct DrawArgs {
+    index_count: u32,
+    instance_count: u32,
+    first_index: u32,
+    base_vertex: i32,
+    first_instance: u32,
+};
+
+@group(0) @binding(0) var<uniform> view: CullView;
+@group(0) @binding(1) var<storage, read> instances: array<VegInstance>;
+@group(0) @binding(2) var<storage, read> assets: array<VegAsset>;
+@group(0) @binding(3) var<storage, read> buckets: array<Bucket>;
+// 每 pass：bucket_count 個計數 + bucket_count 個 offset。
+@group(0) @binding(4) var<storage, read_write> counts: array<atomic<u32>>;
+@group(0) @binding(5) var<storage, read_write> offsets: array<u32>;
+// 每個實例本 pass 的 (bucket, slot)。
+@group(0) @binding(6) var<storage, read_write> picks: array<vec2<u32>>;
+// 每 pass 的可見清單（長度 instance_count）。
+@group(0) @binding(7) var<storage, read_write> visible: array<u32>;
+// 每 pass 2 * bucket_count 個命令：[不透明..., alpha-test...]。
+@group(0) @binding(8) var<storage, read_write> commands: array<DrawArgs>;
+// 每 pass 2 個命令數（4 bytes 對齊，給 multi_draw_indirect_count）。
+@group(0) @binding(9) var<storage, read_write> command_counts: array<atomic<u32>>;
+// 上一幀可見位元（每實例一個 u32）。
+@group(0) @binding(10) var<storage, read_write> vis_bits: array<u32>;
+@group(0) @binding(11) var hiz: texture_2d<f32>;
+
+fn sphere_in_frustum(c: vec3<f32>, r: f32) -> bool {
+    for (var i = 0u; i < 6u; i++) {
+        let p = view.planes[i];
+        if dot(p.xyz, c) + p.w < -r {
+            return false;
+        }
+    }
+    return true;
+}
+
+// 以 Hi-Z（reverse-Z：存的是區域內最遠＝最小深度）測試包圍球是否可能可見。
+fn hiz_visible(c: vec3<f32>, r: f32) -> bool {
+    var uv_min = vec2<f32>(1e9);
+    var uv_max = vec2<f32>(-1e9);
+    var z_max = 0.0;
+    for (var k = 0u; k < 8u; k++) {
+        let o = vec3<f32>(select(-r, r, (k & 1u) != 0u), select(-r, r, (k & 2u) != 0u), select(-r, r, (k & 4u) != 0u));
+        let clip = view.view_proj * vec4<f32>(c + o, 1.0);
+        if clip.w <= 1e-3 {
+            return true; // 跨過近平面
+        }
+        let ndc = clip.xyz / clip.w;
+        let uv = vec2<f32>(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
+        uv_min = min(uv_min, uv);
+        uv_max = max(uv_max, uv);
+        z_max = max(z_max, ndc.z);
+    }
+    uv_min = clamp(uv_min, vec2<f32>(0.0), vec2<f32>(1.0));
+    uv_max = clamp(uv_max, vec2<f32>(0.0), vec2<f32>(1.0));
+    if any(uv_max <= uv_min) {
+        return false;
+    }
+    let size = (uv_max - uv_min) * view.hiz_size;
+    let level = min(u32(max(ceil(log2(max(size.x, size.y))), 0.0)), view.hiz_mips - 1u);
+    let dims = vec2<i32>(textureDimensions(hiz, level));
+    let lo = clamp(vec2<i32>(uv_min * vec2<f32>(dims)), vec2<i32>(0), dims - 1);
+    let hi = clamp(vec2<i32>(uv_max * vec2<f32>(dims)), vec2<i32>(0), dims - 1);
+    // level 讓矩形最多跨 2×2 texel；保守起見取 lo..hi（最多 3×3）。
+    var occluder = 1.0;
+    for (var y = lo.y; y <= hi.y; y++) {
+        for (var x = lo.x; x <= hi.x; x++) {
+            occluder = min(occluder, textureLoad(hiz, vec2<i32>(x, y), i32(level)).r);
+        }
+    }
+    return z_max >= occluder;
+}
+
+@compute @workgroup_size(64)
+fn clear(@builtin(global_invocation_id) id: vec3<u32>) {
+    let base = view.pass_index * view.bucket_count;
+    if id.x < view.bucket_count {
+        atomicStore(&counts[base + id.x], 0u);
+    }
+    if id.x < 2u {
+        atomicStore(&command_counts[view.pass_index * 2u + id.x], 0u);
+    }
+}
+
+@compute @workgroup_size(256)
+fn classify(@builtin(global_invocation_id) id: vec3<u32>) {
+    let i = id.x;
+    if i >= view.instance_count {
+        return;
+    }
+    picks[i] = vec2<u32>(INVALID, 0u);
+    let inst = instances[i];
+    if inst.asset == INVALID {
+        return;
+    }
+    let a = assets[inst.asset];
+    if (view.layer_mask & (1u << a.layer)) == 0u {
+        return;
+    }
+    let pos = instance_pos(inst);
+    let center = pos + rotate_z(a.sphere.xyz, inst.yaw) * inst.scale;
+    let radius = a.sphere.w * inst.scale;
+    let dist = max(distance(view.camera.xyz, center) - radius, 0.1);
+
+    // 距離稀疏化（林下與地被）：rank 超過淡出比例就不畫；剛好在邊界的在 VS 內縮小消失。
+    if a.layer == LAYER_UNDERSTORY {
+        let keep = 1.0 - smoothstep(view.lod.z, view.lod.w, dist);
+        if inst.rank >= keep {
+            return;
+        }
+    } else if a.layer == LAYER_GROUND {
+        let keep = 1.0 - smoothstep(view.fade.x, view.fade.y, dist);
+        if inst.rank >= keep {
+            return;
+        }
+    } else if dist > view.fade.z {
+        return;
+    }
+
+    // 相機穿入：林下 / 地被包住主相機時不畫（陰影仍畫）。
+    if a.layer != LAYER_TREE && view.mode != 0u && distance(view.camera.xy, pos.xy) < radius * 1.2 {
+        return;
+    }
+    let in_frustum = sphere_in_frustum(center, radius);
+    if view.mode == 1u {
+        // phase 1：上一幀可見者。
+        if !(in_frustum && vis_bits[i] != 0u) {
+            return;
+        }
+    } else if view.mode == 2u || view.mode == 3u {
+        let was = in_frustum && vis_bits[i] != 0u;
+        var now = in_frustum;
+        if view.mode == 2u && now {
+            now = hiz_visible(center, radius);
+        }
+        vis_bits[i] = select(0u, 1u, now);
+        if !now || (view.mode == 2u && was) {
+            return;
+        }
+    } else if !in_frustum {
+        return;
+    }
+
+    // LOD：投影誤差不超過預算的最粗一級。
+    var lod = 0u;
+    for (var l = 1u; l < a.lod_count; l++) {
+        let px = lod_error(a, l) * inst.scale * view.camera.w / dist;
+        if px <= view.lod.x {
+            lod = l;
+        }
+    }
+    lod = min(lod + u32(view.lod.y), a.lod_count - 1u);
+    let b = a.bucket_base + lod;
+    let slot = atomicAdd(&counts[view.pass_index * view.bucket_count + b], 1u);
+    picks[i] = vec2<u32>(b, slot);
+}
+
+// 單一 workgroup：bucket 前綴和 + 產生命令。
+var<workgroup> wg_counts: array<u32, 1024>;
+
+@compute @workgroup_size(256)
+fn build(@builtin(local_invocation_index) lid: u32) {
+    let base = view.pass_index * view.bucket_count;
+    for (var b = lid; b < view.bucket_count; b += 256u) {
+        wg_counts[b] = atomicLoad(&counts[base + b]);
+    }
+    workgroupBarrier();
+    if lid == 0u {
+        var acc = view.pass_index * view.instance_count;
+        for (var b = 0u; b < view.bucket_count; b++) {
+            offsets[base + b] = acc;
+            acc += wg_counts[b];
+        }
+    }
+    workgroupBarrier();
+    storageBarrier();
+    for (var b = lid; b < view.bucket_count; b += 256u) {
+        let n = wg_counts[b];
+        if n == 0u {
+            continue;
+        }
+        let bk = buckets[b];
+        let first = offsets[base + b];
+        let cmd_base = view.pass_index * 2u * view.bucket_count;
+        if bk.opaque_count > 0u {
+            let k = atomicAdd(&command_counts[view.pass_index * 2u], 1u);
+            commands[cmd_base + k] = DrawArgs(bk.opaque_count, n, bk.opaque_first, 0, first);
+        }
+        if bk.masked_count > 0u {
+            let k = atomicAdd(&command_counts[view.pass_index * 2u + 1u], 1u);
+            commands[cmd_base + view.bucket_count + k] = DrawArgs(bk.masked_count, n, bk.masked_first, 0, first);
+        }
+    }
+}
+
+@compute @workgroup_size(256)
+fn compact(@builtin(global_invocation_id) id: vec3<u32>) {
+    let i = id.x;
+    if i >= view.instance_count {
+        return;
+    }
+    let p = picks[i];
+    if p.x == INVALID {
+        return;
+    }
+    visible[offsets[view.pass_index * view.bucket_count + p.x] + p.y] = i;
+}
+

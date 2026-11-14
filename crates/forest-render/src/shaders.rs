@@ -28,6 +28,47 @@ pub fn terrain() -> String {
     [FRAME_PRELUDE, include_str!("shaders/terrain.wgsl")].concat()
 }
 
+/// 植被共用型別（無 binding）。
+pub const VEG_COMMON: &str = include_str!("shaders/veg_common.wgsl");
+
+pub fn veg_scatter() -> String {
+    [
+        COMMON_TYPES,
+        VEG_COMMON,
+        include_str!("shaders/veg_scatter.wgsl"),
+    ]
+    .concat()
+}
+
+pub fn veg_cull() -> String {
+    [
+        COMMON_TYPES,
+        VEG_COMMON,
+        include_str!("shaders/veg_cull.wgsl"),
+    ]
+    .concat()
+}
+
+pub fn veg_hiz() -> String {
+    include_str!("shaders/veg_hiz.wgsl").to_owned()
+}
+
+/// `texture_count` 為 binding array 長度（至少 1）。
+pub fn veg_draw(texture_count: u32) -> String {
+    [
+        "enable wgpu_binding_array;\n",
+        FRAME_PRELUDE,
+        VEG_COMMON,
+        include_str!("shaders/veg_draw.wgsl"),
+    ]
+    .concat()
+    .replace("TEXTURE_COUNT", &texture_count.max(1).to_string())
+}
+
+pub fn exposure() -> String {
+    include_str!("shaders/exposure.wgsl").to_owned()
+}
+
 pub fn tonemap() -> String {
     include_str!("shaders/tonemap.wgsl").to_owned()
 }
@@ -83,5 +124,10 @@ mod tests {
         validate("sky", &super::sky());
         validate("terrain", &super::terrain());
         validate("tonemap", &super::tonemap());
+        validate("exposure", &super::exposure());
+        validate("veg_scatter", &super::veg_scatter());
+        validate("veg_cull", &super::veg_cull());
+        validate("veg_hiz", &super::veg_hiz());
+        validate("veg_draw", &super::veg_draw(58));
     }
 }
