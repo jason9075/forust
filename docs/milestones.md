@@ -64,57 +64,34 @@ tools/capped 10 -- forest-app --headless --camera <cam> --size 2560x1440 --frame
 - 選材：`assets/forest.toml` 的 `EuropeanHornbeam_Forest_*` / 樹苗全是**冬季無葉**版本（貼圖 `TwoSided_Winter_Albedo`，JPG 無 alpha），畫出來是褐色多邊形；megaplant hero 樹與 huckleberry 灌木展開後 0.08–4 億頂點，載入時在配置前排除（等 T2 的 v2 整棵合併 LOD）。因此開發 manifest 暫以 RuralAustralia `SM_Tree_M_01–04 / S_01 / L_01`（帶 alpha 的綠葉、單一 mesh）代替喬木、加 `SM_Elderberry_09` 灌木；尤加利不是溫帶樹種，這是暫代，需要使用者 / T2 決定正式選材。預設路徑（`baked/` + `assets/forest.toml`）同樣可執行（mid 1.5 ms，冬季樹）。
 - 已知缺陷：遠景葉片用「卡片重排取前綴 + 放大」的稀疏化等級（只重排已烘焙三角形，不做簡化），應改由 baker 離線產生；地形外圈以樹密度上色代表樹冠，與真實樹冠亮度仍不完全一致（M6 範疇）；尚無 TAA，遠處 alpha-test 葉片靠 baker 的覆蓋率保持 mip 與 Golus 銳化抑制閃爍，只以靜態截圖驗證過。
 
-### T5（進行中）— 2026-11-14
+### T5 / T6 — 2026-11-14 收工狀態（未驗收）
 
-因額度中斷而暫停。畫面目標已改為 `docs/look-target.md`（台灣山林）。目前畫面與 T4 相同，沒有壞掉的部分。WIP 截圖在 `out/t5/wip-{ground,mid,aerial}.png`：2560×1440，dev manifest，120 幀，地形已是 T3 的新版。
+T5（TAA、近場 GI、林床）與 T6（樹冠觀感、積雲、藍色空氣透視）的程式都已在 master；畫面以 `docs/look-target.md` 的參考照片驗收，**尚未通過**：效能預算在預設參數下不達標，遠景輪廓仍不足。
 
-| 視角 | GPU 幀 | 主視角植被三角形 |
-|---|---:|---:|
-| ground | 7.92 ms | 12.4M |
-| mid | 9.37 ms | 19.1M |
-| aerial | 3.73 ms | 3.7M |
+**已啟用（預設開）**：
+- G-buffer MRT + motion vector（含風）、TAA（Halton jitter、variance clipping、天空重投影、CAS 銳化、邊緣 stochastic alpha）。
+- 近場 GI：visibility-bitmask AO + SSIL（半解析度、時間累積、深度感知上採樣）+ contact shadow；`--no-gi` 對照。
+- 林床：`dead_leaves_01.fasset` 的 BC 貼圖兩層旋轉疊加。
+- 樹冠：共用 `CANOPY_ALBEDO` / `tree_cover()` / `stand_tint()`（林相色塊）、橢球樹冠法線、遠景地形 Worley 樹冠球、樹下暗綠。
+- 積雲：啟動時烘的平鋪雲場，天空逐像素 ray march + 同源雲影（`--no-clouds` 關）。
+- 藍色高霧、曝光測光限制高光。
 
-**已完成並啟用（畫面不變）：**
-- **G-buffer MRT**：不透明 pass 輸出三個 target：
-  - HDR 光照
-  - albedo（`Rgba8UnormSrgb`，a = 天空可見度）
-  - 八面體法線與 motion vector（`Rgba16Float`）
-- **Motion vector**：植被的計算包含風動畫的頂點位移（`wind_pose` 以本幀與上一幀時間各算一次）。
-- **新 uniform**：`FrameUniforms` 新增 `unjittered_view_proj`、`prev_view_proj` 與 `taa`（jitter 與上一幀時間），版面配置有測試涵蓋。
+**預設關閉（未驗收）**：`--voxels`（M5 runtime）、`--proxy`（M6 無實例樹冠 proxy 幾何）。
 
-**做到一半（未接線、不影響畫面）：**
-- **`shaders/gi.wgsl`**：GI shader 已寫完，但尚未編譯驗證，也沒加進 `shaders.rs`。內容包括：
-  - visibility bitmask AO 與 SSIL（半解析度：prep → trace → temporal）
-  - 全解析度 resolve：深度感知上採樣、contact shadow、多重彈跳 AO，以混合 `src + dst·a` 疊加到 HDR
-  - 對應的 Rust 端（`gi.rs`：texture、bind group、pass）還沒寫。
-- **環境光**：仍在前向 shader 裡計算（有 `TODO(T5 GI)` 標記）。GI resolve 接上後要從 terrain / veg shader 移除，改在延遲 pass 加。
+量測（RTX 3080 Ti、2560×1440、120 幀、目前 `assets/forest.toml` + `baked/`，commit 見 STATUS.md）：
 
-**下一步（依 look-target 重排優先序）：**
-1. **TAA**：
-   - Halton jitter：投影矩陣 `z_axis.xy -= jitter`。
-   - 解析：Catmull-Rom 取樣歷史、YCoCg variance clipping、Karis luma 權重；歷史要依曝光比例縮放。
-   - 天空的重投影以齊次座標計算。
-   - 銷利化：tonemap 時套 CAS。
-   - hashed alpha：alpha test 的門檻用 IGN × 幀號隨機化。
-2. **接上 GI**：建 `gi.rs`，把它排在 opaque 之後、大氣合成之前。
-3. **色調**：要飽和黃綠到墨綠，不能灰白。做法：
-   - 葉片 albedo 校正到線性 0.05–0.15。
-   - 空氣透視改成藍色層次。
-   - 近處不加霧。
-4. **雲**：程序化積雲天空 + 2D 雲影遮罩，成本 ≤ 0.5 ms。
-5. **mid / aerial 樹冠**：
-   - 連綿閉合、有體積感：樹冠頂亮、縫隙暗的大尺度遮蔽。
-   - 遠處不露地：改進遠景樹冠的地形填色。
-   - 每棵樹與每一片的色調變化加大。
-6. **林床**：
-   - 近處建一層高密度草層。
-   - 地形材質用 hex-tiling 貼上真實貼圖。可用的來源：`T_ForestScan_01`、`T_ForestGround_01`、`T_MossyEmbankment_01` 的 atlas，需要裁出 island 內的矩形再做 bounded bombing；`T_LC_GroundSoilExcavated_00A` 本身可平鋪。
-   - 資產需先烘到 `out/t5-baked/`。
+| 視角 | 預設 | `--voxels --proxy` | 目標 |
+|---|---:|---:|---:|
+| ground | 15.15 ms（主 pass 植被 51.6M tri） | 10.98 ms（20.2M） | ≤ 10.5 |
+| mid | 23.94 ms（105.8M） | 11.84 ms（4.6M） | ≤ 11 |
+| aerial | 15.05 ms（79.0M） | 6.27 ms（0.7M） | ≤ 6 |
+| 逆光 | 15.44 ms | — | — |
 
-**已知問題：**
-- mid 視角是 9.4 ms，扣掉 TAA / GI / 雲之後只剩約 1.6 ms 預算（目標 ≤ 11 ms），植被主 pass 需要先優化。
-- 尤加利樹本身就是灰綠色，與台灣闊葉林不符；hero v2 接上後要換樹種。
-- `prev_time` 取的是錄製結束時間，比上一幀 uniform 的時間略晚，motion vector 有些微誤差（TAA 接上時修正）。
+`--voxels --proxy` 的主要 pass：mid `veg:voxel1` 4.30、`shadow:veg` 2.36、`veg:phase1` 1.78、`proxy` 0.88；aerial `veg:voxel1` 2.15、`proxy` 1.91；ground `veg:phase1` 4.46、`shadow:veg` 2.66。雲含在 `sky+atmosphere`（0.2–0.6 ms）。TAA 0.22、GI 合計 ~0.7 ms。
+
+截圖：`out/wrap/{ground,mid,aerial,backlight}.png`（預設）、`out/wrap/*-vp.png`（開 voxel/proxy）、`out/wrap/sheet.jpg`；T6 分支最終版與基準在 `out/t6/{final,base}/`，與參考照片並排 `out/t6/compare.jpg`；合併 checkpoint `out/final/`。
+
+**已知缺陷**：遠景（2.5 km 外）樹冠缺幾何輪廓、局部看得出規律紋理；近中景的喬木是 2–7 m 灌木型資產放大 3–5 倍，葉片卡呈尖刺狀；voxel 色彩只有係數（執行期用共用綠頂替）、voxel 無風；雲邊緣偏軟；小空地在陰影裡像暗洞；60 幀 TAA 動態驗證未在最終資產上重跑。
 
 ## 資產管線
 
@@ -255,10 +232,12 @@ Hornbeam Forest 01（一般網格、原始 LOD0 **27,858 pixels**）的正式 `o
 - `cargo fmt -p forest-terrain --check`、`cargo clippy -p forest-terrain --all-targets -- -D warnings`、`cargo test -p forest-terrain` 均通過；**11 tests**。測試涵蓋預設參數與 900 m 高差、trees 平均 ≥0.85、開口與 bare 3–6%、40–55°坡樹密度、林相值範圍／確定性、水文守恆與邊界。
 - 限制：4096² 是輸出網格，水文／主地形解算仍以 1024² 核心加 halo 執行（本預設約 8 m 解算間距），再插值到 2 m；1–8 m 以下地形細節與細溝沒有被模擬。這是滿足 8 秒生成目標的精度取捨，後續可在不變更輸出 API 下追加高頻細節層。
 
-### M5/M6 — 2026-11-14（烘焙端首版，等待 renderer 接線）
+### M5/M6 — 2026-11-14（烘焙端首版；renderer 已接線、預設關閉）
 
 - 依 `docs/adr/0004-voxel-and-landscape-proxy-sidecars.md` 新增可選 sidecar 契約；`.fasset` v2 header、table 與 64-byte geometry footer 保持不變。`forest-asset` 提供 `.fvox`／`.fproxy` 的 little-endian header、範圍／溢位／排序驗證、hash 檢查與 mmap view。
 - M5 用整棵樹最細 whole-tree LOD 產生本地 64-cell 長軸、RGBA8 volume；缺少 whole-tree LOD 時才展開來源最低 level 的網格與 prototype transforms，保留四百萬面上限。13 個喬木、竹與棕櫚 sidecar 全數生成於 `baked/*.fvox`，合計 **7.00 MiB**；最後重建 **0.53 秒、最大 RSS 84,512 KiB**，0 swap。RGB 是 material base-color factor 平均，A 是近似光學密度；首版不解 BC7 貼圖或 cutout alpha。
 - M6 `baked/forest.fproxy` 使用 default 4096² @ 2 m、900 m relief，網格 **512×512×57**、cell **16 m**、每 chunk **16³**，只保存非空區塊，共 **1,483 / 4,096 chunks、23.21 MiB**。RGBA = forest character／moisture／tree density／冠層佔據率；無逐棵 transform。生成、序列化、mmap 回讀共 **1.39 秒**，`time -v` 最大 RSS **774,720 KiB**，無 swap；全程 `tools/capped 8 --`。
 - `cargo test -p forest-asset -p forest-bake -p forest-terrain` 通過 **30 tests**（10／9／11），`cargo clippy -p forest-asset -p forest-bake -p forest-terrain --all-targets -- -D warnings` 通過；格式以各 p3 crate `cargo fmt` 完成。測試包含兩種 sidecar 的 ABI／round-trip／錯誤輸入、葉片體素密度、稀疏 terrain proxy 與原地形密度／確定性。
 - 本輪只產生遠景烘焙資料，未更動 renderer，也沒有 GPU 畫面或 GPU timestamp 可供比較；M5/M6 runtime 選取、shader 解碼與視覺驗收仍待接線。proxy 是粗略森林包絡，不保留單棵樹形；voxel 色彩／alpha 近似限制如上，不能視為貼圖精確替身。
+
+Renderer 接線（之後）：`--voxels` 讀 `.fvox` 做 GPU 剔除 + 半解析度 volume ray march，`--proxy` 從 `forest.fproxy` 產生無實例樹冠表面，與幾何樹以共用的全解析度 dither 互補交接。兩者預設關閉；量測與缺陷見上方「T5 / T6 收工狀態」（p2 / Fable 的逐輪中間量測已併入該段，產物在 `out/p2/`）。

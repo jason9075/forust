@@ -1,27 +1,71 @@
-# 進度交接（2026-11-14 16:45，Claude 5 小時額度用盡前）
+# 現況交接（2026-11-14 收工）
 
-已提交：骨架與 ADR、T3 地形（第一版山谷）、T1 執行期核心（M0/M1）、T2 資產管線 v1、T4 GPU 植被（M2/M3）、畫面目標（`docs/look-target.md`）。
+所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
 
-未提交、進行中（各 agent 完成後由首腦驗收再提交）：
+## 畫面與效能
 
-- **p4 Claude Opus — T5 畫面寫實度**（`docs/tasks/T5-image-quality.md` + 台灣山林追加項）：因額度收尾，狀態見 `docs/milestones.md`「T5（進行中）」。
-- **p2 Codex — T2 補件**：megaplant 整棵合併 LOD 鏈（格式 v2）、一般網格最低 LOD 的覆蓋率補償。完成後要通知 T5 / 渲染端接上 hero 樹。
-- **p3 Codex — 資產審計**（`docs/asset-audit.md`，亞熱帶闊葉選集）→ 接著**地形改版**（8 km、落差 ~900 m、整座山長滿、林相色塊圖層）。地形預設值改變後渲染端的相機 preset、cascade 距離、散佈範圍要跟著驗證。
+目標畫面是 `docs/look-target.md` 的台灣山林（參考照片在 `~/Pictures/taiwan_mountain/`）。目前的狀態：
 
-接下來的順序：
+- **樹冠**：mid / aerial 已是飽和的黃綠到墨綠，樹冠閉合，有成片的林相色塊。
+- **天空與遠景**：積雲與雲影已有，遠山呈藍色層次。
+- **還不像照片的地方**：
+  - 2.5 km 外的樹冠沒有幾何輪廓。
+  - 近中景喬木是放大的灌木型資產，葉片卡呈尖刺狀。
 
-1. 驗收 p2 / p3 的產出並提交；依審計結果更新 `assets/forest.toml`（T2 擁有）並重新烘焙。
-2. 渲染端接上 v2 hero 樹與新地形，完成 T5，與參考照片並排驗收。
-3. M5 voxel 中遠景 + M6 無實例 proxy（山景是主要視角，優先於 M4）：baker 產生每棵樹的 voxel 表徵與區塊 proxy；地形外圈目前是鏡像且沒有樹。
-4. M4 cluster LOD 執行期（資產已含叢集階層）。
-5. M7 visibility buffer、M8 voxel GI（近場 SSAO/SSIL 已在 T5）。
+RTX 3080 Ti、1440p、120 幀（`out/wrap/`）：
 
-注意：執行一律 `tools/capped`；重開機後 X 顯示是 `:1`；截圖用 `tools/discord-post` 傳給使用者。
+| 視角 | 預設參數 | `--voxels --proxy` | 預算 |
+|---|---:|---:|---:|
+| ground | 15.15 ms | 10.98 ms | 10.5 |
+| mid | 23.94 ms | 11.84 ms | 11 |
+| aerial | 15.05 ms | 6.27 ms | 6 |
 
-## 17:35 更新：Claude 額度用盡，改由 Codex 自主推進
+預設參數下，瓶頸是植被主 pass（mid 1 億個三角形）。voxel / proxy 是解法，但兩者尚未驗收，所以預設關閉。開啟後三個視角都還超出預算 0.3–0.8 ms。
 
-規則（使用者指定）：每完成一個子項先跑 `ai-usage`；任一 Codex 帳號的 Session (5h) 剩餘 < 5% 就停：把工作樹整理到可建置、測試通過，在本檔寫下狀態後停止。
-這段期間各 agent 可以自己 `git commit`（只 add 自己擁有的目錄；訊息用英文祈使句），每個里程碑截圖用 `tools/discord-post` 傳給使用者。
+## Milestone 完成度
 
-- **p2 Codex — 渲染端**（擁有 `crates/forest-render/`、`crates/forest-app/`）：接上資產格式 v2 的 hero 樹（`crates/forest-asset/README.md` 的 `select_tree_geometry()` / `corrected_lod()`）→ 適配新地形 → 完成 `docs/tasks/T5-image-quality.md` 與 `docs/milestones.md`「T5（進行中）」列的剩餘項。驗收以 `docs/look-target.md` 的參考照片並排比較為準。
-- **p3 Codex — 資產與地形**（擁有 `crates/forest-terrain/`、`crates/forest-asset/`、`crates/forest-bake/`、`tools/`、`assets/`）：地形改版收尾 → 依 `docs/asset-audit.md` 改寫 `assets/forest.toml` 成亞熱帶闊葉選集並全量重烘 → 開始 M5/M6 的烘焙端（每棵樹的 voxel 表徵、區塊 proxy；先寫 `docs/adr/0004` 說明資料結構）。
+| | 狀態 |
+|---|---|
+| M0 視窗 / 計時 | 完成 |
+| M1 地形 | 完成。8 km（4096² @ 2 m）、落差 900 m，有林相色塊圖層 |
+| M2 GPU 散佈 / 剔除 / indirect | 完成 |
+| M3 Hi-Z | 完成。俯視時效果有限 |
+| M4 cluster LOD | 資產已含叢集階層，執行期仍用離散 LOD 加 v2 整棵 LOD |
+| M5 voxel 中遠景 | 烘焙與 runtime 已接線（`--voxels`），未驗收：只有係數色、無風、交接帶未以相機路徑驗證 |
+| M6 無實例 proxy | 烘焙與 runtime 已接線（`--proxy`），未驗收：遠處網格間距跟著地形 LOD 變粗，輪廓不足 |
+| M7 visibility buffer | 未開始 |
+| M8 hybrid GI | 近場完成（SSAO 式 visibility bitmask + SSIL + contact shadow），遠場 voxel GI 未開始 |
+
+T5 / T6 的畫面工作已在 master，但驗收未過，原因見上面的效能表與已知問題。
+
+## 已知問題
+
+- **喬木資產**：沒有符合條件的 10–20 m 帶葉圓冠闊葉喬木。
+  - 現行 manifest 把枇杷 / 柳等 2–7 m 的植株放大 3–5 倍充當喬木。
+  - `assets/forest-next.toml`（黑赤楊 / 鵝耳櫪原生尺度）是實驗候選，不是預設：粗 LOD 的葉片卡邊長約 3–5 m，未通過 0.6 m 的上限。
+- **voxel sidecar（`.fvox` v1）**：沒有貼圖導出的葉色與 alpha 覆蓋率。
+- **proxy 雜湊**：renderer 複製了 baker 私有的 proxy 雜湊算法，需要 `forest-asset` 提供公開的 helper。
+- **TAA 動態驗證**：最終資產上的 60 幀靜止 / 移動差分驗證還沒重跑。
+- **畫面細節**：雲邊緣偏軟；小空地在陰影裡像暗洞；零碎的小裸地偏多（照片裡是少數幾塊大的開墾地 / 崩塌地）。
+
+## 下次開工的建議順序
+
+1. **定案喬木資產**（資產端）：選出原生尺度的成熟樹冠，換掉放大 3–5 倍的灌木。要先解決葉片卡過大的問題：改覆蓋率補償策略，或讓原型直接交接給 voxel。之後再重建效能基準。
+2. **`.fvox` v2**（資產端）：烘進貼圖導出的線性葉色與 alpha 覆蓋率，並提供公開的 proxy recipe / hash helper。
+3. **voxel / proxy 收斂**（渲染端）：
+   - proxy 網格改用獨立的螢幕尺度，2.5 km 外仍保有 12 m 樹冠輪廓。
+   - 壓低 voxel 與重疊交接帶的成本，到 ground ≤ 10.5 / mid ≤ 11 / aerial ≤ 6 ms 後改成預設開。
+4. **TAA 驗證**：60 幀 TAA 靜止 / 移動差分驗證，加上交接帶的相機路徑驗證。
+5. **地形**：裸地集中成 6–12 塊 0.5–3 ha 的大塊。
+6. 之後依序：M4 cluster LOD runtime → M7 → M8 遠場。
+
+## 操作須知
+
+- **記憶體**：任何會載入資產或烘焙的程式（含 `cargo test` / `cargo run`）一律用 `tools/capped [GB] -- …`，預設 12 GB。被殺掉就修程式，不要調高上限。
+- **X 顯示**：是 `:1`，headless 截圖也帶 `DISPLAY=:1`。
+- **四視角截圖**：mid / aerial / ground / 逆光，逆光用 `--camera ground --sun-azimuth 15 --sun-elevation 20`。
+  - 範例：`forest-app --headless --camera mid --size 2560x1440 --frames 120 --out out/x.png --timings out/x.json`
+  - 截圖要與三張參考照片並排自評。
+- **傳圖**：`tools/discord-post "說明" 圖檔...`；webhook 在未追蹤的 `.env`。
+- **額度規則（使用者指定）**：每完成一個子項先跑 `ai-usage`。任一帳號 Session (5h) 剩餘 < 5% 就停，停之前把工作樹整理到可建置、測試通過，並更新本檔。
+- **Commit 規則**：各 agent 只 add 自己擁有的目錄，commit 訊息用英文祈使句。

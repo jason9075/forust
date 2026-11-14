@@ -57,13 +57,14 @@
 
 ## Workspace
 
-- `crates/forest-terrain`：CPU 程序化地形與散佈遮罩（無 GPU 依賴）。
+- `crates/forest-terrain`：CPU 程序化地形（預設 8 km：4096² @ 2 m、落差 900 m）、散佈遮罩與林相色塊（無 GPU 依賴）。
 - `crates/forest-asset`：已烘焙資產的二進位格式，baker 與執行期共用的契約。
-- `crates/forest-bake`：離線 baker（binary）。`tools/`：Python USD 抽取。
+- `crates/forest-bake`：離線 baker（binary）：整棵 LOD（v2）、`.fvox` voxel、`forest.fproxy` 遠景 proxy。`tools/`：Python USD 抽取與 LOD 預覽 / 檢查。
+- `assets/forest.toml`：目前的植被選集（亞熱帶闊葉，依 `docs/asset-audit.md`）；`assets/forest-next.toml` 是未驗收的候選。
 - `crates/forest-render`：wgpu 渲染器（library）。`crates/forest-app`：視窗 / headless 執行檔。
 - 烘焙產物放 `baked/`、截圖與量測輸出放 `out/`，兩者都不進 git。
 
-多個 agent 同時在同一個工作樹開發：只改任務指派給你的目錄，驗證指令加 `-p <你的 crate>`，不要 `git commit`（由首腦整合提交）。任務說明在 `docs/tasks/`。
+多個 agent 同時在同一個工作樹開發：只改任務指派給你的目錄，驗證指令加 `-p <你的 crate>`。commit 只 add 自己擁有的目錄（英文祈使句訊息），共用文件由首腦整合。任務說明在 `docs/tasks/`，**現況與下次開工順序在 `docs/tasks/STATUS.md`**。截圖用 `DISPLAY=:1`，傳給使用者用 `tools/discord-post`。
 
 **記憶體上限（必守）**：這台機器 46 GB RAM、多個 agent 共用，曾因單一程式吃到 40 GB 而整機當掉。任何會載入資產或跑烘焙的執行檔、example、測試，一律包在 `tools/capped [GB] -- <指令>` 裡跑（預設 12 GB；`cargo run` / `cargo test` 也包進去）。被殺掉代表程式有 bug 或設計太耗記憶體，修掉它而不是調高上限。大檔用 mmap 或串流處理，不要整批讀進 `Vec`。cargo 平行度已在 `.cargo/config.toml` 限為 8。
 
