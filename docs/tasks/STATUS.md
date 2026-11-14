@@ -17,3 +17,11 @@
 5. M7 visibility buffer、M8 voxel GI（近場 SSAO/SSIL 已在 T5）。
 
 注意：執行一律 `tools/capped`；重開機後 X 顯示是 `:1`；截圖用 `tools/discord-post` 傳給使用者。
+
+## 17:35 更新：Claude 額度用盡，改由 Codex 自主推進
+
+規則（使用者指定）：每完成一個子項先跑 `ai-usage`；任一 Codex 帳號的 Session (5h) 剩餘 < 5% 就停：把工作樹整理到可建置、測試通過，在本檔寫下狀態後停止。
+這段期間各 agent 可以自己 `git commit`（只 add 自己擁有的目錄；訊息用英文祈使句），每個里程碑截圖用 `tools/discord-post` 傳給使用者。
+
+- **p2 Codex — 渲染端**（擁有 `crates/forest-render/`、`crates/forest-app/`）：接上資產格式 v2 的 hero 樹（`crates/forest-asset/README.md` 的 `select_tree_geometry()` / `corrected_lod()`）→ 適配新地形 → 完成 `docs/tasks/T5-image-quality.md` 與 `docs/milestones.md`「T5（進行中）」列的剩餘項。驗收以 `docs/look-target.md` 的參考照片並排比較為準。
+- **p3 Codex — 資產與地形**（擁有 `crates/forest-terrain/`、`crates/forest-asset/`、`crates/forest-bake/`、`tools/`、`assets/`）：地形改版收尾 → 依 `docs/asset-audit.md` 改寫 `assets/forest.toml` 成亞熱帶闊葉選集並全量重烘 → 開始 M5/M6 的烘焙端（每棵樹的 voxel 表徵、區塊 proxy；先寫 `docs/adr/0004` 說明資料結構）。
