@@ -1,0 +1,323 @@
+schema = 1
+library_root = "~/projects/game_assets/unreal-usd"
+
+# EXPERIMENTAL: not approved for renderer defaults. Whole-tree leaf cards still
+# exceed 0.6 m at 6k/20k; see out/t7/*-card-spans.json and STATUS.md.
+# Mature canopy: only Alder and Hornbeam meet native 10-20 m and leaf cutout constraints.
+# Four mature broadleaf species are unavailable in this catalog; never enlarge understory plants.
+[[assets]]
+id = "black_alder_a"
+name = "SK_Black_Alder_01_A"
+source = "vegetation/trees/SK_Black_Alder_01_A.usdz"
+kind = "hero"
+layer = "tree"
+density_per_m2 = 0.014
+catalog_faces = 1030036
+native_height_m = 16.243
+recommended_scale = [0.8, 1.3]
+
+[[assets]]
+id = "black_alder_b"
+name = "SK_Black_Alder_01_B"
+source = "vegetation/trees/SK_Black_Alder_01_B.usdz"
+kind = "hero"
+layer = "tree"
+density_per_m2 = 0.014
+catalog_faces = 941838
+native_height_m = 11.413
+recommended_scale = [0.8, 1.3]
+
+[[assets]]
+id = "black_alder_d"
+name = "SK_Black_Alder_01_D"
+source = "vegetation/trees/SK_Black_Alder_01_D.usdz"
+kind = "hero"
+layer = "tree"
+density_per_m2 = 0.014
+catalog_faces = 1002950
+native_height_m = 17.562
+recommended_scale = [0.8, 1.3]
+
+[[assets]]
+id = "hornbeam_a"
+name = "Tree_Hornbeam_01_A"
+source = "vegetation/trees/Tree_Hornbeam_01_A.usdz"
+kind = "hero"
+layer = "tree"
+density_per_m2 = 0.014
+catalog_faces = 1714672
+native_height_m = 16.561
+recommended_scale = [0.8, 1.3]
+
+[[assets]]
+id = "hornbeam_b"
+name = "Tree_Hornbeam_01_B"
+source = "vegetation/trees/Tree_Hornbeam_01_B.usdz"
+kind = "hero"
+layer = "tree"
+density_per_m2 = 0.014
+catalog_faces = 1692901
+native_height_m = 11.548
+recommended_scale = [0.8, 1.3]
+
+[[assets]]
+id = "hornbeam_d"
+name = "Tree_Hornbeam_01_D"
+source = "vegetation/trees/Tree_Hornbeam_01_D.usdz"
+kind = "hero"
+layer = "tree"
+density_per_m2 = 0.014
+catalog_faces = 863073
+native_height_m = 12.84
+recommended_scale = [0.8, 1.3]
+
+[[assets]]
+id = "japanese_medlar_a"
+name = "SK_Japanese_Medlar_01_A"
+source = "vegetation/trees/SK_Japanese_Medlar_01_A.usdz"
+kind = "sapling"
+layer = "understory"
+density_per_m2 = 0.018
+catalog_faces = 174007
+
+native_height_m = 4.875
+recommended_scale = [0.8, 1.3]
+
+[[assets]]
+id = "japanese_medlar_c"
+name = "SK_Japanese_Medlar_01_C"
+source = "vegetation/trees/SK_Japanese_Medlar_01_C.usdz"
+kind = "sapling"
+layer = "understory"
+density_per_m2 = 0.024
+catalog_faces = 155093
+
+native_height_m = 2.432
+recommended_scale = [0.8, 1.3]
+
+[[assets]]
+id = "goat_willow_b"
+name = "SK_Goat_Willow_01_B"
+source = "vegetation/trees/SK_Goat_Willow_01_B.usdz"
+kind = "sapling"
+layer = "understory"
+density_per_m2 = 0.012
+catalog_faces = 1053689
+
+native_height_m = 7.27
+recommended_scale = [0.8, 1.3]
+
+[[assets]]
+id = "goat_willow_c"
+name = "SK_Goat_Willow_01_C"
+source = "vegetation/trees/SK_Goat_Willow_01_C.usdz"
+kind = "sapling"
+layer = "understory"
+density_per_m2 = 0.016
+catalog_faces = 357602
+
+native_height_m = 5.083
+recommended_scale = [0.8, 1.3]
+
+[[assets]]
+id = "beech_sapling_a"
+name = "SK_European_Beech_Saplings_01_A"
+source = "vegetation/trees/SK_European_Beech_Saplings_01_A.usdz"
+kind = "sapling"
+layer = "understory"
+density_per_m2 = 0.035
+catalog_faces = 89231
+
+# Bamboo and palms are intentional vertical/special canopy accents, not round
+# broadleaf substitutions.
+[[assets]]
+id = "giant_bamboo_a"
+name = "Tree_Giant_Bamboo_01_A"
+source = "vegetation/trees/Tree_Giant_Bamboo_01_A.usdz"
+kind = "hero"
+layer = "tree"
+density_per_m2 = 0.00008
+catalog_faces = 30762
+
+[[assets]]
+id = "giant_bamboo_c"
+name = "Tree_Giant_Bamboo_01_C"
+source = "vegetation/trees/Tree_Giant_Bamboo_01_C.usdz"
+kind = "hero"
+layer = "tree"
+density_per_m2 = 0.00006
+catalog_faces = 33583
+
+[[assets]]
+id = "areca_palm_01"
+name = "SM_ArecaPalm_01"
+source = "vegetation/trees/SM_ArecaPalm_01.usdz"
+kind = "medium_tree"
+layer = "tree"
+density_per_m2 = 0.00035
+catalog_faces = 2539
+
+[[assets]]
+id = "areca_palm_02"
+name = "SM_ArecaPalm_02"
+source = "vegetation/trees/SM_ArecaPalm_02.usdz"
+kind = "medium_tree"
+layer = "tree"
+density_per_m2 = 0.00025
+catalog_faces = 2685
+
+# Low broadleaf shrubs and taller thicket variants.
+[[assets]]
+id = "bilberry_a"
+name = "Plant_Bilberry_01_A"
+source = "vegetation/shrubs/Plant_Bilberry_01_A.usdz"
+kind = "shrub"
+layer = "understory"
+density_per_m2 = 0.12
+catalog_faces = 17038
+
+[[assets]]
+id = "bilberry_b"
+name = "Plant_Bilberry_01_B"
+source = "vegetation/shrubs/Plant_Bilberry_01_B.usdz"
+kind = "shrub"
+layer = "understory"
+density_per_m2 = 0.10
+catalog_faces = 24198
+
+[[assets]]
+id = "elderberry_08"
+name = "SM_Elderberry_08"
+source = "vegetation/shrubs/SM_Elderberry_08.usdz"
+kind = "shrub"
+layer = "understory"
+density_per_m2 = 0.025
+catalog_faces = 11079
+
+[[assets]]
+id = "elderberry_09"
+name = "SM_Elderberry_09"
+source = "vegetation/shrubs/SM_Elderberry_09.usdz"
+kind = "shrub"
+layer = "understory"
+density_per_m2 = 0.018
+catalog_faces = 21255
+
+# Ferns, tall grass, taro, and ginger form the wet understory and openings.
+[[assets]]
+id = "fern_01"
+name = "SM_Fern_01"
+source = "vegetation/ferns/SM_Fern_01.usdz"
+kind = "fern"
+layer = "understory"
+density_per_m2 = 0.25
+catalog_faces = 1714
+
+[[assets]]
+id = "silver_lady_fern_01"
+name = "SM_SilverLadyFern_01"
+source = "vegetation/ferns/SM_SilverLadyFern_01.usdz"
+kind = "fern"
+layer = "understory"
+density_per_m2 = 0.30
+catalog_faces = 1758
+
+[[assets]]
+id = "grass_tall_00a"
+name = "SM_GrassTall_00A"
+source = "vegetation/grass/SM_GrassTall_00A.usdz"
+kind = "grass"
+layer = "groundcover"
+density_per_m2 = 0.60
+catalog_faces = 1904
+
+[[assets]]
+id = "grass_tall_01a"
+name = "SM_GrassTall_01A"
+source = "vegetation/grass/SM_GrassTall_01A.usdz"
+kind = "grass"
+layer = "groundcover"
+density_per_m2 = 0.45
+catalog_faces = 1776
+
+[[assets]]
+id = "taro_03"
+name = "SM_Taro_03"
+source = "vegetation/flowers_groundcover/SM_Taro_03.usdz"
+kind = "groundcover"
+layer = "understory"
+density_per_m2 = 0.06
+catalog_faces = 1142
+
+[[assets]]
+id = "taro_05"
+name = "SM_Taro_05"
+source = "vegetation/flowers_groundcover/SM_Taro_05.usdz"
+kind = "groundcover"
+layer = "understory"
+density_per_m2 = 0.05
+catalog_faces = 1830
+
+[[assets]]
+id = "jungle_ginger_01"
+name = "SM_JungleGinger_01"
+source = "vegetation/flowers_groundcover/SM_JungleGinger_01.usdz"
+kind = "groundcover"
+layer = "understory"
+density_per_m2 = 0.08
+catalog_faces = 3214
+
+[[assets]]
+id = "jungle_ginger_07"
+name = "SM_JungleGinger_07"
+source = "vegetation/flowers_groundcover/SM_JungleGinger_07.usdz"
+kind = "groundcover"
+layer = "understory"
+density_per_m2 = 0.07
+catalog_faces = 2805
+
+[[assets]]
+id = "english_ivy_01"
+name = "SM_EnglishIvy_01"
+source = "vegetation/vines/SM_EnglishIvy_01.usdz"
+kind = "vine"
+layer = "understory"
+density_per_m2 = 0.015
+catalog_faces = 2926
+
+[[assets]]
+id = "ivy_10"
+name = "SM_Ivy_10"
+source = "vegetation/vines/SM_Ivy_10.usdz"
+kind = "vine"
+layer = "understory"
+density_per_m2 = 0.008
+catalog_faces = 80173
+
+# Sparse deadwood for stream beds, landslide edges, and occasional standing snags.
+[[assets]]
+id = "dead_tree_00a"
+name = "SM_DeadTree_00A"
+source = "vegetation/dead_wood/SM_DeadTree_00A.usdz"
+kind = "dead_wood"
+layer = "groundcover"
+density_per_m2 = 0.000015
+catalog_faces = 104481
+
+[[assets]]
+id = "large_fallen_tree_01"
+name = "SM_LargeFallenTree_01"
+source = "vegetation/dead_wood/SM_LargeFallenTree_01.usdz"
+kind = "dead_wood"
+layer = "groundcover"
+density_per_m2 = 0.00008
+catalog_faces = 25493
+
+[[assets]]
+id = "mossy_forest_roots_01"
+name = "SM_MossyForestRoots_01"
+source = "vegetation/dead_wood/SM_MossyForestRoots_01.usdz"
+kind = "dead_wood"
+layer = "groundcover"
+density_per_m2 = 0.00008
+catalog_faces = 30882

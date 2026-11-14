@@ -178,6 +178,7 @@ def main():
     args = parser.parse_args()
     if not 32 <= args.size <= 4096: raise ValueError('size must be 32..4096')
     asset = AssetPreview(args.asset,args.out.parent,args.size)
+    height = float(asset.header.bounds_max[2] - asset.header.bounds_min[2])
     maximum = max(l[4] for l in asset.lods)
     modes = [('LOD0',0,None),('near mid',maximum//2,None),('near lowest',maximum,None)]
     modes += [(f'whole {i}',0,i) for i in range(asset.whole_count)]
@@ -186,6 +187,15 @@ def main():
         panel,mask,faces = asset.draw(level,whole)
         covered=int(mask.sum()); reference=reference or covered
         item={'label':label,'expanded_triangles':faces,'covered_pixels':covered,'relative_difference':covered/reference-1}
+        item['native_height_m'] = height
+        if whole is not None:
+            vertices, indices, materials = asset.geometry(whole)
+            triangles = vertices[:, :3][indices.reshape(-1, 3)]
+            leaf = np.array([bool(asset.materials[int(m)][13] & 5)
+                             for m in materials[indices.reshape(-1, 3)[:, 0]]])
+            edges = np.linalg.norm(triangles[:, [1, 2, 0]] - triangles, axis=2).max(axis=1)
+            item['max_leaf_triangle_edge_m'] = float(edges[leaf].max()) if leaf.any() else 0.0
+            item['leaf_triangles_over_0_6m'] = int((edges[leaf] > 0.6).sum())
         report.append(item); print(item,flush=True)
         draw=ImageDraw.Draw(panel); draw.rectangle((0,0,args.size,24),fill=(8,13,12))
         draw.text((8,6),f'{label} | {faces:,} tri | {covered:,} px ({covered/reference-1:+.1%})',fill=(238,236,215))
