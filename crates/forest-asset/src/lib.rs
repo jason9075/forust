@@ -10,7 +10,9 @@ use bytemuck::{Pod, Zeroable};
 use memmap2::{Mmap, MmapOptions};
 
 pub const MAGIC: [u8; 8] = *b"FOREST\0\0";
-pub const FORMAT_VERSION: u32 = 1;
+pub const FORMAT_VERSION: u32 = 2;
+pub const NO_SOURCE_LOD: u32 = u32::MAX;
+pub const GEOMETRY_MAGIC: [u8; 8] = *b"FLOD2\0\0\0";
 pub const NO_TEXTURE: u32 = u32::MAX;
 pub const NO_PROTOTYPE: i32 = -1;
 
@@ -85,6 +87,66 @@ pub struct PackedVertex {
     pub wind_radial: u8,
     /// Height above the trunk base (0 at the base, 255 at the asset top).
     pub wind_height: u8,
+}
+
+/// Additive v2 geometry; material is constant over every triangle.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+pub struct GeometryVertex {
+    pub packed: PackedVertex,
+    pub material_id: u32,
+}
+
+/// Independently decoded asset-local geometry. Indices address the v2 vertex table.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+pub struct GeometryLod {
+    /// NO_SOURCE_LOD for whole-tree LODs; otherwise an index into the v1 LOD table.
+    pub source_lod: u32,
+    pub level: u32,
+    pub first_vertex: u32,
+    pub vertex_count: u32,
+    pub first_index: u32,
+    pub index_count: u32,
+    pub geometric_error: f32,
+    pub coverage_scale: f32,
+    pub position_min: [f32; 3],
+    pub position_scale: [f32; 3],
+    pub uv_min: [f32; 2],
+    pub uv_scale: [f32; 2],
+    pub bounding_sphere: [f32; 4],
+}
+
+/// Fixed 64-byte trailer; the legacy header and tables are unchanged.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+pub struct GeometryFooter {
+    pub magic: [u8; 8],
+    pub lod_count: u32,
+    pub whole_lod_count: u32,
+    pub vertex_count: u32,
+    pub index_count: u32,
+    pub lod_offset: u64,
+    pub vertex_offset: u64,
+    pub index_offset: u64,
+    pub switch_error: f32,
+    pub reserved0: u32,
+    pub reserved1: u64,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct GeometryWriteData {
+    pub lods: Vec<GeometryLod>,
+    pub vertices: Vec<GeometryVertex>,
+    pub indices: Vec<u32>,
+    pub whole_lod_count: u32,
+    pub switch_error: f32,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum TreeGeometry<'a> {
+    PrototypeHierarchy,
+    WholeTree(&'a GeometryLod),
 }
 
 #[repr(C)]
@@ -260,6 +322,13 @@ impl Error for AssetError {}
 
 /// Serialize all tables and payloads with 16-byte section alignment.
 pub fn encode_asset(data: &AssetWriteData) -> Result<Vec<u8>, AssetError> {
+    encode_asset_with_geometry(data, &GeometryWriteData::default())
+}
+
+pub fn encode_asset_with_geometry(
+    data: &AssetWriteData,
+    geometry: &GeometryWriteData,
+) -> Result<Vec<u8>, AssetError> {
     if !cfg!(target_endian = "little") {
         return Err(AssetError(
             "asset writer requires a little-endian host".into(),
@@ -388,6 +457,22 @@ pub fn encode_asset(data: &AssetWriteData) -> Result<Vec<u8>, AssetError> {
     header.texture_count = data.textures.len() as u32;
     header.mip_count = mip_count as u32;
     header.string_byte_count = data.string_bytes.len() as u32;
+    let mut footer = GeometryFooter {
+        magic: GEOMETRY_MAGIC,
+        whole_lod_count: geometry.whole_lod_count,
+        switch_error: geometry.switch_error,
+        ..GeometryFooter::zeroed()
+    };
+    footer.vertex_count = u32::try_from(geometry.vertices.len())
+        .map_err(|_| AssetError("v2 vertex table too large".into()))?;
+    footer.index_count = u32::try_from(geometry.indices.len())
+        .map_err(|_| AssetError("v2 index table too large".into()))?;
+    footer.lod_count = u32::try_from(geometry.lods.len())
+        .map_err(|_| AssetError("v2 LOD table too large".into()))?;
+    footer.vertex_offset = append_pod_section(&mut bytes, &geometry.vertices);
+    footer.index_offset = append_pod_section(&mut bytes, &geometry.indices);
+    footer.lod_offset = append_pod_section(&mut bytes, &geometry.lods);
+    append_pod_section(&mut bytes, &[footer]);
     header.file_bytes = bytes.len() as u64;
     bytes[..size_of::<AssetHeader>()].copy_from_slice(bytemuck::bytes_of(&header));
     Ok(bytes)
@@ -417,6 +502,7 @@ fn align_to(bytes: &mut Vec<u8>, alignment: usize) {
 pub struct AssetView<'a> {
     bytes: &'a [u8],
     header: &'a AssetHeader,
+    geometry: Option<&'a GeometryFooter>,
 }
 
 impl<'a> AssetView<'a> {
@@ -434,7 +520,7 @@ impl<'a> AssetView<'a> {
         if header.magic != MAGIC {
             return Err(AssetError("invalid forest asset magic".into()));
         }
-        if header.version != FORMAT_VERSION {
+        if header.version != 1 && header.version != FORMAT_VERSION {
             return Err(AssetError(format!(
                 "unsupported asset version {}",
                 header.version
@@ -452,7 +538,25 @@ impl<'a> AssetView<'a> {
                 "zero-copy views require a little-endian host".into(),
             ));
         }
-        let view = Self { bytes, header };
+        let geometry = if header.version == 2 {
+            let tail = bytes
+                .len()
+                .checked_sub(size_of::<GeometryFooter>())
+                .ok_or_else(|| AssetError("missing v2 geometry footer".into()))?;
+            let footer: &GeometryFooter = bytemuck::try_from_bytes(&bytes[tail..])
+                .map_err(|_| AssetError("unaligned v2 footer".into()))?;
+            if footer.magic != GEOMETRY_MAGIC || footer.whole_lod_count > footer.lod_count {
+                return Err(AssetError("invalid v2 geometry footer".into()));
+            }
+            Some(footer)
+        } else {
+            None
+        };
+        let view = Self {
+            bytes,
+            header,
+            geometry,
+        };
         // Check ordered, disjoint table extents before reading any records.
         // Counts come from disk and must never drive an allocation.
         let sections = [
@@ -540,7 +644,164 @@ impl<'a> AssetView<'a> {
         view.mips()?;
         view.strings()?;
         view.validate_references()?;
+        view.validate_geometry()?;
         Ok(view)
+    }
+
+    pub fn geometry_footer(&self) -> Option<&'a GeometryFooter> {
+        self.geometry
+    }
+    pub fn geometry_lods(&self) -> Result<&'a [GeometryLod], AssetError> {
+        self.geometry
+            .map_or(Ok(&[]), |f| self.pod_slice(f.lod_offset, f.lod_count))
+    }
+    pub fn geometry_vertices(&self) -> Result<&'a [GeometryVertex], AssetError> {
+        self.geometry
+            .map_or(Ok(&[]), |f| self.pod_slice(f.vertex_offset, f.vertex_count))
+    }
+    pub fn geometry_indices(&self) -> Result<&'a [u32], AssetError> {
+        self.geometry
+            .map_or(Ok(&[]), |f| self.pod_slice(f.index_offset, f.index_count))
+    }
+    pub fn whole_tree_lods(&self) -> Result<&'a [GeometryLod], AssetError> {
+        let count = self.geometry.map_or(0, |f| f.whole_lod_count as usize);
+        self.geometry_lods()?
+            .get(..count)
+            .ok_or_else(|| AssetError("whole-tree LOD count out of bounds".into()))
+    }
+    pub fn corrected_lod(&self, source_lod: u32) -> Result<Option<&'a GeometryLod>, AssetError> {
+        if source_lod == NO_SOURCE_LOD {
+            return Ok(None);
+        }
+        Ok(self
+            .geometry_lods()?
+            .iter()
+            .find(|lod| lod.source_lod == source_lod))
+    }
+    /// World-space error budget, after accounting for tree instance scale.
+    pub fn select_tree_geometry(&self, allowed_error: f32) -> Result<TreeGeometry<'a>, AssetError> {
+        if !allowed_error.is_finite() || allowed_error < 0.0 {
+            return Err(AssetError(
+                "error budget must be finite and nonnegative".into(),
+            ));
+        }
+        if let Some(f) = self.geometry
+            && allowed_error >= f.switch_error
+            && let Some(lod) = self
+                .whole_tree_lods()?
+                .iter()
+                .rev()
+                .find(|lod| lod.geometric_error <= allowed_error)
+        {
+            return Ok(TreeGeometry::WholeTree(lod));
+        }
+        Ok(TreeGeometry::PrototypeHierarchy)
+    }
+
+    fn validate_geometry(&self) -> Result<(), AssetError> {
+        let Some(f) = self.geometry else {
+            return Ok(());
+        };
+        let mut end = self.header.texture_data_offset;
+        for mip in self.mips()? {
+            end = end.max(
+                mip.data_offset
+                    .checked_add(u64::from(mip.data_bytes))
+                    .ok_or_else(|| AssetError("mip range overflow".into()))?,
+            );
+        }
+        let footer_start = self.bytes.len() as u64 - size_of::<GeometryFooter>() as u64;
+        for (offset, count, size) in [
+            (f.vertex_offset, f.vertex_count, size_of::<GeometryVertex>()),
+            (f.index_offset, f.index_count, 4),
+            (f.lod_offset, f.lod_count, size_of::<GeometryLod>()),
+        ] {
+            let next = offset
+                .checked_add(u64::from(count) * size as u64)
+                .ok_or_else(|| AssetError("v2 table range overflow".into()))?;
+            if !offset.is_multiple_of(16) || offset < end || next > footer_start {
+                return Err(AssetError(
+                    "v2 table overlaps payload or exceeds file".into(),
+                ));
+            }
+            end = next;
+        }
+        if !f.switch_error.is_finite() || f.switch_error < 0.0 {
+            return Err(AssetError("invalid whole-tree switch error".into()));
+        }
+        let vertices = self.geometry_vertices()?;
+        let indices = self.geometry_indices()?;
+        let mut previous_error = 0.0;
+        for (id, lod) in self.geometry_lods()?.iter().enumerate() {
+            check_range(
+                lod.first_vertex,
+                lod.vertex_count,
+                vertices.len(),
+                "v2 LOD vertices",
+            )?;
+            check_range(
+                lod.first_index,
+                lod.index_count,
+                indices.len(),
+                "v2 LOD indices",
+            )?;
+            if lod.index_count == 0
+                || !lod.index_count.is_multiple_of(3)
+                || !lod.geometric_error.is_finite()
+                || lod.geometric_error < 0.0
+                || !lod.coverage_scale.is_finite()
+                || lod.coverage_scale <= 0.0
+                || lod
+                    .position_min
+                    .iter()
+                    .chain(lod.position_scale.iter())
+                    .chain(lod.uv_min.iter())
+                    .chain(lod.uv_scale.iter())
+                    .chain(lod.bounding_sphere.iter())
+                    .any(|v| !v.is_finite())
+            {
+                return Err(AssetError("invalid v2 geometry LOD".into()));
+            }
+            if id < f.whole_lod_count as usize {
+                if lod.source_lod != NO_SOURCE_LOD
+                    || lod.level != id as u32
+                    || lod.geometric_error < previous_error
+                {
+                    return Err(AssetError("invalid whole-tree LOD chain".into()));
+                }
+                previous_error = lod.geometric_error;
+            } else if lod.source_lod as usize >= self.header.lod_count as usize {
+                return Err(AssetError("corrected source LOD out of bounds".into()));
+            }
+            let selected = &indices
+                [lod.first_index as usize..lod.first_index as usize + lod.index_count as usize];
+            if selected.iter().any(|i| {
+                *i < lod.first_vertex
+                    || u64::from(*i) >= u64::from(lod.first_vertex) + u64::from(lod.vertex_count)
+            }) {
+                return Err(AssetError("v2 LOD index out of bounds".into()));
+            }
+        }
+        if vertices
+            .iter()
+            .any(|v| v.material_id >= self.header.material_count)
+        {
+            return Err(AssetError("v2 vertex material out of bounds".into()));
+        }
+        for tri in indices.as_chunks::<3>().0 {
+            if tri.iter().any(|i| *i as usize >= vertices.len()) {
+                return Err(AssetError("v2 triangle out of bounds".into()));
+            }
+            if vertices[tri[0] as usize].material_id != vertices[tri[1] as usize].material_id
+                || vertices[tri[0] as usize].material_id != vertices[tri[2] as usize].material_id
+            {
+                return Err(AssetError("v2 triangle crosses materials".into()));
+            }
+        }
+        if f.whole_lod_count > 0 && f.switch_error < self.whole_tree_lods()?[0].geometric_error {
+            return Err(AssetError("switch error precedes whole-tree LOD".into()));
+        }
+        Ok(())
     }
 
     pub fn header(&self) -> &'a AssetHeader {
@@ -1037,6 +1298,91 @@ mod tests {
         }
         for length in 0..original.len() {
             assert!(AssetView::from_bytes(&original[..length]).is_err());
+        }
+    }
+
+    #[test]
+    fn v2_geometry_round_trip_selection_and_v1_compatibility() {
+        let data = empty_asset();
+        let lod = GeometryLod {
+            source_lod: NO_SOURCE_LOD,
+            vertex_count: 3,
+            index_count: 3,
+            geometric_error: 0.5,
+            coverage_scale: 1.0,
+            ..GeometryLod::zeroed()
+        };
+        let geometry = GeometryWriteData {
+            vertices: vec![
+                GeometryVertex {
+                    packed: PackedVertex::zeroed(),
+                    material_id: 0
+                };
+                3
+            ],
+            indices: vec![0, 1, 2],
+            lods: vec![
+                lod,
+                GeometryLod {
+                    source_lod: 0,
+                    ..lod
+                },
+            ],
+            whole_lod_count: 1,
+            switch_error: 0.5,
+        };
+        let bytes = encode_asset_with_geometry(&data, &geometry).unwrap();
+        let view = AssetView::from_bytes(&bytes).unwrap();
+        assert_eq!(size_of::<AssetHeader>(), 312);
+        assert_eq!(size_of::<GeometryFooter>(), 64);
+        assert_eq!(size_of::<GeometryLod>(), 88);
+        assert_eq!(size_of::<GeometryVertex>(), 24);
+        assert_eq!(view.whole_tree_lods().unwrap().len(), 1);
+        assert!(view.corrected_lod(0).unwrap().is_some());
+        assert!(matches!(
+            view.select_tree_geometry(0.49).unwrap(),
+            TreeGeometry::PrototypeHierarchy
+        ));
+        assert!(matches!(
+            view.select_tree_geometry(0.5).unwrap(),
+            TreeGeometry::WholeTree(_)
+        ));
+        assert!(view.select_tree_geometry(f32::NAN).is_err());
+        let mut legacy = encode_asset(&data).unwrap();
+        legacy.truncate(legacy.len() - 64);
+        let mut header = bytemuck::pod_read_unaligned::<AssetHeader>(&legacy[..312]);
+        header.version = 1;
+        header.file_bytes = legacy.len() as u64;
+        legacy[..312].copy_from_slice(bytemuck::bytes_of(&header));
+        let view = AssetView::from_bytes(&legacy).unwrap();
+        assert!(view.whole_tree_lods().unwrap().is_empty());
+        assert_eq!(view.vertices().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn v2_rejects_hostile_footer_tables() {
+        let bytes = encode_asset(&empty_asset()).unwrap();
+        let tail = bytes.len() - 64;
+        for field in [
+            std::mem::offset_of!(GeometryFooter, lod_count),
+            std::mem::offset_of!(GeometryFooter, vertex_count),
+            std::mem::offset_of!(GeometryFooter, index_count),
+            std::mem::offset_of!(GeometryFooter, whole_lod_count),
+        ] {
+            let mut bad = bytes.clone();
+            bad[tail + field..tail + field + 4].copy_from_slice(&u32::MAX.to_le_bytes());
+            assert!(AssetView::from_bytes(&bad).is_err());
+        }
+        for field in [
+            std::mem::offset_of!(GeometryFooter, lod_offset),
+            std::mem::offset_of!(GeometryFooter, vertex_offset),
+            std::mem::offset_of!(GeometryFooter, index_offset),
+        ] {
+            for value in [0, u64::MAX] {
+                let mut bad = bytes.clone();
+                bad[tail + field..tail + field + 8].copy_from_slice(&value.to_le_bytes());
+                assert!(AssetView::from_bytes(&bad).is_err());
+            }
         }
     }
 

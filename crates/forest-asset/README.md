@@ -1,6 +1,9 @@
 # forest-asset
 
 `forest-asset` defines the read-only runtime contract written by `forest-bake`.
+The current writer emits **v2**; the reader accepts **v1 and v2**. All original
+header fields and record layouts retain their v1 meaning. See the v2 section
+below before integrating distant trees or coverage-corrected discrete LODs.
 An `.fasset` is a little-endian, versioned binary file. `MappedAsset::open`
 maps it read-only and `AssetView` validates the header, every table range, and
 all mesh, material, instance, cluster, and mip references before exposing slices.
@@ -199,4 +202,87 @@ Prototype reuse is essential: catalog/source triangle counts describe stored
 geometry, while expanded hero trees can exceed 100 million triangles. Do not
 expand a complete hero into CPU arrays during runtime loading. The ~1,800-face
 goal covers stored meshes/prototypes, not all transformed copies; instance
-thinning or the planned voxel representation is still needed for distant trees.
+reuse is retained near the camera; v2's whole-tree geometry now removes that
+instance-count floor for distant trees, before the planned voxel transition.
+
+## v2: whole-tree and coverage-corrected geometry
+
+The 312-byte `AssetHeader`, original tables, texture indices and mip layout do
+not change. After the last BCn payload are three aligned sections and a fixed
+64-byte `GeometryFooter` at EOF: `GeometryVertex[]`, `u32[]`, `GeometryLod[]`,
+then the footer. Every range, multiplication, reference, material id and trailer
+is validated without allocating from disk counts. `geometry_footer()` is `None`
+for v1, whose original APIs continue to work.
+
+`GeometryVertex` is the original 20-byte `PackedVertex` plus a `u32 material_id`
+(24-byte stride). A triangle's three material ids must match; pass the material
+id flat to shading and index the existing material/texture tables. Thus a whole
+tree LOD needs one indexed draw even when bark and leaves use different materials.
+
+`GeometryLod` is 88 bytes, in this order:
+
+| Fields | Encoding |
+| --- | --- |
+| source_lod, level, first_vertex, vertex_count, first_index, index_count | 6 × u32 |
+| geometric_error, coverage_scale | 2 × f32 |
+| position_min, position_scale | 2 × f32[3] |
+| uv_min, uv_scale | 2 × f32[2] |
+| bounding_sphere | f32[4] |
+
+Positions/UVs decode with this record's ranges, independently of the v1 mesh
+quantizer. Indices are absolute within `geometry_vertices()`, not the old vertex
+table: use `draw_indexed(first_index..first_index+index_count, base_vertex=0)`
+against `geometry_indices()`. Bounds remain inside the original asset AABB.
+`coverage_scale` records the largest axis expansion for diagnostics; positions
+are already compensated. **Do not multiply them by this value again.**
+
+The footer stores magic `FLOD2\0\0\0`, geometry LOD count, whole-tree LOD count,
+vertex count, index count, followed by u64 LOD/vertex/index offsets, f32
+`switch_error`, u32 reserved and u64 reserved. The first `whole_lod_count`
+records have `source_lod = NO_SOURCE_LOD` and form the whole-tree chain in asset
+space. Remaining records identify the global original LOD-table index they
+replace; `corrected_lod(source_lod)` finds these ordinary mesh overrides.
+
+```text
+allowed_error = pixel_budget * max(distance_to_transformed_sphere - radius, near)
+                / focal_length_pixels / conservative_tree_scale
+match asset.select_tree_geometry(allowed_error)? {
+    PrototypeHierarchy => submit_original_body_and_prototypes_with_their_LODs(),
+    WholeTree(lod) => submit_v2_geometry(lod, tree_transform),
+                     // no prototype or PointInstancer reads, no extra body draw
+}
+```
+
+`whole_tree_lods()` returns only the four whole-tree records. Selection picks
+the coarsest error within the budget once the first level's `switch_error` is
+met. The helper is a CPU reference for the compute shader decision; upload these
+small records once and perform per-tree selection on GPU. Error values include
+source simplification, a conservative nearest-retained-surface distance bound,
+coverage displacement and quantization. They are in metres; whole-tree errors
+are monotonic. Near prototype LODs and CLOD DAGs are preserved independently.
+
+For an ordinary mesh, select with the **effective** error: use the corrected
+record's `geometric_error` if `corrected_lod(id)` exists, otherwise the original
+`LodRecord` error. Submit the corrected v2 vertex/index range in place of that
+mesh's original LOD. Its `source_lod` is a table index, not a per-mesh level.
+Do not draw both versions. Original mesh/LOD APIs intentionally still return
+the original geometry, so upgrading the reader alone cannot fix sparse foliage.
+
+The baker streams low prototype LOD copies to material scratch files and mmaps
+them, with a checked four-million-face seed bound. Leaf clusters retain original
+textured triangle representatives; bark uses meshopt sloppy simplification.
+Every whole-tree level retains the complete low-LOD static trunk; its triangles
+are reserved before distributing the remaining budget. Thin twig groups that
+sloppy simplification erases use distributed source facets instead.
+`compensate_lods.py` expands retained leaves, reconstructs normals/tangents and
+wind weights, and requantizes independent geometry. Generic `UnrealMaterial`
+exports are classified by geometric connectivity when names supply no role:
+many disconnected small components identify opaque geometric leaves too.
+
+Every bake compares complete original LOD0 against each whole-tree level (<10%)
+or ordinary discrete level (<15%) in three directions at 640², with actual baked
+BC7 mip0 alpha. It rechecks the final quantized data and refuses publication on
+failure. `<asset>.coverage.json` contains counts, signed differences, mask IoU
+and expansion factors. No LOD0 instances are sampled out or expanded into one
+RAM array. Fixed-view coverage is an acceptance measurement, not a proof for all
+angles/resolutions; source detail distribution and fine leaf holes still change.

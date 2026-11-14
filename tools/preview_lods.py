@@ -53,110 +53,150 @@ def read_table(blob, offset, count, record):
         raise ValueError("table exceeds asset file")
     return [record.unpack_from(blob, offset + index * record.size) for index in range(count)]
 
+FOOTER = struct.Struct('<8s4I3QfIQ')
+GEOMETRY_LOD = struct.Struct('<6I16f')
+PACKED = np.dtype([('pos','<u2',3),('oct','<i2',4),('uv','<u2',2),('wind','u1',2)])
+GEOMETRY_VERTEX = np.dtype(PACKED.descr + [('material','<u4')])
+DIRECTIONS = [(0.7,-0.7,0.6),(-0.8,-0.2,0.3),(0.3,0.2,1.0)]
+
+
+class AssetPreview:
+    def __init__(self, path, directory, size=640, writable=False):
+        self.file = Path(path).open('r+b' if writable else 'rb')
+        self.blob = mmap.mmap(self.file.fileno(),0,access=mmap.ACCESS_WRITE if writable else mmap.ACCESS_READ)
+        self.header = h = Header.from_buffer_copy(self.blob[:312])
+        if bytes(self.blob[:8]) != b'FOREST\0\0' or h.version not in (1,2) or h.file_bytes != len(self.blob) or h.header_bytes != 312:
+            raise ValueError('invalid asset header')
+        self.size = size
+        self.materials = read_table(self.blob,h.material_offset,h.material_count,MATERIAL)
+        self.meshes = read_table(self.blob,h.mesh_offset,h.mesh_count,MESH)
+        self.lods = read_table(self.blob,h.lod_offset,h.lod_count,LOD)
+        self.instances = read_table(self.blob,h.instance_offset,h.instance_count,INSTANCE)
+        self.footer = FOOTER.unpack_from(self.blob,len(self.blob)-64) if h.version == 2 else None
+        self.geometry_lods = read_table(self.blob,self.footer[5],self.footer[1],GEOMETRY_LOD) if self.footer else []
+        self.whole_count = self.footer[2] if self.footer else 0
+        self.overrides = {r[0]:i for i,r in enumerate(self.geometry_lods) if r[0] != 0xFFFFFFFF}
+        textures = read_table(self.blob,h.texture_offset,h.texture_count,struct.Struct('<8I'))
+        mips = read_table(self.blob,h.mip_offset,h.mip_count,struct.Struct('<2IQ2I'))
+        self.images = {}
+        for mat in self.materials:
+            tex = mat[10]
+            if tex in self.images: continue
+            if tex == 0xFFFFFFFF:
+                self.images[tex] = np.full((1,1,4),255,dtype=np.uint8); continue
+            t = textures[tex]; w,ht,off,length,_ = mips[t[6]]
+            if t[2] != 1 or off+length > len(self.blob) or length != ((w+3)//4)*((ht+3)//4)*16:
+                raise ValueError('invalid BC7 base color')
+            self.images[tex] = np.ascontiguousarray(Image.frombytes('RGBA',(w,ht),self.blob[off:off+length],'bcn',(7,'BC7')))
+        directory = Path(directory); directory.mkdir(parents=True,exist_ok=True)
+        # Each concurrent bake uses a distinct output directory/library name.
+        library = directory / (Path(path).name+'.raster.so')
+        subprocess.run(['cc','-shared','-fPIC','-O3',str(Path(__file__).with_name('preview_raster.c')),'-lm','-o',str(library)],check=True)
+        self.render = ctypes.CDLL(str(library.resolve())).forest_preview
+        ptr = ctypes.c_void_p
+        self.render.argtypes = [ptr,ptr,ctypes.c_size_t,ptr,ctypes.c_size_t,ptr,ctypes.c_int,ptr,ptr,ptr,ctypes.c_int,ctypes.c_int,ptr,ctypes.c_float]
+        self.render.restype = None
+        self.identity = np.eye(4,dtype=np.float32).reshape(1,16)
+        self.legacy_cache = {}
+        self.geometry_cache = {}
+
+    def close(self):
+        self.blob.close(); self.file.close()
+
+    def camera(self, direction):
+        h = self.header; size = self.size
+        center = (np.array(h.bounds_min)+np.array(h.bounds_max))/2
+        direction = np.array(direction,dtype=float); direction /= np.linalg.norm(direction)
+        right = np.cross(direction,[0,0,1]); right /= np.linalg.norm(right)
+        up = np.cross(right,direction)
+        corners = np.array([[x,y,z] for x in [h.bounds_min[0],h.bounds_max[0]] for y in [h.bounds_min[1],h.bounds_max[1]] for z in [h.bounds_min[2],h.bounds_max[2]]])-center
+        projected = corners @ np.array([right,up]).T
+        scale = min((size-28)/max(np.ptp(projected[:,0]),1e-6),(size-52)/max(np.ptp(projected[:,1]),1e-6))
+        return np.array([*center,*right,*up,*direction,size/2,size/2+12,0,scale],dtype=np.float32)
+
+    def geometry(self, id):
+        if id in self.geometry_cache: return self.geometry_cache[id]
+        r = self.geometry_lods[id]
+        raw = np.frombuffer(self.blob,dtype=GEOMETRY_VERTEX,count=r[3],offset=self.footer[6]+r[2]*24)
+        vertices = np.empty((r[3],5),dtype=np.float32)
+        vertices[:,:3] = raw['pos']*np.array(r[11:14])+np.array(r[8:11])
+        vertices[:,3:] = raw['uv']*np.array(r[16:18])+np.array(r[14:16])
+        materials = raw['material'].copy(); del raw
+        indices = np.frombuffer(self.blob,dtype='<u4',count=r[5],offset=self.footer[7]+r[4]*4).copy()
+        if len(indices) == 0 or indices.min() < r[2] or indices.max() >= r[2]+r[3]: raise ValueError('v2 indices out of bounds')
+        indices -= r[2]
+        self.geometry_cache[id] = (vertices,indices,materials)
+        return self.geometry_cache[id]
+
+    def legacy(self, mesh_id, level):
+        mesh = self.meshes[mesh_id]; lod_id = mesh[8]+min(level,mesh[9]-1)
+        key = (mesh_id,lod_id)
+        if key in self.legacy_cache: return self.legacy_cache[key]
+        lod = self.lods[lod_id]
+        raw = np.frombuffer(self.blob,dtype=PACKED,count=mesh[3],offset=self.header.vertex_offset+mesh[2]*20)
+        vertices = np.empty((mesh[3],5),dtype=np.float32)
+        vertices[:,:3] = raw['pos']*np.array(mesh[15:18])+np.array(mesh[12:15])
+        vertices[:,3:] = raw['uv']*np.array(mesh[20:22])+np.array(mesh[18:20]); del raw
+        indices = np.frombuffer(self.blob,dtype='<u4',count=lod[2],offset=self.header.index_offset+lod[1]*4).copy()
+        if len(indices) and (indices.min()<mesh[2] or indices.max()>=mesh[2]+mesh[3]): raise ValueError('legacy indices out of bounds')
+        indices -= mesh[2]
+        transforms = self.identity if mesh[7] == 0xFFFFFFFF else np.array([i[2:] for i in self.instances if i[0]==mesh[7]],dtype=np.float32).reshape(-1,16)
+        self.legacy_cache[key] = (vertices,indices,transforms,mesh[6])
+        return self.legacy_cache[key]
+
+    def draw(self, level=0, whole=None, direction=DIRECTIONS[0], corrected=True, positions=None):
+        rgb = np.full((self.size,self.size,3),[20,31,27],dtype=np.uint8)
+        depth = np.full((self.size,self.size),-np.inf,dtype=np.float32)
+        camera = self.camera(direction); faces = 0
+        def submit(vertices,indices,transforms,material_id):
+            nonlocal faces
+            mat = self.materials[material_id]; image = self.images[mat[10]]; factor = np.array(mat[2:6],dtype=np.float32)
+            self.render(vertices.ctypes.data,indices.ctypes.data,len(indices),transforms.ctypes.data,len(transforms),camera.ctypes.data,self.size,rgb.ctypes.data,depth.ctypes.data,image.ctypes.data,image.shape[1],image.shape[0],factor.ctypes.data,mat[8])
+            faces += len(indices)//3*len(transforms)
+        def geometry(id):
+            vertices,indices,materials = self.geometry(id)
+            if positions is not None and id in positions:
+                vertices = vertices.copy(); vertices[:,:3] = positions[id]
+            triangle_mats = materials[indices.reshape(-1,3)[:,0]]
+            for material in np.unique(triangle_mats):
+                selected = np.ascontiguousarray(indices.reshape(-1,3)[triangle_mats==material].flatten())
+                submit(vertices,selected,self.identity,int(material))
+        if whole is not None:
+            geometry(whole)
+        else:
+            for mesh_id,mesh in enumerate(self.meshes):
+                lod_id = mesh[8]+min(level,mesh[9]-1)
+                if corrected and lod_id in self.overrides: geometry(self.overrides[lod_id])
+                else: submit(*self.legacy(mesh_id,level))
+        return Image.fromarray(rgb),np.isfinite(depth),faces
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('asset', type=Path)
-    parser.add_argument('--out', type=Path, required=True)
-    parser.add_argument('--size', type=int, default=640)
+    parser.add_argument('asset',type=Path); parser.add_argument('--out',type=Path,required=True)
+    parser.add_argument('--size',type=int,default=640)
     args = parser.parse_args()
-    if not 32 <= args.size <= 4096:
-        raise ValueError('size must be 32..4096')
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    library = args.out.parent / 'preview_raster.so'
-    subprocess.run(['cc', '-shared', '-fPIC', '-O3', str(Path(__file__).with_name('preview_raster.c')), '-lm', '-o', str(library)], check=True)
-    render = ctypes.CDLL(str(library.resolve())).forest_preview
-    ptr = ctypes.c_void_p
-    render.argtypes = [ptr, ptr, ctypes.c_size_t, ptr, ctypes.c_size_t, ptr, ctypes.c_int, ptr, ptr, ptr, ctypes.c_int, ctypes.c_int, ptr, ctypes.c_float]
-    render.restype = None
-    with args.asset.open('rb') as file, mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as blob:
-        header = Header.from_buffer_copy(blob[:ctypes.sizeof(Header)])
-        if ctypes.sizeof(Header) != 312 or bytes(blob[:8]) != b'FOREST\0\0' or header.version != 1 or header.file_bytes != len(blob) or header.header_bytes != 312:
-            raise ValueError('invalid asset header')
-        materials = read_table(blob, header.material_offset, header.material_count, MATERIAL)
-        meshes = read_table(blob, header.mesh_offset, header.mesh_count, MESH)
-        lods = read_table(blob, header.lod_offset, header.lod_count, LOD)
-        instances = read_table(blob, header.instance_offset, header.instance_count, INSTANCE)
-        textures = read_table(blob, header.texture_offset, header.texture_count, struct.Struct('<8I'))
-        mips = read_table(blob, header.mip_offset, header.mip_count, struct.Struct('<2IQ2I'))
-        if header.vertex_count * VERTEX.size > len(blob) - header.vertex_offset:
-            raise ValueError('vertex stream exceeds file')
-        if header.index_count * 4 > len(blob) - header.index_offset:
-            raise ValueError('index stream exceeds file')
-        images = {}
-        for material in materials:
-            texture_id = material[10]
-            if texture_id in images:
-                continue
-            if texture_id == 0xFFFFFFFF:
-                images[texture_id] = np.full((1, 1, 4), 255, dtype=np.uint8)
-                continue
-            texture = textures[texture_id]
-            if texture[2] != 1:
-                raise ValueError('base color must be BC7')
-            mip = mips[texture[6]]
-            width, height, offset, length, _ = mip
-            if offset < header.texture_data_offset or length != ((width+3)//4)*((height+3)//4)*16 or offset + length > len(blob):
-                raise ValueError('invalid BC7 payload')
-            image = Image.frombytes('RGBA', (width, height), blob[offset:offset+length], 'bcn', (7, 'BC7'))
-            images[texture_id] = np.ascontiguousarray(image)
-
-        center = (np.array(header.bounds_min) + np.array(header.bounds_max)) / 2
-        direction = np.array([0.7, -0.7, 0.6]); direction /= np.linalg.norm(direction)
-        right = np.cross(direction, [0, 0, 1]); right /= np.linalg.norm(right)
-        up = np.cross(right, direction)
-        corners = np.array([[x,y,z] for x in [header.bounds_min[0],header.bounds_max[0]] for y in [header.bounds_min[1],header.bounds_max[1]] for z in [header.bounds_min[2],header.bounds_max[2]]]) - center
-        projected = corners @ np.array([right, up]).T
-        scale = min((args.size-28)/np.ptp(projected[:,0]), (args.size-52)/np.ptp(projected[:,1]))
-        camera = np.array([*center, *right, *up, *direction, args.size/2, args.size/2+12, 0, scale], dtype=np.float32)
-        max_level = max(lod[4] for lod in lods)
-        panels = []
-        report = []
-        for level in [0, max_level//2, max_level]:
-            rgb = np.full((args.size,args.size,3), [20,31,27], dtype=np.uint8)
-            depth = np.full((args.size,args.size), -np.inf, dtype=np.float32)
-            faces = 0
-            for mesh_id, mesh in enumerate(meshes):
-                first_vertex, count, material_id, proto_id = mesh[2], mesh[3], mesh[6], mesh[7]
-                chain = lods[mesh[8]:mesh[8]+mesh[9]]
-                lod = chain[min(level, len(chain)-1)]
-                indices = np.frombuffer(blob, dtype='<u4', count=lod[2], offset=header.index_offset+lod[1]*4).copy()
-                if len(indices) and (indices.min() < first_vertex or indices.max() >= first_vertex + count):
-                    raise ValueError('LOD references another mesh')
-                indices -= first_vertex
-                raw = np.frombuffer(blob, dtype=np.dtype([('pos','<u2',3), ('oct','<i2',4), ('uv','<u2',2), ('wind','u1',2)]), count=count, offset=header.vertex_offset+first_vertex*20)
-                vertices = np.empty((count,5), dtype=np.float32)
-                vertices[:,:3] = raw['pos'] * np.array(mesh[15:18]) + np.array(mesh[12:15])
-                vertices[:,3:] = raw['uv'] * np.array(mesh[20:22]) + np.array(mesh[18:20])
-                del raw
-                if not np.isfinite(vertices).all():
-                    raise ValueError('invalid position/UV')
-                transforms = np.array([np.eye(4).flatten()] if proto_id == 0xFFFFFFFF else [item[2:] for item in instances if item[0] == proto_id], dtype=np.float32).reshape(-1,16)
-                material = materials[material_id]
-                image = images[material[10]]
-                factor = np.array(material[2:6], dtype=np.float32)
-                render(vertices.ctypes.data, indices.ctypes.data, len(indices), transforms.ctypes.data, len(transforms), camera.ctypes.data, args.size, rgb.ctypes.data, depth.ctypes.data, image.ctypes.data, image.shape[1], image.shape[0], factor.ctypes.data, material[8])
-                faces += len(indices)//3 * len(transforms)
-                del indices
-            coverage = int(np.isfinite(depth).sum())
-            if coverage == 0:
-                raise ValueError('empty render')
-            panel = Image.fromarray(rgb)
-            draw = ImageDraw.Draw(panel)
-            draw.rectangle((0,0,args.size,24), fill=(8,13,12))
-            draw.text((8,6), f'LOD {level} | {faces:,} triangles | {coverage:,} pixels', fill=(238,236,215))
-            panels.append(panel)
-            report.append({'level':level,'expanded_triangles':faces,'covered_pixels':coverage})
-            print(report[-1], flush=True)
-        output = Image.new('RGB',(args.size*3,args.size))
-        for index,panel in enumerate(panels):
-            output.paste(panel,(index*args.size,0))
-        output.save(args.out)
-        args.out.with_suffix('.json').write_text(json.dumps(report,indent=2)+'\n')
-        print(f'saved {args.out}')
+    if not 32 <= args.size <= 4096: raise ValueError('size must be 32..4096')
+    asset = AssetPreview(args.asset,args.out.parent,args.size)
+    maximum = max(l[4] for l in asset.lods)
+    modes = [('LOD0',0,None),('near mid',maximum//2,None),('near lowest',maximum,None)]
+    modes += [(f'whole {i}',0,i) for i in range(asset.whole_count)]
+    panels=[]; report=[]; reference=None
+    for label,level,whole in modes:
+        panel,mask,faces = asset.draw(level,whole)
+        covered=int(mask.sum()); reference=reference or covered
+        item={'label':label,'expanded_triangles':faces,'covered_pixels':covered,'relative_difference':covered/reference-1}
+        report.append(item); print(item,flush=True)
+        draw=ImageDraw.Draw(panel); draw.rectangle((0,0,args.size,24),fill=(8,13,12))
+        draw.text((8,6),f'{label} | {faces:,} tri | {covered:,} px ({covered/reference-1:+.1%})',fill=(238,236,215))
+        panels.append(panel)
+    columns=min(4,len(panels)); rows=math.ceil(len(panels)/columns)
+    output=Image.new('RGB',(args.size*columns,args.size*rows),(20,31,27))
+    for i,panel in enumerate(panels): output.paste(panel,((i%columns)*args.size,(i//columns)*args.size))
+    output.save(args.out); args.out.with_suffix('.json').write_text(json.dumps(report,indent=2)+'\n')
+    asset.close()
 
 
-if __name__ == '__main__':
-    main()
+if __name__=='__main__': main()
 
 

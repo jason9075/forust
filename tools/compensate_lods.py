@@ -1,0 +1,165 @@
+#!/usr/bin/env python3
+"""Offline multi-view coverage calibration of additive v2 leaf geometry.
+
+LOD0 reference is always the original, unmodified, fully instanced geometry.
+The compiled CPU rasterizer samples the actual baked BC7 alpha at every pixel.
+"""
+import argparse
+import json
+import os
+from pathlib import Path
+import numpy as np
+
+from preview_lods import AssetPreview, DIRECTIONS, FOOTER, GEOMETRY_LOD, GEOMETRY_VERTEX
+
+
+def oct_encode(v):
+    v = v / np.maximum(np.abs(v).sum(axis=1,keepdims=True),1e-20)
+    xy = v[:,:2].copy(); folded=v[:,2]<0
+    xy[folded] = (1-np.abs(xy[folded,::-1]))*np.where(xy[folded]>=0,1,-1)
+    return np.rint(np.clip(xy,-1,1)*32767).astype('<i2')
+
+
+def repair(asset, ids, scale):
+    result={}
+    for id in ids:
+        vertices,indices,materials = asset.geometry(id)
+        if not np.array_equal(indices,np.arange(len(vertices),dtype=np.uint32)):
+            raise ValueError('coverage calibration requires deindexed triangles')
+        p=vertices[:,:3].astype(np.float64).reshape(-1,3,3)
+        centers=p.mean(axis=1,keepdims=True)
+        leaf=np.array([bool(asset.materials[int(m)][13]&5) for m in materials[::3]])
+        grown=p.copy(); grown[leaf]=centers[leaf]+(p[leaf]-centers[leaf])*scale
+        grown=np.clip(grown,np.array(asset.header.bounds_min),np.array(asset.header.bounds_max))
+        result[id]=np.ascontiguousarray(grown.reshape(-1,3),dtype=np.float32)
+    return result
+
+
+def fit(asset, ids, reference, level=None, whole=None, tolerance=0.1):
+    evaluations={}
+    def evaluate(scale):
+        key=tuple(float(x) for x in scale)
+        if key in evaluations: return evaluations[key]
+        positions=repair(asset,ids,np.array(scale))
+        counts=[]; ious=[]
+        for direction,ref in zip(DIRECTIONS,reference):
+            _,mask,_=asset.draw(level or 0,whole,direction,positions=positions)
+            counts.append(int(mask.sum()))
+            ious.append(float((mask&ref).sum()/max(1,(mask|ref).sum())))
+        ratios=np.array(counts)/np.array([m.sum() for m in reference])
+        loss=float(np.max(np.abs(ratios-1)))
+        evaluations[key]=(loss,counts,ious,ratios)
+        return evaluations[key]
+    # Monotonic area search, followed by anisotropic refinement if oblique and
+    # overhead views need different compensation. No camera-facing billboards.
+    low,high=0.25,2.0
+    if not ids:
+        loss,counts,ious,ratios=evaluate([1,1,1])
+        if loss>=tolerance: raise RuntimeError(f'non-foliage LOD coverage failed: {ratios.tolist()}')
+        return {},dict(scale=[1,1,1],coverage=counts,relative_difference=(ratios-1).tolist(),iou=ious)
+    while evaluate([high]*3)[3].mean()<1 and high<128: high*=2
+    best=np.ones(3); best_loss=evaluate(best)[0]
+    for _ in range(13):
+        mid=(low+high)/2; score=evaluate([mid]*3)
+        if score[0]<best_loss: best=np.full(3,mid); best_loss=score[0]
+        if score[3].mean()<1: low=mid
+        else: high=mid
+    for step in [0.3,0.18,0.1,0.05,0.025]:
+        for _ in range(4):
+            improved=False
+            for axis in range(3):
+                for delta in [-step,step]:
+                    candidate=best.copy(); candidate[axis]*=1+delta
+                    loss=evaluate(candidate)[0]
+                    if loss<best_loss:
+                        best=candidate; best_loss=loss; improved=True
+            if not improved or best_loss<tolerance*0.65: break
+        if best_loss<tolerance*0.65: break
+    loss,counts,ious,ratios=evaluate(best)
+    if loss>=tolerance:
+        raise RuntimeError(f'coverage tolerance failed: level={level} whole={whole} ratios={ratios.tolist()} scales={best.tolist()}')
+    return repair(asset,ids,best),dict(scale=best.tolist(),coverage=counts,relative_difference=(ratios-1).tolist(),iou=ious)
+
+
+def write_geometry(asset,id,positions,scale):
+    record=list(asset.geometry_lods[id]); original,_,_=asset.geometry(id)
+    p=positions.astype(np.float64)
+    displacement=float(np.linalg.norm(p-original[:,:3],axis=1).max())
+    minimum=p.min(axis=0); maximum=p.max(axis=0); quant=(maximum-minimum)/65535
+    raw=np.frombuffer(asset.blob,dtype=GEOMETRY_VERTEX,count=record[3],offset=asset.footer[6]+record[2]*24)
+    raw['pos']=np.rint(np.divide(p-minimum,quant,out=np.zeros_like(p),where=quant>0)).clip(0,65535).astype('<u2')
+    tri=p.reshape(-1,3,3); e1=tri[:,1]-tri[:,0]; e2=tri[:,2]-tri[:,0]
+    n=np.cross(e1,e2); n/=np.maximum(np.linalg.norm(n,axis=1,keepdims=True),1e-20)
+    uv=original[:,3:].reshape(-1,3,2).astype(float); d1=uv[:,1]-uv[:,0]; d2=uv[:,2]-uv[:,0]
+    det=d1[:,0]*d2[:,1]-d1[:,1]*d2[:,0]
+    tangent=(e1*d2[:,1:2]-e2*d1[:,1:2])/np.where(np.abs(det)>1e-20,det,1)[:,None]
+    tangent-=n*(tangent*n).sum(axis=1,keepdims=True)
+    tangent/=np.maximum(np.linalg.norm(tangent,axis=1,keepdims=True),1e-20)
+    raw['oct'][:,:2]=np.repeat(oct_encode(n),3,axis=0)
+    raw['oct'][:,2:]=np.repeat(oct_encode(tangent),3,axis=0)
+    height=np.maximum(asset.header.bounds_max[2]-asset.header.trunk_origin[2],1e-5)
+    raw['wind'][:,1]=np.rint(np.clip((p[:,2]-asset.header.trunk_origin[2])/height,0,1)*255).astype('u1')
+    radial=np.linalg.norm(p[:,:2]-np.array(asset.header.trunk_origin[:2]),axis=1)
+    radius=max(np.linalg.norm(np.array(asset.header.bounds_max[:2])-np.array(asset.header.bounds_min[:2]))/2,1e-5)
+    raw['wind'][:,0]=np.rint(np.clip(radial/radius,0,1)*127).astype('u1') | np.repeat(np.where(det<0,128,0).astype('u1'),3)
+    del raw
+    center=(minimum+maximum)/2
+    record[6]+=displacement+float(np.linalg.norm(quant))
+    record[7]=max(scale); record[8:11]=minimum; record[11:14]=quant
+    record[18:22]=[*center,float(np.linalg.norm(maximum-minimum)/2)]
+    asset.geometry_lods[id]=tuple(record)
+    GEOMETRY_LOD.pack_into(asset.blob,asset.footer[5]+id*88,*record)
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('asset',type=Path); parser.add_argument('--report',type=Path,required=True)
+    args=parser.parse_args()
+    asset=AssetPreview(args.asset,args.asset.parent/'.coverage-build',writable=True)
+    reference=[]
+    for direction in DIRECTIONS:
+        _,mask,_=asset.draw(0,direction=direction,corrected=False)
+        reference.append(mask)
+    report={'size':asset.size,'directions':DIRECTIONS,'reference_pixels':[int(m.sum()) for m in reference],'levels':[]}
+    print(f'coverage LOD0 {report["reference_pixels"]}',flush=True)
+    repaired={}
+    if asset.whole_count:
+        jobs=[([i],None,i,0.1) for i in range(asset.whole_count)]
+    else:
+        jobs=[]
+        for level in range(1,max(l[4] for l in asset.lods)+1):
+            ids=[]
+            for mesh in asset.meshes:
+                source=mesh[8]+min(level,mesh[9]-1)
+                if source in asset.overrides: ids.append(asset.overrides[source])
+            jobs.append((sorted(set(ids)),level,None,0.15))
+        if not jobs: jobs=[([],0,None,0.15)]
+    for ids,level,whole,tolerance in jobs:
+        positions,metrics=fit(asset,ids,reference,level,whole,tolerance)
+        repaired.update({i:(p,metrics['scale']) for i,p in positions.items()})
+        report['levels'].append(dict(level=level,whole=whole,**metrics))
+        print(f'coverage level={level} whole={whole}: {metrics}',flush=True)
+    for id,(positions,scale) in repaired.items(): write_geometry(asset,id,positions,scale)
+    # Recheck quantized final data, not only the floating-point trial geometry.
+    asset.geometry_cache.clear()
+    previous=0.0
+    for i in range(asset.whole_count):
+        record=list(asset.geometry_lods[i]); record[6]=max(record[6],previous); previous=record[6]
+        asset.geometry_lods[i]=tuple(record); GEOMETRY_LOD.pack_into(asset.blob,asset.footer[5]+i*88,*record)
+    if asset.whole_count:
+        footer=list(asset.footer); footer[8]=asset.geometry_lods[0][6]
+        FOOTER.pack_into(asset.blob,len(asset.blob)-64,*footer)
+    for item in report['levels']:
+        final=[]
+        for direction,ref in zip(DIRECTIONS,reference):
+            _,mask,_=asset.draw(item['level'] or 0,item['whole'],direction)
+            final.append(int(mask.sum()))
+        relative=(np.array(final)/np.array(report['reference_pixels'])-1).tolist()
+        limit=0.1 if item['whole'] is not None else 0.15
+        if max(abs(x) for x in relative)>=limit: raise RuntimeError(f'quantized coverage failed: {relative}')
+        item['coverage']=final; item['relative_difference']=relative
+    asset.blob.flush(); os.fsync(asset.file.fileno()); asset.close()
+    args.report.write_text(json.dumps(report,indent=2)+'\n')
+
+
+if __name__=='__main__': main()

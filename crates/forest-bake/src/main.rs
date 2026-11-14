@@ -206,6 +206,24 @@ fn bake_one(
         file.write_all(&encoded)?;
         file.sync_all()?;
     }
+    drop(encoded);
+    let correction = Command::new("python3")
+        .arg(project_root.join("tools/compensate_lods.py"))
+        .arg(&temporary)
+        .arg("--report")
+        .arg(output_path.with_extension("coverage.json"))
+        .output()
+        .context("could not launch coverage calibration")?;
+    eprint!("{}", String::from_utf8_lossy(&correction.stdout));
+    if !correction.status.success() {
+        bail!(
+            "coverage calibration failed for {}: {}",
+            asset.id,
+            String::from_utf8_lossy(&correction.stderr)
+        );
+    }
+    // Never publish an invalid v2 extension, including a malformed calibration.
+    MappedAsset::open(&temporary)?.view()?;
     fs::rename(&temporary, &output_path)?;
     let mapped = MappedAsset::open(&output_path)?;
     let view = mapped.view()?;
@@ -238,6 +256,10 @@ fn compute_input_hash(
         "crates/forest-bake/src/main.rs",
         "crates/forest-bake/src/bake.rs",
         "crates/forest-asset/src/lib.rs",
+        "crates/forest-bake/src/whole.rs",
+        "tools/compensate_lods.py",
+        "tools/preview_lods.py",
+        "tools/preview_raster.c",
     ] {
         hash.update(fs::read(project_root.join(relative))?);
     }
@@ -341,6 +363,30 @@ fn inspect_file(path: &Path) -> Result<()> {
             .join(", ")
     );
     println!("Meshlet clusters: {}", summary.clusters);
+    let whole = view.whole_tree_lods()?;
+    if !whole.is_empty() {
+        println!(
+            "Whole-tree LOD faces: {}",
+            whole
+                .iter()
+                .map(|l| format!(
+                    "L{} {} (error {:.4} m)",
+                    l.level,
+                    l.index_count / 3,
+                    l.geometric_error
+                ))
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+        println!(
+            "Whole-tree switch error: {:.4} m; one indexed draw; no PointInstancer reads",
+            view.geometry_footer().unwrap().switch_error
+        );
+    }
+    println!(
+        "Coverage-corrected discrete LODs: {}",
+        view.geometry_lods()?.len() - whole.len()
+    );
 
     let mut formats = BTreeMap::new();
     for texture in view.textures()? {

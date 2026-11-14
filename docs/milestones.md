@@ -118,7 +118,7 @@ tools/capped 10 -- forest-app --headless --camera <cam> --size 2560x1440 --frame
 
 ## 資產管線
 
-### T2 — 2026-11-14（重啟後完成驗證）
+### T2 v1 — 2026-11-14（歷史基線；驗收以以下 v2 為準）
 
 - 交付 `tools/usd_extract.py`、`forest-asset` 的 v1 mmap 契約、`forest-bake bake/inspect`、`assets/forest.toml` 與 `crates/forest-asset/README.md`。選集共 18 筆：兩種 hero 各兩變體、三棵 Hornbeam Forest、苗木、灌木、蕨、草、地被、枯木與樹樁；每筆附散佈層與密度。
 - USD 抽取維持 Z-up／公尺，按材質三角化、保留原型與 PointInstancer transform。修正 face-varying normal/UV 使用不同索引卻同值時未焊接的問題；真實 UV 接縫仍保留。烘焙包含 20-byte 頂點、切線符號／風權重、離散 LOD、meshopt CLOD DAG、BC7 base color／ORM、BC5 normal 與保 alpha coverage 的完整 mip 鏈。
@@ -167,6 +167,60 @@ tools/capped 12 -- python3 tools/preview_lods.py baked/hornbeam_forest_01.fasset
 - `tools/capped 12 -- python3 tools/test_usd_extract.py`：**2 tests 通過**，涵蓋 face-varying 同值焊接／真實 UV 接縫，以及原型局部 transform 與 PointInstancer transform 合成。預覽 C helper 亦通過 `-Wall -Wextra -Werror -fsyntax-only`。
 - 整個 workspace 的 `tools/capped 12 -- cargo fmt --check` 仍回傳 1：差異位於其他任務的 `forest-app`／`forest-render`（詳 `out/t2/workspace-fmt.log`）；遵守 T2 目錄範圍，未替他人修改。T2 所有擁有的 Rust 檔案 fmt 均通過。
 - 已知限制：1–2k 目標指儲存的網格／原型面數，並非所有實例展開後的整棵 hero；runtime 應維持兩層資料，不能把 hero LOD0 全部複製成 CPU 頂點陣列。最低 LOD 葉片會變稀，後續 voxel／proxy 可承接遠景。葉片／樹皮旗標來自材質命名啟發式；未為「position/normal/UV 同值但切線 handedness 不同」的 corner 額外拆點。CLOD 無裂縫測試覆蓋 fixture 的群組誤差 cuts；camera-dependent 選擇須依 README 的共享 group sphere/error 決策，不能各 cluster 獨立投影自己的 culling sphere。
+
+### T2 v2 — 2026-11-14（整棵 LOD 與投影覆蓋驗收）
+
+本段取代上方 v1 的最低面數／覆蓋驗收結論；上方保留作為修正前基線。
+
+- 格式升至 **v2**，保留 312-byte header 與全部 v1 表格／欄位語意；reader 同時讀 v1/v2。檔尾新增 64-byte footer、24-byte 含材質 ID 頂點、88-byte 幾何 LOD。近景原型／實例／CLOD 不變，遠景用整棵單一 indexed draw；一般網格透過獨立 corrected LOD 取代稀疏幾何。決策與 ABI：`docs/adr/0003-whole-tree-lod-v2.md`、`crates/forest-asset/README.md`。
+- 每個內部實例只展開原型最低 LOD，串流寫按材質分開的 scratch，再 mmap 排序；展開前作 checked count／四百萬面上限檢查。靜態樹幹低模完整保留在每一級，先預留面數再分配枝葉；葉片用三維空間群組代表卡片與面積補償，樹皮用 meshopt sloppy，會被 sloppy 抹掉的細枝改用分散來源面。從未把 1.14 億／7.55 億面的 LOD0 配置成完整 CPU 陣列。
+- 未改動的完整 LOD0 作投影參考，實際 BC7 mip0、逐像素 alpha／depth、全部樹內實例；方向固定 `(0.7,-0.7,0.6)`、`(-0.8,-0.2,0.3)`、`(0.3,0.2,1.0)`，每向 640²、相同相機與 AABB。每級擴張保留葉片、重建 normal／tangent／風權重後重新量化，再檢查最終資料：整棵 LOD 覆蓋像素數差 **<10%**，一般網格各級 **<15%**。失敗不 rename 發布。無語意的 `UnrealMaterial` 以位置連通性辨識多個小葉片組件，因此 Hornbeam 的 JPEG／實體幾何葉片也有補償。
+- 全量重新烘焙 **18/18 成功**，仍是 `tools/capped 16 --`、固定兩個 asset 工作槽，最多兩棵 hero 同時。**538.21 秒、649.59 MiB**；整個 scope `memory.peak` **1,579,909,120 bytes（1.471 GiB）**，`memory.max=17,179,869,184`、`memory.swap.max=0`，`time -v` 單程序最大 RSS **538,200 KiB**。相對 v1 增加離線覆蓋校準時間及 39.36 MiB 幾何；不涉及 GPU 渲染路徑改動。赤楊 A 的 LOD0 參考實際渲染 **755,258,442** 面，未抽樣。
+- 逐檔 `forest-bake inspect`／mmap／v2 reference validation 成功，無 `.fasset.tmp` 殘留；增量重跑 **18/18 cached**。數據與逐檔完整輸出：`out/t2-v2/bake.log`、`bake-memory.json`、`incremental.log`、`summary.json`、`inspect-all.txt`；各資產覆蓋原始數據為 `baked/<id>.coverage.json`。下表最大覆蓋差取該資產全部驗收 LOD、三個方向的最大絕對百分比；近景儲存面數仍按原型各計一次，整棵欄才是一次 draw 的實際面數。
+
+| 資產 | catalog 面數 | 近景儲存 LOD 面數（L0 起） | 整棵 LOD 面數 | 叢集 | 貼圖 | MiB | 秒 | 最大覆蓋差 |
+|---|---:|---|---|---:|---:|---:|---:|---:|
+| tree_black_poplar_a | 881996 | 863679 → 431837 → 172721 → 68700 → 21293 → 4190 → 1691 | 59005 → 19455 → 5689 → 1939 | 49405 | 7 | 93.82 | 127.55 | 5.44% |
+| tree_black_poplar_b | 1161152 | 1126987 → 563489 → 225388 → 90143 → 27991 → 5523 → 1693 | 59536 → 19780 → 5906 → 1957 | 45616 | 7 | 96.13 | 122.79 | 3.23% |
+| black_alder_a | 1030036 | 1006530 → 503265 → 201261 → 79491 → 24658 → 4799 → 1856 | 56209 → 18641 → 5436 → 1806 | 24627 | 7 | 72.44 | 202.63 | 3.87% |
+| black_alder_b | 941838 | 925004 → 462501 → 184959 → 73969 → 22920 → 4396 → 1869 | 57302 → 18419 → 5469 → 1784 | 22100 | 7 | 68.68 | 85.21 | 4.55% |
+| hornbeam_forest_01 | 12649 | 12649 → 6259 → 2489 → 1773 | — | 1190 | 7 | 33.97 | 8.88 | 3.08% |
+| hornbeam_forest_02 | 29852 | 29852 → 14851 → 5875 → 2359 → 1781 | — | 2020 | 7 | 36.44 | 12.33 | 3.36% |
+| hornbeam_forest_05 | 13871 | 13871 → 6897 → 2736 → 1793 | — | 1107 | 9 | 44.74 | 11.30 | 1.12% |
+| hornbeam_seedling_03 | 1565 | 1565 | — | 60 | 5 | 21.40 | 4.90 | 0.00% |
+| hornbeam_sapling_07 | 23082 | 23082 → 11477 → 4551 → 1813 → 1798 | — | 934 | 5 | 23.01 | 7.59 | 1.99% |
+| huckleberry_oak_shrub_a | 193211 | 189604 → 94801 → 37918 → 15154 → 4667 → 1764 | 56993 → 17793 → 5092 → 1583 | 5165 | 4 | 31.51 | 38.92 | 7.05% |
+| beech_fern_05 | 3757 | 3757 → 1879 → 1799 | — | 196 | 3 | 16.54 | 7.06 | 1.18% |
+| silver_lady_fern_01 | 1758 | 1758 | — | 43 | 3 | 16.06 | 6.26 | 0.00% |
+| grass_00a | 1920 | 1920 → 1800 | — | 66 | 3 | 16.25 | 5.23 | 0.02% |
+| grass_tall_00a | 1904 | 1904 → 1797 | — | 51 | 3 | 16.24 | 6.83 | 0.03% |
+| dead_leaves_01 | 4922 | 4922 → 2461 → 1800 | — | 245 | 3 | 16.63 | 6.93 | 0.25% |
+| wood_anemone_a | 18098 | 17873 → 8934 → 3560 → 1699 | 1699 → 1699 → 1699 → 1699 | 453 | 4 | 17.37 | 19.74 | 0.32% |
+| log_medium | 20415 | 20415 → 10199 → 4069 → 1781 | — | 551 | 3 | 11.62 | 4.00 | 2.84% |
+| rotten_stump_01 | 15891 | 15891 → 7946 → 3177 → 1797 | — | 422 | 3 | 16.74 | 5.43 | 1.61% |
+
+黑楊 A 的正式 `out/t2/hero-lods.png` 已加入四級整棵 LOD；以下為主預覽方向，所有方向的最壞差異為 **5.44%**。
+
+| 表徵 | 實際三角形 | 覆蓋像素 | 相對 LOD0 | 幾何誤差 m |
+|---|---:|---:|---:|---:|
+| 原始 LOD0 | 113651199 | 28456 | 0% | 0 |
+| whole 0 | 59005 | 28378 | -0.27% | 0.7620 |
+| whole 1 | 19455 | 28076 | -1.34% | 1.6007 |
+| whole 2 | 5689 | 27901 | -1.95% | 6.8086 |
+| whole 3 | 1939 | 27475 | -3.45% | 21.2230 |
+
+Hornbeam Forest 01（一般網格、原始 LOD0 **27,858 pixels**）的正式 `out/t2/hornbeam-lods.png`：
+
+| 級別 | 三角形 | 主方向覆蓋像素 | 相對 LOD0 |
+|---|---:|---:|---:|
+| LOD0 | 12649 | 27858 | +0.00% |
+| near mid | 6259 | 27902 | +0.16% |
+| near lowest | 1773 | 28580 | +2.59% |
+
+- Hornbeam 最低級由 v1 的 12,858 pixels（−54%）修正為 **28,580 pixels（+2.59%）**，三方向所有級別最大差 **3.08%**。已親眼看過上述兩張最終 PNG：四級整棵 LOD 均保留樹幹，樹冠不再因減面而變空；UV 無錯位。2k 放大仍能看見較大的葉簇卡片，應按誤差在遠處使用。PNG 為無光照離線檢查，不是 GPU benchmark。
+- `tools/capped 12 -- cargo fmt --check`、`tools/capped 12 -- cargo clippy -p forest-asset -p forest-bake --all-targets -- -D warnings`、`tools/capped 12 -- cargo test -p forest-asset -p forest-bake` 全過：**12 Rust tests**，新增 v1 相容／v2 round-trip、切換邊界、NaN budget、惡意 footer count/offset、串流合併四級預算與每級樹幹保留、跨空間排序分段的幾何誤差、匿名材質的實體葉片辨識。原本 CLOD cut 無裂縫與讀檔防巨大配置測試仍通過。Python **3 tests**（USD 抽取兩項、覆蓋補償保留 UV／中心且不擴張樹皮一項）亦通過。
+- 執行期接法：新增 `whole_tree_lods()`／`select_tree_geometry(world_error)`／`geometry_vertices()`／`geometry_indices()`；幾何使用獨立 quantizer 與每頂點 material id，整棵畫出後不要再提交靜態樹幹或樹內實例。一般網格查 `corrected_lod(global_lod_index)` 並以其 error 選級、替代原範圍。`coverage_scale` 僅供診斷，位置已補償，不可再乘一次。T4 的載入預算須按原型／整棵 buffer 評估，不可按 LOD0 的 CPU 展開量排除所有 hero 或配置巨大陣列；詳 README。
+- 限制：覆蓋面積的三向驗收不是任意視角／解析度的形式保證；細葉分布與遮孔仍會改變。原型近景的舊離散鏈原樣保留，其最低級仍可能較稀，執行期必須依門檻改走新整棵鏈；舊 v1 路徑不會自動受益。新增整棵與一般補償幾何的 normal/tangent 已重建；近景舊切線 seam 限制仍同 v1。未修改 forest-render，也未 commit。
 
 ## 地形
 

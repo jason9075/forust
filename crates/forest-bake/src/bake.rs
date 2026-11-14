@@ -5,7 +5,7 @@ use forest_asset::{
     AssetWriteData, ClusterRecord, EncodedMip, EncodedTexture, InstanceRecord, LodRecord,
     MATERIAL_ALPHA_TEST, MATERIAL_BARK, MATERIAL_DOUBLE_SIDED, MATERIAL_LEAF, MATERIAL_SUBSURFACE,
     MATERIAL_WIND, MaterialRecord, MeshRecord, NO_PROTOTYPE, NO_TEXTURE, PackedVertex,
-    PrototypeRecord, StringRef, TEXTURE_BC5_RG, TEXTURE_BC7_ORM, TEXTURE_BC7_RGBA, encode_asset,
+    PrototypeRecord, StringRef, TEXTURE_BC5_RG, TEXTURE_BC7_ORM, TEXTURE_BC7_RGBA,
 };
 use image::{Rgba, RgbaImage, imageops};
 use intel_tex_2::{RgSurface, RgbaSurface, bc5, bc7};
@@ -15,6 +15,9 @@ use meshopt::{
     simplify_with_attributes_and_locks,
 };
 use serde::Deserialize;
+
+#[path = "whole.rs"]
+mod whole;
 
 #[derive(Debug, Deserialize)]
 struct Scene {
@@ -178,7 +181,7 @@ impl TextureCache {
 }
 
 pub(super) fn build_asset(intermediate: &Path, input_hash: &[u8; 32]) -> Result<Vec<u8>> {
-    let scene: Scene = serde_json::from_slice(&fs::read(intermediate.join("scene.json"))?)
+    let mut scene: Scene = serde_json::from_slice(&fs::read(intermediate.join("scene.json"))?)
         .context("could not parse pxr intermediate scene")?;
     if scene.schema != 1 || scene.up_axis != "Z" || (scene.meters_per_unit - 1.0).abs() > 1e-6 {
         bail!(
@@ -198,6 +201,7 @@ pub(super) fn build_asset(intermediate: &Path, input_hash: &[u8; 32]) -> Result<
     let geometry = unsafe { memmap2::MmapOptions::new().map(&geometry_file) }
         .context("could not map extracted geometry blob")?;
     let prepared = prepare_meshes(&geometry, &scene.meshes)?;
+    infer_material_roles(&prepared, &mut scene.materials);
     let asset_bounds = asset_bounds(&prepared, &scene.prototypes, &scene.instances)?;
     if !asset_bounds.is_valid() {
         bail!("{} has invalid or empty geometry bounds", scene.source);
@@ -285,7 +289,9 @@ pub(super) fn build_asset(intermediate: &Path, input_hash: &[u8; 32]) -> Result<
     write_data.textures = std::mem::take(&mut texture_cache.textures);
     write_data.string_bytes = strings.bytes;
 
-    let encoded = encode_asset(&write_data).context("could not write forest asset format")?;
+    let geometry = whole::build(&write_data, intermediate)?;
+    let encoded = forest_asset::encode_asset_with_geometry(&write_data, &geometry)
+        .context("could not write forest asset format")?;
     let view = forest_asset::AssetView::from_bytes(&encoded)
         .context("newly baked asset failed format validation")?;
     let measured_source_faces: usize = view
@@ -301,6 +307,65 @@ pub(super) fn build_asset(intermediate: &Path, input_hash: &[u8; 32]) -> Result<
         );
     }
     Ok(encoded)
+}
+
+// Generic UnrealMaterial exports carry no semantic names. Repeated small
+// disconnected surfaces identify geometric leaves even when their JPEGs have
+// no alpha. Connectivity ignores shading/UV seams, but never joins positions
+// merely because they are close.
+fn infer_material_roles(meshes: &[PreparedMesh], materials: &mut [SourceMaterial]) {
+    fn root(parent: &mut [usize], mut id: usize) -> usize {
+        while parent[id] != id {
+            parent[id] = parent[parent[id]];
+            id = parent[id];
+        }
+        id
+    }
+    let mut totals = vec![(0usize, 0usize, 0usize); materials.len()];
+    for mesh in meshes {
+        let material = mesh.source.material as usize;
+        if material >= materials.len() || materials[material].leaf || materials[material].bark {
+            continue;
+        }
+        let mut map = HashMap::new();
+        let mut ids = Vec::with_capacity(mesh.vertices.len());
+        for vertex in &mesh.vertices {
+            let key: [u32; 3] = std::array::from_fn(|a| {
+                if vertex[a] == 0.0 {
+                    0
+                } else {
+                    vertex[a].to_bits()
+                }
+            });
+            let next = map.len();
+            ids.push(*map.entry(key).or_insert(next));
+        }
+        let mut parent: Vec<usize> = (0..map.len()).collect();
+        for tri in mesh.indices.as_chunks::<3>().0 {
+            let a = root(&mut parent, ids[tri[0] as usize]);
+            for index in &tri[1..] {
+                let b = root(&mut parent, ids[*index as usize]);
+                parent[b] = a;
+            }
+        }
+        let mut counts = vec![0usize; parent.len()];
+        for tri in mesh.indices.as_chunks::<3>().0 {
+            let r = root(&mut parent, ids[tri[0] as usize]);
+            counts[r] += 1;
+        }
+        totals[material].0 += mesh.indices.len() / 3;
+        totals[material].1 += counts
+            .iter()
+            .filter(|n| **n > 0 && **n <= 64)
+            .sum::<usize>();
+        totals[material].2 += counts.iter().filter(|n| **n > 0 && **n <= 64).count();
+    }
+    for (material, (total, small, components)) in materials.iter_mut().zip(totals) {
+        if !material.leaf && !material.bark && total > 0 {
+            material.leaf = components >= 8 && small * 5 >= total * 3;
+            material.bark = !material.leaf;
+        }
+    }
 }
 
 fn prepare_meshes(geometry: &[u8], sources: &[SourceMesh]) -> Result<Vec<PreparedMesh>> {
@@ -1500,6 +1565,66 @@ mod tests {
                 .iter()
                 .all(|index| (*index as usize) < mesh.vertices.len())
         );
+    }
+
+    #[test]
+    fn generic_material_names_classify_disconnected_opaque_leaves() {
+        let material = || SourceMaterial {
+            name: "UnrealMaterial".into(),
+            base_color_factor: [0.8; 3],
+            roughness_factor: 0.8,
+            metallic_factor: 0.0,
+            opacity_factor: 1.0,
+            alpha_cutoff: 0.0,
+            double_sided: true,
+            leaf: false,
+            bark: false,
+            textures: HashMap::new(),
+        };
+        let mut materials = vec![material(), material()];
+        let mut leaves = Vec::new();
+        for i in 0..12 {
+            for p in [[0.0, 0.0, 0.0], [0.1, 0.0, 0.0], [0.0, 0.1, 0.0]] {
+                leaves.push([p[0] + i as f32, p[1], p[2], 0.0, 0.0, 1.0, 0.0, 0.0]);
+            }
+        }
+        let indices = (0..leaves.len() as u32).collect::<Vec<_>>();
+        let source = SourceMesh {
+            name: "opaque-leaves".into(),
+            material: 0,
+            prototype_id: -1,
+            vertex_offset: 0,
+            vertex_count: leaves.len(),
+            index_offset: 0,
+            index_count: indices.len(),
+            triangles: indices.len() / 3,
+        };
+        let leaf = PreparedMesh {
+            source: source.clone(),
+            vertices: leaves,
+            indices,
+            bounds: Bounds {
+                min: [0.0; 3],
+                max: [12.0, 1.0, 1.0],
+            },
+        };
+        let (p, uv, indices) = grid(16);
+        let bark = PreparedMesh {
+            source: SourceMesh {
+                material: 1,
+                ..source
+            },
+            vertices: p
+                .iter()
+                .zip(uv)
+                .map(|(p, uv)| [p[0], p[1], p[2], 0.0, 0.0, 1.0, uv[0], uv[1]])
+                .collect(),
+            indices,
+            bounds: leaf.bounds,
+        };
+        infer_material_roles(&[leaf, bark], &mut materials);
+        assert!(materials[0].leaf && !materials[0].bark);
+        assert!(!materials[1].leaf && materials[1].bark);
     }
 
     #[test]

@@ -1,0 +1,504 @@
+//! Bounded whole-tree merging and spatial leaf-cluster representatives.
+use super::*;
+use forest_asset::{GeometryLod, GeometryVertex, GeometryWriteData, NO_SOURCE_LOD};
+use std::io::{BufWriter, Write};
+
+#[repr(C)]
+#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+struct Vertex {
+    position: [f32; 3],
+    normal: [f32; 3],
+    uv: [f32; 2],
+    material: u32,
+}
+type Triangle = [Vertex; 3];
+
+fn decode(v: PackedVertex, mesh: &MeshRecord) -> Vertex {
+    let mut n = [
+        v.normal_oct[0] as f32 / 32767.0,
+        v.normal_oct[1] as f32 / 32767.0,
+        0.0,
+    ];
+    n[2] = 1.0 - n[0].abs() - n[1].abs();
+    if n[2] < 0.0 {
+        let x = n[0];
+        n[0] = (1.0 - n[1].abs()) * x.signum();
+        n[1] = (1.0 - x.abs()) * n[1].signum();
+    }
+    let len = n.iter().map(|x| x * x).sum::<f32>().sqrt().max(1e-10);
+    Vertex {
+        position: std::array::from_fn(|a| {
+            mesh.position_min[a] + f32::from(v.position[a]) * mesh.position_scale[a]
+        }),
+        normal: n.map(|x| x / len),
+        uv: std::array::from_fn(|a| mesh.uv_min[a] + f32::from(v.uv[a]) * mesh.uv_scale[a]),
+        material: mesh.material_id,
+    }
+}
+
+fn transformed(mut v: Vertex, m: [f32; 16]) -> Vertex {
+    v.position = transform_point(m, v.position);
+    // Cofactor matrix implements inverse transpose up to determinant; normalize.
+    let a = [m[0], m[1], m[2]];
+    let b = [m[4], m[5], m[6]];
+    let c = [m[8], m[9], m[10]];
+    let cross = |a: [f32; 3], b: [f32; 3]| {
+        [
+            a[1] * b[2] - a[2] * b[1],
+            a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0],
+        ]
+    };
+    let (x, y, z) = (cross(b, c), cross(c, a), cross(a, b));
+    let sign = if a.iter().zip(x).map(|(a, b)| a * b).sum::<f32>() < 0.0 {
+        -1.0
+    } else {
+        1.0
+    };
+    let n: [f32; 3] = std::array::from_fn(|i| {
+        sign * (x[i] * v.normal[0] + y[i] * v.normal[1] + z[i] * v.normal[2])
+    });
+    let len = n.iter().map(|x| x * x).sum::<f32>().sqrt().max(1e-10);
+    v.normal = n.map(|x| x / len);
+    v
+}
+
+fn triangles(data: &AssetWriteData, mesh: &MeshRecord, lod: &LodRecord) -> Vec<Triangle> {
+    data.indices[lod.first_index as usize..(lod.first_index + lod.index_count) as usize]
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(|ids| std::array::from_fn(|i| decode(data.vertices[ids[i] as usize], mesh)))
+        .collect()
+}
+
+pub(super) fn build(data: &AssetWriteData, intermediate: &Path) -> Result<GeometryWriteData> {
+    let mut output = GeometryWriteData::default();
+    if !data.instances.is_empty() {
+        let mut spool = Vec::new();
+        for material in 0..data.materials.len() {
+            spool.push(BufWriter::new(
+                fs::OpenOptions::new()
+                    .read(true)
+                    .write(true)
+                    .create(true)
+                    .truncate(true)
+                    .open(intermediate.join(format!("whole-seed-{material}.bin")))?,
+            ));
+        }
+        let mut source_error = 0.0f32;
+        let mut merged_count = 0usize;
+        let mut static_body = Vec::new();
+        for mesh in &data.meshes {
+            let lod = &data.lods[(mesh.first_lod + mesh.lod_count - 1) as usize];
+            let local = triangles(data, mesh, lod);
+            let copies = if mesh.prototype_id == NO_PROTOTYPE {
+                1
+            } else {
+                data.instances
+                    .iter()
+                    .filter(|i| i.prototype_id == mesh.prototype_id as u32)
+                    .count()
+            };
+            merged_count = merged_count
+                .checked_add(
+                    local
+                        .len()
+                        .checked_mul(copies)
+                        .context("whole-tree seed count overflow")?,
+                )
+                .context("whole-tree seed count overflow")?;
+            if merged_count > 4_000_000 {
+                bail!("whole-tree seed exceeds four million faces; choose a coarser prototype LOD");
+            }
+            if mesh.prototype_id == NO_PROTOTYPE {
+                source_error = source_error.max(lod.geometric_error);
+                // Keep the already-small static trunk in every whole LOD.
+                // Total projected foliage area cannot detect a missing trunk.
+                static_body.extend(local);
+            } else {
+                for instance in data
+                    .instances
+                    .iter()
+                    .filter(|i| i.prototype_id == mesh.prototype_id as u32)
+                {
+                    let m = instance.transform;
+                    let scale = (0..3)
+                        .map(|a| {
+                            (m[a * 4].powi(2) + m[a * 4 + 1].powi(2) + m[a * 4 + 2].powi(2)).sqrt()
+                        })
+                        .fold(0.0, f32::max);
+                    source_error = source_error.max(lod.geometric_error * scale);
+                    for tri in &local {
+                        let tri = tri.map(|v| transformed(v, m));
+                        spool[mesh.material_id as usize].write_all(bytemuck::bytes_of(&tri))?;
+                    }
+                }
+            }
+        }
+        let mut groups = Vec::new();
+        for mut writer in spool {
+            writer.flush()?;
+            let file = writer.into_inner().map_err(|e| e.into_error())?;
+            if file.metadata()?.len() == 0 {
+                groups.push(None);
+                continue;
+            }
+            // Scratch files are owned by this asset job; sorting touches mmap
+            // pages instead of allocating a second expanded geometry array.
+            let mut mapping = unsafe { memmap2::MmapOptions::new().map_mut(&file) }?;
+            let triangles = bytemuck::try_cast_slice_mut::<u8, Triangle>(&mut mapping)
+                .map_err(|_| anyhow!("invalid whole-tree spool"))?;
+            sort_spatial(triangles, data.bounds_min, data.bounds_max);
+            groups.push(Some(mapping));
+        }
+        let total = merged_count - static_body.len();
+        // Never materialize LOD0 copies. The merge seed is bounded even for a
+        // corrupt/unreasonable scene; the normal hero seed is ~230k faces.
+        if total > 4_000_000 {
+            bail!("whole-tree seed exceeds four million faces; choose a coarser prototype LOD");
+        }
+        let mut previous_error = 0.0f32;
+        for (level, target) in [60_000usize, 20_000, 6_000, 2_000].into_iter().enumerate() {
+            let mut selected = static_body.clone();
+            let mut error = source_error;
+            let remaining = target.saturating_sub(static_body.len());
+            for (material, group) in groups.iter().enumerate() {
+                let Some(mapping) = group else {
+                    continue;
+                };
+                let group = bytemuck::cast_slice::<u8, Triangle>(mapping);
+                let budget = (remaining * group.len() / total).max(1).min(group.len());
+                let (reduced, e) = if data.materials[material].flags
+                    & (MATERIAL_ALPHA_TEST | MATERIAL_LEAF)
+                    != 0
+                {
+                    representatives(group, budget)
+                } else {
+                    simplify_bark(group, budget)?
+                };
+                error = error.max(source_error + e);
+                selected.extend(reduced);
+            }
+            previous_error = previous_error.max(error);
+            append(
+                &mut output,
+                &selected,
+                NO_SOURCE_LOD,
+                level as u32,
+                previous_error,
+            )?;
+        }
+        output.whole_lod_count = output.lods.len() as u32;
+        output.switch_error = output.lods[0].geometric_error;
+    } else {
+        // The legacy mesh/LOD tables remain untouched. Overrides contain the
+        // extra vertices needed to expand surviving foliage triangles safely.
+        for (id, lod) in data.lods.iter().enumerate().filter(|(_, l)| l.level > 0) {
+            let mesh = &data.meshes[lod.mesh_id as usize];
+            let material = &data.materials[mesh.material_id as usize];
+            if material.flags & (MATERIAL_ALPHA_TEST | MATERIAL_LEAF) == 0 {
+                continue;
+            }
+            append(
+                &mut output,
+                &triangles(data, mesh, lod),
+                id as u32,
+                lod.level,
+                lod.geometric_error,
+            )?;
+        }
+    }
+    Ok(output)
+}
+
+fn simplify_bark(group: &[Triangle], target: usize) -> Result<(Vec<Triangle>, f32)> {
+    if target >= group.len() {
+        return Ok((group.to_vec(), 0.0));
+    }
+    let vertices: Vec<Vertex> = group.iter().flatten().copied().collect();
+    let positions: Vec<[f32; 3]> = vertices.iter().map(|v| v.position).collect();
+    let adapter = vertex_adapter(&positions)?;
+    let indices: Vec<u32> = (0..vertices.len() as u32).collect();
+    let mut error = 0.0;
+    let simplified =
+        meshopt::simplify_sloppy(&indices, &adapter, target * 3, 1.0, Some(&mut error));
+    let result: Vec<Triangle> = simplified
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(|t| std::array::from_fn(|i| vertices[t[i] as usize]))
+        .collect();
+    if result.len() < target.div_ceil(2) {
+        // Sloppy grids can erase thin twig surfaces; keep distributed facets.
+        return Ok(representatives(group, target));
+    }
+    Ok((result, error * meshopt::simplify_scale(&adapter)))
+}
+
+fn center(t: &Triangle) -> [f32; 3] {
+    std::array::from_fn(|a| (t[0].position[a] + t[1].position[a] + t[2].position[a]) / 3.0)
+}
+fn sort_spatial(tris: &mut [Triangle], min: [f32; 3], max: [f32; 3]) {
+    tris.sort_by_cached_key(|tri| {
+        let p = center(tri);
+        let q: [u32; 3] = std::array::from_fn(|a| {
+            (((p[a] - min[a]) / (max[a] - min[a]).max(1e-6)).clamp(0.0, 1.0) * 1023.0) as u32
+        });
+        let mut code = 0u32;
+        for bit in 0..10 {
+            for (axis, v) in q.iter().enumerate() {
+                code |= ((v >> bit) & 1) << (bit * 3 + axis);
+            }
+        }
+        code
+    });
+}
+
+// Each spatial leaf cluster retains an intact textured representative card.
+// The coverage pass expands its area, rather than remapping/deforming its UVs.
+fn representatives(group: &[Triangle], target: usize) -> (Vec<Triangle>, f32) {
+    let mut result = Vec::with_capacity(target);
+    for i in 0..target {
+        let chunk = &group[i * group.len() / target..(i + 1) * group.len() / target];
+        let representative = chunk[chunk.len() / 2];
+        result.push(representative);
+    }
+    let error = nearest_error(group, &result);
+    (result, error)
+}
+
+// Morton order has spatial discontinuities. Error must use the nearest retained
+// surface, not the representative of an arbitrary contiguous sort partition.
+// Distance to a retained triangle centroid conservatively bounds distance to
+// that surface; a small median-split kd-tree makes the all-vertex query bounded.
+fn nearest_error(source: &[Triangle], selected: &[Triangle]) -> f32 {
+    struct Node {
+        point: [f32; 3],
+        axis: usize,
+        left: Option<usize>,
+        right: Option<usize>,
+    }
+    fn build(points: &mut [[f32; 3]], depth: usize, nodes: &mut Vec<Node>) -> Option<usize> {
+        if points.is_empty() {
+            return None;
+        }
+        let axis = depth % 3;
+        let mid = points.len() / 2;
+        points.select_nth_unstable_by(mid, |a, b| a[axis].total_cmp(&b[axis]));
+        let point = points[mid];
+        let id = nodes.len();
+        nodes.push(Node {
+            point,
+            axis,
+            left: None,
+            right: None,
+        });
+        let (left, right) = points.split_at_mut(mid);
+        let l = build(left, depth + 1, nodes);
+        let r = build(&mut right[1..], depth + 1, nodes);
+        nodes[id].left = l;
+        nodes[id].right = r;
+        Some(id)
+    }
+    fn query(nodes: &[Node], id: Option<usize>, p: [f32; 3], best: &mut f32) {
+        let Some(id) = id else {
+            return;
+        };
+        let n = &nodes[id];
+        *best = best.min(p.iter().zip(n.point).map(|(a, b)| (a - b).powi(2)).sum());
+        let delta = p[n.axis] - n.point[n.axis];
+        let (first, second) = if delta < 0.0 {
+            (n.left, n.right)
+        } else {
+            (n.right, n.left)
+        };
+        query(nodes, first, p, best);
+        if delta * delta < *best {
+            query(nodes, second, p, best);
+        }
+    }
+    let mut points: Vec<_> = selected.iter().map(center).collect();
+    let mut nodes = Vec::with_capacity(points.len());
+    let root = build(&mut points, 0, &mut nodes);
+    let mut error = 0.0f32;
+    for v in source.iter().flatten() {
+        let mut distance = f32::MAX;
+        query(&nodes, root, v.position, &mut distance);
+        error = error.max(distance);
+    }
+    error.sqrt()
+}
+
+fn append(
+    out: &mut GeometryWriteData,
+    triangles: &[Triangle],
+    source_lod: u32,
+    level: u32,
+    error: f32,
+) -> Result<()> {
+    if triangles.is_empty() {
+        bail!("empty merged LOD");
+    }
+    let mut bounds = Bounds::empty();
+    let mut uv_min = [f32::INFINITY; 2];
+    let mut uv_max = [f32::NEG_INFINITY; 2];
+    for tri in triangles {
+        for v in tri {
+            bounds.include(v.position);
+            for a in 0..2 {
+                uv_min[a] = uv_min[a].min(v.uv[a]);
+                uv_max[a] = uv_max[a].max(v.uv[a]);
+            }
+        }
+    }
+    let ps = std::array::from_fn(|a| (bounds.max[a] - bounds.min[a]) / 65535.0);
+    let us = std::array::from_fn(|a| (uv_max[a] - uv_min[a]) / 65535.0);
+    let fv = u32::try_from(out.vertices.len())?;
+    let fi = u32::try_from(out.indices.len())?;
+    for tri in triangles {
+        for v in tri {
+            out.indices.push(out.vertices.len() as u32);
+            let tangent = orthogonal_tangent([1.0, 0.0, 0.0, 1.0], v.normal);
+            out.vertices.push(GeometryVertex {
+                packed: PackedVertex {
+                    position: std::array::from_fn(|a| {
+                        quantize(v.position[a], bounds.min[a], ps[a])
+                    }),
+                    normal_oct: oct_encode(v.normal),
+                    tangent_oct: oct_encode([tangent[0], tangent[1], tangent[2]]),
+                    uv: std::array::from_fn(|a| quantize(v.uv[a], uv_min[a], us[a])),
+                    wind_radial: 0,
+                    wind_height: 0,
+                },
+                material_id: v.material,
+            });
+        }
+    }
+    out.lods.push(GeometryLod {
+        source_lod,
+        level,
+        first_vertex: fv,
+        vertex_count: out.vertices.len() as u32 - fv,
+        first_index: fi,
+        index_count: out.indices.len() as u32 - fi,
+        geometric_error: error,
+        coverage_scale: 1.0,
+        position_min: bounds.min,
+        position_scale: ps,
+        uv_min,
+        uv_scale: us,
+        bounding_sphere: bounds_sphere(bounds),
+    });
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bytemuck::Zeroable;
+
+    #[test]
+    fn geometric_error_uses_nearest_retained_surface_across_sort_partitions() {
+        let vertex = |p| Vertex {
+            position: p,
+            normal: [0.0, 0.0, 1.0],
+            uv: [0.0; 2],
+            material: 0,
+        };
+        let a = [
+            vertex([0.0, 0.0, 0.0]),
+            vertex([0.1, 0.0, 0.0]),
+            vertex([0.0, 0.1, 0.0]),
+        ];
+        let b = a.map(|mut v| {
+            v.position[0] += 100.0;
+            v
+        });
+        assert!(nearest_error(&[a, b], &[b, a]) < 0.1);
+    }
+
+    #[test]
+    fn streamed_instances_produce_bounded_single_mesh_lods() {
+        let mut data = AssetWriteData {
+            bounds_min: [0.0; 3],
+            bounds_max: [65.0, 65.0, 1.0],
+            ..Default::default()
+        };
+        data.vertices = vec![PackedVertex::zeroed(); 3];
+        data.vertices[1].position = [u16::MAX, 0, 0];
+        data.vertices[2].position = [0, u16::MAX, 0];
+        data.indices = vec![0, 1, 2];
+        data.materials = vec![MaterialRecord {
+            flags: MATERIAL_LEAF,
+            ..MaterialRecord::zeroed()
+        }];
+        data.meshes = vec![MeshRecord {
+            vertex_count: 3,
+            index_count: 3,
+            lod_count: 1,
+            prototype_id: 0,
+            position_scale: [1.0 / 65535.0; 3],
+            ..MeshRecord::zeroed()
+        }];
+        data.lods = vec![LodRecord {
+            index_count: 3,
+            triangle_count: 1,
+            ..LodRecord::zeroed()
+        }];
+        data.meshes.push(MeshRecord {
+            first_lod: 1,
+            prototype_id: NO_PROTOTYPE,
+            ..data.meshes[0]
+        });
+        data.lods.push(data.lods[0]);
+        for i in 0..4096 {
+            let mut transform = [0.0; 16];
+            for a in 0..4 {
+                transform[a * 5] = 1.0;
+            }
+            transform[12] = (i % 64) as f32;
+            transform[13] = (i / 64) as f32;
+            data.instances.push(InstanceRecord {
+                prototype_id: 0,
+                flags: 0,
+                transform,
+            });
+        }
+        let directory =
+            std::env::temp_dir().join(format!("forest-whole-test-{}", std::process::id()));
+        fs::create_dir_all(&directory).unwrap();
+        let geometry = build(&data, &directory).unwrap();
+        assert_eq!(geometry.whole_lod_count, 4);
+        for (lod, target) in geometry.lods.iter().zip([60000, 20000, 6000, 2000]) {
+            assert_eq!(lod.source_lod, NO_SOURCE_LOD);
+            assert!(lod.index_count / 3 <= target);
+            assert!(lod.geometric_error.is_finite());
+            let ids = &geometry.indices
+                [lod.first_index as usize..(lod.first_index + lod.index_count) as usize];
+            assert!(
+                ids.iter()
+                    .all(|i| *i >= lod.first_vertex && *i < lod.first_vertex + lod.vertex_count)
+            );
+            let root = &geometry.vertices[lod.first_vertex as usize..lod.first_vertex as usize + 3];
+            for (vertex, expected) in
+                root.iter()
+                    .zip([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
+            {
+                for (axis, value) in expected.iter().enumerate() {
+                    let actual = lod.position_min[axis]
+                        + f32::from(vertex.packed.position[axis]) * lod.position_scale[axis];
+                    assert!((actual - value).abs() < 0.002);
+                }
+            }
+        }
+        assert!(
+            geometry
+                .lods
+                .windows(2)
+                .all(|p| p[0].geometric_error <= p[1].geometric_error)
+        );
+        assert_eq!(data.instances.len(), 4096); // near geometry stays instanced
+        fs::remove_dir_all(directory).unwrap();
+    }
+}
