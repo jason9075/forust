@@ -75,6 +75,7 @@ pub struct CullViewGpu {
     pub shadow_understory_distance: f32,
     pub work: [u32; 4],
     pub region: [u32; 4],
+    pub representations: [f32; 4],
 }
 
 #[repr(C)]

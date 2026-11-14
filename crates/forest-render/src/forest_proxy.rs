@@ -7,6 +7,10 @@ use forest_terrain::TerrainParams;
 use sha2::{Digest, Sha256};
 use std::path::Path;
 use wgpu::util::DeviceExt;
+pub(crate) const GEOMETRY_FADE_START: f32 = 240.0;
+pub(crate) const GEOMETRY_FADE_END: f32 = 360.0;
+pub(crate) const PROXY_FADE_START: f32 = 1800.0;
+pub(crate) const PROXY_FADE_END: f32 = 2600.0;
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct Params {
@@ -16,6 +20,7 @@ struct Params {
 pub(crate) struct ForestProxy {
     pub layout: wgpu::BindGroupLayout,
     pub group: wgpu::BindGroup,
+    pub enabled: bool,
 }
 impl ForestProxy {
     pub fn new(gpu: &Gpu) -> Self {
@@ -56,7 +61,11 @@ impl ForestProxy {
                 range: [1.0, 1.0, 1800.0, 2600.0],
             },
         );
-        Self { layout, group }
+        Self {
+            layout,
+            group,
+            enabled: false,
+        }
     }
     fn bind(
         gpu: &Gpu,
@@ -113,6 +122,7 @@ impl ForestProxy {
         })
     }
     pub fn load(&mut self, gpu: &Gpu, path: &Path, params: &TerrainParams) -> Result<()> {
+        self.enabled = false;
         // A failed reload must never retain a proxy for another recipe.
         self.group = Self::bind(
             gpu,
@@ -191,6 +201,7 @@ impl ForestProxy {
                 ],
             },
         );
+        self.enabled = true;
         eprintln!("forest proxy: {} ({} columns)", path.display(), count);
         Ok(())
     }

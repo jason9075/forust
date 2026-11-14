@@ -598,6 +598,7 @@ dependencies = [
  "pollster",
  "rayon",
  "serde",
+ "sha2",
  "toml",
  "wgpu",
 ]

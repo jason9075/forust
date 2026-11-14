@@ -15,6 +15,7 @@ use crate::uniforms::SHADOW_CASCADES;
 
 /// 每個節點每邊的 quad 數。
 pub const GRID_N: u32 = 32;
+pub const PROXY_GRID_N: u32 = 64;
 /// 主地形外鏡像延伸幾圈（每圈一個地形邊長）。
 pub const RINGS: i32 = 4;
 const MAX_LODS: usize = 16;
@@ -557,12 +558,15 @@ pub struct TerrainFeature {
     index_buffer: wgpu::Buffer,
     full_indices: std::ops::Range<u32>,
     quad_indices: std::ops::Range<u32>,
+    proxy_full_indices: std::ops::Range<u32>,
+    proxy_quad_indices: std::ops::Range<u32>,
     node_buffer: wgpu::Buffer,
     bind_group: wgpu::BindGroup,
     floor: crate::forest_floor::ForestFloor,
     proxy: crate::forest_proxy::ForestProxy,
     pipeline: wgpu::RenderPipeline,
     depth_pipeline: wgpu::RenderPipeline,
+    proxy_pipeline: wgpu::RenderPipeline,
     shadow_pipeline: wgpu::RenderPipeline,
     selection: Selection,
     /// 每個 view：(full 起點, full 數量, quad 起點, quad 數量)。
@@ -640,6 +644,12 @@ impl TerrainFeature {
         let full_indices = 0..indices.len() as u32;
         indices.extend(grid_indices(GRID_N, GRID_N / 2));
         let quad_indices = full_indices.end..indices.len() as u32;
+        let proxy_full_start = indices.len() as u32;
+        indices.extend(grid_indices(PROXY_GRID_N, PROXY_GRID_N));
+        let proxy_full_indices = proxy_full_start..indices.len() as u32;
+        let proxy_quad_start = indices.len() as u32;
+        indices.extend(grid_indices(PROXY_GRID_N, PROXY_GRID_N / 2));
+        let proxy_quad_indices = proxy_quad_start..indices.len() as u32;
         let index_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("terrain-indices"),
             contents: bytemuck::cast_slice(&indices),
@@ -790,6 +800,30 @@ impl TerrainFeature {
             multiview_mask: None,
             cache: None,
         });
+        let proxy_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("proxy"),
+            layout: Some(&main_layout),
+            vertex: wgpu::VertexState {
+                module: &module,
+                entry_point: Some("vs_proxy"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            primitive: wgpu::PrimitiveState {
+                cull_mode: Some(wgpu::Face::Back),
+                ..Default::default()
+            },
+            depth_stencil: Some(shared.opaque_depth_state()),
+            multisample: Default::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &module,
+                entry_point: Some("fs_proxy"),
+                compilation_options: Default::default(),
+                targets: &crate::frame::OPAQUE_TARGETS,
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
         let depth_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("terrain:depth"),
             layout: Some(&main_layout),
@@ -846,12 +880,15 @@ impl TerrainFeature {
             index_buffer,
             full_indices,
             quad_indices,
+            proxy_full_indices,
+            proxy_quad_indices,
             node_buffer,
             bind_group,
             floor,
             proxy,
             pipeline,
             depth_pipeline,
+            proxy_pipeline,
             shadow_pipeline,
             selection: Selection::default(),
             view_ranges: [[0; 4]; VIEWS],
@@ -867,7 +904,41 @@ impl TerrainFeature {
         self.view_ranges[0][1] + self.view_ranges[0][3]
     }
 
+    pub fn proxy_enabled(&self) -> bool {
+        self.proxy.enabled
+    }
+    pub fn proxy(&self, ctx: &mut FrameCtx) {
+        if !self.proxy.enabled {
+            return;
+        }
+        let shared = ctx.shared;
+        let mut pass = ctx.begin_opaque("proxy");
+        pass.set_pipeline(&self.proxy_pipeline);
+        pass.set_bind_group(0, &shared.frame_bind_group, &[]);
+        pass.set_bind_group(2, &self.floor.group, &[]);
+        pass.set_bind_group(3, &self.proxy.group, &[]);
+        self.draw_ranges(
+            &mut pass,
+            0,
+            self.proxy_full_indices.clone(),
+            self.proxy_quad_indices.clone(),
+        );
+    }
     fn draw(&self, pass: &mut wgpu::RenderPass<'_>, view: usize) {
+        self.draw_ranges(
+            pass,
+            view,
+            self.full_indices.clone(),
+            self.quad_indices.clone(),
+        );
+    }
+    fn draw_ranges(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        view: usize,
+        full: std::ops::Range<u32>,
+        quad: std::ops::Range<u32>,
+    ) {
         let [fs, fc, qs, qc] = self.view_ranges[view];
         if fc + qc == 0 {
             return;
@@ -875,10 +946,10 @@ impl TerrainFeature {
         pass.set_bind_group(1, &self.bind_group, &[]);
         pass.set_index_buffer(self.index_buffer.slice(..), wgpu::IndexFormat::Uint16);
         if fc > 0 {
-            pass.draw_indexed(self.full_indices.clone(), 0, fs..fs + fc);
+            pass.draw_indexed(full, 0, fs..fs + fc);
         }
         if qc > 0 {
-            pass.draw_indexed(self.quad_indices.clone(), 0, qs..qs + qc);
+            pass.draw_indexed(quad, 0, qs..qs + qc);
         }
     }
 }
@@ -902,7 +973,7 @@ impl RenderFeature for TerrainFeature {
         let node_bytes = size_of::<TerrainNodeGpu>() as u64;
         for v in 0..VIEWS {
             let planes = if v == 0 {
-                ctx.view.frustum
+                ctx.view.frustum.map(|mut plane| { if self.proxy.enabled { plane.w+=24.0; } plane })
             } else {
                 ctx.view.cascades[v - 1].planes
             };

@@ -36,11 +36,13 @@ struct VsOut {
     @location(6) crown: vec2<f32>,   // x 相對高度，y 相對樹冠半徑
     @location(7) @interpolate(flat) layer: u32,
     @location(8) world_prev: vec3<f32>,
+    @location(9) @interpolate(flat) voxel_supported:u32,
 };
 
 struct Posed {
     world: vec3<f32>,
     world_prev: vec3<f32>,
+    voxel_supported:u32,
     normal: vec3<f32>,
     tangent: vec4<f32>,
     crown: vec2<f32>,
@@ -102,7 +104,7 @@ fn pose(vid: u32, iid: u32, draw:u32) -> Posed {
         scale *= clamp((1.0 - smoothstep(dp.fade.x, dp.fade.y, dist) - inst.rank) * 12.0, 0.0, 1.0);
     } else if a.layer == LAYER_GROUND {
         scale *= clamp((1.0 - smoothstep(dp.fade.z, dp.fade.w, dist) - inst.rank) * 12.0, 0.0, 1.0);
-    } else if dp.wind.w>0.0 {
+    } else if dp.wind.w>0.0 && frame.canopy.w<=frame.canopy.z {
         scale *= clamp((1.0-smoothstep(dp.wind.w*0.8,dp.wind.w,dist)-inst.rank)*12.0,0.0,1.0);
     }
 
@@ -121,6 +123,7 @@ fn pose(vid: u32, iid: u32, draw:u32) -> Posed {
     o.material = v.misc & 0xfffu;
     o.tint = inst.tint;
     o.layer = a.layer;
+    o.voxel_supported=select(0u,1u,a.voxel_bucket!=INVALID);
     o.uv = vec2<f32>(v.u, v.v);
     return o;
 }
@@ -139,6 +142,7 @@ fn vs_main(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32, @
     o.crown = p.crown;
     o.layer = p.layer;
     o.world_prev = p.world_prev;
+    o.voxel_supported=p.voxel_supported;
     return o;
 }
 
@@ -205,6 +209,12 @@ struct GOut {
 };
 
 fn shade(in: VsOut, front: bool, masked: bool) -> GOut {
+    if in.layer==LAYER_TREE {
+        let dist=distance(frame.camera_pos.xyz,in.world);
+        let noise=representation_noise(in.pos.xy);
+        if in.voxel_supported!=0u && noise<smoothstep(frame.canopy.x,frame.canopy.y,dist) { discard; }
+        if noise<proxy_weight(dist) { discard; }
+    }
     let dx = dpdx(in.uv);
     let dy = dpdy(in.uv);
     let mat = materials[in.material];

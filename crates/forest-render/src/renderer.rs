@@ -214,6 +214,7 @@ impl Renderer {
         {
             eprintln!("forest proxy fallback: {error}");
         }
+        self.shared.proxy_enabled = self.terrain_feature.proxy_enabled();
     }
 
     /// 載入植被並加進幀流程（在地形之後）。
@@ -313,6 +314,20 @@ impl Renderer {
                     v.camera.proj(w as f32 / h as f32) * v.view
                 })
                 .to_cols_array_2d(),
+            canopy: [
+                crate::forest_proxy::GEOMETRY_FADE_START,
+                crate::forest_proxy::GEOMETRY_FADE_END,
+                if self.shared.proxy_enabled {
+                    crate::forest_proxy::PROXY_FADE_START
+                } else {
+                    0.0
+                },
+                if self.shared.proxy_enabled {
+                    crate::forest_proxy::PROXY_FADE_END
+                } else {
+                    0.0
+                },
+            ],
             clouds: [f32::from(s.clouds), 2500.0, 1.0 / 1600.0, 0.0],
             taa: [
                 jitter[0],
@@ -444,6 +459,7 @@ impl Renderer {
             if !ctx.opaque_cleared {
                 drop(ctx.begin_opaque("opaque:clear"));
             }
+            self.terrain_feature.proxy(&mut ctx);
             self.gi
                 .record(&mut ctx, self.settings.screen_space_gi, cut, jitter);
             self.atmosphere.composite(&mut ctx);

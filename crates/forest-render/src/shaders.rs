@@ -10,6 +10,7 @@ pub const FRAME_PRELUDE: &str = concat!(
     include_str!("shaders/atmosphere_common.wgsl"),
     include_str!("shaders/frame_bindings.wgsl"),
     include_str!("shaders/clouds.wgsl"),
+    include_str!("shaders/canopy_common.wgsl"),
 );
 
 pub fn atmosphere_luts() -> String {
@@ -30,7 +31,16 @@ pub fn sky() -> String {
 }
 
 pub fn terrain() -> String {
-    [FRAME_PRELUDE, include_str!("shaders/terrain.wgsl")].concat()
+    [
+        FRAME_PRELUDE,
+        &format!(
+            "const PROXY_GRID_N:u32={}u;\n",
+            crate::terrain::PROXY_GRID_N
+        ),
+        include_str!("shaders/terrain.wgsl"),
+        include_str!("shaders/proxy.wgsl"),
+    ]
+    .concat()
 }
 
 /// 植被共用型別（無 binding）。
@@ -82,6 +92,15 @@ pub fn gi() -> String {
 
 pub fn exposure() -> String {
     include_str!("shaders/exposure.wgsl").to_owned()
+}
+
+pub fn voxel_resolve() -> String {
+    [
+        COMMON_TYPES,
+        include_str!("shaders/canopy_common.wgsl"),
+        include_str!("shaders/voxel_resolve.wgsl"),
+    ]
+    .concat()
 }
 
 pub fn taa() -> String {
@@ -146,7 +165,7 @@ mod tests {
         validate("tonemap", &super::tonemap());
         validate("exposure", &super::exposure());
         validate("taa", &super::taa());
-        validate("voxel_resolve", include_str!("shaders/voxel_resolve.wgsl"));
+        validate("voxel_resolve", &super::voxel_resolve());
         validate("gi", &super::gi());
         validate("veg_scatter", &super::veg_scatter());
         validate("veg_cull", &super::veg_cull());

@@ -16,7 +16,7 @@ struct DrawArgs {
 @group(0) @binding(4) var<storage, read_write> counts: array<atomic<u32>>;
 @group(0) @binding(5) var<storage, read_write> offsets: array<u32>;
 // 每個實例本 pass 的 (bucket, slot)。
-@group(0) @binding(6) var<storage, read_write> picks: array<vec2<u32>>;
+@group(0) @binding(6) var<storage, read_write> picks: array<vec4<u32>>;
 // 每 pass 的可見清單（長度 instance_count）。
 @group(0) @binding(7) var<storage, read_write> visible: array<u32>;
 // 每 pass 2 * bucket_count 個命令：[不透明..., alpha-test...]。
@@ -100,7 +100,7 @@ fn work_slot(local:u32)->u32 {
 fn classify(@builtin(global_invocation_id) id: vec3<u32>) {
     if id.x>=view.work.x { return; }
     let i=work_slot(id.x);
-    picks[i] = vec2<u32>(INVALID, 0u);
+    picks[i] = vec4<u32>(INVALID, 0u, INVALID, 0u);
     let inst = instances[i];
     if inst.asset == INVALID {
         return;
@@ -130,7 +130,7 @@ fn classify(@builtin(global_invocation_id) id: vec3<u32>) {
         }
     } else if dist > view.fade.z {
         return;
-    } else if inst.rank>=1.0-smoothstep(view.fade.z*0.8,view.fade.z,dist) {
+    } else if view.representations.w<=view.representations.z && inst.rank>=1.0-smoothstep(view.fade.z*0.8,view.fade.z,dist) {
         return;
     }
 
@@ -170,13 +170,20 @@ fn classify(@builtin(global_invocation_id) id: vec3<u32>) {
     // Shadow maps use the whole-tree silhouette, never internal twig copies.
     if view.mode==0u && a.flags>0u { lod=max(lod,a.flags); }
     var b = a.bucket_base + lod;
-    // First tracer uses a stable per-tree transition rank. It remains opt-in
-    // until screen-door crossfades and voxel colour/coverage are validated.
-    if view.mode != 0u && a.voxel_bucket != INVALID && dist > mix(240.0, 360.0, inst.rank) {
-        b = a.voxel_bucket + min(u32(max(dist-view.voxel_origin,0.0)/view.voxel_step),3u);
+    var second=INVALID;
+    if view.mode != 0u && a.voxel_bucket != INVALID {
+        let volume=a.voxel_bucket+min(u32(max(dist-view.voxel_origin,0.0)/view.voxel_step),3u);
+        let far_distance=distance(view.camera.xyz,center)+radius;
+        if dist>=view.representations.y { b=volume; }
+        else if far_distance>view.representations.x { second=volume; }
     }
-    let slot = atomicAdd(&counts[view.pass_index * view.bucket_count + b], 1u);
-    picks[i] = vec2<u32>(b, slot);
+    let slot=atomicAdd(&counts[view.pass_index*view.bucket_count+b],1u);
+    var pick=vec4<u32>(b,slot,INVALID,0u);
+    if second!=INVALID {
+        pick.z=second;pick.w=atomicAdd(&counts[view.pass_index*view.bucket_count+second],1u);
+    }
+    picks[i]=pick;
+
 }
 
 // 單一 workgroup：bucket 前綴和 + 產生命令。
@@ -190,7 +197,7 @@ fn build(@builtin(local_invocation_index) lid: u32) {
     }
     workgroupBarrier();
     if lid == 0u {
-        var acc = view.pass_index * view.instance_count;
+        var acc = view.pass_index * view.instance_count * 2u;
         for (var b = 0u; b < view.bucket_count; b++) {
             offsets[base + b] = acc;
             acc += wg_counts[b];
@@ -240,10 +247,7 @@ fn build(@builtin(local_invocation_index) lid: u32) {
 fn compact(@builtin(global_invocation_id) id: vec3<u32>) {
     if id.x>=view.work.x { return; }
     let i=work_slot(id.x);
-    let p = picks[i];
-    if p.x == INVALID {
-        return;
-    }
-    visible[offsets[view.pass_index * view.bucket_count + p.x] + p.y] = i;
+    let p=picks[i];
+    if p.x!=INVALID { visible[offsets[view.pass_index*view.bucket_count+p.x]+p.y]=i; }
+    if p.z!=INVALID { visible[offsets[view.pass_index*view.bucket_count+p.z]+p.w]=i; }
 }
-

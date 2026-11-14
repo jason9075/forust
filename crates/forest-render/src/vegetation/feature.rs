@@ -69,7 +69,7 @@ impl Default for VegetationSettings {
             understory_fade: (55.0, 110.0),
             understory_shadow_distance: 35.0,
             ground_fade: (22.0, 46.0),
-            tree_max_distance: 2500.0,
+            tree_max_distance: 2600.0,
             shadow_cascades: 2,
             wind: [0.8, 0.6, 1.0],
             seed: 1,
@@ -410,11 +410,11 @@ impl VegetationFeature {
             n * size_of::<VegInstanceGpu>() as u64,
             wgpu::BufferUsages::empty(),
         );
-        let picks = storage(device, "veg-picks", n * 8, wgpu::BufferUsages::empty());
+        let picks = storage(device, "veg-picks", n * 16, wgpu::BufferUsages::empty());
         let visible = storage(
             device,
             "veg-visible",
-            n * 4 * PASSES as u64,
+            n * 8 * PASSES as u64,
             wgpu::BufferUsages::empty(),
         );
         let vis_bits = storage(device, "veg-vis-bits", n * 4, wgpu::BufferUsages::empty());
@@ -1173,6 +1173,20 @@ impl VegetationFeature {
             shadow_understory_distance: s.understory_shadow_distance,
             work,
             region,
+            representations: [
+                crate::forest_proxy::GEOMETRY_FADE_START,
+                crate::forest_proxy::GEOMETRY_FADE_END,
+                if ctx.shared.proxy_enabled {
+                    crate::forest_proxy::PROXY_FADE_START
+                } else {
+                    0.0
+                },
+                if ctx.shared.proxy_enabled {
+                    crate::forest_proxy::PROXY_FADE_END
+                } else {
+                    0.0
+                },
+            ],
         }
     }
 

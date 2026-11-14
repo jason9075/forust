@@ -7,6 +7,7 @@ pub(super) struct VoxelPass {
     targets: Targets,
     pipeline: wgpu::RenderPipeline,
     group: wgpu::BindGroup,
+    frame_buffer: wgpu::Buffer,
     pub hiz_layout: wgpu::BindGroupLayout,
     pub hiz_group: wgpu::BindGroup,
 }
@@ -19,7 +20,7 @@ impl VoxelPass {
         let module = crate::shaders::module(
             &gpu.device,
             "voxel-resolve",
-            include_str!("../shaders/voxel_resolve.wgsl"),
+            &crate::shaders::voxel_resolve(),
         );
         let pipeline = gpu
             .device
@@ -44,7 +45,7 @@ impl VoxelPass {
                 multiview_mask: None,
                 cache: None,
             });
-        let group = Self::group(&gpu.device, &pipeline, &half);
+        let group = Self::group(&gpu.device, &pipeline, &half, &shared.frame_buffer);
         let hiz_layout = gpu
             .device
             .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -65,13 +66,19 @@ impl VoxelPass {
             targets: half,
             pipeline,
             group,
+            frame_buffer: shared.frame_buffer.clone(),
             hiz_layout,
             hiz_group,
         }
     }
-    fn group(d: &wgpu::Device, pipeline: &wgpu::RenderPipeline, t: &Targets) -> wgpu::BindGroup {
+    fn group(
+        d: &wgpu::Device,
+        pipeline: &wgpu::RenderPipeline,
+        t: &Targets,
+        frame: &wgpu::Buffer,
+    ) -> wgpu::BindGroup {
         let views = [&t.depth_view, &t.hdr_view, &t.albedo_view, &t.normal_view];
-        let entries: Vec<_> = views
+        let mut entries: Vec<_> = views
             .iter()
             .enumerate()
             .map(|(i, v)| wgpu::BindGroupEntry {
@@ -79,6 +86,10 @@ impl VoxelPass {
                 resource: wgpu::BindingResource::TextureView(v),
             })
             .collect();
+        entries.push(wgpu::BindGroupEntry {
+            binding: 4,
+            resource: frame.as_entire_binding(),
+        });
         d.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("voxel-resolve"),
             layout: &pipeline.get_bind_group_layout(0),
@@ -104,7 +115,12 @@ impl VoxelPass {
             &gpu.device,
             (targets.size.0.div_ceil(2), targets.size.1.div_ceil(2)),
         );
-        self.group = Self::group(&gpu.device, &self.pipeline, &self.targets);
+        self.group = Self::group(
+            &gpu.device,
+            &self.pipeline,
+            &self.targets,
+            &self.frame_buffer,
+        );
         self.hiz_group = Self::hiz_group(&gpu.device, &self.hiz_layout, hiz);
     }
     pub fn begin<'a>(&'a self, ctx: &'a mut FrameCtx, label: &str) -> wgpu::RenderPass<'a> {

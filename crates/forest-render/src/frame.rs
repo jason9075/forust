@@ -145,6 +145,7 @@ pub struct Shared {
     pub shadow_buffer: wgpu::Buffer,
     pub sky_buffer: wgpu::Buffer,
     pub cloud_view: wgpu::TextureView,
+    pub proxy_enabled: bool,
     cascade_buffers: Vec<wgpu::Buffer>,
     /// 不透明 / 後製 pass 的 `@group(0)`（見 `shaders/frame_bindings.wgsl`）。
     pub frame_layout: wgpu::BindGroupLayout,
@@ -397,6 +398,7 @@ impl Shared {
             shadow_buffer,
             sky_buffer,
             cloud_view,
+            proxy_enabled: false,
             cascade_buffers,
             frame_layout,
             frame_bind_group,

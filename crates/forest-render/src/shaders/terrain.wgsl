@@ -28,31 +28,12 @@ struct FloorParams { factor: vec4<f32>, controls: vec4<f32>, }
 @group(2) @binding(3) var litter_orm: texture_2d<f32>;
 @group(2) @binding(4) var litter_sampler: sampler;
 
-struct ProxyParams { grid:vec4<f32>, range:vec4<f32>, }
-@group(3) @binding(0) var<uniform> proxy_params:ProxyParams;
-@group(3) @binding(1) var proxy_surface:texture_2d<f32>;
-fn proxy_at(xy:vec2<f32>)->vec4<f32> {
-    if proxy_params.grid.w<0.5 { return vec4<f32>(0.0); }
-    let period=proxy_params.range.xy;
-    let mirrored=(1.0-abs(fract((xy-proxy_params.grid.xy)/period*0.5)*2.0-1.0))*period;
-    let size=vec2<i32>(textureDimensions(proxy_surface));
-    let p=clamp(mirrored/proxy_params.grid.z-0.5,vec2<f32>(0.0),vec2<f32>(size-1));
-    let b=vec2<i32>(floor(p));let f=fract(p);
-    let a=textureLoad(proxy_surface,b,0);let c=textureLoad(proxy_surface,min(b+vec2<i32>(1,0),size-1),0);
-    let d=textureLoad(proxy_surface,min(b+vec2<i32>(0,1),size-1),0);let e=textureLoad(proxy_surface,min(b+vec2<i32>(1,1),size-1),0);
-    return mix(mix(a,c,f.x),mix(d,e,f.x),f.y);
-}
-
 fn terrain_uv(xy: vec2<f32>) -> vec2<f32> {
     return (xy / tp.grid.w + 0.5) / tp.grid.z;
 }
 
 fn height_at(xy: vec2<f32>, lod: f32) -> f32 {
-    let ground=textureSampleLevel(height_tex, height_sampler, terrain_uv(xy), lod).r;
-    let proxy=proxy_at(xy);
-    let range=distance(frame.camera_pos.xyz,vec3<f32>(xy,ground));
-    let cover=smoothstep(0.15,0.6,proxy.w)*smoothstep(proxy_params.range.z,proxy_params.range.w,range);
-    return mix(ground,max(ground,proxy.x),cover);
+    return textureSampleLevel(height_tex,height_sampler,terrain_uv(xy),lod).r;
 }
 
 struct TerrainVertex {
@@ -60,11 +41,10 @@ struct TerrainVertex {
     morph: f32,
 };
 
-fn terrain_vertex(vid: u32, inst: u32) -> TerrainVertex {
+fn terrain_vertex_grid(vid: u32, inst: u32, n:u32) -> TerrainVertex {
     let node = nodes[inst];
-    let n = u32(tp.grid.x);
     let g = vec2<f32>(f32(vid % (n + 1u)), f32(vid / (n + 1u)));
-    let spacing = node.size * tp.grid.y;
+    let spacing = node.size / f32(n);
     let lod = f32(node.lod);
     let xy0 = node.origin + g * spacing;
     let m = tp.morph[node.lod];
@@ -87,7 +67,7 @@ struct VsOut {
 
 @vertex
 fn vs_main(@builtin(vertex_index) vid: u32, @builtin(instance_index) inst: u32) -> VsOut {
-    let v = terrain_vertex(vid, inst);
+    let v = terrain_vertex_grid(vid, inst, u32(tp.grid.x));
     var o: VsOut;
     o.pos = frame.view_proj * vec4<f32>(v.world, 1.0);
     o.world = v.world;
@@ -96,7 +76,7 @@ fn vs_main(@builtin(vertex_index) vid: u32, @builtin(instance_index) inst: u32) 
 
 @vertex
 fn vs_shadow(@builtin(vertex_index) vid: u32, @builtin(instance_index) inst: u32) -> @builtin(position) vec4<f32> {
-    let v = terrain_vertex(vid, inst);
+    let v = terrain_vertex_grid(vid, inst, u32(tp.grid.x));
     return shadow.view_proj[cascade.index] * vec4<f32>(v.world, 1.0);
 }
 
@@ -281,3 +261,4 @@ fn fs_main(in: VsOut) -> GOut {
     o.normal = vec4<f32>(encode_normal(n), motion_vector(in.world, in.world));
     return o;
 }
+
