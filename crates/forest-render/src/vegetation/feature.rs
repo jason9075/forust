@@ -61,7 +61,7 @@ impl Default for VegetationSettings {
             manifest: PathBuf::from("assets/forest.toml"),
             baked_dir: super::library::default_baked_dir(),
             hiz: true,
-            voxels: true,
+            voxels: false,
             shadow_tile_culling: true,
             main_tile_culling: true,
             lod_budget_px: 96.0,
