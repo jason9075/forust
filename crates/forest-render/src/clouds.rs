@@ -1,61 +1,241 @@
-//! Low-resolution directional integration of clouds, independent of the main
-//! screen resolution. Surface shadows sample the same moving density field.
-use crate::{
-    frame::{FrameCtx, Shared},
-    gpu::Gpu,
-    shaders,
-};
-pub(crate) struct Clouds {
-    pipeline: wgpu::ComputePipeline,
-    frame: wgpu::BindGroup,
-    output: wgpu::BindGroup,
+//! 積雲的靜態場：一張可平鋪的貼圖，天空的逐像素 ray march 與地面雲影取樣同一份資料。
+//!
+//! - R：雲頂高度場（相對雲底的比例 0..1；0 = 無雲）。雲底是平的，雲頂是一團團鼓起的圓頂。
+//! - G：花椰菜狀的細節（反相 Worley fbm），侵蝕雲的側面與邊緣。
+//! - B：較細的絮狀細節。
+//! - A：保留（255）。
+//!
+//! 貼圖在世界中的週期是 [`FIELD_TILE_M`]；G / B 以較小的週期重複取樣。
+
+use rayon::prelude::*;
+
+/// 高度場貼圖邊長（texel）。
+pub const FIELD_SIZE: u32 = 1024;
+/// 高度場在世界中的平鋪週期（公尺）。與 `shaders/clouds.wgsl` 的 `CLOUD_TILE` 相同（有測試比對）。
+#[cfg_attr(not(test), allow(dead_code))]
+pub const FIELD_TILE_M: f32 = 32_000.0;
+/// 有雲的面積比例（高度場 > 0）。
+pub const COVERAGE: f32 = 0.33;
+
+fn hash(x: i32, y: i32, seed: u32) -> u32 {
+    let mut h = (x as u32)
+        .wrapping_mul(374_761_393)
+        .wrapping_add((y as u32).wrapping_mul(668_265_263))
+        .wrapping_add(seed.wrapping_mul(2_246_822_519));
+    h = (h ^ (h >> 13)).wrapping_mul(1_274_126_177);
+    h ^ (h >> 16)
 }
-impl Clouds {
-    pub fn new(gpu: &Gpu, shared: &Shared) -> Self {
-        let module = shaders::module(&gpu.device, "cloud-sky", &shaders::cloud_sky());
-        let pipeline = gpu
-            .device
-            .create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-                label: Some("clouds"),
-                layout: None,
-                module: &module,
-                entry_point: Some("generate"),
-                compilation_options: Default::default(),
-                cache: None,
-            });
-        let frame = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("cloud-frame"),
-            layout: &pipeline.get_bind_group_layout(0),
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: shared.frame_buffer.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 4,
-                    resource: shared.sky_buffer.as_entire_binding(),
-                },
-            ],
-        });
-        let output = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("cloud-output"),
-            layout: &pipeline.get_bind_group_layout(1),
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: wgpu::BindingResource::TextureView(&shared.cloud_view),
-            }],
-        });
-        Self {
-            pipeline,
-            frame,
-            output,
+
+fn hash01(x: i32, y: i32, seed: u32) -> f32 {
+    (hash(x, y, seed) & 0x00ff_ffff) as f32 / 16_777_216.0
+}
+
+/// 週期為 `period` 個 cell 的梯度噪聲，約 -1..1。
+fn perlin(x: f32, y: f32, period: i32, seed: u32) -> f32 {
+    let (xi, yi) = (x.floor() as i32, y.floor() as i32);
+    let (fx, fy) = (x - xi as f32, y - yi as f32);
+    let grad = |cx: i32, cy: i32, dx: f32, dy: f32| {
+        let a = hash01(cx.rem_euclid(period), cy.rem_euclid(period), seed) * std::f32::consts::TAU;
+        (a.cos() * dx + a.sin() * dy) * std::f32::consts::SQRT_2
+    };
+    let fade = |t: f32| t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
+    let (u, v) = (fade(fx), fade(fy));
+    let a = grad(xi, yi, fx, fy);
+    let b = grad(xi + 1, yi, fx - 1.0, fy);
+    let c = grad(xi, yi + 1, fx, fy - 1.0);
+    let d = grad(xi + 1, yi + 1, fx - 1.0, fy - 1.0);
+    (a + (b - a) * u) + ((c + (d - c) * u) - (a + (b - a) * u)) * v
+}
+
+/// 週期為 `period` 個 cell 的 Worley 噪聲：到最近特徵點距離的平方，0..1。
+fn worley(x: f32, y: f32, period: i32, seed: u32) -> f32 {
+    let (xi, yi) = (x.floor() as i32, y.floor() as i32);
+    let mut best = f32::MAX;
+    for oy in -1..=1 {
+        for ox in -1..=1 {
+            let (cx, cy) = (xi + ox, yi + oy);
+            let (wx, wy) = (cx.rem_euclid(period), cy.rem_euclid(period));
+            let px = cx as f32 + hash01(wx, wy, seed);
+            let py = cy as f32 + hash01(wx, wy, seed ^ 0x9e37_79b9);
+            best = best.min((px - x).powi(2) + (py - y).powi(2));
         }
     }
-    pub fn record(&self, ctx: &mut FrameCtx) {
-        let mut pass = ctx.begin_compute("clouds");
-        pass.set_pipeline(&self.pipeline);
-        pass.set_bind_group(0, &self.frame, &[]);
-        pass.set_bind_group(1, &self.output, &[]);
-        pass.dispatch_workgroups(512 / 8, 256 / 8, 1);
+    // 1 - d²：特徵點處是圓頂而不是尖錐。回傳「到圓頂的落差」0..1。
+    best.min(1.0)
+}
+
+fn fbm(
+    u: f32,
+    v: f32,
+    base: i32,
+    octaves: u32,
+    seed: u32,
+    f: fn(f32, f32, i32, u32) -> f32,
+) -> f32 {
+    let (mut sum, mut amp, mut norm, mut period) = (0.0, 1.0, 0.0, base);
+    for o in 0..octaves {
+        sum += f(u * period as f32, v * period as f32, period, seed + o * 101) * amp;
+        norm += amp;
+        amp *= 0.5;
+        period *= 2;
+    }
+    sum / norm
+}
+
+/// 直方圖等化成 0..1 的均勻分佈（之後的門檻值就等於覆蓋率）。
+fn equalize(values: &mut [f32]) {
+    let mut order: Vec<u32> = (0..values.len() as u32).collect();
+    order.sort_unstable_by(|&a, &b| values[a as usize].total_cmp(&values[b as usize]));
+    let n = (values.len() - 1).max(1) as f32;
+    for (rank, &i) in order.iter().enumerate() {
+        values[i as usize] = rank as f32 / n;
+    }
+}
+
+/// 產生 `size`² 的 RGBA8 雲場（row-major）。
+pub fn cloud_field(size: u32) -> Vec<[u8; 4]> {
+    let n = size as usize;
+    let coord = |i: usize| ((i % n) as f32 / n as f32, (i / n) as f32 / n as f32);
+    let map = |f: &(dyn Fn(f32, f32) -> f32 + Sync)| -> Vec<f32> {
+        (0..n * n)
+            .into_par_iter()
+            .map(|i| {
+                let (u, v) = coord(i);
+                f(u, v)
+            })
+            .collect()
+    };
+    // 花椰菜團塊：反相 Worley（cell 中心高、邊界低）。
+    let billow = map(&|u, v| 1.0 - fbm(u, v, 24, 3, 11, worley));
+    let mut billow_eq = billow.clone();
+    equalize(&mut billow_eq);
+    // 雲團位置：幾公里的團 + 十幾公里的「天氣」（成群、留出整片藍天）。
+    let mut cover: Vec<f32> = (0..n * n)
+        .into_par_iter()
+        .map(|i| {
+            let (u, v) = coord(i);
+            fbm(u, v, 11, 4, 3, perlin) * 0.62
+                + perlin(u * 3.0, v * 3.0, 3, 29) * 0.30
+                + (billow[i] - 0.5) * 0.35
+        })
+        .collect();
+    equalize(&mut cover);
+    let mut detail = map(&|u, v| 1.0 - fbm(u, v, 6, 4, 47, worley));
+    equalize(&mut detail);
+    let mut wisps = map(&|u, v| fbm(u, v, 12, 4, 71, perlin));
+    equalize(&mut wisps);
+    let thr = 1.0 - COVERAGE;
+    (0..n * n)
+        .map(|i| {
+            let s = ((cover[i] - thr) / (1.0 - thr)).max(0.0);
+            // 圓頂：邊緣陡、頂部平緩（拋物線）；每一團的高度再依 billow 起伏。
+            let dome = 1.0 - (1.0 - s).powf(2.6);
+            let h = dome * (0.45 + 0.55 * billow_eq[i]) * (0.45 + 0.55 * s.sqrt());
+            let q = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+            [q(h), q(detail[i]), q(wisps[i]), 255]
+        })
+        .collect()
+}
+
+/// 2×2 平均的 mip chain（含第 0 級）。
+pub fn mip_chain(base: Vec<[u8; 4]>, size: u32) -> Vec<Vec<[u8; 4]>> {
+    let mut mips = vec![base];
+    let mut n = size as usize;
+    while n > 1 {
+        let m = n / 2;
+        let src = mips.last().unwrap();
+        let mut out = Vec::with_capacity(m * m);
+        for y in 0..m {
+            for x in 0..m {
+                let mut acc = [0u32; 4];
+                for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                    let t = src[(y * 2 + dy) * n + x * 2 + dx];
+                    for k in 0..4 {
+                        acc[k] += t[k] as u32;
+                    }
+                }
+                out.push(acc.map(|v| ((v + 2) / 4) as u8));
+            }
+        }
+        mips.push(out);
+        n = m;
+    }
+    mips
+}
+
+/// 建立並上傳雲場貼圖（`@group(0) @binding(8)`）。
+pub fn create_field_texture(device: &wgpu::Device, queue: &wgpu::Queue) -> wgpu::Texture {
+    let mips = mip_chain(cloud_field(FIELD_SIZE), FIELD_SIZE);
+    let texture = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("cloud-field"),
+        size: wgpu::Extent3d {
+            width: FIELD_SIZE,
+            height: FIELD_SIZE,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: mips.len() as u32,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    });
+    for (level, data) in mips.iter().enumerate() {
+        let w = (FIELD_SIZE >> level).max(1);
+        queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &texture,
+                mip_level: level as u32,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            bytemuck::cast_slice(data),
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(w * 4),
+                rows_per_image: Some(w),
+            },
+            wgpu::Extent3d {
+                width: w,
+                height: w,
+                depth_or_array_layers: 1,
+            },
+        );
+    }
+    texture
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn field_tiles_and_matches_target_coverage() {
+        let n = 128u32;
+        let f = cloud_field(n);
+        let covered = f.iter().filter(|t| t[0] > 0).count() as f32 / f.len() as f32;
+        assert!(
+            (covered - COVERAGE).abs() < 0.03,
+            "覆蓋率 {covered} 應接近 {COVERAGE}"
+        );
+        // 可平鋪：跨過邊界的相鄰 texel 差異與內部相鄰 texel 同量級。
+        let at = |x: u32, y: u32| f[(y * n + x) as usize][1] as f32;
+        let seam: f32 = (0..n).map(|y| (at(0, y) - at(n - 1, y)).abs()).sum::<f32>() / n as f32;
+        let inner: f32 = (0..n).map(|y| (at(60, y) - at(61, y)).abs()).sum::<f32>() / n as f32;
+        assert!(seam < inner * 2.5 + 4.0, "接縫 {seam} vs 內部 {inner}");
+        assert!(f.iter().any(|t| t[0] > 200), "應該有高聳的雲頂");
+    }
+
+    #[test]
+    fn shader_uses_the_same_tile_period() {
+        let expect = format!("const CLOUD_TILE: f32 = {FIELD_TILE_M:.1};");
+        assert!(crate::shaders::FRAME_PRELUDE.contains(&expect), "{expect}");
+    }
+
+    #[test]
+    fn mip_chain_ends_at_one_texel() {
+        let mips = mip_chain(vec![[8, 16, 32, 255]; 16], 4);
+        assert_eq!(mips.len(), 3);
+        assert_eq!(mips[2], vec![[8, 16, 32, 255]]);
     }
 }

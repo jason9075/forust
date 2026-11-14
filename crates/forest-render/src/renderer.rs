@@ -75,7 +75,7 @@ impl Default for RenderSettings {
             taa: true,
             screen_space_gi: true,
             terrain_depth_prepass: true,
-            clouds: false,
+            clouds: true,
             fixed_time_step: None,
             exposure_compensation: 0.0,
             ground_altitude_km: 0.3,
@@ -108,7 +108,6 @@ pub struct Renderer {
     tonemap: Tonemap,
     taa: crate::taa::Taa,
     gi: crate::gi::Gi,
-    clouds: crate::clouds::Clouds,
     terrain_gpu: Arc<TerrainGpu>,
     terrain_feature: TerrainFeature,
     features: Vec<Box<dyn RenderFeature>>,
@@ -138,7 +137,6 @@ impl Renderer {
         let tonemap = Tonemap::new(&gpu, &targets);
         let taa = crate::taa::Taa::new(&gpu, &targets);
         let gi = crate::gi::Gi::new(&gpu, &shared, &targets);
-        let clouds = crate::clouds::Clouds::new(&gpu, &shared);
         let auto_exposure = crate::exposure::AutoExposure::new(&gpu, &targets);
         let maps = TerrainMaps::build(terrain);
         let terrain_gpu = Arc::new(TerrainGpu::new(&gpu, terrain, &maps));
@@ -158,7 +156,6 @@ impl Renderer {
             tonemap,
             taa,
             gi,
-            clouds,
             terrain_gpu,
             terrain_feature,
             features: Vec::new(),
@@ -313,7 +310,7 @@ impl Renderer {
                     v.camera.proj(w as f32 / h as f32) * v.view
                 })
                 .to_cols_array_2d(),
-            clouds: [f32::from(s.clouds), 2500.0, 1.0 / 1600.0, 0.0],
+            clouds: [f32::from(s.clouds), 2900.0, 0.0, 0.0],
             taa: [
                 jitter[0],
                 jitter[1],
@@ -412,9 +409,6 @@ impl Renderer {
                 opaque_cleared: false,
             };
             self.atmosphere.compute(&mut ctx);
-            if self.settings.clouds {
-                self.clouds.record(&mut ctx);
-            }
             self.terrain_feature.prepare(&mut ctx);
             for f in &mut features {
                 f.prepare(&mut ctx);

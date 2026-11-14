@@ -21,7 +21,8 @@ fn meter_main(@builtin(local_invocation_index) lid: u32) {
         // 中央加權，畫面上緣（多半是天空）權重較低。
         let d = (uv - vec2<f32>(0.5, 0.55)) * vec2<f32>(1.6, 2.0);
         let w = exp(-dot(d, d)) * mix(0.35, 1.0, smoothstep(0.0, 0.45, uv.y));
-        sl += w * clamp(log2(max(lum, 1e-6)), -12.0, 6.0);
+        // 高光（雲、天空）只算到比中灰亮約 1.7 stop：亮雲不會把地景壓暗。
+        sl += w * clamp(log2(max(lum, 1e-6)), -12.0, -0.9);
         sw += w;
     }
     acc_l[lid] = sl;
