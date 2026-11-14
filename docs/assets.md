@@ -56,7 +56,7 @@
 - `crops/`、Highway / Shoreline / Bocage 的網格：是特定關卡生成的整塊網格，不是可重複擺放的資產。
 - `textured = false` 的 28 個資產（主要是 vines 與地形）。
 - `DistantTree`（Maridalen，12–16 面）：本質是遠景 billboard，與「不用 impostor」的方向衝突。
-- 熱帶 / 室內植物（各種 Palm、`DragonTree`、`JanetCraigDracaena`、`Taro`、`JungleGinger`、`BirdOfParadise`）：不屬於溫帶森林，除非要做熱帶生態系。
+- 純室內盆栽型植物（`JanetCraigDracaena` 等）。注意：畫面目標是台灣亞熱帶山林（`docs/look-target.md`），所以竹（`Tree_Giant_Bamboo`）、`Taro`（姑婆芋）、`JungleGinger`、蕨類、藤蔓（`vines/`）、棕櫚類都是**適用**的；反而柱狀的黑楊、白樺、冬季無葉的 Hornbeam 不符合林相。
 
 ## 整張場景（benchmark 候選）
 
