@@ -10,6 +10,7 @@ const MAT_WIND: u32 = 32u;
 struct DrawPass {
     fade: vec4<f32>,      // x,y 林下淡出；z,w 地被淡出（公尺）
     wind: vec4<f32>,      // xy 風向，z 強度，w 未用
+    command_base:vec4<u32>,
 };
 
 @group(1) @binding(0) var<storage, read> vertices: array<VegVertex>;
@@ -20,6 +21,8 @@ struct DrawPass {
 @group(1) @binding(5) var textures: binding_array<texture_2d<f32>, TEXTURE_COUNT>;
 @group(1) @binding(6) var tex_sampler: sampler;
 @group(1) @binding(7) var<storage, read> dp: DrawPass;
+@group(1) @binding(8) var<storage,read> draw_info:array<DrawInfo>;
+@group(1) @binding(9) var<storage,read> inner_transforms:array<InnerTransform>;
 
 struct VsOut {
     @builtin(position) pos: vec4<f32>,
@@ -70,13 +73,22 @@ fn wind_pose(p0: vec3<f32>, n: vec3<f32>, hrel: f32, h: f32, layer: u32, inst: V
     return p;
 }
 
-fn pose(vid: u32, iid: u32) -> Posed {
-    let inst = instances[visible[iid]];
-    let a = assets[inst.asset];
+fn pose(vid: u32, iid: u32, draw:u32) -> Posed {
+    let info=draw_info[dp.command_base.x+draw];
     let v = vertices[vid];
-    let p = vec3<f32>(v.px, v.py, v.pz);
-    let n = decode_oct(v.normal);
-    let t = decode_oct(v.tangent);
+    var outer=info.visible_first+iid;
+    var p=vec3<f32>(v.px,v.py,v.pz);
+    var n=decode_oct(v.normal);
+    var t=decode_oct(v.tangent);
+    if info.inner_first!=0u {
+        let inner=inner_transforms[info.inner_first+iid%info.inner_count];
+        outer=info.visible_first+iid/info.inner_count;
+        p=(inner.transform*vec4<f32>(p,1.0)).xyz;
+        n=normalize(mat3x3<f32>(inner.normal[0].xyz,inner.normal[1].xyz,inner.normal[2].xyz)*n);
+        t=normalize((inner.transform*vec4<f32>(t,0.0)).xyz);
+    }
+    let inst = instances[visible[outer]];
+    let a = assets[inst.asset];
     let pos = instance_pos(inst);
     let h = max(a.height, 0.05);
     let hrel = clamp(p.z / h, 0.0, 1.0);
@@ -89,6 +101,8 @@ fn pose(vid: u32, iid: u32) -> Posed {
         scale *= clamp((1.0 - smoothstep(dp.fade.x, dp.fade.y, dist) - inst.rank) * 12.0, 0.0, 1.0);
     } else if a.layer == LAYER_GROUND {
         scale *= clamp((1.0 - smoothstep(dp.fade.z, dp.fade.w, dist) - inst.rank) * 12.0, 0.0, 1.0);
+    } else if dp.wind.w>0.0 {
+        scale *= clamp((1.0-smoothstep(dp.wind.w*0.8,dp.wind.w,dist)-inst.rank)*12.0,0.0,1.0);
     }
 
     let mat = materials[v.misc & 0xfffu];
@@ -111,8 +125,8 @@ fn pose(vid: u32, iid: u32) -> Posed {
 }
 
 @vertex
-fn vs_main(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) -> VsOut {
-    let p = pose(vid, iid);
+fn vs_main(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32, @builtin(draw_index) draw:u32) -> VsOut {
+    let p = pose(vid, iid, draw);
     var o: VsOut;
     o.pos = frame.view_proj * vec4<f32>(p.world, 1.0);
     o.world = p.world;
@@ -134,8 +148,8 @@ struct ShadowOut {
 };
 
 @vertex
-fn vs_shadow(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) -> ShadowOut {
-    let p = pose(vid, iid);
+fn vs_shadow(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32, @builtin(draw_index) draw:u32) -> ShadowOut {
+    let p = pose(vid, iid, draw);
     var o: ShadowOut;
     o.pos = shadow.view_proj[cascade.index] * vec4<f32>(p.world, 1.0);
     o.uv = p.uv;
@@ -191,7 +205,9 @@ fn shade(in: VsOut, front: bool, masked: bool) -> GOut {
     if masked {
         // 抗鋸齒 alpha test（Golus）：以 alpha 的螢幕導數銳化，遠處依賴 baker 的覆蓋率保持 mip。
         let w = max(fwidth(base.a), 1e-4);
-        if (base.a - mat.alpha_cutoff) / w + 0.5 < 0.5 {
+        let noise=fract(sin(dot(in.pos.xy,vec2<f32>(12.9898,78.233))+frame.exposure.w*37.719)*43758.5453);
+        let threshold=mat.alpha_cutoff+select(0.0,(noise-0.5)*w,frame.taa.w>0.5);
+        if base.a < threshold {
             discard;
         }
     }

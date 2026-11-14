@@ -42,14 +42,15 @@ impl CameraPreset {
                 cam.pitch = (-3.0f32).to_radians();
             }
             Self::Mid => {
-                // 從高處約 380 m 外俯視地形中央附近最大的空地：看得到林緣與空地。
-                let target = clearing_spot(t);
+                // 隨地形尺度退到山腰，朝林冠密集區保留山勢與地平線。
+                let target = ground_spot(t);
+                let overlook_distance = (e * 0.18).clamp(380.0, 1800.0);
                 let mut best = (f32::MIN, target);
                 for k in 0..12 {
                     let dir =
                         Vec2::from_angle(k as f32 / 12.0 * std::f32::consts::TAU).rotate(Vec2::X);
-                    let p =
-                        (target + dir * 380.0).clamp(Vec2::splat(0.05 * e), Vec2::splat(0.95 * e));
+                    let p = (target + dir * overlook_distance)
+                        .clamp(Vec2::splat(0.05 * e), Vec2::splat(0.95 * e));
                     if h(p) > best.0 {
                         best = (h(p), p);
                     }
@@ -58,9 +59,11 @@ impl CameraPreset {
                 let peak = (0..=10)
                     .map(|i| h(p.lerp(target, i as f32 / 10.0)))
                     .fold(f32::MIN, f32::max);
-                cam.position = p.extend(peak.max(h(p)) + 55.0);
+                cam.position = p.extend(peak.max(h(p)) + 90.0);
                 cam.look_at(target.extend(h(target)));
-                cam.pitch = cam.pitch.min((-6.0f32).to_radians());
+                cam.pitch = cam
+                    .pitch
+                    .clamp((-18.0f32).to_radians(), (-8.0f32).to_radians());
             }
             Self::Aerial => {
                 let center = Vec2::splat(e * 0.5);
@@ -107,41 +110,6 @@ fn ground_spot(t: &forest_terrain::Terrain) -> Vec2 {
             // 偏好中央：同分時距中心較近者勝。
             let center_pen = p.distance(Vec2::splat(e * 0.5)) / e * 0.5;
             let score = dens / 8.0 + mask(p) - slope * 3.0 - center_pen;
-            if score > best.0 {
-                best = (score, p);
-            }
-        }
-    }
-    best.1
-}
-
-/// 地形中央區域中，周圍空地程度（`clearing_openness`）最高的點。
-fn clearing_spot(t: &forest_terrain::Terrain) -> Vec2 {
-    let e = t.extent_m();
-    let open = |p: Vec2| -> f32 {
-        let s = t.meters_per_texel;
-        let x = ((p.x / s).max(0.0) as u32).min(t.size - 1);
-        let y = ((p.y / s).max(0.0) as u32).min(t.size - 1);
-        t.clearing_openness
-            .get((y * t.size + x) as usize)
-            .copied()
-            .unwrap_or(0.0)
-    };
-    let mut best = (f32::MIN, Vec2::splat(e * 0.5));
-    for iy in 0..=24 {
-        for ix in 0..=24 {
-            let p = Vec2::new(
-                e * 0.25 + ix as f32 * e / 48.0,
-                e * 0.25 + iy as f32 * e / 48.0,
-            );
-            let mut o = open(p);
-            for k in 0..8 {
-                o += open(
-                    p + Vec2::from_angle(k as f32 * std::f32::consts::FRAC_PI_4).rotate(Vec2::X)
-                        * 35.0,
-                );
-            }
-            let score = o / 9.0 - p.distance(Vec2::splat(e * 0.5)) / e * 0.3;
             if score > best.0 {
                 best = (score, p);
             }

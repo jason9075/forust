@@ -11,6 +11,7 @@ pub mod presets;
 pub mod renderer;
 pub mod shaders;
 pub mod shadow;
+mod taa;
 pub mod terrain;
 pub mod timing;
 pub mod tonemap;

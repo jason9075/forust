@@ -500,7 +500,12 @@ impl TerrainLod {
         let [z0, z1] = self.node_height(origin, level);
         let min = Vec3::new(origin.x, origin.y, z0);
         let max = Vec3::new(origin.x + size, origin.y + size, z1);
-        let dist = cam.clamp(min, max).distance(cam);
+        // A planar metric keeps the morph bands independent of steep relief:
+        // height AABBs can otherwise make adjacent levels morph simultaneously.
+        let dist = cam
+            .truncate()
+            .clamp(origin, origin + Vec2::splat(size))
+            .distance(cam.truncate());
         if level < self.top_level && dist > self.ranges[level as usize] {
             return false;
         }
@@ -872,6 +877,8 @@ mod tests {
     fn small_terrain() -> forest_terrain::Terrain {
         forest_terrain::generate(&forest_terrain::TerrainParams {
             size: 256,
+            meters_per_texel: 1.0,
+            relief_m: 220.0,
             ..Default::default()
         })
     }
@@ -1009,6 +1016,8 @@ mod tests {
     fn transitions_are_crack_free() {
         let t = forest_terrain::generate(&forest_terrain::TerrainParams {
             size: 512,
+            meters_per_texel: 1.0,
+            relief_m: 220.0,
             ..Default::default()
         });
         let lod = TerrainLod::new(&t, TerrainSettings::default().lod_ratio);
@@ -1043,7 +1052,7 @@ mod tests {
                     }
                     for i in 0..=16 {
                         let p = lo.lerp(hi, i as f32 / 16.0);
-                        let d = cam.distance(p.extend(t.height_at(p.x, p.y)));
+                        let d = cam.truncate().distance(p);
                         let start_b = morph[b.2 as usize][0];
                         let end_a = morph[a.2 as usize][1];
                         assert!(

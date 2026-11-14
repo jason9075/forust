@@ -26,6 +26,8 @@ struct DrawArgs {
 // 上一幀可見位元（每實例一個 u32）。
 @group(0) @binding(10) var<storage, read_write> vis_bits: array<u32>;
 @group(0) @binding(11) var hiz: texture_2d<f32>;
+@group(0) @binding(12) var<storage,read> parts:array<PartDraw>;
+@group(0) @binding(13) var<storage,read_write> draw_info:array<DrawInfo>;
 
 fn sphere_in_frustum(c: vec3<f32>, r: f32) -> bool {
     for (var i = 0u; i < 6u; i++) {
@@ -104,6 +106,8 @@ fn classify(@builtin(global_invocation_id) id: vec3<u32>) {
     let center = pos + rotate_z(a.sphere.xyz, inst.yaw) * inst.scale;
     let radius = a.sphere.w * inst.scale;
     let dist = max(distance(view.camera.xyz, center) - radius, 0.1);
+    // Full terrain CSMs cover kilometres; individual leaf casters are near-field.
+    if view.mode==0u && dist>view.fade.w { return; }
 
     // 距離稀疏化（林下與地被）：rank 超過淡出比例就不畫；剛好在邊界的在 VS 內縮小消失。
     if a.layer == LAYER_UNDERSTORY {
@@ -117,6 +121,8 @@ fn classify(@builtin(global_invocation_id) id: vec3<u32>) {
             return;
         }
     } else if dist > view.fade.z {
+        return;
+    } else if inst.rank>=1.0-smoothstep(view.fade.z*0.8,view.fade.z,dist) {
         return;
     }
 
@@ -153,6 +159,8 @@ fn classify(@builtin(global_invocation_id) id: vec3<u32>) {
         }
     }
     lod = min(lod + u32(view.lod.y), a.lod_count - 1u);
+    // Shadow maps use the whole-tree silhouette, never internal twig copies.
+    if view.mode==0u && a.flags>0u { lod=max(lod,a.flags); }
     let b = a.bucket_base + lod;
     let slot = atomicAdd(&counts[view.pass_index * view.bucket_count + b], 1u);
     picks[i] = vec2<u32>(b, slot);
@@ -184,14 +192,26 @@ fn build(@builtin(local_invocation_index) lid: u32) {
         }
         let bk = buckets[b];
         let first = offsets[base + b];
-        let cmd_base = view.pass_index * 2u * view.bucket_count;
+        let cmd_base = view.pass_index * 2u * view.command_capacity;
+        if bk.part_count>0u {
+            for (var part=0u;part<bk.part_count;part++) {
+                let p=parts[bk.first_part+part];
+                let k=atomicAdd(&command_counts[view.pass_index*2u+p.masked],1u);
+                let dst=cmd_base+p.masked*view.command_capacity+k;
+                commands[dst]=DrawArgs(p.index_count,n*p.inner_count,p.first_index,0,0u);
+                draw_info[dst]=DrawInfo(first,p.inner_first,p.inner_count,0u);
+            }
+            continue;
+        }
         if bk.opaque_count > 0u {
             let k = atomicAdd(&command_counts[view.pass_index * 2u], 1u);
-            commands[cmd_base + k] = DrawArgs(bk.opaque_count, n, bk.opaque_first, 0, first);
+            commands[cmd_base + k] = DrawArgs(bk.opaque_count, n, bk.opaque_first, 0, 0u);
+            draw_info[cmd_base+k]=DrawInfo(first,0u,1u,0u);
         }
         if bk.masked_count > 0u {
             let k = atomicAdd(&command_counts[view.pass_index * 2u + 1u], 1u);
-            commands[cmd_base + view.bucket_count + k] = DrawArgs(bk.masked_count, n, bk.masked_first, 0, first);
+            commands[cmd_base + view.command_capacity + k] = DrawArgs(bk.masked_count, n, bk.masked_first, 0, 0u);
+            draw_info[cmd_base+view.command_capacity+k]=DrawInfo(first,0u,1u,0u);
         }
     }
 }

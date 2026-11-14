@@ -37,6 +37,17 @@ pub struct BucketGpu {
     pub opaque_count: u32,
     pub masked_first: u32,
     pub masked_count: u32,
+    pub first_part: u32,
+    pub part_count: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+pub struct DrawInfoGpu {
+    pub visible_first: u32,
+    pub inner_first: u32,
+    pub inner_count: u32,
+    pub _pad: u32,
 }
 
 #[repr(C)]
@@ -54,6 +65,8 @@ pub struct CullViewGpu {
     pub hiz_size: [f32; 2],
     pub hiz_mips: u32,
     pub bucket_count: u32,
+    pub command_capacity: u32,
+    pub _pad: [u32; 3],
 }
 
 #[repr(C)]
@@ -71,6 +84,7 @@ pub struct DrawArgsGpu {
 pub struct DrawPassGpu {
     pub fade: [f32; 4],
     pub wind: [f32; 4],
+    pub command_base: [u32; 4],
 }
 
 #[repr(C)]
@@ -193,6 +207,17 @@ mod tests {
             ],
         );
         check::<BucketGpu>(&common, "Bucket", &[offset_of!(BucketGpu, masked_count)]);
+        check::<super::super::library::PartDraw>(
+            &common,
+            "PartDraw",
+            &[offset_of!(super::super::library::PartDraw, inner_count)],
+        );
+        check::<super::super::library::InnerTransform>(
+            &common,
+            "InnerTransform",
+            &[offset_of!(super::super::library::InnerTransform, normal)],
+        );
+        check::<DrawInfoGpu>(&common, "DrawInfo", &[offset_of!(DrawInfoGpu, inner_count)]);
         check::<CullViewGpu>(
             &common,
             "CullView",

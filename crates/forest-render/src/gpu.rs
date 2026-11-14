@@ -11,7 +11,8 @@ pub const VEGETATION_FEATURES: wgpu::Features = wgpu::Features::TEXTURE_COMPRESS
     .union(wgpu::Features::TEXTURE_BINDING_ARRAY)
     .union(wgpu::Features::SAMPLED_TEXTURE_AND_STORAGE_BUFFER_ARRAY_NON_UNIFORM_INDEXING)
     .union(wgpu::Features::MULTI_DRAW_INDIRECT_COUNT)
-    .union(wgpu::Features::INDIRECT_FIRST_INSTANCE);
+    .union(wgpu::Features::INDIRECT_FIRST_INSTANCE)
+    .union(wgpu::Features::SHADER_DRAW_INDEX);
 
 pub fn optional_features() -> wgpu::Features {
     wgpu::Features::TIMESTAMP_QUERY
@@ -28,6 +29,7 @@ pub fn optional_features() -> wgpu::Features {
         | wgpu::Features::TEXTURE_COMPRESSION_BC
         | wgpu::Features::TEXTURE_BINDING_ARRAY
         | wgpu::Features::SAMPLED_TEXTURE_AND_STORAGE_BUFFER_ARRAY_NON_UNIFORM_INDEXING
+        | wgpu::Features::SHADER_DRAW_INDEX
 }
 
 /// GPU 裝置與佇列。所有 pass 共用。

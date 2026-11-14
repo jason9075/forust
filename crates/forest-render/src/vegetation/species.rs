@@ -50,7 +50,7 @@ fn rule(a: &VegAsset) -> SpeciesGpu {
         moist_lo: -0.3,
         moist_hi: 1.3,
         shade: 0.0,
-        slope_max: 0.8,
+        slope_max: 1.3,
         alt_lo: -0.3,
         alt_hi: 1.3,
         scale_min: 0.9,
@@ -61,7 +61,7 @@ fn rule(a: &VegAsset) -> SpeciesGpu {
             s.clump_scale = 70.0;
             s.scale_min = 0.75;
             s.scale_max = 1.1;
-            s.slope_max = 0.75;
+            s.slope_max = 1.3;
             if id.ends_with("02") {
                 // 大樹：谷地、濕潤處。
                 s.moist_lo = 0.25;

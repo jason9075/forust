@@ -53,7 +53,19 @@ fn srgb_to_linear(c: vec3<f32>) -> vec3<f32> {
 
 @fragment
 fn fs_tonemap(in: VsOut) -> @location(0) vec4<f32> {
-    let hdr = textureLoad(hdr_tex, vec2<i32>(in.pos.xy), 0).rgb;
+    let at=vec2<i32>(in.pos.xy);
+    let size=vec2<i32>(textureDimensions(hdr_tex));
+    let center=textureLoad(hdr_tex,at,0).rgb;
+    var sum=vec3<f32>(0.0);
+    var lo=center;var hi=center;
+    let offsets=array<vec2<i32>,4>(vec2<i32>(-1,0),vec2<i32>(1,0),vec2<i32>(0,-1),vec2<i32>(0,1));
+    for(var i=0u;i<4u;i++) {
+        let c=textureLoad(hdr_tex,clamp(at+offsets[i],vec2<i32>(0),size-1),0).rgb;
+        sum+=c;lo=min(lo,c);hi=max(hi,c);
+    }
+    let contrast=max(max((hi-lo).r,(hi-lo).g),(hi-lo).b);
+    let amount=0.20/(1.0+contrast*4.0);
+    let hdr=clamp(center+amount*(center-sum*0.25),lo,hi);
     let c = aces_fitted(max(hdr, vec3<f32>(0.0)));
     // 輸出是 sRGB 格式：在 sRGB 編碼空間加 ±1 LSB 的三角分佈抖動，再解回線性交給硬體編碼，
     // 讓天空等平滑漸層不出現 8-bit 色帶。

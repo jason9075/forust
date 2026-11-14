@@ -82,8 +82,10 @@ fn band(x: f32, lo: f32, hi: f32) -> f32 {
 }
 
 @compute @workgroup_size(256)
-fn scatter(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_index) lid: u32) {
-    let req = requests[wg.x];
+fn scatter(@builtin(workgroup_id) wg: vec3<u32>, @builtin(num_workgroups) groups:vec3<u32>, @builtin(local_invocation_index) lid: u32) {
+    let request=wg.x+wg.y*groups.x;
+    if request>=params.request_count { return; }
+    let req = requests[request];
     let info = params.layers[req.layer];
     let base = info.slot_base + req.slot * info.capacity;
     // 清空 tile 的所有 slot。

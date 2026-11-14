@@ -41,13 +41,13 @@ fn terrain_vertex(vid: u32, inst: u32) -> TerrainVertex {
     let spacing = node.size * tp.grid.y;
     let lod = f32(node.lod);
     let xy0 = node.origin + g * spacing;
-    let h0 = height_at(xy0, lod);
     let m = tp.morph[node.lod];
-    let d = distance(frame.camera_pos.xyz, vec3<f32>(xy0, h0));
+    let d = distance(frame.camera_pos.xy, xy0);
     let k = clamp((d - m.x) * m.z, 0.0, 1.0);
     let frac = fract(g * 0.5) * 2.0;
     let xy = node.origin + (g - frac * k) * spacing;
-    let h = mix(height_at(xy, lod), height_at(xy, lod + 1.0), k);
+    // Equal world positions must sample equal heights on both sides of a seam.
+    let h = height_at(xy, 0.0);
     var o: TerrainVertex;
     o.world = vec3<f32>(xy, h);
     o.morph = k;
@@ -196,14 +196,16 @@ fn fs_main(in: VsOut) -> GOut {
     let dist = distance(cam, in.world);
     let far_canopy = canopy_cover * select(0.9 * smoothstep(150.0, 600.0, dist), 1.0, outside);
     // 外圈沒有真實樹冠的自遮蔽，用較暗、變化較大的顏色接近遠處實際樹冠的平均亮度。
-    let canopy_col = select(vec3<f32>(0.050, 0.072, 0.030), vec3<f32>(0.034, 0.052, 0.022), outside);
+    let canopy_col = mix(vec3<f32>(0.035,0.100,0.014),vec3<f32>(0.055,0.135,0.022),clamp(0.5+macro_n.x*1.5,0.0,1.0));
     albedo = mix(albedo, canopy_col * (0.65 + 0.7 * clamp(0.5 + macro_n.x + patches.x * 0.6 + detail.x * 0.3, 0.0, 1.0)), far_canopy);
     albedo *= 0.8 + 0.4 * clamp(0.5 + detail.x * 0.5 + fine.x * 0.35, 0.0, 1.0);
 
     // 細節法線：高度場 bump（岩石最強），加上細尺度的凹凸。
     let bump = mix(0.22, 0.4, rock_w) + dirt_w * 0.08;
     let grad = detail.yz * bump + fine.yz * 0.05;
-    let n = normalize(n_geo + vec3<f32>(-grad, 0.0));
+    let crown = fbm(in.world.xy, 1.0/10.0, 2, footprint);
+    let crown_grad = crown.yz * 3.0;
+    let n = normalize(n_geo + vec3<f32>(-mix(grad,crown_grad,far_canopy),0.0));
     // 細節凹處的遮蔽（便宜的 micro AO）。
     let micro_ao = clamp(0.8 + detail.x * 0.35 + fine.x * 0.15, 0.45, 1.0);
 

@@ -56,7 +56,7 @@ pub fn veg_hiz() -> String {
 /// `texture_count` 為 binding array 長度（至少 1）。
 pub fn veg_draw(texture_count: u32) -> String {
     [
-        "enable wgpu_binding_array;\n",
+        "enable wgpu_binding_array;\nenable draw_index;\n",
         FRAME_PRELUDE,
         VEG_COMMON,
         include_str!("shaders/veg_draw.wgsl"),
@@ -67,6 +67,10 @@ pub fn veg_draw(texture_count: u32) -> String {
 
 pub fn exposure() -> String {
     include_str!("shaders/exposure.wgsl").to_owned()
+}
+
+pub fn taa() -> String {
+    include_str!("shaders/taa.wgsl").to_owned()
 }
 
 pub fn tonemap() -> String {
@@ -125,6 +129,7 @@ mod tests {
         validate("terrain", &super::terrain());
         validate("tonemap", &super::tonemap());
         validate("exposure", &super::exposure());
+        validate("taa", &super::taa());
         validate("veg_scatter", &super::veg_scatter());
         validate("veg_cull", &super::veg_cull());
         validate("veg_hiz", &super::veg_hiz());

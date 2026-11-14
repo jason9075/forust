@@ -1,0 +1,65 @@
+struct Params {
+    inverse: mat4x4<f32>, previous: mat4x4<f32>,
+    controls: vec4<f32>, jitter: vec4<f32>,
+}
+@group(0) @binding(0) var<uniform> p: Params;
+@group(0) @binding(1) var current: texture_2d<f32>;
+@group(0) @binding(2) var motion: texture_2d<f32>;
+@group(0) @binding(3) var depth: texture_depth_2d;
+@group(0) @binding(4) var history: texture_2d<f32>;
+@group(0) @binding(5) var old_depth: texture_2d<f32>;
+@group(0) @binding(6) var output: texture_storage_2d<rgba16float,write>;
+@group(0) @binding(7) var next_depth: texture_storage_2d<r32float,write>;
+fn yc(c:vec3<f32>)->vec3<f32> { return vec3<f32>(dot(c,vec3<f32>(0.25,0.5,0.25)),(c.r-c.b)*0.5,(-c.r+2.0*c.g-c.b)*0.25); }
+fn rgb(c:vec3<f32>)->vec3<f32> {return vec3<f32>(c.x+c.y-c.z,c.x+c.z,c.x-c.y-c.z);}
+// Bilinear history reconstruction, with explicit bounds for border reprojection.
+fn history_at(uv:vec2<f32>,size:vec2<i32>)->vec3<f32> {
+    let xy=uv*vec2<f32>(size)-0.5;let b=vec2<i32>(floor(xy));let f=fract(xy);
+    let a=textureLoad(history,clamp(b,vec2<i32>(0),size-1),0).rgb;
+    let c=textureLoad(history,clamp(b+vec2<i32>(1,0),vec2<i32>(0),size-1),0).rgb;
+    let d=textureLoad(history,clamp(b+vec2<i32>(0,1),vec2<i32>(0),size-1),0).rgb;
+    let e=textureLoad(history,clamp(b+vec2<i32>(1,1),vec2<i32>(0),size-1),0).rgb;
+    return mix(mix(a,c,f.x),mix(d,e,f.x),f.y);
+}
+@compute @workgroup_size(8,8)
+fn resolve(@builtin(global_invocation_id) id:vec3<u32>) {
+    let size=vec2<i32>(textureDimensions(current));let at=vec2<i32>(id.xy);
+    if any(at>=size) {return;}
+    let uv=(vec2<f32>(at)+0.5)/vec2<f32>(size);
+    let z=textureLoad(depth,at,0);
+    let now=textureLoad(current,at,0).rgb;
+    let linear=select(0.0,p.controls.z/max(z,1e-20),z>0.0);
+    textureStore(next_depth,at,vec4<f32>(linear,0.0,0.0,0.0));
+    var previous_uv=uv+textureLoad(motion,at,0).zw+p.jitter.zw-p.jitter.xy;
+    var expected=0.0;
+    if z>0.0 {
+        let w=p.inverse*vec4<f32>(uv*vec2<f32>(2.0,-2.0)+vec2<f32>(-1.0,1.0),z,1.0);
+        let clip=p.previous*vec4<f32>(w.xyz/w.w,1.0);expected=clip.w;
+    } else {
+        // Infinite sky is rotation-only; camera translations must not move it.
+        let w=p.inverse*vec4<f32>(uv*vec2<f32>(2.0,-2.0)+vec2<f32>(-1.0,1.0),0.0,1.0);
+        let clip=p.previous*vec4<f32>(w.xyz,0.0);
+        previous_uv=clip.xy/clip.w*vec2<f32>(0.5,-0.5)+0.5+p.jitter.zw;
+    }
+    var result=now;
+    if p.controls.x>0.5 && all(previous_uv>vec2<f32>(0.0)) && all(previous_uv<vec2<f32>(1.0)) {
+        let old_at=clamp(vec2<i32>(previous_uv*vec2<f32>(size)),vec2<i32>(0),size-1);
+        let old_z=textureLoad(old_depth,old_at,0).r;
+        if (z==0.0 && old_z==0.0) || (z>0.0 && expected>0.0 && abs(old_z-expected)<max(0.1,expected*0.015)) {
+            var mean=vec3<f32>(0.0);var square=vec3<f32>(0.0);var lo=vec3<f32>(1e20);var hi=vec3<f32>(-1e20);
+            for(var y=-1;y<=1;y++) {for(var x=-1;x<=1;x++) {
+                let v=yc(textureLoad(current,clamp(at+vec2<i32>(x,y),vec2<i32>(0),size-1),0).rgb);
+                mean+=v;square+=v*v;lo=min(lo,v);hi=max(hi,v);
+            }}
+            mean/=9.0;let sigma=sqrt(max(square/9.0-mean*mean,vec3<f32>(0.0)));
+            lo=max(lo,mean-1.25*sigma);hi=min(hi,mean+1.25*sigma);
+            let old=rgb(clamp(yc(history_at(previous_uv,size)*p.controls.y),lo,hi));
+            let speed=length((previous_uv-uv)*vec2<f32>(size));
+            let weight=mix(0.90,0.65,clamp(speed/20.0,0.0,1.0));
+            // Luminance weighting keeps bright alpha edges from dominating history.
+            let a=1.0/(1.0+yc(now).x);let b=1.0/(1.0+max(yc(old).x,0.0));
+            result=(now*a*(1.0-weight)+old*b*weight)/(a*(1.0-weight)+b*weight);
+        }
+    }
+    textureStore(output,at,vec4<f32>(max(result,vec3<f32>(0.0)),1.0));
+}

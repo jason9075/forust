@@ -60,7 +60,19 @@ struct Bucket {
     opaque_count: u32,
     masked_first: u32,
     masked_count: u32,
+    first_part:u32,
+    part_count:u32,
 };
+
+struct PartDraw {
+    first_index:u32,
+    index_count:u32,
+    inner_first:u32,
+    inner_count:u32,
+    masked:u32,
+};
+struct DrawInfo { visible_first:u32, inner_first:u32, inner_count:u32, _pad:u32 };
+struct InnerTransform { transform:mat4x4<f32>, normal:array<vec4<f32>,3> };
 
 // 每個剔除 pass 的參數。
 struct CullView {
@@ -76,6 +88,10 @@ struct CullView {
     hiz_size: vec2<f32>,       // Hi-Z mip0 尺寸
     hiz_mips: u32,
     bucket_count: u32,
+    command_capacity:u32,
+    _pad0:u32,
+    _pad1:u32,
+    _pad2:u32,
 };
 
 fn decode_oct(e: u32) -> vec3<f32> {

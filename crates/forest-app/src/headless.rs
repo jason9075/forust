@@ -54,8 +54,32 @@ pub fn run(args: &Args) -> Result<()> {
     let mut cpu_measured = std::time::Duration::ZERO;
     for i in 0..frames {
         let t0 = std::time::Instant::now();
-        renderer.render(&camera, &view, OUTPUT_FORMAT);
+        let mut moving = camera;
+        if args.motion_test {
+            let f = i as f32 / (frames - 1).max(1) as f32;
+            moving.position += camera.right() * 3.0 * f + camera.forward() * 0.5 * f;
+        }
+        renderer.render(&moving, &view, OUTPUT_FORMAT);
         renderer.poll_timings(true);
+        if args.motion_test
+            && [
+                0,
+                (frames / 2).saturating_sub(1),
+                frames / 2,
+                frames.saturating_sub(2),
+                frames - 1,
+            ]
+            .contains(&i)
+            && let Some(out) = &args.out
+        {
+            let path = Path::new(out);
+            let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+            save_png(
+                &renderer,
+                &target,
+                &path.with_file_name(format!("{stem}-{i:03}.png")),
+            )?;
+        }
         if i >= warmup {
             cpu_measured += t0.elapsed();
         }

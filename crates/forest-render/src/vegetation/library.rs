@@ -15,6 +15,16 @@ use forest_asset::{
 use glam::{Mat4, Vec2, Vec3};
 use serde::Deserialize;
 
+#[path = "v2.rs"]
+mod v2;
+pub use v2::{InnerTransform, PartDraw};
+
+// Benchmark reference: use the same v2 files, terrain and shaders while keeping
+// the pre-v2 geometry decisions. Set only on the baseline subprocess.
+fn v2_enabled(a: &forest_asset::AssetView<'_>) -> bool {
+    a.header().version >= 2 && std::env::var_os("FOREST_VEG_V1").is_none()
+}
+
 /// 散佈分層。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Layer {
@@ -65,7 +75,7 @@ pub struct VegVertex {
 pub const MISC_TANGENT_NEG: u32 = 1 << 12;
 
 /// 一級 LOD 的 index range（全域 index buffer，index 是全域頂點編號）。
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct LodRange {
     pub opaque_first: u32,
     pub opaque_count: u32,
@@ -73,11 +83,19 @@ pub struct LodRange {
     pub masked_count: u32,
     /// 這一級的幾何誤差（公尺，資產座標）。
     pub error: f32,
+    pub parts: Vec<PartDraw>,
 }
 
 impl LodRange {
     pub fn triangles(&self) -> u32 {
-        (self.opaque_count + self.masked_count) / 3
+        if self.parts.is_empty() {
+            (self.opaque_count + self.masked_count) / 3
+        } else {
+            self.parts
+                .iter()
+                .map(|p| p.index_count / 3 * p.inner_count)
+                .sum::<u32>()
+        }
     }
 }
 
@@ -103,7 +121,7 @@ pub const MAX_FLAT_VERTICES: u64 = 1_500_000;
 /// 最低一級 LOD 展開後允許的最大三角形數：再多就無法在森林中大量繪製。
 pub const MAX_LOWEST_LOD_TRIANGLES: u64 = 25_000;
 /// 整個植被庫在 CPU 端（頂點 + index）允許的最大位元組數；超過就在配置前報錯。
-pub const MAX_LIBRARY_CPU_BYTES: u64 = 1 << 30;
+pub const MAX_LIBRARY_CPU_BYTES: u64 = 2 << 30;
 
 /// 只讀表頭與 LOD 表算出的展開規模（不配置大陣列）。
 #[derive(Clone, Debug)]
@@ -115,12 +133,16 @@ pub struct AssetPlan {
     pub lod_triangles: Vec<u64>,
     /// 排除原因；`None` 表示接受。
     pub rejected: Option<String>,
+    pub stored_bytes: Option<u64>,
 }
 
 impl AssetPlan {
     /// 接受時展開後佔用的 CPU 位元組（頂點 + 各級 index）。
     /// 含稀疏化等級的上界（最多多複製 60% 頂點、最低級再多三份 index）。
     pub fn cpu_bytes(&self) -> u64 {
+        if let Some(bytes) = self.stored_bytes {
+            return bytes;
+        }
         let lowest = *self.lod_triangles.last().unwrap_or(&0);
         self.flat_vertices * 8 / 5 * size_of::<VegVertex>() as u64
             + (self.lod_triangles.iter().sum::<u64>() + lowest * 3) * 12
@@ -133,6 +155,9 @@ pub fn plan_asset(id: &str, path: &Path) -> Result<AssetPlan> {
     let a = map
         .view()
         .map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
+    if v2_enabled(&a) && (!a.whole_tree_lods()?.is_empty() || a.instances()?.is_empty()) {
+        return v2::plan(id, path, &a);
+    }
     let err = |e: forest_asset::AssetError| anyhow::anyhow!("{}: {e}", path.display());
     let meshes = a.meshes().map_err(err)?;
     let lods = a.lods().map_err(err)?;
@@ -179,6 +204,7 @@ pub fn plan_asset(id: &str, path: &Path) -> Result<AssetPlan> {
         flat_vertices: verts,
         lod_triangles: tris,
         rejected,
+        stored_bytes: None,
     })
 }
 
@@ -198,6 +224,7 @@ pub struct VegAsset {
     pub path: PathBuf,
     /// 本資產第一張貼圖的全域編號。
     pub texture_base: u32,
+    pub near_lods: u32,
 }
 
 impl VegAsset {
@@ -216,6 +243,7 @@ pub struct VegLibraryData {
     pub texture_count: u32,
     /// 被排除的資產與原因。
     pub rejected: Vec<(String, String)>,
+    pub inner_transforms: Vec<InnerTransform>,
 }
 
 pub fn oct_encode(n: Vec3) -> u32 {
@@ -264,6 +292,9 @@ struct Flattened {
     lods: Vec<(Vec<u32>, Vec<u32>, f32)>,
     materials: Vec<VegMaterialGpu>,
     header_bounds: (Vec3, Vec3, [f32; 4]),
+    inner_transforms: Vec<InnerTransform>,
+    parts: Vec<Vec<PartDraw>>,
+    near_lods: u32,
 }
 
 fn flatten(path: &Path, kind: &str, material_base: u32, texture_base: u32) -> Result<Flattened> {
@@ -355,6 +386,10 @@ fn flatten(path: &Path, kind: &str, material_base: u32, texture_base: u32) -> Re
         })
         .collect();
 
+    if v2_enabled(&a) && !a.whole_tree_lods()?.is_empty() {
+        return v2::flatten(&a, material_base, materials);
+    }
+
     let level_count = meshes.iter().map(|m| m.lod_count.max(1)).max().unwrap_or(1) as usize;
     let mut out_vertices = Vec::new();
     let mut out_lods: Vec<(Vec<u32>, Vec<u32>, f32)> = (0..level_count)
@@ -410,6 +445,12 @@ fn flatten(path: &Path, kind: &str, material_base: u32, texture_base: u32) -> Re
         let masked = eff_flags[m.material_id as usize] & MATERIAL_ALPHA_TEST != 0;
         let mesh_lods = &lods[m.first_lod as usize..(m.first_lod + m.lod_count) as usize];
         for (level, out) in out_lods.iter_mut().enumerate() {
+            let source_id = m.first_lod + (level as u32).min(m.lod_count.saturating_sub(1));
+            if let Some(corrected) = a.corrected_lod(source_id)?.filter(|_| v2_enabled(&a)) {
+                v2::append_geometry(&a, corrected, material_base, &mut out_vertices, &mut out.1)?;
+                out.2 = out.2.max(corrected.geometric_error);
+                continue;
+            }
             let (range, error) = match mesh_lods.get(level).or(mesh_lods.last()) {
                 Some(l) => ((l.first_index, l.index_count), l.geometric_error),
                 None => ((m.first_index, m.index_count), 0.0),
@@ -421,7 +462,9 @@ fn flatten(path: &Path, kind: &str, material_base: u32, texture_base: u32) -> Re
         }
     }
 
-    append_thinned_levels(&mut out_vertices, &mut out_lods);
+    if !v2_enabled(&a) {
+        append_thinned_levels(&mut out_vertices, &mut out_lods);
+    }
     Ok(Flattened {
         vertices: out_vertices,
         lods: out_lods,
@@ -431,6 +474,9 @@ fn flatten(path: &Path, kind: &str, material_base: u32, texture_base: u32) -> Re
             Vec3::from(h.bounds_max),
             h.bounding_sphere,
         ),
+        inner_transforms: Vec::new(),
+        parts: Vec::new(),
+        near_lods: 0,
     })
 }
 
@@ -600,17 +646,22 @@ impl VegLibraryData {
             materials: Vec::new(),
             texture_count,
             rejected,
+            inner_transforms: vec![InnerTransform::identity()],
         };
         // 逐一展開（不平行，峰值記憶體 = 單一資產暫存 + 累積結果）。
         for (i, (e, plan)) in accepted.iter().enumerate() {
             let f = flatten(&plan.path, &e.kind, mat_base[i], tex_base[i])?;
             // 稀疏化等級最多再複製 Σ THIN_FRACTIONS 份葉片頂點。
-            debug_assert!(f.vertices.len() as u64 <= plan.flat_vertices * 8 / 5);
+            debug_assert!(
+                f.vertices.len() as u64 * size_of::<VegVertex>() as u64 <= plan.cpu_bytes()
+            );
+            let inner_base = data.inner_transforms.len() as u32;
+            data.inner_transforms.extend(f.inner_transforms);
             let first_vertex = data.vertices.len() as u32;
             let vertex_count = f.vertices.len() as u32;
             data.vertices.extend(f.vertices);
             let mut lods = Vec::new();
-            for (op, ma, error) in f.lods {
+            for (level, (op, ma, error)) in f.lods.into_iter().enumerate() {
                 let opaque_first = data.indices.len() as u32;
                 data.indices.extend(op.iter().map(|i| i + first_vertex));
                 let masked_first = data.indices.len() as u32;
@@ -621,6 +672,18 @@ impl VegLibraryData {
                     masked_first,
                     masked_count: ma.len() as u32,
                     error,
+                    parts: f
+                        .parts
+                        .get(level)
+                        .cloned()
+                        .unwrap_or_default()
+                        .into_iter()
+                        .map(|mut p| {
+                            p.first_index += opaque_first;
+                            p.inner_first += inner_base;
+                            p
+                        })
+                        .collect(),
                 });
             }
             data.materials.extend(f.materials);
@@ -638,6 +701,7 @@ impl VegLibraryData {
                 vertex_count,
                 path: plan.path.clone(),
                 texture_base: tex_base[i],
+                near_lods: f.near_lods,
             });
         }
         Ok(data)
@@ -647,7 +711,14 @@ impl VegLibraryData {
     pub fn cpu_bytes(&self) -> u64 {
         (self.vertices.len() * size_of::<VegVertex>()
             + self.indices.len() * 4
-            + self.materials.len() * size_of::<VegMaterialGpu>()) as u64
+            + self.materials.len() * size_of::<VegMaterialGpu>()
+            + self.inner_transforms.len() * size_of::<InnerTransform>()
+            + self
+                .assets
+                .iter()
+                .flat_map(|a| &a.lods)
+                .map(|l| l.parts.len() * size_of::<PartDraw>())
+                .sum::<usize>()) as u64
     }
 
     pub fn material_is(&self, m: usize, flag: u32) -> bool {
@@ -669,12 +740,14 @@ mod tests {
         let dir = std::env::var_os("FOREST_BAKED")
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("../../out/t4-baked"));
-        let manifest = Path::new("../../assets/forest.toml");
+        let manifest = std::env::var_os("FOREST_MANIFEST")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("../../assets/forest.toml"));
         if !dir.exists() || !manifest.exists() {
             eprintln!("沒有烘焙資產，略過");
             return;
         }
-        let lib = VegLibraryData::load(manifest, &dir).unwrap();
+        let lib = VegLibraryData::load(&manifest, &dir).unwrap();
         let bytes = lib.cpu_bytes();
         eprintln!(
             "植被庫 CPU {} MB，{} 資產，排除 {:?}",
@@ -683,17 +756,16 @@ mod tests {
             lib.rejected
         );
         assert!(bytes < 256 << 20, "植被庫 CPU 佔用 {} MB 過大", bytes >> 20);
-        assert!(
-            lib.rejected
-                .iter()
-                .any(|(id, _)| id.starts_with("tree_black_poplar"))
-        );
         let mut planned = 0;
         for a in &lib.assets {
             let plan = plan_asset(&a.id, &a.path).unwrap();
             planned += plan.cpu_bytes();
-            assert!(a.vertex_count as u64 >= plan.flat_vertices);
-            assert!(a.vertex_count as u64 <= plan.flat_vertices * 8 / 5);
+            if plan.stored_bytes.is_none() {
+                assert!(a.vertex_count as u64 >= plan.flat_vertices);
+                assert!(a.vertex_count as u64 <= plan.flat_vertices * 8 / 5);
+            } else {
+                assert!(a.vertex_count as u64 <= plan.flat_vertices);
+            }
             let tris: Vec<u64> = a.lods.iter().map(|l| l.triangles() as u64).collect();
             assert_eq!(
                 plan.lod_triangles[..],

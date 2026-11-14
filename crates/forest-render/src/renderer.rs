@@ -49,6 +49,9 @@ pub struct RenderSettings {
     pub ev100: f32,
     /// 自動曝光：開啟時 `ev100` 只當初始值，之後依 GPU 測光平滑調整。
     pub auto_exposure: bool,
+    pub taa: bool,
+    /// Fixed animation step for reproducible headless sequences.
+    pub fixed_time_step: Option<f32>,
     /// 自動曝光補償（EV，正值＝更亮）。
     pub exposure_compensation: f32,
     /// 地形 z = 0 的海拔（公里，大氣用）。
@@ -66,6 +69,8 @@ impl Default for RenderSettings {
             sun_illuminance: 120_000.0,
             ev100: 13.8,
             auto_exposure: true,
+            taa: true,
+            fixed_time_step: None,
             exposure_compensation: 0.0,
             ground_altitude_km: 0.3,
             fog: FogSettings::default(),
@@ -95,6 +100,7 @@ pub struct Renderer {
     timer: GpuTimer,
     atmosphere: Atmosphere,
     tonemap: Tonemap,
+    taa: crate::taa::Taa,
     terrain_gpu: Arc<TerrainGpu>,
     features: Vec<Box<dyn RenderFeature>>,
     pub settings: RenderSettings,
@@ -121,6 +127,7 @@ impl Renderer {
         let timer = GpuTimer::new(&gpu.device, &gpu.queue);
         let atmosphere = Atmosphere::new(&gpu, &shared, &targets, luts);
         let tonemap = Tonemap::new(&gpu, &targets);
+        let taa = crate::taa::Taa::new(&gpu, &targets);
         let auto_exposure = crate::exposure::AutoExposure::new(&gpu, &targets);
         let maps = TerrainMaps::build(terrain);
         let terrain_gpu = Arc::new(TerrainGpu::new(&gpu, terrain, &maps));
@@ -138,6 +145,7 @@ impl Renderer {
             timer,
             atmosphere,
             tonemap,
+            taa,
             terrain_gpu,
             features: vec![Box::new(terrain_feature)],
             settings,
@@ -223,6 +231,8 @@ impl Renderer {
         }
         self.targets = Targets::new(&self.gpu.device, size);
         self.atmosphere.resize(&self.gpu, &self.targets);
+        self.taa = crate::taa::Taa::new(&self.gpu, &self.targets);
+        self.last_view = None;
         self.tonemap.resize(&self.gpu, &self.targets);
         self.auto_exposure.resize(&self.gpu, &self.targets);
         for f in &mut self.features {
@@ -230,7 +240,13 @@ impl Renderer {
         }
     }
 
-    fn frame_uniforms(&self, camera: &Camera, view: &ViewState) -> FrameUniforms {
+    fn frame_uniforms(
+        &self,
+        camera: &Camera,
+        view: &ViewState,
+        time: f32,
+        jitter: [f32; 2],
+    ) -> FrameUniforms {
         let (w, h) = self.targets.size;
         let s = &self.settings;
         let fog_base = s.fog.base_height.unwrap_or(self.terrain_gpu.min_height);
@@ -245,7 +261,7 @@ impl Renderer {
             exposure: [
                 1.0 / (1.2 * 2f32.powf(self.current_ev)),
                 self.current_ev,
-                self.start.elapsed().as_secs_f32(),
+                time,
                 self.frame_index as f32,
             ],
             fog: [s.fog.density, s.fog.falloff, fog_base, s.fog.max_opacity],
@@ -256,13 +272,20 @@ impl Renderer {
                 self.terrain_gpu.size as f32,
             ],
             camera_forward: camera.forward().extend(camera.fov_y).to_array(),
-            unjittered_view_proj: view.view_proj.to_cols_array_2d(),
+            unjittered_view_proj: (camera.proj(w as f32 / h as f32) * view.view).to_cols_array_2d(),
             prev_view_proj: self
                 .last_view
                 .as_ref()
-                .map_or(view.view_proj, |v| v.view_proj)
+                .map_or(camera.proj(w as f32 / h as f32) * view.view, |v| {
+                    v.camera.proj(w as f32 / h as f32) * v.view
+                })
                 .to_cols_array_2d(),
-            taa: [0.0, 0.0, self.prev_time, 0.0],
+            taa: [
+                jitter[0],
+                jitter[1],
+                self.prev_time,
+                f32::from(self.settings.taa),
+            ],
         }
     }
 
@@ -286,7 +309,29 @@ impl Renderer {
         let aspect = w as f32 / h as f32;
         let sun_dir = self.settings.sun_dir();
         let view_m = camera.view();
-        let proj = camera.proj(aspect);
+        let mut proj = camera.proj(aspect);
+        let jitter = if self.settings.taa {
+            crate::taa::jitter(self.frame_index)
+        } else {
+            [0.0; 2]
+        };
+        let jitter = [jitter[0] / w as f32, jitter[1] / h as f32];
+        proj.z_axis.x -= 2.0 * jitter[0];
+        proj.z_axis.y += 2.0 * jitter[1];
+        let time = self.settings.fixed_time_step.map_or_else(
+            || self.start.elapsed().as_secs_f32(),
+            |dt| self.frame_index as f32 * dt,
+        );
+        let previous = self
+            .last_view
+            .as_ref()
+            .map_or(camera.proj(aspect) * view_m, |v| {
+                v.camera.proj(aspect) * v.view
+            });
+        let cut = self.last_view.as_ref().is_none_or(|v| {
+            v.camera.position.distance(camera.position) > 10.0
+                || v.camera.forward().dot(camera.forward()) < 0.7
+        });
         let view_proj = proj * view_m;
         let cascades = fit_cascades(camera, aspect, sun_dir, &self.settings.shadow);
         let view = ViewState {
@@ -304,7 +349,7 @@ impl Renderer {
         q.write_buffer(
             &self.shared.frame_buffer,
             0,
-            bytemuck::bytes_of(&self.frame_uniforms(camera, &view)),
+            bytemuck::bytes_of(&self.frame_uniforms(camera, &view, time, jitter)),
         );
         q.write_buffer(
             &self.shared.shadow_buffer,
@@ -351,6 +396,14 @@ impl Renderer {
                 drop(ctx.begin_opaque("opaque:clear"));
             }
             self.atmosphere.composite(&mut ctx);
+            self.taa.record(
+                &mut ctx,
+                previous,
+                jitter,
+                1.0 / (1.2 * 2f32.powf(self.current_ev)),
+                self.settings.taa,
+                cut,
+            );
             if self.settings.auto_exposure {
                 self.auto_exposure.record(&mut ctx, self.current_ev);
             }
@@ -362,7 +415,7 @@ impl Renderer {
         self.timer.after_submit();
         self.frame_index += 1;
         self.last_view = Some(view);
-        self.prev_time = self.start.elapsed().as_secs_f32();
+        self.prev_time = time;
     }
 
     /// 讀回上一幀 GPU 算出的天空環境光（阻塞；除錯與測試用）。

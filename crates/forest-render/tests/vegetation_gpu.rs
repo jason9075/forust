@@ -43,6 +43,7 @@ fn renderer(t: &forest_terrain::Terrain, hiz: bool) -> Option<Renderer> {
     let gpu = Gpu::headless().ok()?;
     let settings = RenderSettings {
         auto_exposure: false,
+        taa: false,
         ..Default::default()
     };
     let mut r = Renderer::new(gpu, (W, H), t, settings).unwrap();

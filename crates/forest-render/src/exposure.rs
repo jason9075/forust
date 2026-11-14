@@ -83,7 +83,7 @@ impl AutoExposure {
             entries: &[
                 wgpu::BindGroupEntry {
                     binding: 0,
-                    resource: wgpu::BindingResource::TextureView(&targets.hdr_view),
+                    resource: wgpu::BindingResource::TextureView(&targets.resolved_view),
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,

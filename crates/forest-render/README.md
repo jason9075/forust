@@ -69,9 +69,9 @@ Shadow pass 的 `@group(0)`：binding 0、1 同上，7 = `CascadeIndex`。
 
 ```text
 載入（CPU，一次）  forest.toml + baked/*.fasset
-  library.rs   只讀表頭估算展開規模 → 超過上限（PointInstancer 巨型樹）在配置前排除
-               展開可接受的資產 → 合併頂點（VegVertex 32 B，vertex pulling）+ 全域 index
-               每級 LOD 一段 index range，分不透明 / alpha-test 兩段；葉片卡片的遠景稀疏化等級
+  library.rs   只讀表頭估算儲存規模；v1 展開超限者在配置前排除
+               v2 hero 原型保留一次 + GPU 內部 transform；一般網格合併頂點（VegVertex 32 B，vertex pulling）+ 全域 index
+               v2 corrected_lod 使用烘焙覆蓋率幾何；whole_tree_lods 接在原型 LOD 後
   feature.rs   BC 貼圖從 mmap 直接 write_texture（CPU 不保留 mip），binding array
 
 每幀（GPU）
@@ -87,7 +87,7 @@ Shadow pass 的 `@group(0)`：binding 0、1 同上，7 = `CascadeIndex`。
   veg:phase2   主視角畫 phase 2
 ```
 
-- bucket = (資產, LOD)，命令的 `first_instance` 指向該 bucket 在可見清單的起點；VS 以 `instance_index` 取可見清單 → 實例 → 資產。
+- bucket = (資產, LOD)，命令的 `first_instance` 為 0；`draw_index` 查 DrawInfo，定位可見清單及內部 transform。近景每個原型一個命令，instance_count = 外部樹數 × 內部實例數；整棵 LOD 每棵樹一個實例，直接走 identity 路徑，不讀內部 transform。
 - 佈局：`vegetation/gpu_types.rs` ↔ `shaders/veg_common.wgsl` / `veg_cull.wgsl` / `veg_scatter.wgsl` / `veg_draw.wgsl`（`layouts_match_wgsl` 測試比對）。
 - 物種分佈規則在 `vegetation/species.rs`（濕度、遮蔭、坡度、海拔、叢聚尺度、縮放），權重取 manifest 的 `density_per_m2`。
 - 設定：`VegetationSettings`（LOD 像素預算、陰影 LOD 倍數、林下 / 地被淡出距離、投影的 cascade 數、風、Hi-Z 開關）。
@@ -99,3 +99,11 @@ Shadow pass 的 `@group(0)`：binding 0、1 同上，7 = `CascadeIndex`。
 
 植被：`--baked DIR --manifest TOML`（預設 `baked/`、`assets/forest.toml`）、`--no-hiz`、`--no-veg`、`--lod-px N`、`--yaw/--pitch`（覆寫相機方向）。
 載入資產的執行檔與測試一律用 `tools/capped GB -- …` 執行。
+
+### v2 hero 與地形適配（p2）
+
+LOD 依幾何誤差 × 實例縮放 × 投影倍率 / 到包圍球的距離，選擇預算內最粗一級。近景 tracer 暫保留原型鏈最後兩級，後接四級整棵 LOD；M4 才接完整 cluster 選擇。`FOREST_VEG_V1=1` 可在相同檔案上重現舊載入決策供比較。
+
+目前預設 LOD 預算 64 px、植被陰影 2 cascades / 500 m、逐棵幾何 2.5 km（最後 20% 平滑淡出）。這是 M5/M6 前的暫時範圍：遠山地形樹冠材質尚未有 voxel/proxy 的幾何輪廓，不能當作台灣山林畫質驗收完成。一般網格的 v2 覆蓋率補償不再重複做執行期葉片稀疏化。
+
+8 km 地形散佈改用二維 workgroup dispatch，避免超過 Vulkan 單軸 65535 上限。CDLOD 距離與 morph 使用同一個 XY 距離，morph 後座標取同一高度 mip，避免高落差節點接縫。

@@ -56,7 +56,7 @@ impl Tonemap {
             layout,
             entries: &[wgpu::BindGroupEntry {
                 binding: 0,
-                resource: wgpu::BindingResource::TextureView(&targets.hdr_view),
+                resource: wgpu::BindingResource::TextureView(&targets.resolved_view),
             }],
         })
     }

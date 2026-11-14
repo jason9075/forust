@@ -34,10 +34,12 @@ pub struct Args {
     /// 植被 LOD 螢幕誤差預算（像素）。
     pub lod_px: Option<f32>,
     pub hiz: bool,
+    pub taa: bool,
+    pub motion_test: bool,
 }
 
 const USAGE: &str = "用法: forest-app [--headless] [--camera ground|mid|aerial] [--size WxH] \
-[--frames N] [--out x.png] [--timings x.json] [--sun-azimuth 度] [--sun-elevation 度] [--ev100 EV] [--seed N] [--baked DIR] [--manifest TOML] [--no-veg] [--no-hiz] [--yaw 度] [--pitch 度] [--lod-px N]";
+[--frames N] [--out x.png] [--timings x.json] [--sun-azimuth 度] [--sun-elevation 度] [--ev100 EV] [--seed N] [--baked DIR] [--manifest TOML] [--no-veg] [--no-hiz] [--no-taa] [--motion-test] [--yaw 度] [--pitch 度] [--lod-px N]";
 
 fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args> {
     let mut a = Args {
@@ -58,6 +60,8 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args> {
         pitch: None,
         lod_px: None,
         hiz: true,
+        taa: true,
+        motion_test: false,
     };
     let mut it = args.into_iter();
     while let Some(arg) = it.next() {
@@ -92,6 +96,8 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args> {
             "--pitch" => a.pitch = Some(val()?.parse()?),
             "--lod-px" => a.lod_px = Some(val()?.parse()?),
             "--no-hiz" => a.hiz = false,
+            "--no-taa" => a.taa = false,
+            "--motion-test" => a.motion_test = true,
             "-h" | "--help" => {
                 println!("{USAGE}");
                 std::process::exit(0);
@@ -153,6 +159,10 @@ pub fn settings_from(args: &Args) -> RenderSettings {
     }
     if let Some(v) = args.ev100 {
         s.ev100 = v;
+    }
+    s.taa = args.taa;
+    if args.headless {
+        s.fixed_time_step = Some(1.0 / 60.0);
     }
     s
 }

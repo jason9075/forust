@@ -57,12 +57,12 @@ impl Default for VegetationSettings {
             manifest: PathBuf::from("assets/forest.toml"),
             baked_dir: super::library::default_baked_dir(),
             hiz: true,
-            lod_budget_px: 4.0,
-            shadow_lod_scale: 4.0,
+            lod_budget_px: 64.0,
+            shadow_lod_scale: 8.0,
             understory_fade: (55.0, 110.0),
             ground_fade: (22.0, 46.0),
-            tree_max_distance: 6000.0,
-            shadow_cascades: 3,
+            tree_max_distance: 2500.0,
+            shadow_cascades: 2,
             wind: [0.8, 0.6, 1.0],
             seed: 1,
         }
@@ -96,6 +96,7 @@ struct HiZ {
 pub struct VegetationFeature {
     settings: VegetationSettings,
     bucket_count: u32,
+    command_capacity: u32,
     bucket_tris: Vec<u64>,
     instance_count: u32,
     layer_slot_base: [u32; 3],
@@ -131,7 +132,7 @@ pub struct VegetationFeature {
     hiz_down: wgpu::ComputePipeline,
     hiz: HiZ,
 
-    draw_bg: wgpu::BindGroup,
+    draw_bgs: Vec<wgpu::BindGroup>,
     main_opaque: wgpu::RenderPipeline,
     main_masked: wgpu::RenderPipeline,
     shadow_opaque: wgpu::RenderPipeline,
@@ -153,6 +154,8 @@ struct CullBuffers {
     picks: wgpu::Buffer,
     visible: wgpu::Buffer,
     vis_bits: wgpu::Buffer,
+    parts: wgpu::Buffer,
+    draw_info: wgpu::Buffer,
 }
 
 fn storage(
@@ -287,6 +290,7 @@ impl VegetationFeature {
         let mut assets_gpu = Vec::new();
         let mut buckets = Vec::new();
         let mut bucket_tris = Vec::new();
+        let mut parts = Vec::new();
         for a in &lib.assets {
             let lods = &a.lods[..a.lods.len().min(MAX_VEG_LODS)];
             let mut err = [0.0f32; MAX_VEG_LODS];
@@ -305,22 +309,27 @@ impl VegetationFeature {
                 lod_count: lods.len() as u32,
                 layer: a.layer.index(),
                 bucket_base: buckets.len() as u32,
-                flags: 0,
+                flags: a.near_lods,
                 height: a.bounds_max.z.max(0.05),
                 crown_radius: crown,
                 _pad: [0.0; 2],
             });
             for l in lods {
+                let first_part = parts.len() as u32;
+                parts.extend_from_slice(&l.parts);
                 buckets.push(BucketGpu {
                     opaque_first: l.opaque_first,
                     opaque_count: l.opaque_count,
                     masked_first: l.masked_first,
                     masked_count: l.masked_count,
+                    first_part,
+                    part_count: l.parts.len() as u32,
                 });
                 bucket_tris.push(l.triangles() as u64);
             }
         }
         let bucket_count = buckets.len() as u32;
+        let command_capacity = bucket_count + parts.len() as u32;
         anyhow::ensure!(
             bucket_count <= 1024,
             "bucket 數 {bucket_count} 超過 build shader 的 1024"
@@ -378,6 +387,22 @@ impl VegetationFeature {
             bytemuck::cast_slice(&buckets),
             wgpu::BufferUsages::STORAGE,
         );
+        let part_buffer = storage(
+            device,
+            "veg-parts",
+            (parts.len().max(1) * size_of::<super::library::PartDraw>()) as u64,
+            wgpu::BufferUsages::empty(),
+        );
+        if !parts.is_empty() {
+            gpu.queue
+                .write_buffer(&part_buffer, 0, bytemuck::cast_slice(&parts));
+        }
+        let inner_buffer = init(
+            device,
+            "veg-inner-transforms",
+            bytemuck::cast_slice(&lib.inner_transforms),
+            wgpu::BufferUsages::STORAGE,
+        );
         let textures = upload_textures(gpu, &lib)?;
         let texture_views: Vec<wgpu::TextureView> = textures
             .iter()
@@ -426,8 +451,14 @@ impl VegetationFeature {
         let commands = storage(
             device,
             "veg-commands",
-            nb * 2 * PASSES as u64 * size_of::<DrawArgsGpu>() as u64,
+            command_capacity as u64 * 2 * PASSES as u64 * size_of::<DrawArgsGpu>() as u64,
             wgpu::BufferUsages::INDIRECT,
+        );
+        let draw_info = storage(
+            device,
+            "veg-draw-info",
+            command_capacity as u64 * 2 * PASSES as u64 * size_of::<DrawInfoGpu>() as u64,
+            wgpu::BufferUsages::empty(),
         );
         let command_counts = storage(
             device,
@@ -554,6 +585,8 @@ impl VegetationFeature {
                 buf(8, false),
                 buf(9, false),
                 buf(10, false),
+                buf(12, true),
+                buf(13, false),
                 wgpu::BindGroupLayoutEntry {
                     binding: 11,
                     visibility: cs,
@@ -614,14 +647,14 @@ impl VegetationFeature {
                 settings.ground_fade.0,
                 settings.ground_fade.1,
             ],
-            wind: [settings.wind[0], settings.wind[1], settings.wind[2], 0.0],
+            wind: [
+                settings.wind[0],
+                settings.wind[1],
+                settings.wind[2],
+                settings.tree_max_distance,
+            ],
+            command_base: [0; 4],
         };
-        let draw_pass_buffer = init(
-            device,
-            "veg-draw-pass",
-            bytemuck::bytes_of(&draw_pass),
-            wgpu::BufferUsages::STORAGE,
-        );
         let vf = wgpu::ShaderStages::VERTEX_FRAGMENT;
         let ro = |binding| wgpu::BindGroupLayoutEntry {
             binding,
@@ -659,23 +692,40 @@ impl VegetationFeature {
                     count: None,
                 },
                 ro(7),
+                ro(8),
+                ro(9),
             ],
         });
         let view_refs: Vec<&wgpu::TextureView> = texture_views.iter().collect();
-        let draw_bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("veg-draw"),
-            layout: &draw_layout,
-            entries: &[
-                bge(0, vertex_buffer.as_entire_binding()),
-                bge(1, instances.as_entire_binding()),
-                bge(2, visible.as_entire_binding()),
-                bge(3, material_buffer.as_entire_binding()),
-                bge(4, asset_buffer.as_entire_binding()),
-                bge(5, wgpu::BindingResource::TextureViewArray(&view_refs)),
-                bge(6, wgpu::BindingResource::Sampler(&tex_sampler)),
-                bge(7, draw_pass_buffer.as_entire_binding()),
-            ],
-        });
+        let draw_bgs = (0..PASSES * 2)
+            .map(|i| {
+                let mut params = draw_pass;
+                params.command_base[0] = i as u32 * command_capacity;
+                let draw_pass_buffer = init(
+                    device,
+                    "veg-draw-pass",
+                    bytemuck::bytes_of(&params),
+                    wgpu::BufferUsages::STORAGE,
+                );
+
+                device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: Some("veg-draw"),
+                    layout: &draw_layout,
+                    entries: &[
+                        bge(0, vertex_buffer.as_entire_binding()),
+                        bge(1, instances.as_entire_binding()),
+                        bge(2, visible.as_entire_binding()),
+                        bge(3, material_buffer.as_entire_binding()),
+                        bge(4, asset_buffer.as_entire_binding()),
+                        bge(5, wgpu::BindingResource::TextureViewArray(&view_refs)),
+                        bge(6, wgpu::BindingResource::Sampler(&tex_sampler)),
+                        bge(7, draw_pass_buffer.as_entire_binding()),
+                        bge(8, draw_info.as_entire_binding()),
+                        bge(9, inner_buffer.as_entire_binding()),
+                    ],
+                })
+            })
+            .collect();
         let draw_module = shaders::module(device, "veg-draw", &shaders::veg_draw(tex_count));
         let main_pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("veg-main"),
@@ -760,11 +810,14 @@ impl VegetationFeature {
             picks,
             visible,
             vis_bits,
+            parts: part_buffer,
+            draw_info,
         };
         let hiz = Self::make_hiz(device, targets, &hiz_from_depth, &hiz_down);
         let mut me = Self {
             settings,
             bucket_count,
+            command_capacity,
             bucket_tris,
             instance_count,
             layer_slot_base,
@@ -796,7 +849,7 @@ impl VegetationFeature {
             hiz_from_depth,
             hiz_down,
             hiz,
-            draw_bg,
+            draw_bgs,
             main_opaque,
             main_masked,
             shadow_opaque,
@@ -892,6 +945,8 @@ impl VegetationFeature {
                         bge(8, self.commands.as_entire_binding()),
                         bge(9, self.command_counts.as_entire_binding()),
                         bge(10, b.vis_bits.as_entire_binding()),
+                        bge(12, self.cull_buffers.parts.as_entire_binding()),
+                        bge(13, self.cull_buffers.draw_info.as_entire_binding()),
                         bge(11, wgpu::BindingResource::TextureView(&self.hiz.full_view)),
                     ],
                 })
@@ -1009,7 +1064,7 @@ impl VegetationFeature {
                 s.understory_fade.0,
                 s.understory_fade.1,
             ],
-            fade: [s.ground_fade.0, s.ground_fade.1, s.tree_max_distance, 0.0],
+            fade: [s.ground_fade.0, s.ground_fade.1, s.tree_max_distance, 500.0],
             pass_index: pass as u32,
             mode,
             layer_mask,
@@ -1017,6 +1072,8 @@ impl VegetationFeature {
             hiz_size: [self.hiz.size.0 as f32, self.hiz.size.1 as f32],
             hiz_mips: self.hiz.mips,
             bucket_count: self.bucket_count,
+            command_capacity: self.command_capacity,
+            _pad: [0; 3],
         }
     }
 
@@ -1040,9 +1097,9 @@ impl VegetationFeature {
         opaque: &wgpu::RenderPipeline,
         masked: &wgpu::RenderPipeline,
     ) {
-        let nb = self.bucket_count as u64;
+        let nb = self.command_capacity as u64;
         let stride = size_of::<DrawArgsGpu>() as u64;
-        pass.set_bind_group(1, &self.draw_bg, &[]);
+        pass.set_bind_group(1, &self.draw_bgs[p * 2], &[]);
         pass.set_index_buffer(self.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
         pass.set_pipeline(opaque);
         pass.multi_draw_indexed_indirect_count(
@@ -1050,15 +1107,16 @@ impl VegetationFeature {
             (p as u64 * 2 * nb) * stride,
             &self.command_counts,
             (p as u64 * 2) * 4,
-            self.bucket_count,
+            self.command_capacity,
         );
+        pass.set_bind_group(1, &self.draw_bgs[p * 2 + 1], &[]);
         pass.set_pipeline(masked);
         pass.multi_draw_indexed_indirect_count(
             &self.commands,
             (p as u64 * 2 * nb + nb) * stride,
             &self.command_counts,
             (p as u64 * 2 + 1) * 4,
-            self.bucket_count,
+            self.command_capacity,
         );
     }
 
@@ -1132,10 +1190,12 @@ impl RenderFeature for VegetationFeature {
                 bytemuck::bytes_of(&self.scatter_params),
             );
             q.write_buffer(&self.request_buffer, 0, bytemuck::cast_slice(&req));
+            let requests = req.len() as u32;
+            let x = requests.min(ctx.gpu.device.limits().max_compute_workgroups_per_dimension);
             let mut pass = ctx.begin_compute("veg:scatter");
             pass.set_pipeline(&self.scatter_pipeline);
             pass.set_bind_group(0, &self.scatter_bg, &[]);
-            pass.dispatch_workgroups(req.len() as u32, 1, 1);
+            pass.dispatch_workgroups(x, requests.div_ceil(x), 1);
         }
         let mut pass = ctx.begin_compute("veg:cull");
         for p in [2, 3, 4, 5, 0] {
