@@ -9,6 +9,7 @@ pub const FRAME_PRELUDE: &str = concat!(
     include_str!("shaders/common_types.wgsl"),
     include_str!("shaders/atmosphere_common.wgsl"),
     include_str!("shaders/frame_bindings.wgsl"),
+    include_str!("shaders/clouds.wgsl"),
 );
 
 pub fn atmosphere_luts() -> String {
@@ -18,6 +19,10 @@ pub fn atmosphere_luts() -> String {
         include_str!("shaders/atmosphere_luts.wgsl"),
     ]
     .concat()
+}
+
+pub fn cloud_sky() -> String {
+    [FRAME_PRELUDE, include_str!("shaders/cloud_sky.wgsl")].concat()
 }
 
 pub fn sky() -> String {
@@ -55,14 +60,20 @@ pub fn veg_hiz() -> String {
 
 /// `texture_count` 為 binding array 長度（至少 1）。
 pub fn veg_draw(texture_count: u32) -> String {
+    veg_draw_with_voxels(texture_count, 1)
+}
+
+pub fn veg_draw_with_voxels(texture_count: u32, voxel_count: u32) -> String {
     [
         "enable wgpu_binding_array;\nenable draw_index;\n",
         FRAME_PRELUDE,
         VEG_COMMON,
         include_str!("shaders/veg_draw.wgsl"),
+        include_str!("shaders/veg_voxel.wgsl"),
     ]
     .concat()
     .replace("TEXTURE_COUNT", &texture_count.max(1).to_string())
+    .replace("VOXEL_COUNT", &voxel_count.max(1).to_string())
 }
 
 pub fn gi() -> String {
@@ -130,10 +141,12 @@ mod tests {
     fn shaders_validate() {
         validate("atmosphere_luts", &super::atmosphere_luts());
         validate("sky", &super::sky());
+        validate("cloud_sky", &super::cloud_sky());
         validate("terrain", &super::terrain());
         validate("tonemap", &super::tonemap());
         validate("exposure", &super::exposure());
         validate("taa", &super::taa());
+        validate("voxel_resolve", include_str!("shaders/voxel_resolve.wgsl"));
         validate("gi", &super::gi());
         validate("veg_scatter", &super::veg_scatter());
         validate("veg_cull", &super::veg_cull());

@@ -28,12 +28,31 @@ struct FloorParams { factor: vec4<f32>, controls: vec4<f32>, }
 @group(2) @binding(3) var litter_orm: texture_2d<f32>;
 @group(2) @binding(4) var litter_sampler: sampler;
 
+struct ProxyParams { grid:vec4<f32>, range:vec4<f32>, }
+@group(3) @binding(0) var<uniform> proxy_params:ProxyParams;
+@group(3) @binding(1) var proxy_surface:texture_2d<f32>;
+fn proxy_at(xy:vec2<f32>)->vec4<f32> {
+    if proxy_params.grid.w<0.5 { return vec4<f32>(0.0); }
+    let period=proxy_params.range.xy;
+    let mirrored=(1.0-abs(fract((xy-proxy_params.grid.xy)/period*0.5)*2.0-1.0))*period;
+    let size=vec2<i32>(textureDimensions(proxy_surface));
+    let p=clamp(mirrored/proxy_params.grid.z-0.5,vec2<f32>(0.0),vec2<f32>(size-1));
+    let b=vec2<i32>(floor(p));let f=fract(p);
+    let a=textureLoad(proxy_surface,b,0);let c=textureLoad(proxy_surface,min(b+vec2<i32>(1,0),size-1),0);
+    let d=textureLoad(proxy_surface,min(b+vec2<i32>(0,1),size-1),0);let e=textureLoad(proxy_surface,min(b+vec2<i32>(1,1),size-1),0);
+    return mix(mix(a,c,f.x),mix(d,e,f.x),f.y);
+}
+
 fn terrain_uv(xy: vec2<f32>) -> vec2<f32> {
     return (xy / tp.grid.w + 0.5) / tp.grid.z;
 }
 
 fn height_at(xy: vec2<f32>, lod: f32) -> f32 {
-    return textureSampleLevel(height_tex, height_sampler, terrain_uv(xy), lod).r;
+    let ground=textureSampleLevel(height_tex, height_sampler, terrain_uv(xy), lod).r;
+    let proxy=proxy_at(xy);
+    let range=distance(frame.camera_pos.xyz,vec3<f32>(xy,ground));
+    let cover=smoothstep(0.15,0.6,proxy.w)*smoothstep(proxy_params.range.z,proxy_params.range.w,range);
+    return mix(ground,max(ground,proxy.x),cover);
 }
 
 struct TerrainVertex {
@@ -203,7 +222,8 @@ fn fs_main(in: VsOut) -> GOut {
     let dist = distance(cam, in.world);
     let far_canopy = canopy_cover * select(0.9 * smoothstep(150.0, 600.0, dist), 1.0, outside);
     // 外圈沒有真實樹冠的自遮蔽，用較暗、變化較大的顏色接近遠處實際樹冠的平均亮度。
-    let canopy_col = mix(vec3<f32>(0.035,0.100,0.014),vec3<f32>(0.055,0.135,0.022),clamp(0.5+macro_n.x*1.5,0.0,1.0));
+    let proxy = proxy_at(in.world.xy);
+    let canopy_col = mix(vec3<f32>(0.035,0.100,0.014),vec3<f32>(0.055,0.135,0.022),clamp(0.5+macro_n.x*1.5 + (proxy.z-0.5)*0.4*proxy_params.grid.w,0.0,1.0));
     albedo = mix(albedo, canopy_col * (0.65 + 0.7 * clamp(0.5 + macro_n.x + patches.x * 0.6 + detail.x * 0.3, 0.0, 1.0)), far_canopy);
     albedo *= 0.8 + 0.4 * clamp(0.5 + detail.x * 0.5 + fine.x * 0.35, 0.0, 1.0);
 
@@ -249,7 +269,7 @@ fn fs_main(in: VsOut) -> GOut {
     let rough = mix(mix(mix(0.9, 0.7, rock_w), 0.35, bed_w),
         clamp(litter_properties.g * floor_params.controls.w, 0.35, 1.0), litter_cover * floor_params.controls.z);
     let spec = min(ggx_spec(n, v, l, rough, 0.04), 4.0) * clamp(dot(n_geo, v) * 4.0, 0.0, 1.0);
-    let sun_e = sun_illuminance() * nl * vis * smoothstep(-0.05, 0.1, geo_nl) * mix(1.0, micro_ao, 0.5);
+    let sun_e = sun_illuminance() * cloud_transmittance(in.world) * nl * vis * smoothstep(-0.05, 0.1, geo_nl) * mix(1.0, micro_ao, 0.5);
     // 樹下：天空被樹冠遮住（直射光的遮蔽由 CSM 提供）。
     let canopy_ao = mix(1.0, 0.6, smoothstep(0.2, 0.9, masks.x)) * (1.0 - 0.5 * far_canopy);
     let ao = clamp(cavity, 0.0, 1.0) * micro_ao * canopy_ao

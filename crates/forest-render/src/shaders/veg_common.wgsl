@@ -2,6 +2,7 @@
 
 const INVALID: u32 = 0xffffffffu;
 const MAX_VEG_LODS: u32 = 8u;
+const DRAW_KINDS: u32 = 6u;
 const LAYER_TREE: u32 = 0u;
 const LAYER_UNDERSTORY: u32 = 1u;
 const LAYER_GROUND: u32 = 2u;
@@ -51,7 +52,7 @@ struct VegAsset {
     flags: u32,
     height: f32,
     crown_radius: f32,
-    _pad0: f32,
+    voxel_bucket: u32,
     _pad1: f32,
 };
 
@@ -62,6 +63,8 @@ struct Bucket {
     masked_count: u32,
     first_part:u32,
     part_count:u32,
+    draw_kind:u32,
+    _pad:u32,
 };
 
 struct PartDraw {
@@ -89,9 +92,11 @@ struct CullView {
     hiz_mips: u32,
     bucket_count: u32,
     command_capacity:u32,
-    _pad0:u32,
-    _pad1:u32,
-    _pad2:u32,
+    voxel_origin:f32,
+    voxel_step:f32,
+    shadow_understory_distance:f32,
+    work:vec4<u32>, // count, regional tree slots, global understory base, tree slots/tile (0=identity)
+    region:vec4<u32>, // min tile x/y, width, full terrain tile width
 };
 
 fn decode_oct(e: u32) -> vec3<f32> {

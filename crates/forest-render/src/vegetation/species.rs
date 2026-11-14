@@ -57,6 +57,20 @@ fn rule(a: &VegAsset) -> SpeciesGpu {
         scale_max: 1.2,
     };
     match (a.kind.as_str(), a.id.as_str()) {
+        ("hero", id) if !id.contains("bamboo") && !id.contains("palm") && a.height() < 8.0 => {
+            // The subtropical medlar/willow sources are 2.4–7.3m plants,
+            // whereas this layer's spacing assumes 12–20m broadleaf crowns.
+            // Match crown width to that canopy role without adding instances.
+            let width = (a.bounds_max.x - a.bounds_min.x)
+                .max(a.bounds_max.y - a.bounds_min.y)
+                .max(0.5);
+            s.scale_min = (12.0 / width).clamp(0.8, 5.0);
+            s.scale_max = (16.0 / width).clamp(s.scale_min, 6.0);
+            s.clump_scale = 70.0;
+        }
+        ("hero", _) => {
+            s.clump_scale = 70.0;
+        }
         ("medium_tree", id) => {
             s.clump_scale = 70.0;
             s.scale_min = 0.75;

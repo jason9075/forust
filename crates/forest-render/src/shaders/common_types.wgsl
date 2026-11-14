@@ -16,7 +16,8 @@ struct FrameUniforms {
     camera_forward: vec4<f32>, // xyz 相機前方，w 垂直 fov
     unjittered_view_proj: mat4x4<f32>,
     prev_view_proj: mat4x4<f32>, // 上一幀（無 jitter）
-    taa: vec4<f32>,            // xy jitter（NDC），z 上一幀時間，w TAA 樣本索引
+    clouds: vec4<f32>,         // enabled, layer height(m), inverse field scale, reserved
+    taa: vec4<f32>,            // xy UV jitter，z 上一幀時間，w TAA enabled
 };
 
 struct ShadowUniforms {

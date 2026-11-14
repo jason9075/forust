@@ -7,3 +7,7 @@ pub mod species;
 pub mod tiles;
 
 pub use feature::{VegStats, VegetationFeature, VegetationSettings};
+
+mod voxels;
+
+mod voxel_pass;

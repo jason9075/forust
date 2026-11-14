@@ -144,6 +144,7 @@ pub struct Shared {
     pub frame_buffer: wgpu::Buffer,
     pub shadow_buffer: wgpu::Buffer,
     pub sky_buffer: wgpu::Buffer,
+    pub cloud_view: wgpu::TextureView,
     cascade_buffers: Vec<wgpu::Buffer>,
     /// 不透明 / 後製 pass 的 `@group(0)`（見 `shaders/frame_bindings.wgsl`）。
     pub frame_layout: wgpu::BindGroupLayout,
@@ -238,6 +239,21 @@ impl Shared {
             ..Default::default()
         });
 
+        let cloud_texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("cloud-sky"),
+            size: wgpu::Extent3d {
+                width: 512,
+                height: 256,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: HDR_FORMAT,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::STORAGE_BINDING,
+            view_formats: &[],
+        });
+        let cloud_view = cloud_texture.create_view(&Default::default());
         let vis_all = wgpu::ShaderStages::VERTEX_FRAGMENT | wgpu::ShaderStages::COMPUTE;
         let ubo = |binding| wgpu::BindGroupLayoutEntry {
             binding,
@@ -252,6 +268,16 @@ impl Shared {
         let frame_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("frame-layout"),
             entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 8,
+                    visibility: vis_all,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
                 ubo(0),
                 ubo(1),
                 wgpu::BindGroupLayoutEntry {
@@ -302,6 +328,10 @@ impl Shared {
             label: Some("frame-bind-group"),
             layout: &frame_layout,
             entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 8,
+                    resource: wgpu::BindingResource::TextureView(&cloud_view),
+                },
                 wgpu::BindGroupEntry {
                     binding: 0,
                     resource: frame_buffer.as_entire_binding(),
@@ -366,6 +396,7 @@ impl Shared {
             frame_buffer,
             shadow_buffer,
             sky_buffer,
+            cloud_view,
             cascade_buffers,
             frame_layout,
             frame_bind_group,

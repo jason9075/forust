@@ -34,6 +34,14 @@ pub struct Args {
     /// 植被 LOD 螢幕誤差預算（像素）。
     pub lod_px: Option<f32>,
     pub hiz: bool,
+    pub voxels: bool,
+    pub proxy: bool,
+    pub terrain_prepass: bool,
+    pub clouds: bool,
+    pub shadow_tiles: bool,
+    pub main_tiles: bool,
+    pub freeze_time: bool,
+    pub auto_exposure: bool,
     pub taa: bool,
     pub gi: bool,
     pub motion_test: bool,
@@ -41,7 +49,7 @@ pub struct Args {
 }
 
 const USAGE: &str = "用法: forest-app [--headless] [--camera ground|mid|aerial] [--size WxH] \
-[--frames N] [--out x.png] [--timings x.json] [--sun-azimuth 度] [--sun-elevation 度] [--ev100 EV] [--seed N] [--baked DIR] [--manifest TOML] [--no-veg] [--no-hiz] [--no-taa] [--no-gi] [--motion-test] [--capture-frames] [--yaw 度] [--pitch 度] [--lod-px N]";
+[--frames N] [--out x.png] [--timings x.json] [--sun-azimuth 度] [--sun-elevation 度] [--ev100 EV] [--seed N] [--baked DIR] [--manifest TOML] [--no-veg] [--no-hiz] [--voxels] [--proxy] [--clouds] [--no-shadow-tiles] [--no-main-tiles] [--freeze-time] [--no-auto-exposure] [--no-terrain-prepass] [--no-taa] [--no-gi] [--motion-test] [--capture-frames] [--yaw 度] [--pitch 度] [--lod-px N]";
 
 fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args> {
     let mut a = Args {
@@ -62,6 +70,14 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args> {
         pitch: None,
         lod_px: None,
         hiz: true,
+        voxels: false,
+        proxy: false,
+        terrain_prepass: true,
+        clouds: false,
+        shadow_tiles: true,
+        main_tiles: true,
+        freeze_time: false,
+        auto_exposure: true,
         taa: true,
         gi: true,
         motion_test: false,
@@ -100,6 +116,14 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args> {
             "--pitch" => a.pitch = Some(val()?.parse()?),
             "--lod-px" => a.lod_px = Some(val()?.parse()?),
             "--no-hiz" => a.hiz = false,
+            "--voxels" => a.voxels = true,
+            "--proxy" => a.proxy = true,
+            "--clouds" => a.clouds = true,
+            "--no-shadow-tiles" => a.shadow_tiles = false,
+            "--no-main-tiles" => a.main_tiles = false,
+            "--freeze-time" => a.freeze_time = true,
+            "--no-auto-exposure" => a.auto_exposure = false,
+            "--no-terrain-prepass" => a.terrain_prepass = false,
             "--no-taa" => a.taa = false,
             "--no-gi" => a.gi = false,
             "--motion-test" => a.motion_test = true,
@@ -127,6 +151,9 @@ pub fn add_vegetation(renderer: &mut forest_render::Renderer, args: &Args) -> Re
         v.manifest = m.into();
     }
     v.hiz = args.hiz;
+    v.voxels = args.voxels;
+    v.shadow_tile_culling = args.shadow_tiles;
+    v.main_tile_culling = args.main_tiles;
     if let Some(px) = args.lod_px {
         v.lod_budget_px = px;
     }
@@ -138,6 +165,9 @@ pub fn add_vegetation(renderer: &mut forest_render::Renderer, args: &Args) -> Re
         return Ok(());
     }
     let t0 = std::time::Instant::now();
+    if args.proxy {
+        renderer.load_forest_proxy(&v.baked_dir.join("forest.fproxy"), &terrain_params(args));
+    }
     renderer.add_vegetation(v)?;
     eprintln!("植被載入 {:.2} s", t0.elapsed().as_secs_f32());
     Ok(())
@@ -166,19 +196,27 @@ pub fn settings_from(args: &Args) -> RenderSettings {
     if let Some(v) = args.ev100 {
         s.ev100 = v;
     }
+    s.auto_exposure = args.auto_exposure;
+    s.clouds = args.clouds;
+    s.terrain_depth_prepass = args.terrain_prepass;
     s.taa = args.taa;
     s.screen_space_gi = args.gi;
-    if args.headless {
-        s.fixed_time_step = Some(1.0 / 60.0);
+    if args.headless || args.freeze_time {
+        s.fixed_time_step = Some(if args.freeze_time { 0.0 } else { 1.0 / 60.0 });
     }
     s
 }
 
-pub fn make_terrain(args: &Args) -> forest_terrain::Terrain {
+fn terrain_params(args: &Args) -> forest_terrain::TerrainParams {
     let mut p = forest_terrain::TerrainParams::default();
     if let Some(seed) = args.seed {
         p.seed = seed;
     }
+    p
+}
+
+pub fn make_terrain(args: &Args) -> forest_terrain::Terrain {
+    let p = terrain_params(args);
     let t0 = std::time::Instant::now();
     let t = forest_terrain::generate(&p);
     eprintln!(

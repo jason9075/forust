@@ -4,6 +4,7 @@ use bytemuck::{Pod, Zeroable};
 
 pub const INVALID: u32 = u32::MAX;
 pub const MAX_VEG_LODS: usize = 8;
+pub const DRAW_KINDS: usize = 6;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
@@ -27,7 +28,8 @@ pub struct VegAssetGpu {
     pub flags: u32,
     pub height: f32,
     pub crown_radius: f32,
-    pub _pad: [f32; 2],
+    pub voxel_bucket: u32,
+    pub _pad: f32,
 }
 
 #[repr(C)]
@@ -39,6 +41,8 @@ pub struct BucketGpu {
     pub masked_count: u32,
     pub first_part: u32,
     pub part_count: u32,
+    pub draw_kind: u32,
+    pub _pad: u32,
 }
 
 #[repr(C)]
@@ -66,7 +70,11 @@ pub struct CullViewGpu {
     pub hiz_mips: u32,
     pub bucket_count: u32,
     pub command_capacity: u32,
-    pub _pad: [u32; 3],
+    pub voxel_origin: f32,
+    pub voxel_step: f32,
+    pub shadow_understory_distance: f32,
+    pub work: [u32; 4],
+    pub region: [u32; 4],
 }
 
 #[repr(C)]
@@ -85,6 +93,7 @@ pub struct DrawPassGpu {
     pub fade: [f32; 4],
     pub wind: [f32; 4],
     pub command_base: [u32; 4],
+    pub shadow_fade: [f32; 4],
 }
 
 #[repr(C)]

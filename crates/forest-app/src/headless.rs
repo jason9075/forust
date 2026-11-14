@@ -148,6 +148,21 @@ fn timings_json(
     let _ = writeln!(s, "  \"adapter\": \"{}\",", esc(adapter));
     let _ = writeln!(s, "  \"frames\": {frames},");
     let _ = writeln!(s, "  \"gpu_frames_averaged\": {gpu_frames},");
+    let _ = writeln!(
+        s,
+        "  \"settings\": {{\"taa\": {}, \"gi\": {}, \"voxels\": {}, \"proxy\": {}, \"clouds\": {}, \"terrain_prepass\": {}, \"main_tiles\": {}, \"shadow_tiles\": {}, \"freeze_time\": {}, \"auto_exposure\": {}, \"motion_test\": {}}},",
+        args.taa,
+        args.gi,
+        args.voxels,
+        args.proxy,
+        args.clouds,
+        args.terrain_prepass,
+        args.main_tiles,
+        args.shadow_tiles,
+        args.freeze_time,
+        args.auto_exposure,
+        args.motion_test
+    );
     let _ = writeln!(s, "  \"stats\": {{");
     for (i, (k, v)) in stats.iter().enumerate() {
         let comma = if i + 1 < stats.len() { "," } else { "" };

@@ -4,8 +4,10 @@
 
 pub mod atmosphere;
 pub mod camera;
+mod clouds;
 pub mod exposure;
 mod forest_floor;
+mod forest_proxy;
 pub mod frame;
 mod gi;
 pub mod gpu;

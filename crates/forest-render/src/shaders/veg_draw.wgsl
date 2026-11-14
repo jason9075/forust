@@ -11,6 +11,7 @@ struct DrawPass {
     fade: vec4<f32>,      // x,y 林下淡出；z,w 地被淡出（公尺）
     wind: vec4<f32>,      // xy 風向，z 強度，w 未用
     command_base:vec4<u32>,
+    shadow_fade:vec4<f32>,
 };
 
 @group(1) @binding(0) var<storage, read> vertices: array<VegVertex>;
@@ -145,6 +146,8 @@ struct ShadowOut {
     @builtin(position) pos: vec4<f32>,
     @location(0) uv: vec2<f32>,
     @location(1) @interpolate(flat) material: u32,
+    @location(2) world: vec3<f32>,
+    @location(3) @interpolate(flat) layer: u32,
 };
 
 @vertex
@@ -152,6 +155,8 @@ fn vs_shadow(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32,
     let p = pose(vid, iid, draw);
     var o: ShadowOut;
     o.pos = shadow.view_proj[cascade.index] * vec4<f32>(p.world, 1.0);
+    o.world = p.world;
+    o.layer = p.layer;
     o.uv = p.uv;
     o.material = p.material;
     return o;
@@ -163,6 +168,11 @@ fn sample_tex(i: u32, uv: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f32> 
 
 @fragment
 fn fs_shadow_masked(in: ShadowOut) {
+    if in.layer == LAYER_UNDERSTORY {
+        let keep=1.0-smoothstep(dp.shadow_fade.x,dp.shadow_fade.y,distance(frame.camera_pos.xyz,in.world));
+        let noise=fract(52.9829189*fract(dot(floor(in.world.xy*16.0),vec2<f32>(0.06711056,0.00583715))));
+        if noise>=keep { discard; }
+    }
     let dx = dpdx(in.uv);
     let dy = dpdy(in.uv);
     let mat = materials[in.material];
@@ -248,7 +258,7 @@ fn shade(in: VsOut, front: bool, masked: bool) -> GOut {
     let v = normalize(frame.camera_pos.xyz - in.world);
     let l = sun_direction();
     let vis = sun_shadow(in.world, n_geo);
-    let sun = sun_illuminance();
+    let sun = sun_illuminance() * cloud_transmittance(in.world);
     let nl = max(dot(n, l), 0.0);
     var radiance = albedo / PI * (sun * nl * vis);
     radiance += sun * nl * vis * ggx(n, v, l, rough) * select(0.25, 0.5, leaf);

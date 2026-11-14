@@ -560,7 +560,9 @@ pub struct TerrainFeature {
     node_buffer: wgpu::Buffer,
     bind_group: wgpu::BindGroup,
     floor: crate::forest_floor::ForestFloor,
+    proxy: crate::forest_proxy::ForestProxy,
     pipeline: wgpu::RenderPipeline,
+    depth_pipeline: wgpu::RenderPipeline,
     shadow_pipeline: wgpu::RenderPipeline,
     selection: Selection,
     /// 每個 view：(full 起點, full 數量, quad 起點, quad 數量)。
@@ -586,6 +588,40 @@ fn grid_indices(n: u32, extent: u32) -> Vec<u16> {
 }
 
 impl TerrainFeature {
+    /// Depth before vegetation, then shade only the terrain pixels still visible.
+    pub fn depth(&self, ctx: &mut FrameCtx) {
+        let ts = ctx.timer.render_writes("terrain:depth");
+        let mut pass = ctx.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("terrain:depth"),
+            color_attachments: &[],
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                view: &ctx.targets.depth_view,
+                depth_ops: Some(wgpu::Operations {
+                    load: wgpu::LoadOp::Load,
+                    store: wgpu::StoreOp::Store,
+                }),
+                stencil_ops: None,
+            }),
+            timestamp_writes: ts,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        pass.set_pipeline(&self.depth_pipeline);
+        pass.set_bind_group(0, &ctx.shared.frame_bind_group, &[]);
+        pass.set_bind_group(2, &self.floor.group, &[]);
+        pass.set_bind_group(3, &self.proxy.group, &[]);
+        self.draw(&mut pass, 0);
+    }
+
+    pub fn load_forest_proxy(
+        &mut self,
+        gpu: &Gpu,
+        path: &std::path::Path,
+        params: &forest_terrain::TerrainParams,
+    ) -> anyhow::Result<()> {
+        self.proxy.load(gpu, path, params)
+    }
+
     pub fn load_forest_floor(&mut self, gpu: &Gpu, baked: &std::path::Path) -> anyhow::Result<()> {
         self.floor.load(gpu, baked)
     }
@@ -719,12 +755,14 @@ impl TerrainFeature {
 
         let module = shaders::module(device, "terrain", &shaders::terrain());
         let floor = crate::forest_floor::ForestFloor::new(gpu);
+        let proxy = crate::forest_proxy::ForestProxy::new(gpu);
         let main_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("terrain"),
             bind_group_layouts: &[
                 Some(&shared.frame_layout),
                 Some(&layout),
                 Some(&floor.layout),
+                Some(&proxy.layout),
             ],
             immediate_size: 0,
         });
@@ -752,9 +790,33 @@ impl TerrainFeature {
             multiview_mask: None,
             cache: None,
         });
+        let depth_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("terrain:depth"),
+            layout: Some(&main_layout),
+            vertex: wgpu::VertexState {
+                module: &module,
+                entry_point: Some("vs_main"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            primitive: wgpu::PrimitiveState {
+                cull_mode: Some(wgpu::Face::Back),
+                ..Default::default()
+            },
+            depth_stencil: Some(shared.opaque_depth_state()),
+            multisample: Default::default(),
+            fragment: None,
+            multiview_mask: None,
+            cache: None,
+        });
         let shadow_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("terrain-shadow"),
-            bind_group_layouts: &[Some(&shared.shadow_pass_layout), Some(&layout)],
+            bind_group_layouts: &[
+                Some(&shared.shadow_pass_layout),
+                Some(&layout),
+                Some(&floor.layout),
+                Some(&proxy.layout),
+            ],
             immediate_size: 0,
         });
         let shadow_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -787,7 +849,9 @@ impl TerrainFeature {
             node_buffer,
             bind_group,
             floor,
+            proxy,
             pipeline,
+            depth_pipeline,
             shadow_pipeline,
             selection: Selection::default(),
             view_ranges: [[0; 4]; VIEWS],
@@ -868,6 +932,8 @@ impl RenderFeature for TerrainFeature {
         let mut pass = ctx.begin_shadow("shadow:terrain", cascade);
         pass.set_pipeline(&self.shadow_pipeline);
         pass.set_bind_group(0, shared.shadow_bind_group(cascade), &[]);
+        pass.set_bind_group(2, &self.floor.group, &[]);
+        pass.set_bind_group(3, &self.proxy.group, &[]);
         self.draw(&mut pass, 1 + cascade as usize);
     }
 
@@ -877,6 +943,7 @@ impl RenderFeature for TerrainFeature {
         pass.set_pipeline(&self.pipeline);
         pass.set_bind_group(0, &shared.frame_bind_group, &[]);
         pass.set_bind_group(2, &self.floor.group, &[]);
+        pass.set_bind_group(3, &self.proxy.group, &[]);
         self.draw(&mut pass, 0);
     }
 }

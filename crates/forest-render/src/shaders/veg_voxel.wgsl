@@ -1,0 +1,94 @@
+// Experimental M5 volume path; separate entry points preserve mesh early-Z.
+struct VoxelInfo { minimum:vec4<f32>, maximum:vec4<f32>, }
+@group(1) @binding(10) var<storage,read> voxel_info:array<VoxelInfo>;
+@group(1) @binding(11) var volumes:binding_array<texture_3d<f32>,VOXEL_COUNT>;
+@group(2) @binding(0) var geometry_hiz:texture_2d<f32>;
+struct VoxelVertex {
+    @builtin(position) clip:vec4<f32>,
+    @location(0) local:vec3<f32>,
+    @location(1) @interpolate(flat) instance:u32,
+};
+@vertex
+fn vs_voxel(@builtin(vertex_index) vid:u32,@builtin(instance_index) iid:u32,@builtin(draw_index) draw:u32)->VoxelVertex {
+    let info=draw_info[dp.command_base.x+draw];
+    let instance=visible[info.visible_first+iid];
+    let inst=instances[instance];
+    let volume=voxel_info[inst.asset];
+    let corner=vec3<f32>(f32(vid&1u),f32((vid>>1u)&1u),f32((vid>>2u)&1u));
+    let p=mix(volume.minimum.xyz,volume.maximum.xyz,corner);
+    let world=instance_pos(inst)+rotate_z(p,inst.yaw)*inst.scale;
+    var out:VoxelVertex;
+    out.clip=frame.view_proj*vec4<f32>(world,1.0);out.local=p;out.instance=instance;
+    return out;
+}
+fn voxel_normal(v:vec3<f32>)->vec3<f32> {
+    if dot(v,v)<1e-10 { return vec3<f32>(0.0,0.0,1.0); }
+    return normalize(v);
+}
+struct VoxelOutput {
+    @location(0) direct:vec4<f32>,
+    @location(1) albedo:vec4<f32>,
+    @location(2) normal:vec4<f32>,
+    @builtin(frag_depth) depth:f32,
+};
+@fragment
+fn fs_voxel(in:VoxelVertex,@builtin(front_facing) front:bool)->VoxelOutput {
+    if !front { discard; }
+    // Reverse-Z min pyramid is conservative over all four full-size pixels.
+    // Reject occluded boxes before any volume reads; frag_depth otherwise
+    // prevents the hardware from doing early depth rejection for ray marching.
+    let hs=vec2<i32>(textureDimensions(geometry_hiz));
+    let hz=textureLoad(geometry_hiz,clamp(vec2<i32>(in.clip.xy),vec2<i32>(0),hs-1),0).r;
+    if hz>0.0 && in.clip.z<hz { discard; }
+    let inst=instances[in.instance];
+    let info=voxel_info[inst.asset];
+    let volume=u32(info.minimum.w);
+    let minimum=info.minimum.xyz;let maximum=info.maximum.xyz;let extent=maximum-minimum;
+    let cam=rotate_z(frame.camera_pos.xyz-instance_pos(inst),-inst.yaw)/inst.scale;
+    let ray=normalize(in.local-cam);
+    let inv=1.0/(sign(ray)*max(abs(ray),vec3<f32>(1e-6))+vec3<f32>(1e-20));
+    let t0=(minimum-cam)*inv;let t1=(maximum-cam)*inv;
+    let near=min(t0,t1);let far=max(t0,t1);
+    let entry=max(max(near.x,near.y),near.z);let exit=min(min(far.x,far.y),far.z);
+    if exit<=max(entry,0.0) { discard; }
+    let dimensions=vec3<f32>(textureDimensions(volumes[volume]));
+    let cell=extent/dimensions;
+    let step=0.85/max(max(abs(ray.x)/cell.x,abs(ray.y)/cell.y),abs(ray.z)/cell.z);
+    var t=max(entry,0.0)+0.5*step;var opacity=0.0;var color=vec3<f32>(0.0);var hit=t;
+    for(var i=0u;i<128u;i++) {
+        if t>=exit || opacity>=0.7 { break; }
+        let uv=(cam+ray*t-minimum)/extent;
+        let sample=textureLoad(volumes[volume],clamp(vec3<i32>(uv*dimensions),vec3<i32>(0),vec3<i32>(dimensions)-1),0);
+        let alpha=1.0-exp(-sample.a*2.5);
+        let weight=(1.0-opacity)*alpha;
+        if opacity<0.25 { hit=t; }
+        color+=sample.rgb*weight;opacity+=weight;t+=step;
+    }
+    if opacity<0.25 { discard; }
+    let local=cam+ray*hit;
+    let uv=clamp((local-minimum)/extent,vec3<f32>(0.0),vec3<f32>(1.0));
+    let texel=1.0/dimensions;
+    let gx=textureSampleLevel(volumes[volume],linear_clamp,uv+vec3<f32>(texel.x,0.0,0.0),0.0).a-textureSampleLevel(volumes[volume],linear_clamp,uv-vec3<f32>(texel.x,0.0,0.0),0.0).a;
+    let gy=textureSampleLevel(volumes[volume],linear_clamp,uv+vec3<f32>(0.0,texel.y,0.0),0.0).a-textureSampleLevel(volumes[volume],linear_clamp,uv-vec3<f32>(0.0,texel.y,0.0),0.0).a;
+    let gz=textureSampleLevel(volumes[volume],linear_clamp,uv+vec3<f32>(0.0,0.0,texel.z),0.0).a-textureSampleLevel(volumes[volume],linear_clamp,uv-vec3<f32>(0.0,0.0,texel.z),0.0).a;
+    let radial=(local-(minimum+maximum)*0.5)/max(extent*0.5,vec3<f32>(0.01));
+    let local_n=voxel_normal(-vec3<f32>(gx,gy,gz)+voxel_normal(radial+vec3<f32>(0.0,0.0,0.1))*0.3);
+    let n=rotate_z(local_n,inst.yaw);
+    let world=instance_pos(inst)+rotate_z(local,inst.yaw)*inst.scale;
+    var albedo=color/max(opacity,1e-4);
+    // v1 volumes contain factors only; white generic materials have no leaf
+    // texels. Use the documented provisional crown palette for those cells.
+    if min(min(albedo.r,albedo.g),albedo.b)>0.35 && max(max(albedo.r,albedo.g),albedo.b)-min(min(albedo.r,albedo.g),albedo.b)<0.15 {
+        albedo=vec3<f32>(0.045,0.13,0.022);
+    }
+    let tint=vec3<f32>(f32(inst.tint&255u),f32((inst.tint>>8u)&255u),f32((inst.tint>>16u)&255u))/128.0;
+    albedo*=tint;
+    let sunlight=sun_illuminance()*cloud_transmittance(world)*sun_shadow(world,n);
+    let radiance=albedo/PI*sunlight*(max(dot(n,sun_direction()),0.0)+0.15*max(dot(-n,sun_direction()),0.0));
+    var out:VoxelOutput;
+    out.direct=vec4<f32>(radiance*pre_exposure(),1.0);
+    out.albedo=vec4<f32>(albedo,mix(0.3,0.8,uv.z));
+    out.normal=vec4<f32>(encode_normal(n),motion_vector(world,world));
+    let clip=frame.view_proj*vec4<f32>(world,1.0);out.depth=clip.z/clip.w;
+    return out;
+}

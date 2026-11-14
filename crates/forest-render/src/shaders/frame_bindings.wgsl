@@ -9,6 +9,7 @@
 @group(0) @binding(5) var linear_clamp: sampler;
 @group(0) @binding(6) var transmittance_lut: texture_2d<f32>;
 @group(0) @binding(7) var<uniform> cascade: CascadeIndex;
+@group(0) @binding(8) var cloud_sky_map: texture_2d<f32>;
 
 fn pre_exposure() -> f32 {
     return frame.exposure.x;

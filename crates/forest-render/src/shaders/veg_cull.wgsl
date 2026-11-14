@@ -82,17 +82,24 @@ fn clear(@builtin(global_invocation_id) id: vec3<u32>) {
     if id.x < view.bucket_count {
         atomicStore(&counts[base + id.x], 0u);
     }
-    if id.x < 2u {
-        atomicStore(&command_counts[view.pass_index * 2u + id.x], 0u);
+    if id.x < DRAW_KINDS {
+        atomicStore(&command_counts[view.pass_index * DRAW_KINDS + id.x], 0u);
     }
+}
+
+fn work_slot(local:u32)->u32 {
+    if view.work.w==0u { return local; }
+    if local>=view.work.y { return view.work.z+local-view.work.y; }
+    let tile=local/view.work.w;
+    let x=view.region.x+tile%view.region.z;
+    let y=view.region.y+tile/view.region.z;
+    return (y*view.region.w+x)*view.work.w+local%view.work.w;
 }
 
 @compute @workgroup_size(256)
 fn classify(@builtin(global_invocation_id) id: vec3<u32>) {
-    let i = id.x;
-    if i >= view.instance_count {
-        return;
-    }
+    if id.x>=view.work.x { return; }
+    let i=work_slot(id.x);
     picks[i] = vec2<u32>(INVALID, 0u);
     let inst = instances[i];
     if inst.asset == INVALID {
@@ -108,6 +115,7 @@ fn classify(@builtin(global_invocation_id) id: vec3<u32>) {
     let dist = max(distance(view.camera.xyz, center) - radius, 0.1);
     // Full terrain CSMs cover kilometres; individual leaf casters are near-field.
     if view.mode==0u && dist>view.fade.w { return; }
+    if view.mode==0u && a.layer==LAYER_UNDERSTORY && dist>view.shadow_understory_distance { return; }
 
     // 距離稀疏化（林下與地被）：rank 超過淡出比例就不畫；剛好在邊界的在 VS 內縮小消失。
     if a.layer == LAYER_UNDERSTORY {
@@ -161,7 +169,12 @@ fn classify(@builtin(global_invocation_id) id: vec3<u32>) {
     lod = min(lod + u32(view.lod.y), a.lod_count - 1u);
     // Shadow maps use the whole-tree silhouette, never internal twig copies.
     if view.mode==0u && a.flags>0u { lod=max(lod,a.flags); }
-    let b = a.bucket_base + lod;
+    var b = a.bucket_base + lod;
+    // First tracer uses a stable per-tree transition rank. It remains opt-in
+    // until screen-door crossfades and voxel colour/coverage are validated.
+    if view.mode != 0u && a.voxel_bucket != INVALID && dist > mix(240.0, 360.0, inst.rank) {
+        b = a.voxel_bucket + min(u32(max(dist-view.voxel_origin,0.0)/view.voxel_step),3u);
+    }
     let slot = atomicAdd(&counts[view.pass_index * view.bucket_count + b], 1u);
     picks[i] = vec2<u32>(b, slot);
 }
@@ -192,24 +205,31 @@ fn build(@builtin(local_invocation_index) lid: u32) {
         }
         let bk = buckets[b];
         let first = offsets[base + b];
-        let cmd_base = view.pass_index * 2u * view.command_capacity;
+        let cmd_base = view.pass_index * DRAW_KINDS * view.command_capacity;
         if bk.part_count>0u {
             for (var part=0u;part<bk.part_count;part++) {
                 let p=parts[bk.first_part+part];
-                let k=atomicAdd(&command_counts[view.pass_index*2u+p.masked],1u);
+                let k=atomicAdd(&command_counts[view.pass_index*DRAW_KINDS+p.masked],1u);
                 let dst=cmd_base+p.masked*view.command_capacity+k;
                 commands[dst]=DrawArgs(p.index_count,n*p.inner_count,p.first_index,0,0u);
                 draw_info[dst]=DrawInfo(first,p.inner_first,p.inner_count,0u);
             }
             continue;
         }
+        if bk.draw_kind >= 2u {
+            let k=atomicAdd(&command_counts[view.pass_index*DRAW_KINDS+bk.draw_kind],1u);
+            let dst=cmd_base+bk.draw_kind*view.command_capacity+k;
+            commands[dst]=DrawArgs(bk.opaque_count,n,bk.opaque_first,0,0u);
+            draw_info[dst]=DrawInfo(first,0u,1u,0u);
+            continue;
+        }
         if bk.opaque_count > 0u {
-            let k = atomicAdd(&command_counts[view.pass_index * 2u], 1u);
+            let k = atomicAdd(&command_counts[view.pass_index * DRAW_KINDS], 1u);
             commands[cmd_base + k] = DrawArgs(bk.opaque_count, n, bk.opaque_first, 0, 0u);
             draw_info[cmd_base+k]=DrawInfo(first,0u,1u,0u);
         }
         if bk.masked_count > 0u {
-            let k = atomicAdd(&command_counts[view.pass_index * 2u + 1u], 1u);
+            let k = atomicAdd(&command_counts[view.pass_index * DRAW_KINDS + 1u], 1u);
             commands[cmd_base + view.command_capacity + k] = DrawArgs(bk.masked_count, n, bk.masked_first, 0, 0u);
             draw_info[cmd_base+view.command_capacity+k]=DrawInfo(first,0u,1u,0u);
         }
@@ -218,10 +238,8 @@ fn build(@builtin(local_invocation_index) lid: u32) {
 
 @compute @workgroup_size(256)
 fn compact(@builtin(global_invocation_id) id: vec3<u32>) {
-    let i = id.x;
-    if i >= view.instance_count {
-        return;
-    }
+    if id.x>=view.work.x { return; }
+    let i=work_slot(id.x);
     let p = picks[i];
     if p.x == INVALID {
         return;

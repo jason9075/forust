@@ -38,8 +38,21 @@ fn veg_settings(hiz: bool) -> Option<VegetationSettings> {
     })
 }
 
-fn renderer(t: &forest_terrain::Terrain, hiz: bool) -> Option<Renderer> {
-    let veg = veg_settings(hiz)?;
+fn renderer(t: &forest_terrain::Terrain, hiz: bool, voxels: bool) -> Option<Renderer> {
+    renderer_with_culling(t, hiz, voxels, true, true)
+}
+
+fn renderer_with_culling(
+    t: &forest_terrain::Terrain,
+    hiz: bool,
+    voxels: bool,
+    main_tiles: bool,
+    shadow_tiles: bool,
+) -> Option<Renderer> {
+    let mut veg = veg_settings(hiz)?;
+    veg.voxels = voxels;
+    veg.shadow_tile_culling = shadow_tiles;
+    veg.main_tile_culling = main_tiles;
     let gpu = Gpu::headless().ok()?;
     let settings = RenderSettings {
         auto_exposure: false,
@@ -52,13 +65,14 @@ fn renderer(t: &forest_terrain::Terrain, hiz: bool) -> Option<Renderer> {
 }
 
 fn render(r: &mut Renderer, cam: &Camera) -> Vec<u8> {
+    let (w, h) = r.targets().size;
     let format = wgpu::TextureFormat::Rgba8UnormSrgb;
     let device = &r.gpu().device;
     let tex = device.create_texture(&wgpu::TextureDescriptor {
         label: None,
         size: wgpu::Extent3d {
-            width: W,
-            height: H,
+            width: w,
+            height: h,
             depth_or_array_layers: 1,
         },
         mip_level_count: 1,
@@ -72,10 +86,10 @@ fn render(r: &mut Renderer, cam: &Camera) -> Vec<u8> {
     r.render(cam, &view, format);
     r.poll_timings(true);
     let gpu = r.gpu();
-    let row = (W * 4).next_multiple_of(256);
+    let row = (w * 4).next_multiple_of(256);
     let buf = gpu.device.create_buffer(&wgpu::BufferDescriptor {
         label: None,
-        size: (row * H) as u64,
+        size: (row * h) as u64,
         usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
     });
@@ -87,7 +101,7 @@ fn render(r: &mut Renderer, cam: &Camera) -> Vec<u8> {
             layout: wgpu::TexelCopyBufferLayout {
                 offset: 0,
                 bytes_per_row: Some(row),
-                rows_per_image: Some(H),
+                rows_per_image: Some(h),
             },
         },
         tex.size(),
@@ -98,9 +112,9 @@ fn render(r: &mut Renderer, cam: &Camera) -> Vec<u8> {
         .poll(wgpu::PollType::wait_indefinitely())
         .unwrap();
     let data = buf.slice(..).get_mapped_range().unwrap();
-    let mut out = Vec::with_capacity((W * H * 4) as usize);
-    for y in 0..H as usize {
-        out.extend_from_slice(&data[y * row as usize..y * row as usize + (W * 4) as usize]);
+    let mut out = Vec::with_capacity((w * h * 4) as usize);
+    for y in 0..h as usize {
+        out.extend_from_slice(&data[y * row as usize..y * row as usize + (w * 4) as usize]);
     }
     out
 }
@@ -123,19 +137,23 @@ fn differing_fraction(a: &[u8], b: &[u8]) -> f64 {
 
 /// 兩階段 Hi-Z：相機在一幀內急轉 150°，新進入畫面的實例不在上一幀可見集合中，
 /// phase 2 必須把它們補畫出來——結果要與不做遮擋剔除的參考畫面一致。
-#[test]
-fn hiz_fast_turn_matches_reference() {
+fn check_hiz_fast_turn(voxels: bool) {
     let t = forest_terrain::generate(&forest_terrain::TerrainParams {
         size: 512,
         ..Default::default()
     });
     let mut cam = CameraPreset::Ground.camera(&t);
     cam.pitch = 0.05;
-    let Some(mut with_hiz) = renderer(&t, true) else {
+    let Some(mut with_hiz) = renderer(&t, true, voxels) else {
         eprintln!("沒有 GPU 或烘焙資產，略過");
         return;
     };
-    let mut reference = renderer(&t, false).unwrap();
+    let mut reference = renderer(&t, false, voxels).unwrap();
+    if voxels {
+        with_hiz.resize((W + 1, H + 1));
+        render(&mut with_hiz, &cam);
+        with_hiz.resize((W, H));
+    }
     // 讓散佈完成並建立可見集合。
     for _ in 0..3 {
         render(&mut with_hiz, &cam);
@@ -163,4 +181,97 @@ fn hiz_fast_turn_matches_reference() {
     assert!(diff < 0.002, "Hi-Z 急轉後與參考畫面差 {:.3}%", diff * 100.0);
     // 參考畫面確實有植被（不是兩張空畫面互比）。
     assert!(get("veg_instances_main") > 0.0);
+}
+
+#[test]
+fn hiz_fast_turn_matches_reference() {
+    check_hiz_fast_turn(false);
+}
+
+#[test]
+fn voxel_hiz_fast_turn_matches_reference() {
+    let Some(settings) = veg_settings(true) else {
+        return;
+    };
+    if !settings.baked_dir.join("japanese_medlar_a.fvox").exists() {
+        eprintln!("No M5 sidecars; skip voxel turn comparison");
+        return;
+    }
+    check_hiz_fast_turn(true);
+}
+
+#[test]
+fn terrain_prepass_preserves_visible_shading() {
+    let t = forest_terrain::generate(&forest_terrain::TerrainParams {
+        size: 512,
+        ..Default::default()
+    });
+    let Some(mut optimized) = renderer(&t, true, false) else {
+        return;
+    };
+    let mut reference = renderer(&t, true, false).unwrap();
+    reference.settings.terrain_depth_prepass = false;
+    let camera = CameraPreset::Ground.camera(&t);
+    for _ in 0..3 {
+        render(&mut optimized, &camera);
+        render(&mut reference, &camera);
+    }
+    let a = render(&mut optimized, &camera);
+    let b = render(&mut reference, &camera);
+    assert!(
+        differing_fraction(&a, &b) < 0.0001,
+        "terrain depth prepass changed visible shading"
+    );
+}
+
+#[test]
+fn shadow_tiles_preserve_shadow_receivers() {
+    let t = forest_terrain::generate(&forest_terrain::TerrainParams {
+        size: 1024,
+        ..Default::default()
+    });
+    let Some(mut optimized) = renderer_with_culling(&t, true, false, true, true) else {
+        return;
+    };
+    let mut reference = renderer_with_culling(&t, true, false, true, false).unwrap();
+    let camera = CameraPreset::Ground.camera(&t);
+    for _ in 0..3 {
+        render(&mut optimized, &camera);
+        render(&mut reference, &camera);
+    }
+    let a = render(&mut optimized, &camera);
+    let b = render(&mut reference, &camera);
+    assert!(
+        differing_fraction(&a, &b) < 0.0001,
+        "regional shadow work changed visible receivers"
+    );
+}
+
+#[test]
+fn main_tiles_preserve_all_camera_presets() {
+    let t = forest_terrain::generate(&forest_terrain::TerrainParams {
+        size: 1024,
+        ..Default::default()
+    });
+    let Some(mut optimized) = renderer_with_culling(&t, true, false, true, true) else {
+        return;
+    };
+    let mut reference = renderer_with_culling(&t, true, false, false, true).unwrap();
+    for preset in [
+        CameraPreset::Ground,
+        CameraPreset::Mid,
+        CameraPreset::Aerial,
+    ] {
+        let camera = preset.camera(&t);
+        for _ in 0..3 {
+            render(&mut optimized, &camera);
+            render(&mut reference, &camera);
+        }
+        let a = render(&mut optimized, &camera);
+        let b = render(&mut reference, &camera);
+        assert!(
+            differing_fraction(&a, &b) < 0.0001,
+            "regional main cull changed visible shading"
+        );
+    }
 }

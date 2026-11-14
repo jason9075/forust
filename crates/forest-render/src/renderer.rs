@@ -51,6 +51,8 @@ pub struct RenderSettings {
     pub auto_exposure: bool,
     pub taa: bool,
     pub screen_space_gi: bool,
+    pub terrain_depth_prepass: bool,
+    pub clouds: bool,
     /// Fixed animation step for reproducible headless sequences.
     pub fixed_time_step: Option<f32>,
     /// 自動曝光補償（EV，正值＝更亮）。
@@ -72,6 +74,8 @@ impl Default for RenderSettings {
             auto_exposure: true,
             taa: true,
             screen_space_gi: true,
+            terrain_depth_prepass: true,
+            clouds: false,
             fixed_time_step: None,
             exposure_compensation: 0.0,
             ground_altitude_km: 0.3,
@@ -104,6 +108,7 @@ pub struct Renderer {
     tonemap: Tonemap,
     taa: crate::taa::Taa,
     gi: crate::gi::Gi,
+    clouds: crate::clouds::Clouds,
     terrain_gpu: Arc<TerrainGpu>,
     terrain_feature: TerrainFeature,
     features: Vec<Box<dyn RenderFeature>>,
@@ -133,6 +138,7 @@ impl Renderer {
         let tonemap = Tonemap::new(&gpu, &targets);
         let taa = crate::taa::Taa::new(&gpu, &targets);
         let gi = crate::gi::Gi::new(&gpu, &shared, &targets);
+        let clouds = crate::clouds::Clouds::new(&gpu, &shared);
         let auto_exposure = crate::exposure::AutoExposure::new(&gpu, &targets);
         let maps = TerrainMaps::build(terrain);
         let terrain_gpu = Arc::new(TerrainGpu::new(&gpu, terrain, &maps));
@@ -152,6 +158,7 @@ impl Renderer {
             tonemap,
             taa,
             gi,
+            clouds,
             terrain_gpu,
             terrain_feature,
             features: Vec::new(),
@@ -193,6 +200,20 @@ impl Renderer {
     /// 註冊新的渲染功能。依加入順序執行各 hook（地形永遠是第一個）。
     pub fn add_feature(&mut self, feature: Box<dyn RenderFeature>) {
         self.features.push(feature);
+    }
+
+    /// Load the optional baked macro canopy. Missing/stale data keeps terrain fallback.
+    pub fn load_forest_proxy(
+        &mut self,
+        path: &std::path::Path,
+        params: &forest_terrain::TerrainParams,
+    ) {
+        if let Err(error) = self
+            .terrain_feature
+            .load_forest_proxy(&self.gpu, path, params)
+        {
+            eprintln!("forest proxy fallback: {error}");
+        }
     }
 
     /// 載入植被並加進幀流程（在地形之後）。
@@ -292,6 +313,7 @@ impl Renderer {
                     v.camera.proj(w as f32 / h as f32) * v.view
                 })
                 .to_cols_array_2d(),
+            clouds: [f32::from(s.clouds), 2500.0, 1.0 / 1600.0, 0.0],
             taa: [
                 jitter[0],
                 jitter[1],
@@ -390,6 +412,9 @@ impl Renderer {
                 opaque_cleared: false,
             };
             self.atmosphere.compute(&mut ctx);
+            if self.settings.clouds {
+                self.clouds.record(&mut ctx);
+            }
             self.terrain_feature.prepare(&mut ctx);
             for f in &mut features {
                 f.prepare(&mut ctx);
@@ -403,9 +428,18 @@ impl Renderer {
                     drop(ctx.begin_shadow("shadow:clear", c));
                 }
             }
-            self.terrain_feature.opaque(&mut ctx);
+            let terrain_prepass = self.settings.terrain_depth_prepass && !features.is_empty();
+            if terrain_prepass {
+                drop(ctx.begin_opaque("opaque:clear"));
+                self.terrain_feature.depth(&mut ctx);
+            } else {
+                self.terrain_feature.opaque(&mut ctx);
+            }
             for f in &mut features {
                 f.opaque(&mut ctx);
+            }
+            if terrain_prepass {
+                self.terrain_feature.opaque(&mut ctx);
             }
             if !ctx.opaque_cleared {
                 drop(ctx.begin_opaque("opaque:clear"));

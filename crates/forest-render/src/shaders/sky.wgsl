@@ -93,6 +93,12 @@ fn fs_composite(in: VsOut) -> FsOut {
             let limb = 1.0 - 0.6 * (1.0 - sqrt(1.0 - x));
             lum += t * e_sun / solid * limb;
         }
+        var cloud=vec4<f32>(0.0,0.0,0.0,1.0);
+        if frame.clouds.x>0.5 {
+            let cuv=vec2<f32>(fract(atan2(dir.y,dir.x)/(2.0*PI)+1.0),acos(clamp(dir.z,0.0,1.0))/(0.5*PI));
+            cloud=textureSampleLevel(cloud_sky_map,linear_clamp,cuv,0.0);
+        }
+        lum=lum*cloud.a+cloud.rgb;
         let fog = height_fog(dir, 20000.0);
         let col = (lum * fog.tr + fog.inscatter) * exposure;
         o.color = vec4<f32>(min(col, vec3<f32>(60000.0)), 0.0);

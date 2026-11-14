@@ -31,7 +31,9 @@ pub struct FrameUniforms {
     pub unjittered_view_proj: [[f32; 4]; 4],
     /// 上一幀不含 jitter 的 view-proj。
     pub prev_view_proj: [[f32; 4]; 4],
-    /// x, y = 本幀 jitter（NDC），z = 上一幀時間（秒，風的 motion vector），w = 本幀 TAA 樣本索引。
+    /// enabled, cloud base height (m), inverse density field scale, reserved.
+    pub clouds: [f32; 4],
+    /// xy = UV jitter, z = previous wind time, w = TAA enabled.
     pub taa: [f32; 4],
 }
 
@@ -110,6 +112,7 @@ mod tests {
                 "prev_view_proj",
                 std::mem::offset_of!(FrameUniforms, prev_view_proj),
             ),
+            ("clouds", std::mem::offset_of!(FrameUniforms, clouds)),
             ("taa", std::mem::offset_of!(FrameUniforms, taa)),
         ];
         assert_eq!(members.len(), expect.len());
