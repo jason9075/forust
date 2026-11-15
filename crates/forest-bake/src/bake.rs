@@ -889,7 +889,7 @@ fn normalize_normal_map(image: &mut RgbaImage) {
     }
 }
 
-fn compress_bc7(image: &RgbaImage, alpha: bool) -> Result<Vec<u8>> {
+pub(crate) fn compress_bc7(image: &RgbaImage, alpha: bool) -> Result<Vec<u8>> {
     let (data, width, height) = padded_rgba_bytes(image);
     let surface = RgbaSurface {
         data: &data,
@@ -905,7 +905,7 @@ fn compress_bc7(image: &RgbaImage, alpha: bool) -> Result<Vec<u8>> {
     Ok(bc7::compress_blocks(&settings, &surface))
 }
 
-fn compress_bc5(image: &RgbaImage) -> Result<Vec<u8>> {
+pub(crate) fn compress_bc5(image: &RgbaImage) -> Result<Vec<u8>> {
     let width = align4(image.width());
     let height = align4(image.height());
     let mut data = vec![0u8; (width * height * 2) as usize];

@@ -241,3 +241,13 @@ Hornbeam Forest 01（一般網格、原始 LOD0 **27,858 pixels**）的正式 `o
 - 本輪只產生遠景烘焙資料，未更動 renderer，也沒有 GPU 畫面或 GPU timestamp 可供比較；M5/M6 runtime 選取、shader 解碼與視覺驗收仍待接線。proxy 是粗略森林包絡，不保留單棵樹形；voxel 色彩／alpha 近似限制如上，不能視為貼圖精確替身。
 
 Renderer 接線（之後）：`--voxels` 讀 `.fvox` 做 GPU 剔除 + 半解析度 volume ray march，`--proxy` 從 `forest.fproxy` 產生無實例樹冠表面，與幾何樹以共用的全解析度 dither 互補交接。兩者預設關閉；量測與缺陷見上方「T5 / T6 收工狀態」（p2 / Fable 的逐輪中間量測已併入該段，產物在 `out/p2/`）。
+
+## 2026-11-15 — T7 A1 與 generated 貼地卡片交付
+
+- 範圍：林床 imagegen／USD／baker／reader，以及貼地落葉／小草本卡片；未變更 renderer 或 `assets/forest.toml`。其他 A 軌選集審查及 B 軌畫面／效能分別進行，不將本次資產交付當成整體 T7 過關。
+- 先看 `in_forest.JPG`、`out/wrap/ground.jpg` 與三張山景參考。四種 ground（濕落葉、腐植泥土、苔蘚、踩實落葉）各經生成與一次接縫／重複特徵修正；目視 3×3、height / normal / roughness 及 BC 解碼板。原圖／2048² PBR maps／USD 與 prompts 進 git，預覽位於 `out/t7-ground/`。
+- 新增 `ground.fground` v1：獨立 80-byte header，四層三通道 BC7 sRGB / BC5 normal / BC7 ARHM，2048²→1² 共 **144 subresources、67,109,264 bytes**。mmap reader 驗證尺寸、完整 mip chain、檔案長度及 index；runtime 無 USD／圖像解碼。逐位元組契約在 `crates/forest-asset/README.md`，Fable 接線在 STATUS。
+- 實際烘焙／`inspect` 通過；`tools/preview_ground.py` 解碼全部 144 subresources 並檢查 ARHM AO／metallic 通道；`out/t7-ground/baked-pbr.{jpg,json}`。
+- 卡片：0.48 m 落葉簇、0.40 m 小草本，各 **32 tris／約 2.01 MiB**，真 alpha cutout，起伏貼地網格；來源 `assets/ground/cards/`，選集 `assets/ground-cards.toml`。bake／inspect／三向 coverage 通過（LOD0 差 **0%**），預覽 `*-card-lods.png` 已逐張看。未移除既有資產（淘汰由另一 A 軌負責）。
+- 驗證：`cargo fmt --check -p forest-asset -p forest-bake`、capped clippy `--all-targets -- -D warnings`、capped test **12+11 通過**。沒有變更渲染 pass，所以無獨立的 GPU 前後比較；整體 ground 截圖／覆蓋率／效能由 B 軌以接線後畫面驗收。
+- 已知限制：imagegen 原生 1254²，明確升採樣 2048²；height／roughness 是近似推導，AO 中性。3×3 未見明顯直線接縫，但不宣稱像素級週期掃描；遠距重複仍需 stochastic tiling。薄落葉卡須處理 sink，貼地卡不能代替及膝立體草本。

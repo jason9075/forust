@@ -70,6 +70,14 @@ T5 / T6 的畫面工作已在 master，但驗收未過，原因見上面的效�
 - **額度規則（使用者指定）**：每完成一個子項先跑 `ai-usage`。任一帳號 Session (5h) 剩餘 < 5% 就停，停之前把工作樹整理到可建置、測試通過，並更新本檔。
 - **Commit 規則**：各 agent 只 add 自己擁有的目錄，commit 訊息用英文祈使句。
 
+## T7 ground 材質接線契約（2026-11-15，已交付）
+
+- 輸出 `baked/ground.fground`，獨立於植被 `.fasset`；來源為 `assets/ground/{leaves,mud,moss,path}.usda`，Z-up、公尺、UsdPreviewSurface。每張代表 2×2 m，2048²。
+- `forest_asset::ground::{MappedGround, GroundView}`：`MappedGround::open(path)?.view()?` 驗證後，`view.mip(layer, channel, level)?` 回傳尺寸與 GPU-ready bytes。固定 layer：0 濕落葉、1 腐植泥土、2 苔蘚、3 踩實落葉。
+- channel 0 = BC7 base color（GPU 用 sRGB）；1 = BC5 OpenGL +Y tangent normal（linear，Z 重建）；2 = BC7 ARHM（linear，R=AO、G=roughness、B=height、A=metallic=0）。height 白高黑低，`height_scale_m=0.04`。所有 layer / channel 共用尺寸與完整 mip chain（2048→1），可直接上傳三個四層 texture array。圖像列由頂至底，UV v 對應圖像向下；normal +Y 指 UV v 增加方向。
+- CLI：`forest-bake ground --source assets/ground --out baked/ground.fground`；`forest-bake inspect baked/ground.fground`。API / 格式詳見 `crates/forest-asset/README.md`。
+- 此 agent 只負責 ground 貼圖 / baker / reader，以及 generated alpha cards；不改 `assets/forest.toml`。卡片已放 `assets/ground-cards.toml` 供另一資產端合併。
+
 ## T7 植被選集定案／Fable 接線（2026-11-15，A2–5）
 
 - **15 筆已定案且全量烘焙完成**；含另一資產端交付的 2 筆 generated cards（實際 BC7 / alpha 預覽已逐張看過）。逐筆原因見 `docs/asset-audit.md` 的 T7 區段，圖在 `out/t7-assets/`。
@@ -144,3 +152,5 @@ T5 / T6 的畫面工作已在 master，但驗收未過，原因見上面的效�
 | `tonemap` | 0.0572 | 0.0579 |
 
 執行檔 SHA256：`f4d4e0eccc8eb3015687f1c0690d8bfc6c26fabfe89038b756393fe7fd452325`。
+
+A1／generated cards 收尾：fmt／clippy `-D warnings`／23 tests 通過；`preview_ground.py` 全部 144 BC subresources 解碼與 AO／metallic 檢查通過。`out/t7-ground/reference-comparison.jpg`、`pbr-maps.jpg` 與兩張卡片烘焙預覽已用 `tools/discord-post` 傳送（HTTP 200）。未動渲染路徑，沒有獨立 GPU 前後比較；B 軌仍須完成整體畫面／效能驗收。`ai-usage` Session 仍 >90%。

@@ -1,4 +1,5 @@
 mod bake;
+mod ground;
 mod proxy;
 mod voxel;
 
@@ -71,6 +72,18 @@ fn main() -> Result<()> {
             let output_path = output_path.ok_or_else(usage)?;
             bake_manifest(&manifest_path, &output_path)
         }
+        Some("ground") => {
+            let mut source = None;
+            let mut out = None;
+            while let Some(arg) = args.next() {
+                match arg.as_str() {
+                    "--source" => source = args.next().map(PathBuf::from),
+                    "--out" => out = args.next().map(PathBuf::from),
+                    _ => bail!("unknown ground argument `{arg}`"),
+                }
+            }
+            ground::bake(&source.ok_or_else(usage)?, &out.ok_or_else(usage)?)
+        }
         Some("inspect") => {
             let file = args.next().ok_or_else(usage)?;
             if args.next().is_some() {
@@ -109,7 +122,7 @@ fn main() -> Result<()> {
 
 fn usage() -> anyhow::Error {
     anyhow!(
-        "usage: forest-bake bake --manifest assets/forest.toml --out baked/ | forest-bake voxelize --manifest assets/forest.toml --assets baked/ | forest-bake proxy --out baked/forest.fproxy | forest-bake inspect <file>"
+        "usage: forest-bake ground --source assets/ground --out baked/ground.fground | forest-bake bake --manifest assets/forest.toml --out baked/ | forest-bake voxelize --manifest assets/forest.toml --assets baked/ | forest-bake proxy --out baked/forest.fproxy | forest-bake inspect <file>"
     )
 }
 
@@ -480,6 +493,12 @@ fn summary_from_view(
 }
 
 fn inspect_file(path: &Path) -> Result<()> {
+    if path.extension().is_some_and(|e| e == "fground") {
+        let mapped = forest_asset::ground::MappedGround::open(path)?;
+        let view = mapped.view()?;
+        println!("ground: {:#?}", view.header());
+        return Ok(());
+    }
     let mapped =
         MappedAsset::open(path).with_context(|| format!("could not map {}", path.display()))?;
     let view = mapped

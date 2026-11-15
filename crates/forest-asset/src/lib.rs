@@ -9,6 +9,7 @@ use std::{error::Error, fmt, fs::File, mem::size_of, path::Path};
 use bytemuck::{Pod, Zeroable};
 use memmap2::{Mmap, MmapOptions};
 
+pub mod ground;
 pub mod representation;
 
 pub const MAGIC: [u8; 8] = *b"FOREST\0\0";

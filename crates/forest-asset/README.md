@@ -304,3 +304,69 @@ The initial baker uses 16 m cells and a 3–26 m canopy profile. Both sidecars a
 optional, independently versioned, hash-checked, and safely ignored when missing
 or stale. See [ADR 0004](../../docs/adr/0004-voxel-and-landscape-proxy-sidecars.md)
 for the on-disk layouts and known approximations.
+
+## T7 forest floor: `ground.fground` v1
+
+Source assets are `assets/ground/{leaves,mud,moss,path}.usda`, with explicit
+`UsdPreviewSurface` / `UsdUVTexture` connections. The pxr-only extractor follows
+those connections; runtime never reads source PNG or USD. Bake with:
+
+```sh
+tools/capped -- cargo run --release -p forest-bake -- ground --source assets/ground --out baked/ground.fground
+tools/capped -- target/release/forest-bake inspect baked/ground.fground
+```
+
+`forest_asset::ground::{MappedGround, GroundView}` is independent of the
+vegetation format. `MappedGround::open(path)?.view()?` validates the complete
+layout before exposing `view.mip(layer, channel, level)?`, whose `GroundMip`
+contains `width`, `height`, and a borrowed `bytes` slice for direct GPU upload.
+`GroundView::parse(&bytes)` supports owned IO fixtures. Invalid indices return
+`AssetError`. No allocation depends on untrusted header counts.
+
+Fixed layers: **0 leaves, 1 mud, 2 moss, 3 path** (`GROUND_LAYER_NAMES`). Each
+layer covers 2×2 metres and has three equal-resolution texture chains:
+
+| Channel | BC encoding / GPU view | Contents |
+| --- | --- | --- |
+| `GROUND_BASE_COLOR` = 0 | BC7 RGBA / sRGB | RGB albedo, opaque A |
+| `GROUND_NORMAL` = 1 | BC5 RG / linear | OpenGL tangent XY; reconstruct positive Z |
+| `GROUND_ARHM` = 2 | BC7 RGBA / linear | R AO=1, G roughness, B height, A metallic=0 |
+
+Build three four-layer GPU texture arrays; upload all subresources. Rows run
+top-to-bottom, UV v increases down the image, and normal +Y means increasing v.
+Height is [0,1], white high, with `height_scale_m=0.04`; it is **approximate
+luminance-derived relief**, not measured geometry. Normal comes from wrapped
+central differences of this height at the 2 m tile scale. Roughness is a
+material-specific high baseline with small height-driven variation. AO is neutral
+so the renderer can supply contact/terrain occlusion. No baked directional light.
+Albedo mips filter in linear light; normal mips renormalize averaged vectors;
+ARHM mips filter as linear data. Base images are 2048²; imagegen originals may be
+smaller and are resampled explicitly, without claiming native 2K generation.
+
+All fields are little-endian. The **80-byte `GroundHeader`** is:
+
+| Offset | Field |
+| --- | --- |
+| 0 | magic `[u8;8]` = `FGROUND1` |
+| 8 | version u32 = 1 |
+| 12 | resolution u32 (writer: 2048; reader: power of two ≤4096) |
+| 16 | mip_count u32 = log2(resolution)+1 (writer: 12) |
+| 20 | layer_count u32 = 4 |
+| 24 | tile_size_m f32 = 2 |
+| 28 | height_scale_m f32 = 0.04 |
+| 32 | file_bytes u64 |
+| 40 | input_hash `[u8;32]` (SHA-256 USDs, PNGs, extractor and writer contract) |
+| 72 | reserved `[u32;2]` = zero |
+
+Payload starts at 80, ordered **layer → channel → mip**, each coarse mip following
+the preceding fine one. Each mip occupies `ceil(width/4)*ceil(height/4)*16`
+bytes, including 2² and 1² as full blocks. All starts are 16-byte aligned. A full
+2048² four-layer bake is 67,109,264 bytes. There are no offset tables to allocate
+or deserialize. Reader checks magic, version, finite positive scales, fixed
+layer count, resolution bound, full mip count, reserved fields and exact file
+length; truncated files, appended bytes and hostile counts fail.
+
+Generated ground-card sources and suggested density/grouping live separately in
+`assets/ground-cards.toml`; merge entries into the main vegetation selection only
+after the other A-track asset audit. Flat cards are intentional close ground
+geometry, not distant tree impostors. Scale them at authored metres.
