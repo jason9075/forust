@@ -507,3 +507,29 @@ B 成本自查關鍵（11:42）：固定舊執行檔重現 mid **77.257 ms**，`
 35 `.fasset` inspect、22 USDZ（SHA／貼圖逐檔 hash／64-byte ZIP 對齊／Z-up／公尺／DBH／完整樹高／PointInstancer／面數）、24 `.fvox` hash／非空通過，證據 `out/t8-revision/validation.json`。fmt、scoped clippy -D warnings、24 Rust tests 與 10 Python tests 通過；新增同型 DBH／傾斜／冠厚差異與 1 m 分枝小喬木測試。生成套件固定種子與 ZIP metadata，可重現。原生高度以完整 bounds 判定：最矮成熟木幹 11.88 m、含葉完整高 12.24 m，非任意放寬完整高度條件。
 
 本輪樹皮／幹部／代表資產／場景與全 20 植株導航圖、六級 LOD 對照已兩批透過 `tools/discord-post` 傳送，均 HTTP 200。`ai-usage` 本帳號 Session 約 18%，高於 5% 停止門檻。
+
+## T9 渲染端效能收斂與樹冠閉合（Fable，2026-11-15）
+
+以 c0cd4cf 的樹資產量測；RTX 3080 Ti、2560×1440、120 幀、**預設參數**（`out/t9/final-{ground,mid,aerial}.{png,json}`，並排圖 `side-ground.jpg` / `side-canopy.jpg`）。
+
+| 視角 | T8 交付時 | 現在 | T7 目標 | 主要 pass（現在） |
+|---|---:|---:|---:|---|
+| ground | 44.0 ms | **13.71** | 14.4 | `veg:phase1` 6.96、`shadow:veg` 2.87、`veg:voxel1` 0.87 |
+| mid | 77.1（c0cd4cf 量到 91.8） | **12.70** | 15.3 | `veg:voxel1` 5.88、`shadow:veg` 1.85、`veg:phase1` 1.39、`proxy` 1.04 |
+| aerial | 32.3（47.5） | **7.29** | 10.3 | `veg:voxel1` 2.54、`proxy` 2.46 |
+
+- **原因**：28 m 外的樹都已是最粗的整棵 LOD（2k 三角形、大片 alpha 卡），而幾何樹一路畫到 2.6 km；主 pass 同時卡在頂點數與 alpha overdraw（解析度減半只省一半）。`--lod-px` 調不動它。
+- **改了哪些預設值**：
+  - `forest-app`：`--voxels`、`--proxy` 改成**預設開**（`--no-voxels` / `--no-proxy` 可關）。
+  - 幾何樹淡出 240–360 m → **110–180 m**（`forest_proxy.rs::GEOMETRY_FADE_*`），之後由 voxel、再由 proxy 接手。
+  - 樹的投影距離 500 → **220 m**（植被只進前兩層 cascade，到 ~240 m）；遠處投影樹依 rank 稀疏到 40%。
+  - 植被陰影取樣 9-tap PCF → 單一逐幀抖動樣本（靠 TAA 收斂）。
+  - tree 層密度 0.019 → **0.027 株 / m²**（cells 5 → 6）、叢聚下限 0.4 → 0.7；地形從 70 m 起呈樹冠色（原 150 m）。
+  - 蕨倍率 ×6 → **×3.2**；林下淡出 38–85 → 26–60 m、林下投影 28 → 22 m、地被淡出 14–32 → 12–26 m。
+- **覆蓋率**：樹冠（mid 相機垂直俯視、400 m 內，`FOREST_COVER_DEBUG=400 --pitch -89`）**86.4%**；林床 30 m 內 **77.4%**（門檻 70%）。`FOREST_COVER_DEBUG` 的值現在是量測半徑（公尺）。
+- **剩餘問題**：
+  1. voxel / proxy 仍未做交接帶的相機路徑與 TAA 動態驗收，現在是靠它們才達標；110 m 就換 voxel，ground 視角林內遠處的樹沒有樹幹細節。
+  2. tree 密度改了但 `forest.fproxy` 沒重烘，proxy 的樹位與實際散佈不一致（1.8 km 外才看得到）。
+  3. ground 的林內光仍偏暗、對比高：樹冠下幾乎沒有光斑，蕨比參考照片暗；樹蕨的橘色莖與偏紅的樹皮是資產色。
+  4. mid 的樹冠仍看得出一球一球的 voxel 輪廓，色塊變化比 `topimg01.jpg` 少。
+  5. 驗證時 `crates/forest-terrain/src/trail.rs`（別的 agent 未提交的檔）編不過，fmt / clippy / test 是以 HEAD 的 forest-terrain 加上本次渲染端程式在暫存目錄跑過的。
