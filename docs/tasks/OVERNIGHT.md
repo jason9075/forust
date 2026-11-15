@@ -35,3 +35,5 @@
 
 ## 值班紀錄
 
+- 01:03 p2（codex-jason）T12 進行中（42 分鐘）；p3、p4 閒置。Claude 5h 剩 8%（低於 10%，不派 Fable）、codex-alice 週 11%。未派新工作。
+- 01:20 p2 交付 T12（ea31f13）：首腦看過 ground／closeup 並排，蕨恢復拱形、樹幹轉為帶苔深褐、近葉有葉脈與彎曲，驗收通過；Codex 回報 ground 11.67／mid 11.83／aerial 9.00 ms、108 tests。派 T13 給 p2（近葉 shader、動態驗收、林內真實感）。
