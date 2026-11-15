@@ -78,6 +78,8 @@ fn rule(a: &VegAsset) -> SpeciesGpu {
         floor_detail: match a.kind.as_str() {
             "dead_wood" | "stump" => 1,
             "rock" => 2,
+            // Rosette ferns double as epiphytes on broadleaf trunks (veg_scatter.wgsl).
+            "fern" if a.layer == Layer::Understory && a.id.starts_with("fern_") => 3,
             _ => 0,
         },
         elev_fade: a.elevation_fade_m.unwrap_or(125.0).max(1.0),

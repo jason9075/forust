@@ -55,6 +55,19 @@ struct Posed {
     sphere: vec3<f32>,
 };
 
+// 板根：喬木樹幹最下面一段向外張開成幾道根肋（每棵的道數與方位不同），伸進土裡。
+// 只移動樹幹基部的頂點，主 pass 與陰影 pass 共用；形狀只由資產座標與逐棵隨機數決定，
+// 不隨相機距離改變。回傳 xy 的放大倍數。
+const BUTTRESS_HEIGHT: f32 = 1.5;
+fn buttress(p: vec3<f32>, rank: f32) -> f32 {
+    let k = clamp(1.0 - p.z / BUTTRESS_HEIGHT, 0.0, 1.0);
+    if k <= 0.0 { return 1.0; }
+    let lobes = 3.0 + floor(fract(rank * 7.31) * 3.0);
+    let ridge = pow(0.5 + 0.5 * cos(atan2(p.y, p.x) * lobes + rank * 31.0), 3.0);
+    let size = 0.5 + fract(rank * 13.7);
+    return 1.0 + k * k * k * size * (0.30 + 1.25 * ridge);
+}
+
 // 風：整株彎曲（高度平方）+ 葉片抖動（徑向權重 wr，沿法線）。回傳資產座標的位置。
 fn wind_pose(p0: vec3<f32>, n: vec3<f32>, hrel: f32, h: f32, layer: u32, inst: VegInstance, pos: vec3<f32>, wr: f32, time: f32) -> vec3<f32> {
     let ph = inst.rank * 6.2831853;
@@ -109,6 +122,11 @@ fn pose(vid: u32, iid: u32, draw:u32) -> Posed {
     var p_prev = wind_pose(p, n, hrel, h, a.layer, inst, pos, wr, frame.taa.z);
 
     if a.terrain_kind > 1.5 { p_now = p; p_prev = p; }
+    if a.layer == LAYER_TREE && (mat.flags & MAT_LEAF) == 0u && p.z < BUTTRESS_HEIGHT {
+        let flare = buttress(p, inst.rank);
+        p_now = vec3<f32>(p_now.xy * flare, p_now.z);
+        p_prev = vec3<f32>(p_prev.xy * flare, p_prev.z);
+    }
     var o: Posed;
     o.world = pos + terrain_orient(rotate_z(p_now, inst.yaw), inst, a) * scale;
     o.world_prev = pos + terrain_orient(rotate_z(p_prev, inst.yaw), inst, a) * scale;
@@ -126,6 +144,11 @@ fn pose(vid: u32, iid: u32, draw:u32) -> Posed {
     let rel = rotate_z(p, inst.yaw) - vec3<f32>(0.0, 0.0, 0.55 * h);
     let rad = max(a.crown_radius, 0.05);
     o.sphere = vec3<f32>(rel.xy / (rad * rad), rel.z / max(0.2 * h * h, 0.01));
+    // 非葉片材質用不到樹冠橢球：同一組 varying 改放（離樹基的高度 m、逐棵隨機數），
+    // 不為樹幹著色多加一組插值。
+    if (mat.flags & MAT_LEAF) == 0u {
+        o.sphere = vec3<f32>(p.z * scale, inst.rank, 0.0);
+    }
     return o;
 }
 
@@ -371,19 +394,72 @@ fn shade(in: VsOut, front: bool, masked: bool) -> GOut {
     albedo *= select(vec3<f32>(1.0), tint, leaf || in.layer != LAYER_TREE);
     let trunk = !leaf && in.layer == LAYER_TREE;
     var moss = 0.0;
+    let detail_kind = in.tint >> 24u;
     if trunk {
-        // 樹皮的苔與地衣：樹幹下段、朝上的面與潮濕側（背風面）成片偏綠，其餘散布灰綠的地衣斑。
+        // 樹皮的苔與地衣：苔由樹基往上漸淡（基部幾乎包滿，3–4 m 以上只剩朝上面與潮濕側的斑塊），
+        // 霧林帶最厚；其餘散布灰綠的地衣斑。高度用公尺，不是樹高比例。
         let ng = normalize(in.normal);
+        let hm = in.sphere.x;
+        let seed = in.sphere.y;
         let patchy = vnoise3(in.world * vec3<f32>(2.3, 2.3, 0.9)) * 0.65 + vnoise3(in.world * vec3<f32>(9.0, 9.0, 4.0)) * 0.35;
-        let low = 1.0 - smoothstep(0.0, 0.3, in.crown.x);
+        let elev = frame.zone.x + in.world.z;
+        let belt = smoothstep(1400.0, 1700.0, elev) * (1.0 - smoothstep(3000.0, 3300.0, elev));
+        let reach = mix(1.0, 2.6, belt) * (0.6 + 0.8 * fract(seed * 5.3));
+        let low = 1.0 - smoothstep(0.1, reach, hm + (patchy - 0.5) * 1.2);
         let side = dot(ng.xy, vec2<f32>(-0.6, 0.8)) * 0.5 + 0.5;
-        moss = smoothstep(0.52, 0.78, patchy * 0.75 + low * 0.3 + side * 0.22 + max(ng.z, 0.0) * 0.45);
+        moss = smoothstep(0.52, 0.78, patchy * 0.75 + low * mix(0.36, 0.52, belt) + side * 0.16 + max(ng.z, 0.0) * 0.45);
         let fine = vnoise3(in.world * 40.0);
+        let vine_top = 2.5 + 7.0 * fract(seed * 9.1);
         // 樹皮本身提亮成濕潤的灰褐（原貼圖近黑），再疊上苔與地衣。
         albedo = max(albedo * 1.5, vec3<f32>(0.035, 0.03, 0.026) * (0.7 + 0.6 * fine));
         let lichen = smoothstep(0.60, 0.70, vnoise3(in.world * vec3<f32>(7.0, 7.0, 3.5) + 31.7)) * (1.0 - moss);
         albedo = mix(albedo, vec3<f32>(0.20, 0.23, 0.17) * (0.8 + 0.4 * fine), lichen * 0.55);
-        albedo = mix(albedo, vec3<f32>(0.040, 0.075, 0.016) * (0.6 + 0.8 * fine), moss * 0.9);
+        albedo = mix(albedo, vec3<f32>(0.030, 0.062, 0.012) * (0.6 + 0.8 * fine), moss * 0.9);
+        // 貼著樹皮往上爬的藤（薜荔一類）：部分的樹有一到兩條，沿樹幹螺旋而上，兩側互生小葉。
+        // 以樹幹法線的方位角當圓柱座標，畫在樹皮上（沒有新的幾何）。
+        if fract(seed * 3.77) < mix(0.35, 0.6, belt) && hm > 0.0 && hm < vine_top {
+            let top = vine_top;
+            let theta = atan2(ng.y, ng.x);
+            var vine = 0.0;
+            var leafy = 0.0;
+            for (var i = 0; i < 2; i++) {
+                let ph = seed * 40.0 + f32(i) * 2.4;
+                let path = ph + hm * (0.55 + 0.5 * fract(seed * 17.0 + f32(i) * 0.37)) + 0.5 * sin(hm * 1.9 + ph);
+                let d = (fract((theta - path) / 6.2831853 + 0.5) - 0.5) * 6.2831853;
+                let fade = 1.0 - smoothstep(top * 0.7, top, hm);
+                vine = max(vine, (1.0 - smoothstep(0.05, 0.10, abs(d))) * fade);
+                // 葉：沿藤每 ~7 cm 左右各一片，斜向外下方的尖卵形，逐片大小不同，密到連成一條葉帶。
+                let cell = floor(hm / 0.07);
+                let fy = fract(hm / 0.07) - 0.5;
+                for (var sd = 0; sd < 2; sd++) {
+                    let sidev = select(-1.0, 1.0, sd == 0);
+                    let lh = hash_f((bitcast<u32>(i32(cell)) * 2u + u32(sd)) ^ bitcast<u32>(seed * 65536.0) ^ (u32(i) * 977u));
+                    let u = (d * sidev - 0.05) / (0.20 + 0.16 * lh);
+                    let w = (fy + (u - 0.5) * 0.35 * sidev + (lh - 0.5) * 0.3) / 0.42;
+                    let blade = step(0.0, u) * step(u, 1.0) * (1.0 - smoothstep(0.7, 1.0, abs(w) / max(sqrt(u) * (1.0 - u * u), 0.02)));
+                    leafy = max(leafy, blade * step(0.12, lh) * fade * (0.75 + 0.5 * lh));
+                }
+            }
+            albedo = mix(albedo, vec3<f32>(0.035, 0.026, 0.016), vine * 0.85);
+            albedo = mix(albedo, vec3<f32>(0.030, 0.085, 0.016) * (0.75 + 0.5 * fine) * (0.5 + leafy), min(leafy * 1.4, 0.95));
+            moss = max(moss, leafy);
+        }
+        // 樹基沾土：最下面二三十公分是濺上來的泥與腐葉色，樹幹才像從土裡長出來。
+        let soil = 1.0 - smoothstep(0.02, 0.30, hm + (patchy - 0.5) * 0.25);
+        albedo = mix(albedo, vec3<f32>(0.030, 0.021, 0.013) * (0.7 + 0.6 * fine), soil * 0.8);
+    } else if detail_kind == 1u || detail_kind == 2u {
+        // 倒木與苔石：朝上的面積苔、背光潮濕；倒木是泡過水的深褐，石頭側面保留灰褐的石色。
+        let ng = normalize(in.normal);
+        let patchy = vnoise3(in.world * 3.1) * 0.6 + vnoise3(in.world * 11.0) * 0.4;
+        let fine = vnoise3(in.world * 40.0);
+        let top = smoothstep(select(0.45, 0.62, detail_kind == 1u), select(0.85, 1.0, detail_kind == 1u), ng.z * 0.75 + patchy * 0.55);
+        if detail_kind == 1u {
+            albedo = mix(vec3<f32>(luminance(albedo)) * vec3<f32>(1.0, 0.74, 0.52), albedo, 0.35) * 0.55;
+        } else {
+            albedo = mix(albedo, vec3<f32>(luminance(albedo)) * vec3<f32>(1.25, 1.12, 0.95), 0.8 * (1.0 - top));
+        }
+        moss = top * select(1.0, 0.85, detail_kind == 1u);
+        albedo = mix(albedo, vec3<f32>(0.024, 0.052, 0.010) * (0.6 + 0.8 * fine), moss * 0.9);
     }
 
     var n_geo = normalize(in.normal);
@@ -424,6 +500,9 @@ fn shade(in: VsOut, front: bool, masked: bool) -> GOut {
         // 樹幹：林下的天空光被樹冠遮住一半，但不死黑（照片裡的樹幹是亮的灰褐）。
         crown_ao = mix(0.5, 0.85, smoothstep(0.0, 0.7, in.crown.x));
         rough = mix(rough, 0.95, moss);
+    } else if detail_kind == 1u || detail_kind == 2u {
+        crown_ao = 0.8;
+        rough = mix(rough, 0.95, moss);
     } else if in.layer == LAYER_TREE {
         crown_ao = mix(0.22, 1.0, smoothstep(0.05, 1.05, 0.55 * in.crown.x + 0.75 * in.crown.y));
         crown_ao *= mix(0.45, 1.0, smoothstep(0.25, 0.9, in.crown.x));
@@ -459,7 +538,7 @@ fn shade(in: VsOut, front: bool, masked: bool) -> GOut {
     // 環境光延後到 GI resolve：albedo + 天空可見度（材質 AO × 樹冠遮蔽）。
     o.albedo = vec4<f32>(albedo, ao * crown_ao);
     o.normal = vec4<f32>(encode_normal(n), motion_vector(in.world, in.world_prev));
-    if FLOOR_DETAIL_DEBUG && (in.tint >> 24u) != 0u {
+    if FLOOR_DETAIL_DEBUG && detail_kind != 0u {
         o.direct = select(vec4<f32>(0.0,4.0,4.0,1.0), vec4<f32>(4.0,0.2,0.0,1.0), (in.tint >> 24u) == 1u);
         o.albedo = vec4<f32>(0.0,0.0,0.0,1.0);
     }

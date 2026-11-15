@@ -113,10 +113,139 @@ fn suitability(sp: Species, layer: u32, moisture: f32, canopy: f32, slope: f32, 
     if sp.mid_layer > 0.5 {
         suit *= mix(0.035, 0.30, smoothstep(4.0, 14.0, trail_d));
     }
-    if sp.floor_detail != 0u {
+    if sp.floor_detail == 1u || sp.floor_detail == 2u {
         suit *= 1.0 + 5.0 * (1.0-smoothstep(8.0, 16.0, trail_d));
     }
     return suit;
+}
+
+// 一個 jittered-grid cell 的散佈結果（到選出物種與尺寸為止）。喬木層的結果是決定性的，
+// 林下層可以用同一個函式重算某棵樹的位置，把附生植物放到樹幹上。
+struct Site {
+    ok: bool,
+    p: vec2<f32>,
+    height: f32,
+    elev: f32,
+    uv: vec2<f32>,
+    species: u32,
+    h3: u32,
+    scale: f32,
+    ground_normal: vec3<f32>,
+};
+
+fn eval_site(layer: u32, tx: u32, ty: u32, origin: vec2<f32>, c: u32) -> Site {
+    var site: Site;
+    site.ok = false;
+    let info = params.layers[layer];
+    let cell = params.tile_size / f32(info.cells);
+    let cell_area = cell * cell;
+    let cx = c % info.cells;
+    let cy = c / info.cells;
+    let h = hash3(tx * 4099u + cx, ty * 7919u + cy, layer * 977u);
+    let j = vec2<f32>(hash_f(h), hash_f(h ^ 0x9e3779b9u));
+    let p = origin + (vec2<f32>(f32(cx), f32(cy)) + j) * cell;
+    if p.x < 0.0 || p.y < 0.0 || p.x >= params.extent || p.y >= params.extent {
+        return site;
+    }
+    let uv = tex_uv(p);
+    let m = textureSampleLevel(mask_tex, lin, uv, 0.0);
+    let aux = textureSampleLevel(aux_tex, lin, uv, 0.0); // moisture, channel, clearing, veg slope/(π/2)
+    let height = textureSampleLevel(height_tex, lin, uv, 0.0).r;
+    // 植物帶：等效海拔決定物種，森林界線以上與箭竹草原沒有喬木。
+    let zone = textureSampleLevel(zone_tex, lin, uv, 0.0).rg;
+    let elev = params.zone.x + height + zone.x;
+    let open_core = clearing_core(aux.z);
+    let open_wide = textureSampleLevel(aux_tex, lin, uv, 3.5).z;
+    let edge_cover = forest_edge_cover(m.x, open_wide, p);
+    let canopy = edge_cover * zone_tree_cover(elev, zone.y);
+    var layer_mask = canopy;
+    // 林下與地被：樹冠下整片都長（林床要被蕨類 / 草本蓋滿），林外才看各自的遮罩。
+    // 沒有喬木的高海拔（草原、高山）仍由原本的樹遮罩決定哪裡長灌叢與箭竹。
+    if layer == LAYER_UNDERSTORY {
+        layer_mask = max(max(m.y, tree_cover(m.x)), 0.85 * open_core);
+    } else if layer == LAYER_GROUND {
+        layer_mask = max(max(m.z, tree_cover(m.x)), 0.85 * open_core);
+    }
+    // 小徑：踩實的路面不長東西，路緣的邊界用噪聲打散；樹離路心至少 ~1.5 m。
+    let trail_d = trail_distance(p, params.trail, trail_distance_tex, lin) + (value_noise(p / 1.7, 4231u) - 0.5) * 0.7;
+    if layer == LAYER_TREE {
+        layer_mask *= smoothstep(1.2, 2.2, trail_d);
+    } else {
+        layer_mask *= smoothstep(0.6, 1.05, trail_d);
+    }
+    // 河床不長，但溪溝兩岸的植被要壓到水邊（邊界用噪聲打散）：樹冠蓋住窄溪，蕨長到石縫。
+    let bank = aux.y + (value_noise(p / 5.0, 977u) - 0.5) * 0.22;
+    if layer == LAYER_TREE {
+        layer_mask *= 1.0 - smoothstep(0.32, 0.72, bank);
+    } else {
+        layer_mask *= 1.0 - smoothstep(0.50, 0.85, bank);
+    }
+    // 坡度取實際高度圖（含步道切坡），不是平滑過的植被坡度：切坡上也要長蕨與草。
+    let du = vec2<f32>(1.0/params.texels, 0.0);
+    let dhx = textureSampleLevel(height_tex,lin,uv+du,0.0).r - textureSampleLevel(height_tex,lin,uv-du,0.0).r;
+    let dhy = textureSampleLevel(height_tex,lin,uv+du.yx,0.0).r - textureSampleLevel(height_tex,lin,uv-du.yx,0.0).r;
+    let ground_normal = normalize(vec3<f32>(-dhx, -dhy, 2.0*params.m_per_texel));
+    let slope = select(acos(clamp(ground_normal.z, 0.0, 1.0)), aux.w * 1.5707963, layer == LAYER_TREE);
+
+    let site_v = vec4<f32>(zone.y, open_core, p);
+    // 各物種權重：manifest 密度 × 適性 × 叢聚。
+    let clump_floor = select(0.06, 0.7, layer == LAYER_TREE);
+    var total = 0.0;
+    var max_w = 0.0;
+    for (var s = 0u; s < info.species_count; s++) {
+        let sp = species[info.first_species + s];
+        let suit = suitability(sp, layer, aux.x, canopy, slope, elev, trail_d, site_v);
+        let clump = smoothstep(0.25, 0.75, value_noise(p / sp.clump_scale, sp.asset * 131u + 17u));
+        total += sp.weight * suit * (clump_floor + (1.0 - clump_floor) * clump);
+        max_w = max(max_w, sp.weight);
+    }
+    if total <= 0.0 {
+        return site;
+    }
+    // 喬木：只要這個帶有任何適生樹種就維持原本的林分密度（各帶的樹種數與 manifest 密度不同，
+    // 不能讓樹種少的帶變稀）；總權重趨近零（所有樹種都在範圍外）時才淡出。沒有樹種就不生成，
+    // 不退回低地預設樹。
+    let suitability_tree = min(total / max(max_w * 0.35, 1e-6), 1.0);
+    var prob = info.target_density * layer_mask * suitability_tree * cell_area;
+    if layer != LAYER_TREE {
+        // 林下 / 地被：manifest 密度就是「成片區內」的株 / m²，各物種的片區相加，層密度只是上限。
+        prob = min(total, info.target_density) * layer_mask * cell_area;
+    }
+    let h2 = hash_u32(h ^ 0x51ed27u);
+    if hash_f(h2) >= prob {
+        return site;
+    }
+    // 依權重抽物種。
+    var pick = hash_f(h2 ^ 0xabcdefu) * total;
+    var chosen = info.first_species;
+    for (var s = 0u; s < info.species_count; s++) {
+        let sp = species[info.first_species + s];
+        let suit = suitability(sp, layer, aux.x, canopy, slope, elev, trail_d, site_v);
+        let clump = smoothstep(0.25, 0.75, value_noise(p / sp.clump_scale, sp.asset * 131u + 17u));
+        let w = sp.weight * suit * (clump_floor + (1.0 - clump_floor) * clump);
+        chosen = info.first_species + s;
+        if pick < w {
+            break;
+        }
+        pick -= w;
+    }
+    let sp = species[chosen];
+    let h3 = hash_u32(h2 ^ 0x1234567u);
+    var scale = mix(sp.scale_min, sp.scale_max, hash_f(h3));
+    // 林緣的樹較年輕、較矮：高度由林內往空地漸降（靜態的逐棵尺寸，不隨相機變）。
+    if layer == LAYER_TREE {
+        scale *= mix(0.62, 1.0, smoothstep(0.15, 0.9, edge_cover + (hash_f(h3 ^ 0x2222u) - 0.5) * 0.3));
+    }
+    site.ok = true;
+    site.p = p;
+    site.height = height;
+    site.elev = elev;
+    site.uv = uv;
+    site.species = chosen;
+    site.h3 = h3;
+    site.scale = scale;
+    site.ground_normal = ground_normal;
+    return site;
 }
 
 @compute @workgroup_size(256)
@@ -139,120 +268,29 @@ fn scatter(@builtin(workgroup_id) wg: vec3<u32>, @builtin(num_workgroups) groups
     workgroupBarrier();
     storageBarrier();
 
-    let cell = params.tile_size / f32(info.cells);
-    let cell_area = cell * cell;
     let origin = vec2<f32>(f32(req.tile_x), f32(req.tile_y)) * params.tile_size;
     let n_cells = info.cells * info.cells;
     let tx = bitcast<u32>(req.tile_x);
     let ty = bitcast<u32>(req.tile_y);
     for (var c = lid; c < n_cells; c += 256u) {
-        let cx = c % info.cells;
-        let cy = c / info.cells;
-        let h = hash3(tx * 4099u + cx, ty * 7919u + cy, req.layer * 977u);
-        let j = vec2<f32>(hash_f(h), hash_f(h ^ 0x9e3779b9u));
-        let p = origin + (vec2<f32>(f32(cx), f32(cy)) + j) * cell;
-        if p.x < 0.0 || p.y < 0.0 || p.x >= params.extent || p.y >= params.extent {
+        let site = eval_site(req.layer, tx, ty, origin, c);
+        if !site.ok {
             continue;
         }
-        let uv = tex_uv(p);
-        let m = textureSampleLevel(mask_tex, lin, uv, 0.0);
-        let aux = textureSampleLevel(aux_tex, lin, uv, 0.0); // moisture, channel, clearing, veg slope/(π/2)
-        let height = textureSampleLevel(height_tex, lin, uv, 0.0).r;
-        // 植物帶：等效海拔決定物種，森林界線以上與箭竹草原沒有喬木。
-        let zone = textureSampleLevel(zone_tex, lin, uv, 0.0).rg;
-        let elev = params.zone.x + height + zone.x;
-        let open_core = clearing_core(aux.z);
-        let open_wide = textureSampleLevel(aux_tex, lin, uv, 3.5).z;
-        let edge_cover = forest_edge_cover(m.x, open_wide, p);
-        let canopy = edge_cover * zone_tree_cover(elev, zone.y);
-        var layer_mask = canopy;
-        // 林下與地被：樹冠下整片都長（林床要被蕨類 / 草本蓋滿），林外才看各自的遮罩。
-        // 沒有喬木的高海拔（草原、高山）仍由原本的樹遮罩決定哪裡長灌叢與箭竹。
-        if req.layer == LAYER_UNDERSTORY {
-            layer_mask = max(max(m.y, tree_cover(m.x)), 0.85 * open_core);
-        } else if req.layer == LAYER_GROUND {
-            layer_mask = max(max(m.z, tree_cover(m.x)), 0.85 * open_core);
-        }
-        // 小徑：踩實的路面不長東西，路緣的邊界用噪聲打散；樹離路心至少 ~1.5 m。
-        let trail_d = trail_distance(p, params.trail, trail_distance_tex, lin) + (value_noise(p / 1.7, 4231u) - 0.5) * 0.7;
-        if req.layer == LAYER_TREE {
-            layer_mask *= smoothstep(1.2, 2.2, trail_d);
-        } else {
-            layer_mask *= smoothstep(0.6, 1.05, trail_d);
-        }
-        // 河床不長，但溪溝兩岸的植被要壓到水邊（邊界用噪聲打散）：樹冠蓋住窄溪，蕨長到石縫。
-        let bank = aux.y + (value_noise(p / 5.0, 977u) - 0.5) * 0.22;
-        if req.layer == LAYER_TREE {
-            layer_mask *= 1.0 - smoothstep(0.32, 0.72, bank);
-        } else {
-            layer_mask *= 1.0 - smoothstep(0.50, 0.85, bank);
-        }
-        // 坡度取實際高度圖（含步道切坡），不是平滑過的植被坡度：切坡上也要長蕨與草。
-        let du = vec2<f32>(1.0/params.texels, 0.0);
-        let dhx = textureSampleLevel(height_tex,lin,uv+du,0.0).r - textureSampleLevel(height_tex,lin,uv-du,0.0).r;
-        let dhy = textureSampleLevel(height_tex,lin,uv+du.yx,0.0).r - textureSampleLevel(height_tex,lin,uv-du.yx,0.0).r;
-        let ground_normal = normalize(vec3<f32>(-dhx, -dhy, 2.0*params.m_per_texel));
-        let slope = select(acos(clamp(ground_normal.z, 0.0, 1.0)), aux.w * 1.5707963, req.layer == LAYER_TREE);
-
-        let site = vec4<f32>(zone.y, open_core, p);
-        // 各物種權重：manifest 密度 × 適性 × 叢聚。
-        let clump_floor = select(0.06, 0.7, req.layer == LAYER_TREE);
-        var total = 0.0;
-        var max_w = 0.0;
-        for (var s = 0u; s < info.species_count; s++) {
-            let sp = species[info.first_species + s];
-            let suit = suitability(sp, req.layer, aux.x, canopy, slope, elev, trail_d, site);
-            let clump = smoothstep(0.25, 0.75, value_noise(p / sp.clump_scale, sp.asset * 131u + 17u));
-            total += sp.weight * suit * (clump_floor + (1.0 - clump_floor) * clump);
-            max_w = max(max_w, sp.weight);
-        }
-        if total <= 0.0 {
-            continue;
-        }
-        // 喬木：只要這個帶有任何適生樹種就維持原本的林分密度（各帶的樹種數與 manifest 密度不同，
-        // 不能讓樹種少的帶變稀）；總權重趨近零（所有樹種都在範圍外）時才淡出。沒有樹種就不生成，
-        // 不退回低地預設樹。
-        let suitability_tree = min(total / max(max_w * 0.35, 1e-6), 1.0);
-        var prob = info.target_density * layer_mask * suitability_tree * cell_area;
-        if req.layer != LAYER_TREE {
-            // 林下 / 地被：manifest 密度就是「成片區內」的株 / m²，各物種的片區相加，層密度只是上限。
-            prob = min(total, info.target_density) * layer_mask * cell_area;
-        }
-        let h2 = hash_u32(h ^ 0x51ed27u);
-        if hash_f(h2) >= prob {
-            continue;
-        }
-        // 依權重抽物種。
-        var pick = hash_f(h2 ^ 0xabcdefu) * total;
-        var chosen = info.first_species;
-        for (var s = 0u; s < info.species_count; s++) {
-            let sp = species[info.first_species + s];
-            let suit = suitability(sp, req.layer, aux.x, canopy, slope, elev, trail_d, site);
-            let clump = smoothstep(0.25, 0.75, value_noise(p / sp.clump_scale, sp.asset * 131u + 17u));
-            let w = sp.weight * suit * (clump_floor + (1.0 - clump_floor) * clump);
-            chosen = info.first_species + s;
-            if pick < w {
-                break;
-            }
-            pick -= w;
-        }
-        let sp = species[chosen];
+        let sp = species[site.species];
         let slot = atomicAdd(&tile_count, 1u);
         if slot >= info.capacity {
             continue;
         }
-        let h3 = hash_u32(h2 ^ 0x1234567u);
-        var scale = mix(sp.scale_min, sp.scale_max, hash_f(h3));
-        // 林緣的樹較年輕、較矮：高度由林內往空地漸降（靜態的逐棵尺寸，不隨相機變）。
-        if req.layer == LAYER_TREE {
-            scale *= mix(0.62, 1.0, smoothstep(0.15, 0.9, edge_cover + (hash_f(h3 ^ 0x2222u) - 0.5) * 0.3));
-        }
+        let p = site.p;
+        let h3 = site.h3;
+        let scale = site.scale;
         // 色調：林相色塊（成片）× 幾十公尺的小群 × 每棵樹的亮度 / 色相；少數新葉樹特別黃亮。
         var tint = vec3<f32>(1.0);
         let hue = hash_f(h3 ^ 0x77u);
         let bright = hash_f(h3 ^ 0x99u);
         if req.layer == LAYER_TREE {
-            let c = textureSampleLevel(character_tex, lin, uv, 0.0).r;
+            let c = textureSampleLevel(character_tex, lin, site.uv, 0.0).r;
             let grove = value_noise(p / 38.0, 7919u);
             let stand = clamp(c + (grove - 0.5) * 0.5 + (hue - 0.5) * 0.3, 0.0, 1.0);
             // 針葉樹沒有闊葉新葉的黃綠色塊與黃亮新葉樹，整棵偏冷、偏暗（墨綠）；
@@ -262,7 +300,7 @@ fn scatter(@builtin(workgroup_id) wg: vec3<u32>, @builtin(num_workgroups) groups
             if hash_f(h3 ^ 0x4242u) < (0.03 + 0.07 * c) * (1.0 - conifer) {
                 tint = vec3<f32>(1.45, 1.28, 0.70) * (0.9 + 0.2 * bright);
             }
-            tint *= zone_canopy(elev) / ZONE_CANOPY_1 * sp.leaf_tint;
+            tint *= zone_canopy(site.elev) / ZONE_CANOPY_1 * sp.leaf_tint;
         } else {
             // 林下是深綠為主：整體壓暗、去黃，幾公尺的片區之間有深淺，少數新葉較亮。
             let patch_v = value_noise(p / 6.0, 911u);
@@ -270,18 +308,90 @@ fn scatter(@builtin(workgroup_id) wg: vec3<u32>, @builtin(num_workgroups) groups
             tint = vec3<f32>(b * (0.72 + 0.12 * (hue - 0.5)), b * 0.94, b * (0.88 - 0.12 * (hue - 0.5)));
         }
         if sp.floor_detail == 1u { tint = vec3<f32>(0.94,0.90,0.83); }
-        if sp.floor_detail == 2u { tint *= vec3<f32>(0.65,1.0,0.60); }
+        if sp.floor_detail == 2u { tint = vec3<f32>(0.9,0.9,0.86); }
+        let detail = select(0u, sp.floor_detail, sp.floor_detail == 1u || sp.floor_detail == 2u);
         let t8 = vec3<u32>(clamp(tint * 128.0, vec3<f32>(0.0), vec3<f32>(255.0)));
         var inst: VegInstance;
         inst.px = p.x;
         inst.py = p.y;
-        inst.pz = height - info.sink * scale;
+        // 石頭有三成埋在土裡，不是擺在地上的球。
+        inst.pz = site.height - info.sink * scale - select(0.0, 0.3 * sp.height * scale, sp.floor_detail == 2u);
         inst.scale = scale;
         inst.yaw = hash_f(h3 ^ 0x5555u) * 6.2831853;
         inst.asset = sp.asset;
-        inst.tint = t8.x | (t8.y << 8u) | (t8.z << 16u) | (sp.floor_detail << 24u);
+        inst.tint = t8.x | (t8.y << 8u) | (t8.z << 16u) | (detail << 24u);
         inst.rank = hash_f(h3 ^ 0xf00du);
-        inst.terrain_normal = pack2x16snorm(encode_normal(ground_normal));
+        inst.terrain_normal = pack2x16snorm(encode_normal(site.ground_normal));
         instances[base + slot] = inst;
+    }
+
+    // 附生蕨（山蘇一類）：林下 tile 重算同一格的喬木位置，把蕨叢放在闊葉樹幹 0.9–2.6 m 高處（樹幹會傾斜，資產沒有幹軸資料，放高了會離開樹幹），
+    // 葉叢朝外斜出。霧林帶多、低海拔少；沒有逐棵的 CPU 資料，也不改喬木層的實例。
+    if req.layer == LAYER_UNDERSTORY {
+        let tinfo = params.layers[LAYER_TREE];
+        for (var c = lid; c < tinfo.cells * tinfo.cells; c += 256u) {
+            let site = eval_site(LAYER_TREE, tx, ty, origin, c);
+            if !site.ok {
+                continue;
+            }
+            let tree = species[site.species];
+            let tree_h = tree.height * site.scale;
+            if tree.leaf_tint < 0.99 || tree_h < 9.0 {
+                continue;
+            }
+            let he = hash_u32(site.h3 ^ 0xe919u);
+            let belt = smoothstep(1400.0, 1700.0, site.elev) * (1.0 - smoothstep(3000.0, 3300.0, site.elev));
+            if hash_f(he) >= mix(0.25, 0.75, belt) {
+                continue;
+            }
+            // 適合此海拔的附生蕨（species.rs 標成 floor_detail = 3）。
+            var count = 0u;
+            for (var s = 0u; s < info.species_count; s++) {
+                let sp = species[info.first_species + s];
+                if sp.floor_detail == 3u && band(site.elev, sp.elev_lo, sp.elev_hi, sp.elev_fade) > 0.5 { count++; }
+            }
+            if count == 0u {
+                continue;
+            }
+            var want = u32(hash_f(he ^ 0x31u) * f32(count));
+            var chosen = INVALID;
+            for (var s = 0u; s < info.species_count; s++) {
+                let sp = species[info.first_species + s];
+                if sp.floor_detail == 3u && band(site.elev, sp.elev_lo, sp.elev_hi, sp.elev_fade) > 0.5 {
+                    if want == 0u { chosen = info.first_species + s; break; }
+                    want--;
+                }
+            }
+            if chosen == INVALID {
+                continue;
+            }
+            // 同一棵樹一到兩叢。
+            let clumps = 1u + u32(hash_f(he ^ 0x77u) < 0.35);
+            for (var k = 0u; k < clumps; k++) {
+                let hk = hash_u32(he ^ (k * 0x9e3779b9u + 0x55u));
+                let slot = atomicAdd(&tile_count, 1u);
+                if slot >= info.capacity {
+                    break;
+                }
+                let ang = hash_f(hk) * 6.2831853;
+                let dir = vec2<f32>(cos(ang), sin(ang));
+                // 樹幹半徑由樹高估（資產沒有逐高度的幹徑）；蕨的根頸略埋進樹皮。
+                let radius = clamp(0.011 * tree_h, 0.08, 0.40);
+                let up = mix(0.9, 2.6, hash_f(hk ^ 0x1111u));
+                let b = 0.80 + 0.30 * hash_f(hk ^ 0x99u);
+                let t8 = vec3<u32>(clamp(vec3<f32>(b * 0.86, b * 1.0, b * 0.62) * 128.0, vec3<f32>(0.0), vec3<f32>(255.0)));
+                var inst: VegInstance;
+                inst.px = site.p.x + dir.x * radius * 0.7;
+                inst.py = site.p.y + dir.y * radius * 0.7;
+                inst.pz = site.height - tinfo.sink * site.scale + up;
+                inst.scale = mix(0.8, 1.3, hash_f(hk ^ 0x2222u));
+                inst.yaw = hash_f(hk ^ 0x5555u) * 6.2831853;
+                inst.asset = species[chosen].asset;
+                inst.tint = t8.x | (t8.y << 8u) | (t8.z << 16u);
+                inst.rank = hash_f(hk ^ 0xf00du) * 0.3;
+                inst.terrain_normal = pack2x16snorm(encode_normal(normalize(vec3<f32>(dir * 0.75, 1.0))));
+                instances[base + slot] = inst;
+            }
+        }
     }
 }

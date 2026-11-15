@@ -116,7 +116,7 @@ pub struct SpeciesGpu {
     pub scale_min: f32,
     pub scale_max: f32,
     pub height: f32,
-    /// 0 vegetation, 1 fallen wood, 2 moss rock.
+    /// 0 vegetation, 1 fallen wood, 2 moss rock, 3 fern that also grows as a trunk epiphyte.
     pub floor_detail: u32,
     /// Fade width outside the elevation range, metres.
     pub elev_fade: f32,
