@@ -12,7 +12,7 @@ use wgpu::util::DeviceExt;
 struct Params {
     /// 每層一次平鋪涵蓋的公尺數（落葉、土、苔、小徑）。
     tile_m: [f32; 4],
-    /// x = 法線強度，y = 覆蓋率量測模式（`FOREST_COVER_DEBUG=1`），其餘保留。
+    /// x = 法線強度，y = 覆蓋率量測半徑（`FOREST_COVER_DEBUG=公尺`，0 = 關），其餘保留。
     controls: [f32; 4],
 }
 pub(crate) struct ForestFloor {
@@ -293,7 +293,8 @@ impl ForestFloor {
 
 /// 覆蓋率量測：30 m 內、小徑以外的地面塗成洋紅，比較有 / 無植被的洋紅像素數。
 fn cover_debug() -> f32 {
-    f32::from(std::env::var_os("FOREST_COVER_DEBUG").is_some())
+    // 值是量測半徑（公尺）；不是數字時用 30 m。
+    std::env::var("FOREST_COVER_DEBUG").map_or(0.0, |v| v.parse().unwrap_or(30.0))
 }
 
 fn array_view(texture: &wgpu::Texture) -> wgpu::TextureView {

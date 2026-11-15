@@ -21,9 +21,9 @@ pub fn layer_config(layer: Layer) -> LayerConfig {
     match layer {
         // ~1 棵 / 110 m²：樹冠寬 12–20 m 的中模樹可以連成樹冠而不過度重疊。
         Layer::Tree => LayerConfig {
-            cells: 5,
-            capacity: 32,
-            target_density: 0.019,
+            cells: 6,
+            capacity: 40,
+            target_density: 0.027,
             sink: 0.15,
         },
         // 林下（蕨、姑婆芋、小棕櫚）：manifest 密度是成片區內的株 / m²，這裡只是上限。
@@ -90,8 +90,8 @@ fn rule(a: &VegAsset) -> SpeciesGpu {
         }
         ("fern", id) => {
             // 林下的主角：成片蓋滿林床，各變體的片區交錯。實測冠幅約 1 m，
-            // manifest 的片區密度要乘 6（層上限 3 株 / m²）才量到「30 m 內覆蓋 ≥ 70%」。
-            s.weight *= 6.0;
+            // manifest 的片區密度要乘 3.2（層上限 3 株 / m²）才量到「30 m 內覆蓋 ≥ 70%」。
+            s.weight *= 3.2;
             s.shade = 0.6;
             s.clump_scale = if id.ends_with("05") { 11.0 } else { 8.0 };
             s.scale_min = 0.85;

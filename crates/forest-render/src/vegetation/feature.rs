@@ -26,7 +26,8 @@ use crate::uniforms::SHADOW_CASCADES;
 
 /// 剔除 pass：0 主 phase1、1 主 phase2、2..5 cascade。
 pub const PASSES: usize = 2 + SHADOW_CASCADES;
-const TREE_SHADOW_DISTANCE: f32 = 500.0;
+/// 植被只投影到前兩層 cascade（到 ~240 m），更遠的樹不必進 shadow pass。
+const TREE_SHADOW_DISTANCE: f32 = 220.0;
 const UNDERSTORY_RADIUS: i32 = 4;
 const GROUND_RADIUS: i32 = 2;
 
@@ -66,9 +67,9 @@ impl Default for VegetationSettings {
             main_tile_culling: true,
             lod_budget_px: 96.0,
             shadow_lod_scale: 8.0,
-            understory_fade: (38.0, 85.0),
-            understory_shadow_distance: 28.0,
-            ground_fade: (14.0, 32.0),
+            understory_fade: (26.0, 60.0),
+            understory_shadow_distance: 22.0,
+            ground_fade: (12.0, 26.0),
             tree_max_distance: 2600.0,
             shadow_cascades: 2,
             wind: [0.8, 0.6, 1.0],

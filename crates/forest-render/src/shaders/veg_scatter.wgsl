@@ -141,7 +141,7 @@ fn scatter(@builtin(workgroup_id) wg: vec3<u32>, @builtin(num_workgroups) groups
         let alt = (height - params.height_min) / max(params.height_max - params.height_min, 1.0);
 
         // 各物種權重：manifest 密度 × 適性 × 叢聚。
-        let clump_floor = select(0.06, 0.4, req.layer == LAYER_TREE);
+        let clump_floor = select(0.06, 0.7, req.layer == LAYER_TREE);
         var total = 0.0;
         var max_w = 0.0;
         for (var s = 0u; s < info.species_count; s++) {

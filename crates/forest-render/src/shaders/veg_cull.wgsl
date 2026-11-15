@@ -115,6 +115,8 @@ fn classify(@builtin(global_invocation_id) id: vec3<u32>) {
     let dist = max(distance(view.camera.xyz, center) - radius, 0.1);
     // Full terrain CSMs cover kilometres; individual leaf casters are near-field.
     if view.mode==0u && dist>view.fade.w { return; }
+    // 第二層 cascade 的解析度看不出單棵樹：遠處的投影樹依 rank 稀疏到一半（樹冠互相重疊，影子仍連成片）。
+    if view.mode==0u && a.layer==LAYER_TREE && inst.rank>=mix(1.0,0.4,smoothstep(0.3,0.7,dist/view.fade.w)) { return; }
     if view.mode==0u && a.layer==LAYER_UNDERSTORY && dist>view.shadow_understory_distance { return; }
 
     // 距離稀疏化（林下與地被）：rank 超過淡出比例就不畫；剛好在邊界的在 VS 內縮小消失。

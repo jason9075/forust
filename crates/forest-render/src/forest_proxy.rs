@@ -7,8 +7,8 @@ use forest_terrain::TerrainParams;
 use sha2::{Digest, Sha256};
 use std::path::Path;
 use wgpu::util::DeviceExt;
-pub(crate) const GEOMETRY_FADE_START: f32 = 240.0;
-pub(crate) const GEOMETRY_FADE_END: f32 = 360.0;
+pub(crate) const GEOMETRY_FADE_START: f32 = 110.0;
+pub(crate) const GEOMETRY_FADE_END: f32 = 180.0;
 pub(crate) const PROXY_FADE_START: f32 = 1800.0;
 pub(crate) const PROXY_FADE_END: f32 = 2600.0;
 #[repr(C)]

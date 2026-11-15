@@ -271,7 +271,7 @@ fn shade_terrain(in: VsOut) -> GOut {
     let canopy_cover = max(tree_cover(masks.x), 0.0) * (1.0 - smoothstep(0.75, 0.95, aux.y));
     let stand = stand_tint(textureSample(character_tex, material_sampler, uv).r + macro_n.x * 0.25);
     let dist = distance(cam, in.world);
-    let far_canopy = canopy_cover * select(0.9 * smoothstep(150.0, 600.0, dist), 1.0, outside);
+    let far_canopy = canopy_cover * select(0.92 * smoothstep(70.0, 260.0, dist), 1.0, outside);
     // 外圈沒有真實樹冠的自遮蔽，用較暗、變化較大的顏色接近遠處實際樹冠的平均亮度。
     let proxy = proxy_at(in.world.xy);
     let canopy_col = CANOPY_ALBEDO * stand * (0.8 + 0.3 * clamp(0.5+macro_n.x*1.5 + (proxy.z-0.5)*0.4*proxy_params.grid.w,0.0,1.0));
@@ -282,7 +282,7 @@ fn shade_terrain(in: VsOut) -> GOut {
     let trail_far = 1.0 - smoothstep(0.7, 1.4, trail_distance(in.world.xy, frame.trail));
     let under = canopy_cover * (1.0 - far_canopy)
         * smoothstep(16.0, 70.0, dist + patches.x * 8.0) * (1.0 - trail_far * (1.0 - smoothstep(60.0, 140.0, dist)));
-    albedo = mix(albedo, vec3<f32>(0.036, 0.075, 0.016) * mix(vec3<f32>(1.0), stand, 0.5) * (0.85 + 0.3 * clamp(0.5 + patches.x, 0.0, 1.0)), under);
+    albedo = mix(albedo, vec3<f32>(0.050, 0.100, 0.022) * mix(vec3<f32>(1.0), stand, 0.5) * (0.85 + 0.3 * clamp(0.5 + patches.x, 0.0, 1.0)), under);
 
     // ---- 林床（近處）：四層材質依遮罩決定權重，再依各層高度圖做 height blend。----
     let trail_d = trail_distance(in.world.xy, frame.trail) + detail.x * 0.3 + fine.x * 0.12;
@@ -395,7 +395,7 @@ fn shade_terrain(in: VsOut) -> GOut {
     let sun_e = sun_illuminance() * cloud_transmittance(in.world) * mix(nl, nl_canopy, far_canopy) * vis * smoothstep(-0.05, 0.1, geo_nl) * mix(1.0, micro_ao, 0.5);
     // 樹下：天空被樹冠遮住（直射光的遮蔽由 CSM 提供）。
     let crown_ao = mix(1.0, mix(0.35, 1.15, crown.x), crown_fade);
-    let canopy_ao = crown_ao * mix(1.0, 0.6, smoothstep(0.2, 0.9, masks.x)) * (1.0 - 0.5 * far_canopy) * (1.0 - 0.75 * under);
+    let canopy_ao = crown_ao * mix(1.0, 0.6, smoothstep(0.2, 0.9, masks.x)) * (1.0 - 0.5 * far_canopy) * (1.0 - 0.3 * under);
     let ao = clamp(cavity, 0.0, 1.0) * micro_ao * canopy_ao
         * mix(1.0, floor_ao, floor_cover);
     let radiance = albedo / PI * sun_e + sun_e * spec * (mix(0.3, 1.0, rock_w) + bed_w * 1.5) * (1.0 - far_canopy) * (1.0 - smoothstep(250.0, 1200.0, dist));
@@ -403,7 +403,7 @@ fn shade_terrain(in: VsOut) -> GOut {
     o.direct = vec4<f32>(radiance * pre_exposure(), 1.0);
     o.albedo = vec4<f32>(albedo, ao);
     o.normal = vec4<f32>(encode_normal(n), motion_vector(in.world, in.world));
-    if floor_params.controls.y > 0.5 && dist < 30.0 && trail_d > 1.2 {
+    if floor_params.controls.y > 0.5 && dist < floor_params.controls.y && trail_d > 1.2 {
         o.direct = vec4<f32>(4.0, 0.0, 4.0, 1.0);
         o.albedo = vec4<f32>(0.0, 0.0, 0.0, 1.0);
     }

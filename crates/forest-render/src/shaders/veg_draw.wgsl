@@ -209,6 +209,34 @@ fn ggx(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, rough: f32) -> f32 {
     return min(a2 / (PI * d * d) * vis * f, 8.0);
 }
 
+// 植被用的便宜陰影：葉片層層重疊、每層都要著色，9-tap PCF 是 overdraw 的主要成本。
+// 改成一個硬體雙線性比較樣本，位置逐像素逐幀抖動，由 TAA 收斂成柔邊。
+fn veg_shadow(world: vec3<f32>, n: vec3<f32>, pixel: vec2<f32>) -> f32 {
+    let d = view_depth(world);
+    let count = u32(shadow.params.w);
+    var c = 0u;
+    loop {
+        if c >= count || d < shadow.splits[c] {
+            break;
+        }
+        c++;
+    }
+    if c >= count {
+        return 1.0;
+    }
+    let nl = dot(n, sun_direction());
+    let offset = shadow.texel_world[c] * shadow.params.z * (1.0 + 2.0 * (1.0 - clamp(nl, 0.0, 1.0)));
+    let clip = shadow.view_proj[c] * vec4<f32>(world + n * offset, 1.0);
+    let ndc = clip.xyz / clip.w;
+    let uv = ndc.xy * vec2<f32>(0.5, -0.5) + 0.5;
+    if any(uv < vec2<f32>(0.0)) || any(uv > vec2<f32>(1.0)) || ndc.z > 1.0 {
+        return 1.0;
+    }
+    let a = fract(52.9829189 * fract(dot(pixel, vec2<f32>(0.06711056, 0.00583715))) + frame.exposure.w * 0.61803399) * 6.2831853;
+    let o = vec2<f32>(cos(a), sin(a)) * shadow.params.y * 1.3 * select(0.0, 1.0, frame.taa.w > 0.5);
+    return textureSampleCompareLevel(shadow_map, shadow_sampler, uv + o, i32(c), ndc.z);
+}
+
 fn vnoise3(p: vec3<f32>) -> f32 {
     let i = floor(p);
     let f = p - i;
@@ -321,7 +349,7 @@ fn shade(in: VsOut, front: bool, masked: bool) -> GOut {
 
     let v = normalize(frame.camera_pos.xyz - in.world);
     let l = sun_direction();
-    let vis = sun_shadow(in.world, n_geo);
+    let vis = veg_shadow(in.world, n_geo, in.pos.xy);
     let sun = sun_illuminance() * cloud_transmittance(in.world);
     let nl = max(dot(n, l), 0.0);
     var radiance = albedo / PI * (sun * nl * vis);
