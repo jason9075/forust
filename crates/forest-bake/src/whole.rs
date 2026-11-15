@@ -89,9 +89,8 @@ pub(super) fn build(data: &AssetWriteData, intermediate: &Path) -> Result<Geomet
         let mut source_error = 0.0f32;
         let mut merged_count = 0usize;
         let mut static_body = Vec::new();
+        let mut leaf_seed_faces = 0usize;
         for mesh in &data.meshes {
-            let lod = &data.lods[(mesh.first_lod + mesh.lod_count - 1) as usize];
-            let local = triangles(data, mesh, lod);
             let copies = if mesh.prototype_id == NO_PROTOTYPE {
                 1
             } else {
@@ -100,6 +99,32 @@ pub(super) fn build(data: &AssetWriteData, intermediate: &Path) -> Result<Geomet
                     .filter(|i| i.prototype_id == mesh.prototype_id as u32)
                     .count()
             };
+            // Small procedural foliage can afford its detailed prototype seed.
+            // Always seeding from the coarsest prototype turns bent cards into
+            // long slivers before whole-tree coverage compensation even starts.
+            // Keep the total detailed leaf seed bounded; legacy megaplants fall
+            // back to a coarser prototype without ever expanding LOD0 in RAM.
+            let levels =
+                &data.lods[mesh.first_lod as usize..(mesh.first_lod + mesh.lod_count) as usize];
+            let leaf = data.materials[mesh.material_id as usize].flags
+                & (MATERIAL_ALPHA_TEST | MATERIAL_LEAF)
+                != 0;
+            let lod = if leaf && mesh.prototype_id != NO_PROTOTYPE {
+                levels
+                    .iter()
+                    .find(|lod| {
+                        (lod.triangle_count as usize).saturating_mul(copies)
+                            <= 2_000_000usize.saturating_sub(leaf_seed_faces)
+                    })
+                    .unwrap_or_else(|| levels.last().unwrap())
+            } else {
+                levels.last().unwrap()
+            };
+            let local = triangles(data, mesh, lod);
+            if leaf && mesh.prototype_id != NO_PROTOTYPE {
+                leaf_seed_faces =
+                    leaf_seed_faces.saturating_add(local.len().saturating_mul(copies));
+            }
             merged_count = merged_count
                 .checked_add(
                     local
@@ -160,9 +185,11 @@ pub(super) fn build(data: &AssetWriteData, intermediate: &Path) -> Result<Geomet
         }
         let mut previous_error = 0.0f32;
         for (level, target) in [60_000usize, 20_000, 6_000, 2_000].into_iter().enumerate() {
-            let mut selected = static_body.clone();
-            let mut error = source_error;
-            let remaining = target.saturating_sub(static_body.len());
+            // Reserve foliage area even when a detailed branched trunk's last
+            // discrete LOD is already ~1800 faces (the entire 2k tree budget).
+            let (mut selected, bark_error) = simplify_bark(&static_body, (target / 5).max(1))?;
+            let mut error = source_error + bark_error;
+            let remaining = target.saturating_sub(selected.len());
             for (material, group) in groups.iter().enumerate() {
                 let Some(mapping) = group else {
                     continue;
@@ -498,6 +525,27 @@ mod tests {
                 .windows(2)
                 .all(|p| p[0].geometric_error <= p[1].geometric_error)
         );
+
+        // A realistic coarsest trunk must not consume 1800/2000 faces and
+        // starve the crown. Keep the static geometry but reduce its budget.
+        data.materials.push(MaterialRecord::zeroed());
+        data.meshes[1].material_id = 1;
+        data.lods[1].first_index = data.indices.len() as u32;
+        for _ in 0..1800 {
+            data.indices.extend([0, 1, 2]);
+        }
+        data.lods[1].index_count = 1800 * 3;
+        data.lods[1].triangle_count = 1800;
+        let branched = build(&data, &directory).unwrap();
+        let last = branched.lods.last().unwrap();
+        let vertices = &branched.vertices
+            [last.first_vertex as usize..(last.first_vertex + last.vertex_count) as usize];
+        let bark_faces = vertices
+            .chunks_exact(3)
+            .filter(|tri| tri[0].material_id == 1)
+            .count();
+        assert!(bark_faces > 0 && bark_faces <= 400);
+        assert!(last.index_count / 3 > 1500);
         assert_eq!(data.instances.len(), 4096); // near geometry stays instanced
         fs::remove_dir_all(directory).unwrap();
     }
