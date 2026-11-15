@@ -48,6 +48,8 @@ pub struct Args {
     pub gi: bool,
     pub motion_test: bool,
     pub no_wind: bool,
+    /// Understorey mist and light shafts (`--no-air` turns them off).
+    pub air: bool,
     pub capture_frames: bool,
     pub capture_path: Option<capture_path::Kind>,
     pub scene_cache: Option<String>,
@@ -63,7 +65,7 @@ pub struct Args {
 }
 
 const USAGE: &str = "用法: forest-app [--headless] [--camera ground|mid|aerial|closeup] [--size WxH] \
-[--frames N] [--out x.png] [--timings x.json] [--sun-azimuth 度] [--sun-elevation 度] [--ev100 EV] [--seed N] [--baked DIR] [--manifest TOML] [--no-veg] [--no-hiz] [--voxels] [--proxy] [--no-clouds] [--no-shadow-tiles] [--no-main-tiles] [--freeze-time] [--no-wind] [--no-auto-exposure] [--no-terrain-prepass] [--no-taa] [--no-gi] [--motion-test] [--capture-frames] [--capture-path walk|fern|tree|sky|handoff] [--scene-cache FILE] [--walk-distance METRES] [--walk-start METRES] [--base-elevation METRES] [--pos X,Y,Z] [--look X,Y,Z] [--yaw 度] [--pitch 度] [--lod-px N]";
+[--frames N] [--out x.png] [--timings x.json] [--sun-azimuth 度] [--sun-elevation 度] [--ev100 EV] [--seed N] [--baked DIR] [--manifest TOML] [--no-veg] [--no-hiz] [--voxels] [--proxy] [--no-clouds] [--no-shadow-tiles] [--no-main-tiles] [--freeze-time] [--no-wind] [--no-air] [--no-auto-exposure] [--no-terrain-prepass] [--no-taa] [--no-gi] [--motion-test] [--capture-frames] [--capture-path walk|fern|tree|sky|handoff] [--scene-cache FILE] [--walk-distance METRES] [--walk-start METRES] [--base-elevation METRES] [--pos X,Y,Z] [--look X,Y,Z] [--yaw 度] [--pitch 度] [--lod-px N]";
 
 fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args> {
     let mut a = Args {
@@ -96,6 +98,7 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args> {
         gi: true,
         motion_test: false,
         no_wind: false,
+        air: true,
         capture_frames: false,
         capture_path: None,
         scene_cache: None,
@@ -125,6 +128,7 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args> {
                 a.size = (w.parse()?, h.parse()?);
             }
             "--no-wind" => a.no_wind = true,
+            "--no-air" => a.air = false,
             "--capture-path" => a.capture_path = Some(capture_path::Kind::parse(&val()?)?),
             "--frames" => a.frames = val()?.parse()?,
             "--out" => a.out = Some(val()?),
@@ -276,6 +280,7 @@ pub fn settings_from(args: &Args) -> RenderSettings {
     }
     s.auto_exposure = args.auto_exposure;
     s.clouds = args.clouds;
+    s.air.enabled = args.air;
     s.terrain_depth_prepass = args.terrain_prepass;
     s.taa = args.taa;
     s.screen_space_gi = args.gi;

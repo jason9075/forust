@@ -65,7 +65,10 @@ fn buttress(p: vec3<f32>, rank: f32) -> f32 {
     let lobes = 3.0 + floor(fract(rank * 7.31) * 3.0);
     let ridge = pow(0.5 + 0.5 * cos(atan2(p.y, p.x) * lobes + rank * 31.0), 3.0);
     let size = 0.5 + fract(rank * 13.7);
-    return 1.0 + k * k * k * size * (0.30 + 1.25 * ridge);
+    // 根肋伸出去的長度是公尺（幾十公分），不是樹幹半徑的倍數：粗大的針葉樹幹不會長出三公尺的裙擺。
+    let r = max(length(p.xy), 1e-3);
+    let reach = min(k * k * k * size * (0.06 + 0.42 * ridge), r * 1.5);
+    return (r + reach) / r;
 }
 
 // 風：整株彎曲（高度平方）+ 葉片抖動（徑向權重 wr，沿法線）。回傳資產座標的位置。
@@ -395,6 +398,8 @@ fn shade(in: VsOut, front: bool, masked: bool) -> GOut {
     let trunk = !leaf && in.layer == LAYER_TREE;
     var moss = 0.0;
     let detail_kind = in.tint >> 24u;
+    // 樹幹半徑的估計：位置變化 / 法線變化（圓柱的曲率半徑），給貼在樹皮上的藤用。
+    let trunk_r = clamp(length(fwidth(in.world)) / max(length(fwidth(normalize(in.normal))), 1e-4), 0.08, 1.2);
     if trunk {
         // 樹皮的苔與地衣：苔由樹基往上漸淡（基部幾乎包滿，3–4 m 以上只剩朝上面與潮濕側的斑塊），
         // 霧林帶最厚；其餘散布灰綠的地衣斑。高度用公尺，不是樹高比例。
@@ -417,7 +422,9 @@ fn shade(in: VsOut, front: bool, masked: bool) -> GOut {
         albedo = mix(albedo, vec3<f32>(0.030, 0.062, 0.012) * (0.6 + 0.8 * fine), moss * 0.9);
         // 貼著樹皮往上爬的藤（薜荔一類）：部分的樹有一到兩條，沿樹幹螺旋而上，兩側互生小葉。
         // 以樹幹法線的方位角當圓柱座標，畫在樹皮上（沒有新的幾何）。
-        if fract(seed * 3.77) < mix(0.35, 0.6, belt) && hm > 0.0 && hm < vine_top {
+        // 攀藤是中低海拔闊葉林的東西：往針葉林帶消失。葉與莖的尺寸用公尺（由法線的曲率估樹幹半徑）。
+        let vine_zone = 1.0 - smoothstep(2300.0, 2700.0, elev);
+        if fract(seed * 3.77) < mix(0.35, 0.6, belt) * vine_zone && hm > 0.0 && hm < vine_top {
             let top = vine_top;
             let theta = atan2(ng.y, ng.x);
             var vine = 0.0;
@@ -425,7 +432,7 @@ fn shade(in: VsOut, front: bool, masked: bool) -> GOut {
             for (var i = 0; i < 2; i++) {
                 let ph = seed * 40.0 + f32(i) * 2.4;
                 let path = ph + hm * (0.55 + 0.5 * fract(seed * 17.0 + f32(i) * 0.37)) + 0.5 * sin(hm * 1.9 + ph);
-                let d = (fract((theta - path) / 6.2831853 + 0.5) - 0.5) * 6.2831853;
+                let d = (fract((theta - path) / 6.2831853 + 0.5) - 0.5) * 6.2831853 * trunk_r / 0.25;
                 let fade = 1.0 - smoothstep(top * 0.7, top, hm);
                 vine = max(vine, (1.0 - smoothstep(0.05, 0.10, abs(d))) * fade);
                 // 葉：沿藤每 ~7 cm 左右各一片，斜向外下方的尖卵形，逐片大小不同，密到連成一條葉帶。
@@ -453,13 +460,14 @@ fn shade(in: VsOut, front: bool, masked: bool) -> GOut {
         let patchy = vnoise3(in.world * 3.1) * 0.6 + vnoise3(in.world * 11.0) * 0.4;
         let fine = vnoise3(in.world * 40.0);
         let top = smoothstep(select(0.45, 0.62, detail_kind == 1u), select(0.85, 1.0, detail_kind == 1u), ng.z * 0.75 + patchy * 0.55);
+        let rock_moss = vec3<f32>(0.022, 0.042, 0.010);
         if detail_kind == 1u {
             albedo = mix(vec3<f32>(luminance(albedo)) * vec3<f32>(1.0, 0.74, 0.52), albedo, 0.35) * 0.55;
         } else {
             albedo = mix(albedo, vec3<f32>(luminance(albedo)) * vec3<f32>(1.25, 1.12, 0.95), 0.8 * (1.0 - top));
         }
         moss = top * select(1.0, 0.85, detail_kind == 1u);
-        albedo = mix(albedo, vec3<f32>(0.024, 0.052, 0.010) * (0.6 + 0.8 * fine), moss * 0.9);
+        albedo = mix(albedo, rock_moss * (0.6 + 0.8 * fine), moss * 0.9);
     }
 
     var n_geo = normalize(in.normal);

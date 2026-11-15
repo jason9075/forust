@@ -480,7 +480,8 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
         let rb = mat2x2<f32>(-0.2826, 0.4578, -0.4578, -0.2826);
         let la = textureSampleGrad(leaf_overlay, ground_sampler, ra * fp, ra * fdx, ra * fdy);
         let lb = textureSampleGrad(leaf_overlay, ground_sampler, rb * fp + vec2<f32>(0.37, 0.61), rb * fdx, rb * fdy);
-        let fresh_cover = (1.0 - 0.6 * moss_part) * (1.0 - 0.35 * trail_part);
+        // 針葉林下是針葉層，沒有闊葉的新落葉。
+        let fresh_cover = (1.0 - 0.6 * moss_part) * (1.0 - 0.35 * trail_part) * (1.0 - 0.85 * conifer);
         let ca = smoothstep(0.35, 0.6, la.a) * fresh_a * fresh_cover;
         let cb = smoothstep(0.35, 0.6, lb.a) * fresh_b * fresh_cover;
         let dull = mix(0.85, 0.55, wet);

@@ -86,6 +86,10 @@ pub fn veg_draw_with_voxels(texture_count: u32, voxel_count: u32) -> String {
     .replace("VOXEL_COUNT", &voxel_count.max(1).to_string())
 }
 
+pub fn air() -> String {
+    [FRAME_PRELUDE, include_str!("shaders/air.wgsl")].concat()
+}
+
 pub fn gi() -> String {
     [FRAME_PRELUDE, include_str!("shaders/gi.wgsl")].concat()
 }

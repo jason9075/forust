@@ -4,6 +4,36 @@
 @group(1) @binding(0) var depth_tex: texture_depth_2d;
 @group(1) @binding(1) var skyview_tex: texture_2d<f32>;
 @group(1) @binding(2) var ap_tex: texture_3d<f32>;
+// 半解析度的林下霧與光束（air.wgsl）：rgb 內散射（pre-exposed），a 透射率。
+@group(1) @binding(3) var air_tex: texture_2d<f32>;
+
+// 深度感知上採樣：半解析度像素 q 對應全解析度 2q 的深度，只混合深度相近的樣本，
+// 近處樹幹才不會沾到背後整段霧的亮度。depth 是 reverse-Z（0 = 天空）。
+fn air_sample(pos: vec2<f32>, depth: f32) -> vec4<f32> {
+    let hs = vec2<i32>(textureDimensions(air_tex));
+    let full = vec2<i32>(textureDimensions(depth_tex));
+    let hp = pos * 0.5 - 0.25;
+    let base = vec2<i32>(floor(hp));
+    let fr = hp - floor(hp);
+    var sum = vec4<f32>(0.0);
+    var wsum = 0.0;
+    var plain = vec4<f32>(0.0);
+    for (var i = 0; i < 4; i++) {
+        let o = vec2<i32>(i & 1, i >> 1);
+        let q = clamp(base + o, vec2<i32>(0), hs - 1);
+        let bw = select(1.0 - fr.x, fr.x, o.x == 1) * select(1.0 - fr.y, fr.y, o.y == 1);
+        let dq = textureLoad(depth_tex, min(q * 2, full - 1), 0);
+        let w = bw * exp(-abs(dq - depth) / (0.12 * max(dq, depth) + 1e-9));
+        let s = textureLoad(air_tex, q, 0);
+        sum += s * w;
+        wsum += w;
+        plain += s * bw;
+    }
+    if wsum > 1e-3 {
+        return sum / wsum;
+    }
+    return plain;
+}
 
 struct VsOut {
     @builtin(position) pos: vec4<f32>,
@@ -108,7 +138,8 @@ fn fs_composite(in: VsOut) -> FsOut {
         let cloud = cloud_march(dir, cn);
         lum=lum*cloud.a+cloud.rgb;
         let fog = height_fog(dir, 20000.0);
-        let col = (lum * fog.tr + fog.inscatter) * exposure;
+        let air = air_sample(in.pos.xy, depth);
+        let col = (lum * fog.tr + fog.inscatter) * exposure * air.a + air.rgb;
         o.color = vec4<f32>(min(col, vec3<f32>(60000.0)), 0.0);
         return o;
     }
@@ -120,7 +151,9 @@ fn fs_composite(in: VsOut) -> FsOut {
     let ap_tr = mix(1.0, ap.a, apc.y);
     let fog = height_fog(dir, dist);
     // 先 aerial perspective 再霧（霧在近處）：L = (L0 * T_fog + in_fog) * T_ap + in_ap。
-    let col = (fog.inscatter * ap_tr + ap_in) * exposure;
-    o.color = vec4<f32>(col, fog.tr * ap_tr);
+    // 林下的霧在最近處：L = ((L0 · T_fog + in_fog) · T_ap + in_ap) · T_air + in_air。
+    let air = air_sample(in.pos.xy, depth);
+    let col = (fog.inscatter * ap_tr + ap_in) * exposure * air.a + air.rgb;
+    o.color = vec4<f32>(col, fog.tr * ap_tr * air.a);
     return o;
 }

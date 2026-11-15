@@ -2,6 +2,7 @@
 //!
 //! 怎麼加新的 pass 見 `README.md`。
 
+pub mod air;
 pub mod atmosphere;
 pub mod camera;
 mod clouds;
@@ -26,6 +27,7 @@ pub mod uniforms;
 pub mod vegetation;
 pub mod zones;
 
+pub use air::AirSettings;
 pub use camera::Camera;
 pub use frame::{FrameCtx, RenderFeature, Shared, Targets, ViewState};
 pub use gpu::Gpu;

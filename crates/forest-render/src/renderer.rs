@@ -60,6 +60,8 @@ pub struct RenderSettings {
     /// 地形 z = 0 的海拔（公里，大氣用）。
     pub ground_altitude_km: f32,
     pub fog: FogSettings,
+    /// 林下薄霧與光束。
+    pub air: crate::air::AirSettings,
     pub shadow: ShadowSettings,
     pub terrain: TerrainSettings,
 }
@@ -80,6 +82,7 @@ impl Default for RenderSettings {
             exposure_compensation: 0.0,
             ground_altitude_km: 0.3,
             fog: FogSettings::default(),
+            air: crate::air::AirSettings::default(),
             shadow: ShadowSettings::default(),
             terrain: TerrainSettings::default(),
         }
@@ -105,6 +108,7 @@ pub struct Renderer {
     targets: Targets,
     timer: GpuTimer,
     atmosphere: Atmosphere,
+    air: crate::air::Air,
     tonemap: Tonemap,
     taa: crate::taa::Taa,
     gi: crate::gi::Gi,
@@ -163,7 +167,8 @@ impl Renderer {
         );
         let targets = Targets::new(&gpu.device, size);
         let timer = GpuTimer::new(&gpu.device, &gpu.queue);
-        let atmosphere = Atmosphere::new(&gpu, &shared, &targets, luts);
+        let air = crate::air::Air::new(&gpu, &shared, &targets, &terrain_gpu);
+        let atmosphere = Atmosphere::new(&gpu, &shared, &targets, luts, air.view());
         let tonemap = Tonemap::new(&gpu, &targets);
         let taa = crate::taa::Taa::new(&gpu, &targets);
         let gi = crate::gi::Gi::new(&gpu, &shared, &targets);
@@ -181,6 +186,7 @@ impl Renderer {
             targets,
             timer,
             atmosphere,
+            air,
             tonemap,
             taa,
             gi,
@@ -315,7 +321,9 @@ impl Renderer {
             return;
         }
         self.targets = Targets::new(&self.gpu.device, size);
-        self.atmosphere.resize(&self.gpu, &self.targets);
+        self.air.resize(&self.gpu, &self.targets, &self.terrain_gpu);
+        self.atmosphere
+            .resize(&self.gpu, &self.targets, self.air.view());
         self.taa = crate::taa::Taa::new(&self.gpu, &self.targets);
         self.gi = crate::gi::Gi::new(&self.gpu, &self.shared, &self.targets);
         self.last_view = None;
@@ -514,6 +522,7 @@ impl Renderer {
             }
             self.gi
                 .record(&mut ctx, self.settings.screen_space_gi, cut, jitter);
+            self.air.record(&mut ctx, &self.settings.air);
             self.atmosphere.composite(&mut ctx);
             self.taa.record(
                 &mut ctx,

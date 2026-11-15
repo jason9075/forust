@@ -164,7 +164,13 @@ pub struct Atmosphere {
 }
 
 impl Atmosphere {
-    pub fn new(gpu: &Gpu, shared: &Shared, targets: &Targets, luts: AtmosphereLuts) -> Self {
+    pub fn new(
+        gpu: &Gpu,
+        shared: &Shared,
+        targets: &Targets,
+        luts: AtmosphereLuts,
+        air: &wgpu::TextureView,
+    ) -> Self {
         let device = &gpu.device;
         let (sv_tex, sv_view) = lut_texture(
             device,
@@ -238,6 +244,7 @@ impl Atmosphere {
                 ),
                 tex_entry(1, float, wgpu::TextureViewDimension::D2),
                 tex_entry(2, float, wgpu::TextureViewDimension::D3),
+                tex_entry(3, float, wgpu::TextureViewDimension::D2),
             ],
         });
         let module = shaders::module(device, "sky", &shaders::sky());
@@ -283,7 +290,7 @@ impl Atmosphere {
             cache: None,
         });
         let composite_bg =
-            Self::make_composite_bg(device, &composite_layout, targets, &sv_view, &ap_view);
+            Self::make_composite_bg(device, &composite_layout, targets, &sv_view, &ap_view, air);
         Self {
             luts,
             _skyview: sv_tex,
@@ -308,6 +315,7 @@ impl Atmosphere {
         targets: &Targets,
         sv: &wgpu::TextureView,
         ap: &wgpu::TextureView,
+        air: &wgpu::TextureView,
     ) -> wgpu::BindGroup {
         device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("composite-bg"),
@@ -325,17 +333,22 @@ impl Atmosphere {
                     binding: 2,
                     resource: wgpu::BindingResource::TextureView(ap),
                 },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: wgpu::BindingResource::TextureView(air),
+                },
             ],
         })
     }
 
-    pub fn resize(&mut self, gpu: &Gpu, targets: &Targets) {
+    pub fn resize(&mut self, gpu: &Gpu, targets: &Targets, air: &wgpu::TextureView) {
         self.composite_bg = Self::make_composite_bg(
             &gpu.device,
             &self.composite_layout,
             targets,
             &self.skyview_view,
             &self.ap_view,
+            air,
         );
     }
 
