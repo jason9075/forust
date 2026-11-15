@@ -155,9 +155,9 @@ T5 / T6 的畫面工作已在 master，但驗收未過，原因見上面的效�
 
 A1／generated cards 收尾：fmt／clippy `-D warnings`／23 tests 通過；`preview_ground.py` 全部 144 BC subresources 解碼與 AO／metallic 檢查通過。`out/t7-ground/reference-comparison.jpg`、`pbr-maps.jpg` 與兩張卡片烘焙預覽已用 `tools/discord-post` 傳送（HTTP 200）。未動渲染路徑，沒有獨立 GPU 前後比較；B 軌仍須完成整體畫面／效能驗收。`ai-usage` Session 仍 >90%。
 
-## T8 A 貼圖配置（2026-11-15，生成中；產生器可先照此接線）
+## T8 A 貼圖配置（2026-11-15，已交付）
 
-來源都在 `assets/trees/textures/`，預定檔名如下；完成後會將本段改為已交付。
+來源都在 `assets/trees/textures/`，正式檔名與配置如下。
 
 - 樹皮：`bark_smooth_{basecolor,height,normal,roughness}.png`、`bark_mossy_{basecolor,height,normal,roughness}.png`，以及 `bark_moss_lichen_mask.png`（R=苔蘚、G=地衣、B=兩者聯集）。2048²，平鋪尺度 U=0.5 m 樹幹周向、V=1 m 沿幹長向。無 alpha；basecolor sRGB，其餘 raw。normal OpenGL +Y（對應 v 增加方向），height 白高黑低，完整 decode range 0.008 m。
 - 葉簇：`leaves_mature_{basecolor,normal,transmission}.png` 與 `leaves_young_{basecolor,normal,transmission}.png`，2048² RGBA；basecolor / transmission 是 sRGB，normal raw，三張同 alpha。**2×2，各格 1024²，4 個簇**；圖像行從上往下，沿用目前 baker / runtime 直接取樣 UV（v 增加向下，不自行翻 V）。格子依 row-major：0=左上 U[0,.5]V[0,.5]、1=右上 U[.5,1]V[0,.5]、2=左下 U[0,.5]V[.5,1]、3=右下 U[.5,1]V[.5,1]。兩套同配置，簇內容不同，**不要跨兩套混 normal／alpha**。每簇枝根在格底中心，葉尖朝格頂；卡片沿枝長 0.5–0.6 m、寬 0.4–0.5 m，不要把整張 4 簇圖集映到單卡。每格內留白供 mip 隔離，精確 inset 完稿後補。
@@ -179,3 +179,23 @@ A1／generated cards 收尾：fmt／clippy `-D warnings`／23 tests 通過；`pr
   1. 新選集沒有闊葉喬木，tree 層只剩竹；渲染端目前仍讓竹鋪滿樹遮罩（否則林內沒有任何樹幹），所以 ground 是開闊的竹林、天空太開，mid / aerial 是稀疏竹林而不是閉合闊葉樹冠。這是資產缺口，T7 的「細高直幹 + 林冠遮蔽的漫射光」未達成。
   2. 竹若依資產端建議改成局部竹叢，需要先有可當主冠層的喬木資產。
   3. 落葉 / 草本卡片只繞 Z 旋轉、不貼坡，陡處會浮起幾公分。
+
+T8 A 給產生器的方向提醒：PNG 的枝根在**格底**，所以幾何「枝根→枝尖」若參數 t 從 0→1，取樣 V 應由格子的 vmax→vmin（`mix(vmax,vmin,t)`）；baker 不會幫忙翻 V。樹蕨尤其要確認根部取圖底、葉尖取圖頂，避免把尖端接到樹幹。接 basecolor texture 後 diffuseColor factor 請用 **(1,1,1)**（包括樹皮／fern）；貼圖已是實際 albedo，再乘原暫代色會把它壓到近黑。A 將提供 `atlas.json`，不需 B 等待額外 config schema。
+
+### T8 A 貼圖已交付（2026-11-15）
+
+上述 18 張最終 maps 已完成，均在 `assets/trees/textures/`；`atlas.json` 有每格 UV、16 px safe inset、實際枝根 attachment UV、alpha bbox / coverage；`README.md` 與 `prompts.json` 記錄使用方式及全部生成／修正提示詞。兩種樹皮經接縫修正再看 2×3 平鋪；葉簇／樹蕨已看白／暗綠／洋紅背景，alpha-tested 白邊像素 **0**。深綠／新葉／樹蕨的線性平均 RGB 分別約 **(0.084,0.139,0.021) / (0.216,0.306,0.028) / (0.062,0.123,0.008)**；最小透明邊距 **33 / 27 / 115 px**。葉簇 safe UV 以每格四側 inset `16/2048=0.0078125`，不需裁掉任何可見葉片。
+
+原生 imagegen 輸出為 1254²，明確升採樣至 2048²；normal／height／roughness／mask／transmission 為生成外觀推導的近似資料，非實測掃描。transmission 是透射色，非發光貼圖。圖像／統計在 `out/t8-textures/{alpha-final,bark-pbr}.jpg`、`validation.json`。尚未改動生成器／manifest；接下來等待並逐一驗正式 USDZ 的 baked 預覽。
+
+T8 驗證交接：A 的 Python py_compile／貼圖 validator 通過，`cargo fmt --check -p forest-asset -p forest-bake` 通過；23 Rust tests 通過。跨 crate clippy 發現 B 新改的 `crates/forest-bake/src/whole.rs:544` `.chunks_exact(3)` 被 `clippy::chunks_exact_to_as_chunks` 擋住，建議 B 改 `.as_chunks::<3>().0.iter()` 後重跑；A 不修改 B 擁有的 baker 檔案。
+
+### T8 A 首棵模型目視回饋（貼圖 commit `53f7cae` 後）
+
+已逐格看 `out/t8/dominant-review.jpg`（正式 `assets/trees/taiwan_dominant_01.usdz` 的 baked side / top / below，LOD0 / 6k / 2k）。目前最假的三點，先交 B 修正，待其餘正式模型出圖後再逐一複核：
+
+1. **最粗 LOD 又變巨大尖葉／碎片**：6k 已能辨識放大的單片葉，2k 更像一束束粗三角碎片，和 LOD0 細葉冠的頻率差很大。頂視尤其明顯；不能只靠 coverage 接近（此圖 +1–3%）判過。`bake-one.log` 的 whole-tree coverage expansion 到 4.9 / 7.8 / 13.1 / 20.5 倍，正是應優先查的地方，不能再用超大葉片補面積。
+2. **冠層團塊不連續**：LOD0 頂視外圈有數顆幾乎分離的葉簇小球與深孔，側面頂緣偏平，缺乏參考照裡相互重疊的圓團葉冠。要從 envelope／末梢分佈補團塊連接、內部密度與曲面起伏，不只加整體實例數。
+3. **枝冠接合像長竿掛葉球**：細高直幹方向符合林內照片，但主要只見冠底一個很硬的 V 字分叉，後續中枝／細枝不容易讀出連續的承托結構，葉簇也有漂浮感。可保持高枝下高，同時讓冠內可見的分枝沿圓團分佈、逐級收細，避免只在頂端突然開成平傘。
+
+首棵的量測佐證：`dominant-review.json` whole 2 最大葉片三角邊 **0.877 m**（>0.6 m 有 4,902 個），whole 3 最大 **1.366 m**（>0.6 m 有 1,691 個）。這與目視尖片相符；本輪回饋不視為樹木驗收通過。
