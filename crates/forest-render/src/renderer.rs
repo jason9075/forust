@@ -263,6 +263,19 @@ impl Renderer {
         Ok(())
     }
 
+    /// Close-up preset: 0.4 m from a sunlit leaf cluster of the broadleaf tree nearest
+    /// to `base`. Needs one rendered frame so the trees exist; `None` without vegetation.
+    pub fn closeup_camera(&self, base: &Camera) -> Option<Camera> {
+        let (eye, target) = self
+            .features
+            .iter()
+            .find_map(|f| f.closeup(&self.gpu, base.position, self.settings.sun_dir()))?;
+        let mut camera = *base;
+        camera.position = eye;
+        camera.look_at(target);
+        Some(camera)
+    }
+
     /// 目前使用的 EV100（自動曝光開啟時會變動）。
     pub fn current_ev(&self) -> f32 {
         self.current_ev

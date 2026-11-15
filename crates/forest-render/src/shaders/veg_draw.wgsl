@@ -172,6 +172,31 @@ fn sample_tex(i: u32, uv: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f32> 
     return textureSampleGrad(textures[i], tex_sampler, uv, dx, dy);
 }
 
+// Alpha under magnification: bilinear alpha turns the leaf outline into texel-sized
+// stair steps once a texel covers several pixels. A cubic B-spline (four bilinear taps)
+// gives a smooth iso-line for the alpha test to cut along.
+fn sample_alpha_cubic(i: u32, uv: vec2<f32>) -> f32 {
+    let size = vec2<f32>(textureDimensions(textures[i]));
+    let st = uv * size - 0.5;
+    let f = fract(st);
+    let base = floor(st);
+    let f2 = f * f;
+    let f3 = f2 * f;
+    let w0 = (1.0 - 3.0 * f + 3.0 * f2 - f3) / 6.0;
+    let w1 = (4.0 - 6.0 * f2 + 3.0 * f3) / 6.0;
+    let w3 = f3 / 6.0;
+    let w2 = 1.0 - w0 - w1 - w3;
+    let g0 = w0 + w1;
+    let g1 = w2 + w3;
+    let p0 = (base + w1 / g0 - 0.5) / size;
+    let p1 = (base + w3 / g1 + 1.5) / size;
+    let a00 = textureSampleLevel(textures[i], tex_sampler, p0, 0.0).a;
+    let a10 = textureSampleLevel(textures[i], tex_sampler, vec2<f32>(p1.x, p0.y), 0.0).a;
+    let a01 = textureSampleLevel(textures[i], tex_sampler, vec2<f32>(p0.x, p1.y), 0.0).a;
+    let a11 = textureSampleLevel(textures[i], tex_sampler, p1, 0.0).a;
+    return mix(mix(a00, a10, g1.x), mix(a01, a11, g1.x), g1.y);
+}
+
 @fragment
 fn fs_shadow_masked(in: ShadowOut) {
     // Unresolved crown clumping: coherent apertures along each solar ray.
@@ -305,20 +330,43 @@ fn shade(in: VsOut, front: bool, masked: bool) -> GOut {
     let dy = dpdy(in.uv);
     let mat = materials[in.material];
     var base = mat.base_color;
+    // Texels per pixel: below one the texture is magnified (close-up); far above one the
+    // maps are minified to a few texels per leaf. There the normal / ORM maps are their
+    // flat average and the base colour needs no anisotropic taps, which dominate the cost
+    // of every overdrawn leaf layer (dithered switch, resolved by TAA).
+    var footprint = 1.0;
+    var detail_maps = true;
     if mat.base_tex != INVALID {
-        base *= sample_tex(mat.base_tex, in.uv, dx, dy);
+        let size = vec2<f32>(textureDimensions(textures[mat.base_tex]));
+        footprint = max(length(dx * size), length(dy * size));
+        detail_maps = footprint < mix(4.5, 7.5, representation_noise(in.pos.xy + vec2<f32>(41.0, 17.0)));
+        if detail_maps {
+            base *= sample_tex(mat.base_tex, in.uv, dx, dy);
+        } else {
+            // Half a mip sharper than the isotropic footprint keeps thin leaves from fading.
+            base *= textureSampleLevel(textures[mat.base_tex], tex_sampler, in.uv, log2(footprint) - 0.5);
+        }
+    }
+    if masked && mat.base_tex != INVALID {
+        if footprint < 0.75 {
+            let cubic = sample_alpha_cubic(mat.base_tex, in.uv) * mat.base_color.a;
+            base.a = mix(cubic, base.a, smoothstep(0.4, 0.75, footprint));
+        }
     }
     if masked { leaf_alpha_coverage(base.a,mat.alpha_cutoff,in.pos.xy); }
     let leaf = (mat.flags & MAT_LEAF) != 0u;
     let tint = vec3<f32>(f32(in.tint & 255u), f32((in.tint >> 8u) & 255u), f32((in.tint >> 16u) & 255u)) / 128.0;
     let crown_leaf = leaf && in.layer == LAYER_TREE;
     var albedo = base.rgb;
+    // Close-up weight: within a few metres a leaf is looked at as a leaf, so its own
+    // texture colour and surface normal replace the whole-crown approximations.
+    let closeup = 1.0 - smoothstep(1.5, 9.0, distance(frame.camera_pos.xyz, in.world));
     if crown_leaf && mat.base_tex != INVALID {
         // 喬木葉片：保留貼圖的明暗細節（相對於整張貼圖的平均），色相收斂到共用的樹冠基準色，
         // 讓不同來源的資產、voxel 與遠景地形是同一種綠。
         let mean = textureSampleLevel(textures[mat.base_tex], tex_sampler, vec2<f32>(0.5), 16.0).rgb * mat.base_color.rgb;
         let detail = clamp(luminance(base.rgb) / max(luminance(mean), 0.01), 0.45, 1.8);
-        albedo = mix(base.rgb, CANOPY_ALBEDO * detail, 0.75);
+        albedo = mix(base.rgb, CANOPY_ALBEDO * detail, mix(0.75, 0.35, closeup));
     }
     albedo *= select(vec3<f32>(1.0), tint, leaf || in.layer != LAYER_TREE);
     let trunk = !leaf && in.layer == LAYER_TREE;
@@ -343,7 +391,7 @@ fn shade(in: VsOut, front: bool, masked: bool) -> GOut {
         n_geo = -n_geo;
     }
     var n = n_geo;
-    if mat.normal_tex != INVALID {
+    if detail_maps && mat.normal_tex != INVALID {
         let nm = sample_tex(mat.normal_tex, in.uv, dx, dy).rg * 2.0 - 1.0;
         let nz = sqrt(max(1.0 - dot(nm, nm), 0.0));
         let t = normalize(in.tangent.xyz - n_geo * dot(n_geo, in.tangent.xyz));
@@ -352,7 +400,7 @@ fn shade(in: VsOut, front: bool, masked: bool) -> GOut {
     }
     var ao = 1.0;
     var rough = mat.roughness;
-    if mat.orm_tex != INVALID {
+    if detail_maps && mat.orm_tex != INVALID {
         let orm = sample_tex(mat.orm_tex, in.uv, dx, dy);
         ao = orm.r;
         rough = clamp(orm.g * mat.roughness / 0.8, 0.3, 1.0);
@@ -362,7 +410,7 @@ fn shade(in: VsOut, front: bool, masked: bool) -> GOut {
     var crown_ao = 1.0;
     if crown_leaf {
         let ns = normalize(in.sphere);
-        n = normalize(mix(n, ns, 0.6));
+        n = normalize(mix(n, ns, 0.6 * (1.0 - closeup)));
     }
     if trunk {
         // 樹幹：林下的天空光被樹冠遮住一半，但不死黑（照片裡的樹幹是亮的灰褐）。
@@ -384,7 +432,9 @@ fn shade(in: VsOut, front: bool, masked: bool) -> GOut {
     // Shadowed alpha layers have no direct specular term; avoid evaluating
     // GGX through every hidden leaf layer (the result would be multiplied by 0).
     if vis > 0.0 && nl > 0.0 {
-        radiance += sun * nl * vis * ggx(n, v, l, rough) * select(0.25, 0.5, leaf);
+        // Leaves are matte-waxy, never mirrors: without a floor a flat leaf card at the
+        // mirror angle turns into a solid white shape.
+        radiance += sun * nl * vis * ggx(n, v, l, select(rough, max(rough, 0.5), leaf)) * select(0.25, 0.5, leaf);
     }
     if leaf {
         // 次表面透光：光從葉背進入；正對太陽逆光時更亮（前向散射）。

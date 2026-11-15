@@ -1,7 +1,7 @@
 //! 視窗模式：自由相機（WASD + 滑鼠右鍵拖曳），標題列顯示幀時間與各 pass GPU 毫秒。
 //!
 //! 操作：WASD 移動、E/Space 上升、Q/Ctrl 下降、Shift 加速、滾輪調速度、右鍵拖曳轉視角、
-//! 1/2/3 切換 ground/mid/aerial preset、方向鍵調太陽、-/= 調曝光、Esc 離開。
+//! 1/2/3/4 切換 ground/mid/aerial/closeup preset、方向鍵調太陽、-/= 調曝光、Esc 離開。
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -46,6 +46,7 @@ struct App<'a> {
     exit_after: Option<Duration>,
     last_title_text: String,
     frames: u64,
+    closeup_pending: bool,
 }
 
 impl App<'_> {
@@ -168,6 +169,13 @@ impl App<'_> {
         self.frame_ms_acc.1 += 1;
         self.update_camera(dt);
         let Some(st) = &mut self.state else { return };
+        // Trees are scattered by the first frame; then the close-up can find its leaves.
+        if self.closeup_pending && self.frames > 0 {
+            self.closeup_pending = false;
+            if let Some(c) = st.renderer.closeup_camera(&self.camera) {
+                self.camera = c;
+            }
+        }
 
         let frame = match st.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(f)
@@ -241,6 +249,7 @@ impl ApplicationHandler for App<'_> {
                                 KeyCode::Digit1 => Some(CameraPreset::Ground),
                                 KeyCode::Digit2 => Some(CameraPreset::Mid),
                                 KeyCode::Digit3 => Some(CameraPreset::Aerial),
+                                KeyCode::Digit4 => Some(CameraPreset::Closeup),
                                 KeyCode::Escape => {
                                     el.exit();
                                     None
@@ -249,6 +258,7 @@ impl ApplicationHandler for App<'_> {
                             };
                             if let Some(p) = preset {
                                 self.camera = p.camera_with_trail(&self.terrain, &self.trail);
+                                self.closeup_pending = p == CameraPreset::Closeup;
                             }
                         }
                         ElementState::Released => {
@@ -309,7 +319,11 @@ pub fn run(args: &Args) -> Result<()> {
         keys: HashSet::new(),
         looking: false,
         mouse_delta: (0.0, 0.0),
-        speed: 12.0,
+        speed: if args.camera == CameraPreset::Closeup {
+            1.0
+        } else {
+            12.0
+        },
         last_frame: Instant::now(),
         last_title: Instant::now(),
         frame_ms_acc: (0.0, 0),
@@ -321,6 +335,7 @@ pub fn run(args: &Args) -> Result<()> {
             .map(Duration::from_secs_f32),
         last_title_text: String::new(),
         frames: 0,
+        closeup_pending: args.camera == CameraPreset::Closeup && args.pos.is_none(),
     };
     el.run_app(&mut app)?;
     if let Some(e) = app.error {

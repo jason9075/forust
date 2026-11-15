@@ -100,8 +100,11 @@ fn fs_composite(in: VsOut) -> FsOut {
             let limb = 1.0 - 0.6 * (1.0 - sqrt(1.0 - x));
             lum += t * e_sun / solid * limb;
         }
-        // Stable spatial phase; jitter is resolved onto the fixed display grid.
-        let cn = fract(52.9829189 * fract(dot(in.pos.xy + vec2<f32>(5.588238, 3.137) * 0.0, vec2<f32>(0.06711056, 0.00583715))));
+        // March phase: interleaved-gradient noise that cycles over 16 frames while TAA is on,
+        // so the step planes of the ray march average out into soft cloud edges (a fixed
+        // phase leaves either a diagonal comb or stacked slices along every soft edge).
+        // The resolve reprojects the cloud layer, so the history stays aligned.
+        let cn = representation_noise(in.pos.xy);
         let cloud = cloud_march(dir, cn);
         lum=lum*cloud.a+cloud.rgb;
         let fog = height_fog(dir, 20000.0);

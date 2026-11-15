@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering};
 
 use anyhow::{Context, Result};
-use glam::Vec3;
+use glam::{Mat4, Vec3};
 use wgpu::util::DeviceExt;
 
 use super::gpu_types::*;
@@ -156,6 +156,62 @@ pub struct VegetationFeature {
     stats: VegStats,
     pub asset_ids: Vec<String>,
     pub rejected: Vec<(String, String)>,
+    /// Per asset: asset-space leaf positions on the outer crown (close-up preset).
+    closeup_anchors: Vec<Vec<Vec3>>,
+}
+
+/// Outer-crown leaf vertices of every broadleaf tree's finest LOD, one per azimuth
+/// sector, so the close-up preset can stand 0.4 m from real leaf geometry.
+fn closeup_anchors(lib: &VegLibraryData) -> Vec<Vec<Vec3>> {
+    const SECTORS: usize = 16;
+    const LEAF: u32 = 4;
+    lib.assets
+        .iter()
+        .map(|a| {
+            if a.layer != Layer::Tree || super::species::is_conifer(&a.id) || a.lods.is_empty() {
+                return Vec::new();
+            }
+            let lod = &a.lods[0];
+            let mut ranges = vec![(lod.masked_first, lod.masked_count, 0u32, 1u32)];
+            if !lod.parts.is_empty() {
+                ranges = lod
+                    .parts
+                    .iter()
+                    .filter(|p| p.masked != 0)
+                    .map(|p| (p.first_index, p.index_count, p.inner_first, p.inner_count))
+                    .collect();
+            }
+            let total: u64 = ranges.iter().map(|r| r.1 as u64 * r.3 as u64).sum();
+            let stride = (total / 200_000).max(1) as usize;
+            let height = a.height().max(0.1);
+            let mut best = [(0.0f32, Vec3::ZERO); SECTORS];
+            for (first, count, inner_first, inner_count) in ranges {
+                for inner in 0..inner_count {
+                    let m = Mat4::from_cols_array_2d(
+                        &lib.inner_transforms[(inner_first + inner) as usize].transform,
+                    );
+                    for i in (first..first + count).step_by(stride) {
+                        let v = &lib.vertices[lib.indices[i as usize] as usize];
+                        if !lib.material_is((v.misc & 0xfff) as usize, LEAF) {
+                            continue;
+                        }
+                        let p = m.transform_point3(Vec3::from(v.position));
+                        if p.z < 0.3 * height || p.z > 0.8 * height {
+                            continue;
+                        }
+                        let r = p.truncate().length();
+                        let sector = ((p.y.atan2(p.x) / std::f32::consts::TAU + 0.5)
+                            * SECTORS as f32) as usize
+                            % SECTORS;
+                        if r > best[sector].0 {
+                            best[sector] = (r, p);
+                        }
+                    }
+                }
+            }
+            best.iter().filter(|b| b.0 > 0.0).map(|b| b.1).collect()
+        })
+        .collect()
 }
 
 /// 與 Hi-Z 無關、建立 cull bind group 需要的 buffer。
@@ -438,7 +494,8 @@ impl VegetationFeature {
             device,
             "veg-instances",
             n * size_of::<VegInstanceGpu>() as u64,
-            wgpu::BufferUsages::empty(),
+            // Read back a few tree tiles for the close-up camera preset.
+            wgpu::BufferUsages::COPY_SRC,
         );
         let picks = storage(device, "veg-picks", n * 16, wgpu::BufferUsages::empty());
         let visible = storage(
@@ -931,6 +988,7 @@ impl VegetationFeature {
             stats: VegStats::default(),
             asset_ids: lib.assets.iter().map(|a| a.id.clone()).collect(),
             rejected: lib.rejected.clone(),
+            closeup_anchors: closeup_anchors(&lib),
         };
         me.stats.instance_slots = instance_count;
         me.stats.asset_triangles_main = vec![0; lib.assets.len()];
@@ -1029,6 +1087,59 @@ impl VegetationFeature {
 
     pub fn stats(&self) -> &VegStats {
         &self.stats
+    }
+
+    /// Eye and target 0.4 m from a sunlit outer-crown leaf of the broadleaf tree
+    /// nearest to `around`. Blocking readback of a few tree tiles; the trees must
+    /// already be scattered (render one frame first).
+    pub fn closeup_camera(&self, gpu: &Gpu, around: Vec3, sun: Vec3) -> Option<(Vec3, Vec3)> {
+        let n = self.tiles_per_side;
+        let tile = |v: f32| ((v / TILE_SIZE).floor() as i32).clamp(0, n - 1);
+        let (x0, x1) = ((tile(around.x) - 2).max(0), (tile(around.x) + 2).min(n - 1));
+        let (y0, y1) = ((tile(around.y) - 2).max(0), (tile(around.y) + 2).min(n - 1));
+        let stride = size_of::<VegInstanceGpu>() as u64;
+        let row = (x1 - x0 + 1) as u64 * self.layer_capacity[0] as u64 * stride;
+        let staging = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("veg-closeup-readback"),
+            size: row * (y1 - y0 + 1) as u64,
+            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let mut enc = gpu.device.create_command_encoder(&Default::default());
+        for y in y0..=y1 {
+            let src = (y * n + x0) as u64 * self.layer_capacity[0] as u64 * stride;
+            enc.copy_buffer_to_buffer(
+                &self.cull_buffers.instances,
+                src,
+                &staging,
+                (y - y0) as u64 * row,
+                row,
+            );
+        }
+        gpu.queue.submit([enc.finish()]);
+        staging.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+        let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
+        let view = staging.slice(..).get_mapped_range().ok()?;
+        let instances: &[VegInstanceGpu] = bytemuck::cast_slice(&view);
+        let sun_h = sun.truncate().normalize_or(glam::Vec2::X);
+        let mut best: Option<(f32, Vec3, Vec3)> = None;
+        for inst in instances {
+            let Some(anchors) = self.closeup_anchors.get(inst.asset as usize) else {
+                continue;
+            };
+            let root = Vec3::from(inst.position);
+            for a in anchors {
+                let leaf = root + Mat4::from_rotation_z(inst.yaw).transform_point3(*a) * inst.scale;
+                let out = (leaf - root).truncate().normalize_or(glam::Vec2::X);
+                // Nearest tree first, then the leaf facing the sun.
+                let score = root.truncate().distance(around.truncate()) - 6.0 * out.dot(sun_h);
+                if best.is_none_or(|b| score < b.0) {
+                    let dir = (out * 0.9).extend(0.3).normalize();
+                    best = Some((score, leaf + dir * 0.4, leaf));
+                }
+            }
+        }
+        best.map(|b| (b.1, b.2))
     }
 
     pub fn settings(&self) -> &VegetationSettings {
@@ -1383,6 +1494,10 @@ fn bge(binding: u32, resource: wgpu::BindingResource<'_>) -> wgpu::BindGroupEntr
 impl RenderFeature for VegetationFeature {
     fn name(&self) -> &str {
         "vegetation"
+    }
+
+    fn closeup(&self, gpu: &Gpu, around: Vec3, sun: Vec3) -> Option<(Vec3, Vec3)> {
+        self.closeup_camera(gpu, around, sun)
     }
 
     fn resize(&mut self, gpu: &Gpu, targets: &Targets) {

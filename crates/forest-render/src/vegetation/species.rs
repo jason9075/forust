@@ -24,6 +24,13 @@ const CONIFERS: [&str; 7] = [
     "hemlock", "spruce", "fir", "cypress", "hinoki", "taiwania", "pine",
 ];
 
+/// Upper limit (equivalent elevation, metres) of the broadleaf canopy; see `rule`.
+pub const BROADLEAF_CANOPY_TOP: f32 = 2700.0;
+
+pub fn is_conifer(id: &str) -> bool {
+    CONIFERS.iter().any(|k| id.contains(k))
+}
+
 pub fn layer_config(layer: Layer) -> LayerConfig {
     match layer {
         // ~1 棵 / 110 m²：樹冠寬 12–20 m 的中模樹可以連成樹冠而不過度重疊。
@@ -86,7 +93,7 @@ fn rule(a: &VegAsset) -> SpeciesGpu {
                 && a.height() > 1.8
                 && a.height() < 8.0,
         ),
-        leaf_tint: if a.layer == Layer::Tree && CONIFERS.iter().any(|k| a.id.contains(k)) {
+        leaf_tint: if a.layer == Layer::Tree && is_conifer(&a.id) {
             CONIFER_TINT
         } else {
             1.0
@@ -94,6 +101,15 @@ fn rule(a: &VegAsset) -> SpeciesGpu {
     };
     if let Some([lo, hi]) = a.elevation {
         (s.elev_lo, s.elev_hi) = (lo, hi);
+    }
+    // Broadleaf canopy trees whose manifest range stops at the 2500 m belt edge keep
+    // growing to BROADLEAF_CANOPY_TOP: conifers only take over gradually above 2500 m
+    // (`zone_conifer`), so the oak canopy must still be there for them to emerge from.
+    if a.layer == Layer::Tree
+        && s.leaf_tint == 1.0
+        && (2400.0..BROADLEAF_CANOPY_TOP).contains(&s.elev_hi)
+    {
+        s.elev_hi = BROADLEAF_CANOPY_TOP;
     }
     match (a.kind.as_str(), a.id.as_str()) {
         ("hero", id) if !id.contains("bamboo") && !id.contains("palm") && a.height() < 8.0 => {
@@ -236,6 +252,29 @@ mod tests {
             crate::shaders::COMMON_TYPES
                 .contains(&format!("const ZONE_CONIFER_TINT: f32 = {CONIFER_TINT};"))
         );
+    }
+
+    /// Conifers only become the canopy above 2500 m; below that they are groves, and the
+    /// broadleaf canopy they emerge from has to reach past the start of the transition.
+    #[test]
+    fn conifer_transition_matches_wgsl() {
+        let src = crate::shaders::COMMON_TYPES;
+        assert!(src.contains("const ZONE_CONIFER_START: f32 = 2500.0;"));
+        assert!(src.contains("const ZONE_CONIFER_FULL: f32 = 2850.0;"));
+        assert!((2500.0..2850.0).contains(&BROADLEAF_CANOPY_TOP));
+        assert!(is_conifer("taiwan_red_cypress_01") && !is_conifer("taiwan_dominant_02"));
+    }
+
+    /// Plants must not vanish when the camera stands inside or hovers over them: the
+    /// coverage function used to fade every non-tree plant out within 0.8 radii of the
+    /// camera (horizontally), which removed ferns and shrubs under a close-up camera.
+    #[test]
+    fn coverage_has_no_camera_proximity_fade() {
+        let src = crate::shaders::VEG_COMMON;
+        let start = src.find("fn vegetation_coverage").unwrap();
+        let body = &src[start..start + src[start..].find("\n}").unwrap()];
+        assert!(!body.contains("camera.xy"), "{body}");
+        assert!(body.trim_end().ends_with("return far;"), "{body}");
     }
 
     #[test]

@@ -12,16 +12,20 @@ pub enum CameraPreset {
     Mid,
     /// 高空鳥瞰：俯視整片地形。
     Aerial,
+    /// 0.3–0.5 m from a leaf cluster. Needs the scattered trees, so this starts from
+    /// the ground camera and `Renderer::closeup_camera` moves it after one frame.
+    Closeup,
 }
 
 impl CameraPreset {
-    pub const ALL: [CameraPreset; 3] = [Self::Ground, Self::Mid, Self::Aerial];
+    pub const ALL: [CameraPreset; 4] = [Self::Ground, Self::Mid, Self::Aerial, Self::Closeup];
 
     pub fn name(self) -> &'static str {
         match self {
             Self::Ground => "ground",
             Self::Mid => "mid",
             Self::Aerial => "aerial",
+            Self::Closeup => "closeup",
         }
     }
 
@@ -42,7 +46,7 @@ impl CameraPreset {
         let h = |p: Vec2| t.height_at(p.x, p.y);
         let mut cam = Camera::default();
         match self {
-            Self::Ground => {
+            Self::Ground | Self::Closeup => {
                 // 站在小徑上、沿小徑往林內看（構圖對齊 in_forest.JPG）。
                 let s = trail.camera_distance();
                 let p = if trail.source.points.len() > 1 {

@@ -257,14 +257,20 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
 
     // 材質權重：岩石（陡坡 / 裸地遮罩），泥土（中坡），植被地表（其餘）。
     // 河床：深色濕泥 / 礫石（河道遮罩），不再把河道的「裸地」當成岩石。
-    let bed_w = smoothstep(0.2, 0.6, aux.y + detail.x * 0.08);
+    // 溪溝的邊界用噪聲打碎（與散佈端的 bank 類似），兩岸植被壓到石縫。
+    let bed_w = smoothstep(0.30, 0.66, aux.y + detail.x * 0.10 + patches.x * 0.06);
+    // 空地（草生地 / 高草灌叢）：0 林內 … 1 空地中央；fringe 是林緣過渡帶。
+    let clearing = clearing_core(aux.z);
+    let fringe = 4.0 * clearing * (1.0 - clearing);
     let bare = masks.w * (1.0 - smoothstep(0.05, 0.3, aux.y));
     // 林下的陡坡（含步道上切邊坡）是土、苔與腐植質，不是裸岩：林內要到 ~68° 以上才露岩。
     // 森林界線以上相反，緩坡也是岩屑。
     let wooded = smoothstep(0.06, 0.3, max(masks.x, masks.y)) * (1.0 - alpine);
     let rock_w = (1.0 - bed_w) * smoothstep(mix(0.30, 0.62, wooded), mix(0.45, 0.80, wooded),
         slope + macro_n.x * 0.08 + detail.x * 0.04 + bare * 0.25);
-    let dirt_w = (1.0 - rock_w) * smoothstep(0.14, 0.26, slope + macro_n.x * 0.06 + detail.x * 0.05 + patches.x * 0.04);
+    // 空地的坡面長滿高草，不露土（只留零星的裸土斑）。
+    let dirt_w = (1.0 - rock_w) * smoothstep(0.14, 0.26, slope + macro_n.x * 0.06 + detail.x * 0.05 + patches.x * 0.04)
+        * (1.0 - 0.88 * clearing);
     let veg_w = max(1.0 - rock_w - dirt_w - bed_w, 0.0);
 
     // 植被地表：草（乾 / 濕）、林床落葉、苔蘚，依遮罩與斑塊噪聲混合。
@@ -272,7 +278,26 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     // 箭竹帶（2300 m 以上）的草地是玉山箭竹：黃綠，乾處偏黃。
     let bamboo_col = mix(vec3<f32>(0.075, 0.118, 0.026), vec3<f32>(0.128, 0.150, 0.040), dry);
     let bamboo_belt = smoothstep(2300.0, 2700.0, elev);
-    let grass = mix(mix(vec3<f32>(0.055, 0.092, 0.028), vec3<f32>(0.125, 0.118, 0.055), dry), bamboo_col, bamboo_belt);
+    // 草生地不是平塗：高草（芒草 / 箭竹）的黃綠底、幾公尺一叢的深綠灌叢與蕨叢、零星的枯草與裸土，
+    // 往林緣灌叢越來越密、越來越暗。
+    let sward = mix(vec3<f32>(0.040, 0.082, 0.016), vec3<f32>(0.068, 0.104, 0.024), dry);
+    let tuft = smoothstep(-0.05, 0.40, patches.x * 0.9 + detail.x * 0.45 + fringe * 0.30 - macro_n.x * 0.25);
+    let straw = smoothstep(0.34, 0.66, -patches.x * 0.8 + macro_n.x * 0.5 + fine.x * 0.25) * (1.0 - fringe);
+    var meadow = mix(sward, vec3<f32>(0.024, 0.052, 0.013), tuft * 0.7);
+    meadow = mix(meadow, vec3<f32>(0.105, 0.098, 0.044), straw * 0.35);
+    // 草地裡一叢叢的灌木與小樹（幾公尺寬的圓團，越靠林緣越多）：遠看是深綠的立體小球，不是色塊。
+    var shrub = vec3<f32>(0.0);
+    var shrub_w = 0.0;
+    if clearing > 0.0 {
+        shrub = crown_cells(in.world.xy / 4.5 + vec2<f32>(3.7, 9.1) + patches.yz * 0.9);
+        let fade = clamp(4.5 / (footprint * 2.2) - 0.35, 0.0, 1.0);
+        let present = smoothstep(0.57, 0.66, edge_noise(in.world.xy / 4.5 + 31.0) * 0.5 + edge_noise(in.world.xy / 26.0 + 3.0) * 0.5 + fringe * 0.14);
+        shrub_w = present * smoothstep(0.15, 0.45, shrub.x) * fade * clearing;
+        // 太遠看不出單叢時，以平均覆蓋率壓暗。
+        meadow = mix(meadow, vec3<f32>(0.030, 0.062, 0.015), present * 0.4 * (1.0 - fade));
+        meadow = mix(meadow, vec3<f32>(0.036, 0.078, 0.017) * mix(0.55, 1.2, shrub.x), shrub_w);
+    }
+    let grass = mix(meadow, mix(bamboo_col * mix(0.9, 0.56, tuft * 0.6), meadow, shrub_w), bamboo_belt);
     let litter = mix(vec3<f32>(0.072, 0.062, 0.036), vec3<f32>(0.105, 0.085, 0.050), clamp(0.5 + fine.x, 0.0, 1.0));
     let moss = vec3<f32>(0.045, 0.072, 0.025);
     let forest = clamp(masks.x * 1.2 - masks.z * 0.3 + patches.x * 0.5, 0.0, 1.0);
@@ -280,15 +305,41 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     veg = mix(veg, moss, smoothstep(0.1, 0.5, patches.x + detail.x * 0.4) * 0.35 * forest);
     let dirt = mix(vec3<f32>(0.13, 0.098, 0.066), vec3<f32>(0.17, 0.135, 0.095), clamp(dry + fine.x * 0.4, 0.0, 1.0));
     let rock = mix(vec3<f32>(0.125, 0.098, 0.070), vec3<f32>(0.20, 0.165, 0.125), clamp(0.5 + detail.x + fine.x * 0.3, 0.0, 1.0));
-    let gravel = clamp(0.5 + fine.x * 1.4 + detail.x * 0.6, 0.0, 1.0);
-    let bed = mix(vec3<f32>(0.040, 0.036, 0.029), vec3<f32>(0.085, 0.080, 0.070), smoothstep(0.55, 0.75, gravel));
+    // 溪床：濕潤的暗色岩石。大小不一的石塊（每顆有自己的色調，只有一部分是凸出的大石），
+    // 其間是礫石與砂；水線附近最暗最濕，邊緣與石面長苔。不是整片等大、發亮的圓球。
+    var cobble = vec3<f32>(0.0);
+    var boulder = vec3<f32>(0.0);
+    var cobble_id = 0.5;
+    var boulder_id = 0.0;
+    if bed_w > 0.0 {
+        let pc = in.world.xy / 0.9 + detail.yz * 0.08;
+        let pb = in.world.xy / 3.1 + vec2<f32>(7.3, 1.9) + patches.yz * 0.25;
+        cobble = crown_cells(pc);
+        boulder = crown_cells(pb);
+        // 石塊中心（cell 單位）是每顆石頭固定的值，拿來當該顆的隨機數。
+        cobble_id = edge_hash(vec2<i32>(floor((pc + cobble.yz) * 64.0)));
+        boulder_id = edge_hash(vec2<i32>(floor((pb + boulder.yz) * 64.0)));
+    }
+    let cobble_fade = clamp(0.9 / (footprint * 2.5) - 0.3, 0.0, 1.0);
+    let boulder_fade = clamp(3.1 / (footprint * 2.5) - 0.3, 0.0, 1.0);
+    // 四成的大 cell 是露出的大石，其餘是礫灘；卵石的大小（圓頂範圍）逐顆不同。
+    let boulder_w = step(0.6, boulder_id) * smoothstep(0.66, 0.82 + 0.3 * (boulder_id - 0.6), boulder.x) * boulder_fade;
+    let cobble_w = smoothstep(0.64 + 0.12 * cobble_id, 0.90, cobble.x) * step(0.25, cobble_id) * cobble_fade * (1.0 - boulder_w);
+    let wet_core = smoothstep(0.80, 0.97, aux.y + detail.x * 0.05);
+    let gravel = vec3<f32>(0.060, 0.055, 0.047) * (0.75 + 0.5 * clamp(0.5 + fine.x * 1.2, 0.0, 1.0));
+    var bed = mix(gravel, vec3<f32>(0.090, 0.086, 0.078) * mix(0.55, 1.25, cobble_id), cobble_w);
+    bed = mix(bed, vec3<f32>(0.075, 0.072, 0.066) * mix(0.7, 1.2, fract(boulder_id * 7.3)) * mix(0.75, 1.1, boulder.x), boulder_w);
+    bed *= mix(1.0, 0.45, wet_core) * mix(0.8, 1.0, clamp(0.5 + macro_n.x + patches.x * 0.5, 0.0, 1.0));
+    // 水邊與石面上的苔。
+    bed = mix(bed, vec3<f32>(0.030, 0.052, 0.018), smoothstep(0.2, 0.7, patches.x * 0.7 + detail.x * 0.4 + (0.6 - bed_w) * 1.2) * 0.65 * (1.0 - wet_core));
     var albedo = veg * veg_w + dirt * dirt_w + rock * rock_w + bed * bed_w;
     // 地形外圈（鏡像延伸、沒有樹實例）：以樹密度著上遠景樹冠色。
     // 地形外：沒有樹實例，完全以樹冠色代表；地形內遠處：填補稀疏化 LOD 之間的縫隙（地面本來就看不到）。
     let outside = in.world.x < 0.0 || in.world.y < 0.0 || in.world.x > frame.world.x || in.world.y > frame.world.x;
     // 小溪溝藏在樹冠下；只有夠寬的河道才在遠處露出來。
     let stream_gap = 1.0 - smoothstep(0.75, 0.95, aux.y);
-    let canopy_cover = max(tree_cover(masks.x), 0.0) * stream_gap * zone_trees;
+    let open_wide = textureSampleLevel(aux_tex, material_sampler, uv, 3.5).z;
+    let canopy_cover = forest_edge_cover(masks.x, open_wide, in.world.xy) * stream_gap * zone_trees;
     // 針葉林沒有闊葉新葉的黃綠色塊：林相色調往冷色收。
     let stand = mix(stand_tint(textureSample(character_tex, material_sampler, uv).r + macro_n.x * 0.25),
         vec3<f32>(0.90, 0.94, 0.98), conifer * 0.75) * zone_canopy_tint(elev);
@@ -342,11 +393,13 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
         let cloud_belt = smoothstep(1400.0, 1700.0, elev) * (1.0 - smoothstep(3000.0, 3300.0, elev));
         let moss_m = smoothstep(0.05, 0.45, patches.x * 0.8 + (aux.x - 0.5) * 0.9 + detail.x * 0.25 - macro_n.x * 0.2
             + cloud_belt * 0.04 + smoothstep(0.25, 0.55, slope) * 0.22);
+        // 草生地的近景地面是草皮（苔層貼圖偏亮綠，當草皮用），不是林下的落葉。
+        let turf = clearing * (1.0 - canopy_cover);
         var w = vec4<f32>(0.0);
         // 小徑上也有成堆沒被踩碎的落葉與露出的泥，不是一條均勻的色帶。
         w[3] = trail_w * (1.0 - 0.75 * smoothstep(0.05, 0.4, patches.x * 0.7 + detail.x * 0.5));
-        w[1] = (1.0 - w[3]) * soil_m;
-        w[2] = (1.0 - w[3] - w[1]) * moss_m;
+        w[1] = (1.0 - w[3]) * soil_m * (1.0 - 0.8 * turf);
+        w[2] = (1.0 - w[3] - w[1]) * max(moss_m, turf);
         w[0] = max(1.0 - w[1] - w[2] - w[3], 0.0);
         let k = (noised(in.world.xy / 4.3 + vec2<f32>(17.0, 3.0)).x * 0.5 + 0.5) * 8.0
             + noised(in.world.xy / 1.3).x * 0.35;
@@ -399,7 +452,7 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
         // 每片斑塊的明暗（葉堆新舊不同）。
         col *= 0.8 + 0.4 * clamp(0.5 + detail.x * 0.9 + fine.x * 0.3, 0.0, 1.0);
         // 苔：壓暗、往墨綠收（貼圖本身接近草皮的亮綠）。
-        col = mix(col, col * vec3<f32>(0.85, 0.92, 0.90), clamp(max(score[2] - top, 0.0) / total, 0.0, 1.0));
+        col = mix(col, col * mix(vec3<f32>(0.85, 0.92, 0.90), vec3<f32>(1.25, 1.18, 0.80), turf), clamp(max(score[2] - top, 0.0) / total, 0.0, 1.0));
         let wet = clamp(aux.x * 1.1 - 0.15 + patches.x * 0.35, 0.0, 1.0);
         // Baked albedo already represents wet leaves: only residual wetness variation.
         col *= mix(1.0, 0.90, wet);
@@ -413,7 +466,11 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
 
     // 細節法線：高度場 bump（岩石最強），加上細尺度的凹凸。
     let bump = mix(0.22, 0.4, max(rock_w, scree_w)) + dirt_w * 0.08;
-    let grad = (detail.yz * bump + fine.yz * 0.05) * (1.0 - 0.75 * floor_cover);
+    let open_meadow = clearing * (1.0 - canopy_cover) * veg_w;
+    var grad = (detail.yz * bump + fine.yz * 0.05) * (1.0 - 0.75 * floor_cover);
+    // 草叢的起伏（遠看有明暗，不是平面）；溪床改用石塊本身的凹凸。
+    grad += (detail.yz * 0.30 + patches.yz * 0.45) * open_meadow * (1.0 - shrub_w) + shrub.yz * 1.5 * shrub_w * open_meadow;
+    grad = mix(grad, cobble.yz * cobble_w * 0.5 + boulder.yz * boulder_w * 1.1 + fine.yz * 0.04, bed_w);
     // 樹冠球：球頂朝天、側面朝外，縫隙暗。像素涵蓋範圍接近樹冠大小時淡出成平均值。
     let crown_fade = far_canopy * clamp(CROWN_CELL / (footprint * 2.2) - 0.35, 0.0, 1.0);
     var crown = vec3<f32>(1.0, 0.0, 0.0);
@@ -422,7 +479,14 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     }
     let crown_grad = crown.yz * 1.7 * crown_fade;
     albedo *= mix(1.0, mix(0.52, 1.16, crown.x), crown_fade);
-    let base_n = normalize(n_geo + vec3<f32>(-mix(grad,crown_grad,far_canopy),0.0));
+    // 樹冠與林下層蓋住的地面：遠看到的是樹冠頂面，不跟著底下 5 m 的步道切坡或小溝起伏。
+    // 光照改用 ~16 m 平滑過的法線、陰影查詢抬到樹冠高度，切坡才不會在林冠上變成一道黑溝。
+    let canopy_like = clamp(far_canopy + under, 0.0, 1.0);
+    var n_light = n_geo;
+    if canopy_like > 0.0 {
+        n_light = normalize(mix(n_geo, normalize(textureSampleLevel(normal_tex, material_sampler, uv, 3.5).xyz), canopy_like));
+    }
+    let base_n = normalize(n_light + vec3<f32>(-mix(grad,crown_grad,far_canopy),0.0));
     let tangent = normalize(vec3<f32>(1.0, 0.0, 0.0) - base_n * base_n.x);
     let bitangent = cross(base_n, tangent);
     let n = normalize(base_n + (tangent * floor_nm.x + bitangent * floor_nm.y) * floor_cover);
@@ -431,27 +495,27 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
 
     let l = sun_direction();
     let nl = max(dot(n, l), 0.0);
-    let geo_nl = dot(n_geo, l);
+    let geo_nl = dot(n_light, l);
     var vis = 0.0;
     if geo_nl > 0.0 {
-        vis = sun_shadow(in.world, n_geo);
+        vis = sun_shadow(in.world + vec3<f32>(0.0, 0.0, 12.0 * canopy_like), n_light);
     }
-    let rough = mix(mix(mix(0.9, 0.7, rock_w), 0.35, bed_w), clamp(floor_rough, 0.3, 1.0), floor_cover);
+    let rough = mix(mix(mix(0.9, 0.7, rock_w), mix(0.62, 0.38, wet_core), bed_w), clamp(floor_rough, 0.3, 1.0), floor_cover);
     let spec = min(ggx_spec(n, v, l, rough, 0.04), 4.0) * clamp(dot(n_geo, v) * 4.0, 0.0, 1.0);
     // 遠景樹冠：與幾何樹 / voxel 相同的 wrap 漫射 + 葉片透光，亮度才接得上。
     let nl_canopy = max(nl * 0.8 + 0.2, 0.0) + 0.12;
-    let sun_e = sun_illuminance() * cloud_transmittance(in.world) * mix(nl, nl_canopy, far_canopy) * vis * smoothstep(-0.05, 0.1, geo_nl) * mix(1.0, micro_ao, 0.5);
+    let sun_e = sun_illuminance() * cloud_transmittance(in.world) * mix(nl, nl_canopy, max(far_canopy, 0.7 * open_meadow)) * vis * smoothstep(-0.05, 0.1, geo_nl) * mix(1.0, micro_ao, 0.5);
     // 樹下：天空被樹冠遮住（直射光的遮蔽由 CSM 提供）。
     let crown_ao = mix(1.0, mix(0.35, 1.15, crown.x), crown_fade);
     let canopy_ao = crown_ao * mix(1.0, 0.6, smoothstep(0.2, 0.9, masks.x) * zone_trees) * (1.0 - 0.5 * far_canopy) * (1.0 - 0.3 * under);
     // Material AO replaces micro AO on textured floor; avoid multiplying two
     // estimates of the same leaf crevices. SSAO remains in GI resolve.
     let surface_ao = mix(micro_ao, max(floor_ao, 0.72), floor_cover);
-    let ao = max(clamp(cavity, 0.0, 1.0) * surface_ao * canopy_ao, floor_cover * 0.58);
+    let ao = max(mix(clamp(cavity, 0.0, 1.0), 1.0, 0.7 * canopy_like) * surface_ao * canopy_ao, floor_cover * 0.58);
     let filtered_sky = sky_irradiance(vec3<f32>(0.0,0.0,1.0)) * vec3<f32>(0.10,0.18,0.025) * floor_cover;
     // Canopy-filtered diffuse transmission complements the open-sky SH term
     // in GI resolve. It preserves shaded brown leaves without raising exposure.
-    let radiance = albedo / PI * (sun_e + filtered_sky) + sun_e * spec * (mix(0.3, 1.0, rock_w) + bed_w * 1.5) * (1.0 - far_canopy) * (1.0 - smoothstep(250.0, 1200.0, dist));
+    let radiance = albedo / PI * (sun_e + filtered_sky) + sun_e * spec * (mix(0.3, 1.0, rock_w) + bed_w * mix(0.1, 0.9, wet_core)) * (1.0 - far_canopy) * (1.0 - smoothstep(250.0, 1200.0, dist));
     var o: GOut;
     o.direct = vec4<f32>(radiance * pre_exposure(), 1.0);
     o.albedo = vec4<f32>(albedo, ao);

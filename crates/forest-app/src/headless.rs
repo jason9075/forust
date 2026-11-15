@@ -28,7 +28,7 @@ pub fn run(args: &Args) -> Result<()> {
         renderer.timer().enabled(),
         "adapter 不支援 TIMESTAMP_QUERY，無法量測"
     );
-    let camera = crate::camera_from(args, &terrain, &trail);
+    let mut camera = crate::camera_from(args, &terrain, &trail);
     eprintln!(
         "camera {}: pos {:.1?} yaw {:.1}° pitch {:.1}°",
         args.camera.name(),
@@ -55,6 +55,20 @@ pub fn run(args: &Args) -> Result<()> {
     });
     let view = target.create_view(&Default::default());
 
+    if args.camera == forest_render::CameraPreset::Closeup && args.pos.is_none() {
+        // The leaf cluster comes from the GPU-scattered trees: scatter them first.
+        renderer.render(&camera, &view, OUTPUT_FORMAT);
+        renderer.poll_timings(true);
+        camera = renderer
+            .closeup_camera(&camera)
+            .context("closeup preset needs vegetation with a broadleaf tree nearby")?;
+        eprintln!(
+            "closeup: pos {:.2?} yaw {:.1}° pitch {:.1}°",
+            camera.position.to_array(),
+            camera.yaw.to_degrees(),
+            camera.pitch.to_degrees()
+        );
+    }
     let frames = args.frames.max(1);
     let warmup = (frames / 5).min(30);
     let cpu_start = std::time::Instant::now();

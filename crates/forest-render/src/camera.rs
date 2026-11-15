@@ -22,7 +22,9 @@ impl Default for Camera {
             yaw: 0.0,
             pitch: 0.0,
             fov_y: 60f32.to_radians(),
-            near: 0.1,
+            // 2 cm: a leaf 10 cm from the lens must not be clipped (reverse-Z float depth
+            // keeps far precision regardless of the near distance).
+            near: 0.02,
         }
     }
 }
@@ -150,6 +152,26 @@ mod tests {
         // 右方（-Y，因為看向 +X）在 NDC x > 0。
         let right = vp * Vec3::new(10.0, -1.0, 0.0).extend(1.0);
         assert!(right.x > 0.0);
+    }
+
+    /// Close-up viewing: a leaf 10 cm in front of the lens is inside the frustum
+    /// (the near plane used to be 10 cm, clipping it away).
+    #[test]
+    fn leaf_ten_centimetres_ahead_is_not_clipped() {
+        let cam = Camera {
+            position: Vec3::ZERO,
+            ..Default::default()
+        };
+        assert!(cam.near <= 0.05);
+        let planes = frustum_planes(&(cam.proj(16.0 / 9.0) * cam.view()));
+        let leaf = Vec3::new(0.10, 0.0, 0.0);
+        assert!(aabb_in_frustum(
+            &planes,
+            leaf - Vec3::splat(0.01),
+            leaf + Vec3::splat(0.01)
+        ));
+        let clip = cam.proj(16.0 / 9.0) * cam.view() * leaf.extend(1.0);
+        assert!((0.0..=1.0).contains(&(clip.z / clip.w)));
     }
 
     #[test]

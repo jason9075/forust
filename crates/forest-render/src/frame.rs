@@ -54,6 +54,15 @@ pub trait RenderFeature {
     fn opaque(&mut self, _ctx: &mut FrameCtx) {}
     /// 上一幀的統計（例如畫了幾個節點），寫進 benchmark JSON。
     fn stats(&self, _out: &mut Vec<(String, f64)>) {}
+    /// Eye and target for the close-up preset (blocking readback; see vegetation).
+    fn closeup(
+        &self,
+        _gpu: &Gpu,
+        _around: glam::Vec3,
+        _sun: glam::Vec3,
+    ) -> Option<(glam::Vec3, glam::Vec3)> {
+        None
+    }
 }
 
 /// 依視窗大小配置的 target。

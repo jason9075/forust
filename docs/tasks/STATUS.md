@@ -879,3 +879,70 @@ RTX 3080 Ti／Vulkan、2560×1440、120 幀（24 warm-up）、預設參數與預
 - 草原邊緣在 aerial 看起來像貼上去的色塊，邊界過於平滑；箭竹實例只到約 40 m，更遠靠地形色。
 - 大氣沒有跟著海拔變（`ground_altitude_km` 仍是 0.3）；2900 的天空與霧理應更清澈，這會改變預設畫面，留給首腦決定。
 - voxel 仍是 v1（無貼圖色），proxy 仍是 v1 通用包絡，只在 runtime 依帶調整高度與形狀。
+
+
+## T11-B 近看消失、葉片近景、中景醜畫面（Fable，2026-11-15）
+
+只改 `crates/forest-render/`、`crates/forest-app/` 與本段。證據在 `out/t11/`；before＝HEAD `34c81f5` 加上只影響 CLI 的 `--pos`／`--look`（`before-app`），after＝`after-app`，兩者共用固定快照 `out/t11/snapshot/{baked,forest.toml}`（Codex 同時在重烘，避免把它的變更算進來）。
+
+### 1. 靠近看資產會消失（已重現、已修）
+
+- 新增 `--pos X,Y,Z`／`--look X,Y,Z`（自由相機位置）以 headless 重現使用者的飛近操作。
+- **根因**：`vegetation_coverage` 有一條「相機水平距離小於 0.8 倍包圍球半徑就把覆蓋率降到 0」的規則，套用在所有非喬木植物，而且只看水平距離。相機站在蕨／灌木／小樹上方或裡面時整株消失。`before-down.png`→`a1-down.png`（相機在蕨上方 2 m 往下看，同位置）：之前腳下的蕨不見，之後畫出來。規則已移除，`coverage_has_no_camera_proximity_fade` 測試鎖住。
+- **近平面** 10 cm → 2 cm（reverse-Z float 深度，遠處精度不受影響）；`leaf_ten_centimetres_ahead_is_not_clipped` 測試。`closeup-10cm-cmp.jpg` 是鏡頭距葉片 10 cm 的前後對照。
+- 逐項查過、沒有問題的：Hi-Z（包圍盒跨過近平面時直接判可見）、視錐剔除（球測試，相機在球內仍通過）、喬木 LOD（相機在包圍球內時距離取 0.1 m，本來就是最細級，沒有溢位或空 LOD）、tile 剔除（含相機後方 padding）。
+- 視窗模式滾輪最低速度仍是 0.5 m/s；closeup preset 起始速度 1 m/s。
+
+### 2. 近距離看葉子
+
+- **`--camera closeup`**（視窗模式按 `4`）：讀回相機附近 5×5 tile 的喬木實例，取最近一棵闊葉樹外層樹冠上朝太陽那側的葉片頂點（載入時每個資產預先挑 16 個方位的外緣葉片頂點），鏡頭放在 0.4 m 外。截圖 `out/t11/closeup.png`、`closeup-10cm-cmp.jpg`。
+- 林下／地被在 1.5 m 內強制最細 LOD（預算到 4 m 才回到原值，沿用既有的 LOD 交叉淡換）。喬木不需要：見上。
+- 近景著色（9 m 內漸進）：葉片用自己的法線（原本 60% 混向樹冠橢球法線，近看整片葉子明暗不對）、貼圖本色的比例由 25% 提到 65%。葉片 specular 的粗糙度下限 0.5：原本平的葉片卡在鏡面角會整片變成純白（before 的 closeup 有白葉，after 沒有）。
+- **放大時的 alpha**：貼圖放大（< 0.75 texel/px）時 alpha 改用 cubic B-spline（4 個雙線性 tap），葉緣不再是 texel 大小的階梯；既有的 fwidth 抖動門檻（TAA 收斂，等同 alpha-to-coverage）保留。mip bias 為 0、各向異性 8、mip 完整上傳，沒有問題。
+- **給 Codex 的葉片貼圖規格**（量測工具 `cargo run -p forest-render --example leaf_texels`）。0.4 m、1440p 時 1 m 葉面佔 3118 px：
+
+| 資產 | 現況 texel/m | 0.4 m 時每 texel 佔 px |
+|---|---:|---:|
+| 喬木闊葉（dominant／competitive／subcanopy／banyan／trema） | 1560–1860 | 1.7–2.0 |
+| 被壓木／林下木／樹苗 | 2040–2550 | 1.2–1.5 |
+| 蕨 fern_01／04／05／06、樹蕨 | 900–1170 | 2.7–3.5 |
+| 針葉樹、圓柏 | ~1570 | 2.0 |
+| 地被（money、beech_fern、卡片） | 2600–5700 | 0.5–1.2 |
+
+  **建議**：近看會貼到鏡頭前的葉片（喬木低枝、被壓木、樹苗、蕨、樹蕨）至少 **3100 texel/m**（0.4 m 時 1:1），最低不要低於 2048 texel/m；換算成每片葉：10 cm 長的葉片 ≥ 310 texel（最低 205），蕨的一片羽片（約 30 cm）≥ 930 texel。目前最不足的是蕨與樹蕨（放大 3 倍）。alpha 請保留 ≥ 2 texel 的邊緣漸層（cubic 才有東西可以切），不要二值化。
+
+### 3. 醜畫面（`user-ugly.png`）
+
+使用者的精確相機位置無法從截圖還原；用同一塊空地重建了兩個視角（`ugly-view1`：`--pos 5150,3950,590 --yaw -114 --pitch -20`，構圖最接近；`ugly-view2`：`--pos 5080,3840,630 --yaw -92 --pitch -22`），前後對照 `ugly-before-after.jpg`（左前右後）。
+
+- **(a) 空地**：`common_types.wgsl` 新增散佈與地形共用的 `forest_edge_cover`：以 ~20 m 尺度濾過的空地值（aux 粗 mip）做出數十公尺寬的密度漸變，再用三個尺度的噪聲打碎；林緣的樹逐棵縮到 0.62–1.0（靜態尺寸，不隨相機變）；2–8 m 的小樹與灌木在林緣加重 7 倍；蕨與草本在空地裡保有一半適性。地形材質改成草生地：黃綠草底、深綠草叢、零星枯草，加上 4.5 m 的立體灌叢球（越靠林緣越多）；坡面不再露出褐土；近景地面用苔層貼圖當草皮。
+- **(b) 溪溝**：溪床改成大小不一、各有色調的石塊加礫石，水線附近最暗最濕、邊緣長苔，粗糙度 0.62（水線 0.38），specular 由 1.5 降到 0.1–0.9。兩岸植被壓近（樹的排除帶 0.2–0.6 → 0.32–0.72，林下 0.50–0.85，邊界加噪聲）。`river-cmp.jpg`。窄溪現在被樹冠蓋住，從空中看不到。
+- **(c) 切坡**：樹冠／林下層覆蓋的地面改用 ~16 m 平滑過的法線、陰影查詢抬高 12 m、cavity AO 減 70%，遠看不再跟著 5 m 的切坡變成黑溝。**我沒有找到使用者截圖裡那一段切坡的位置**，在步道 145 m 處（`trail-before/a1.png`）前後都沒有黑溝可比，這一項的效果沒有對到原畫面驗證。切坡本身 5–6 m 高仍是地形端的問題（見 T10-B）。
+- **(d) 雲**：密度改成由外往內緩升（平方 smoothstep 加絮狀侵蝕），消光 0.013 → 0.010；雲底與凹處的天空光降低、自遮蔽加強；march 起點改成 16 幀循環的抖動交給 TAA 收斂（固定相位會在柔邊上留下斜紋或一層層的切片），步數 30 → 34。`cloud_sequence.py` 靜止／移動兩組相鄰幀差平均 0.045、最差 0.067（門檻 0.3）。`sky-cmp.jpg`、`cloud-far-cmp.jpg`。遠處的雲仍是高度場造成的平底尖頂形狀，只是邊緣變軟、有明暗；形狀本身沒有解決。
+- **(e) 針葉樹**：原因是 renderer 與 manifest 各一半。喬木的叢聚下限是 0.7（幾乎不叢聚），而 `taiwan_pine_two_01`（900–2900 m、0.004）加上紅檜／扁柏／台灣杉在整個闊葉帶均勻佔 10–15%；另外使用者那座山等效海拔約 2600–2700 m，闊葉樹在 2500 m 就結束，所以整面是針葉。renderer 端：`zone_conifer_groves` 讓針葉在 2500 m 以下只成群長在潮濕溝谷與曝露稜線（群內權重 ×3），`zone_conifer` 過渡帶由 2350–2650 改為 **2500–2850**，闊葉冠層樹上限延到 **2700 m**（`BROADLEAF_CANOPY_TOP`）。
+  **給 Codex 的建議值**：闊葉冠層（dominant／competitive／subcanopy）與林下木 `elevation` 上限 2500 → **2700**；`taiwan_pine_two_01` 密度 0.004 → **0.0015**；`taiwan_hemlock_01` 下限 2400 → **2500**。manifest 改好後可以拿掉 `species.rs` 的上限覆寫。鐵杉資產本身是尖塔形，實際鐵杉是平展的傘形樹冠，這是像歐洲雲杉的另一半原因。
+
+### 效能
+
+RTX 3080 Ti／Vulkan、2560×1440、120 幀（24 warm-up）、預設參數、base-elevation 1900，before／after 交錯各 3 次取中間值，逐 pass 在 `out/t11/gpu-passes.csv`。量測時 GPU 上有 Xorg、gnome-shell、Firefox、Steam 用戶端（沒有遊戲），閒置使用率 2–15%。
+
+| 視角 | before ms | after ms | 上限 |
+|---|---:|---:|---:|
+| ground | 14.62（14.44–14.67） | 14.35（14.32–14.56） | 14.4 |
+| mid | 11.79 | 11.33 | 15.3 |
+| aerial | 8.90 | 9.07 | 10.3 |
+
+- mid／aerial 的 after 是葉片貼圖門檻最後一次收緊（6–10 → 4.5–7.5 texel/px）之前的 binary 量的，之後只重量了 ground。
+- 今天的 before 本身就在 14.4 上限上下（T10-B 記錄 14.10）；after 三次中一次 14.56，餘裕實際上是零。
+- 針葉換成闊葉讓 ground 的 `veg:phase1` 多 0.7 ms（闊葉冠 overdraw 較重）。用這個換回來：葉片貼圖縮小到每像素 4.5–7.5 texel 以上時（約 6 m 外），不取 normal／ORM 貼圖，base color 改用等向 trilinear（抖動切換）。
+- aerial 多 0.17 ms：proxy／地形 shader 的林緣與平滑法線取樣（+0.4），voxel 因針葉減少而省 0.4，雲多 0.2。
+
+### 驗證與剩餘問題
+
+`cargo fmt --all --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace -- --test-threads=1`（`FOREST_BAKED=baked`）全數通過，log 在 `out/t11/tests.log`；全部包在 `tools/capped`、`DISPLAY=:1`。新增測試 4 個（近平面、覆蓋率無近距淡出、針葉過渡常數、`--pos`／closeup 參數）。
+
+- 切坡黑溝沒有對到使用者的原畫面（見 (c)）。
+- 空地裡的灌叢球與草叢在 ~300 m 外是地形 shader 畫的；真正的林下實例只到約 40 m，中間距離沒有實例。空地需要高草／芒草資產（manifest 目前沒有草，2300 m 以下的空地只有蕨、接骨木與樹苗）。
+- 河岸的草地仍是平塗的淺綠（`river-cmp.jpg` 左上）。
+- 遠山稜線上的白點（voxel／proxy）與 `forest.fproxy` 的問題沒有動。
+- 視窗模式沒有實際用滑鼠鍵盤操作驗證，closeup 的按鍵 `4` 只過了編譯與 headless 同一條路徑。

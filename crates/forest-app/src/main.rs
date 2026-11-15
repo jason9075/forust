@@ -1,7 +1,7 @@
 //! forest-app：視窗模式（自由相機）與 headless 模式（截圖 + GPU 計時，benchmark 唯一入口）。
 //!
 //! ```text
-//! forest-app [--camera ground|mid|aerial] [--size WxH]
+//! forest-app [--camera ground|mid|aerial|closeup] [--pos X,Y,Z] [--look X,Y,Z] [--size WxH]
 //! forest-app --headless --camera <ground|mid|aerial> --size 2560x1440 --frames N \
 //!            --out out/x.png --timings out/x.json
 //! ```
@@ -53,10 +53,14 @@ pub struct Args {
     pub walk_start: f32,
     /// Elevation above sea level of terrain z = 0 (vegetation belts).
     pub base_elevation: f32,
+    /// Free-camera position override (world metres, Z-up).
+    pub pos: Option<[f32; 3]>,
+    /// Point the camera at this world position (overrides yaw / pitch).
+    pub look: Option<[f32; 3]>,
 }
 
-const USAGE: &str = "用法: forest-app [--headless] [--camera ground|mid|aerial] [--size WxH] \
-[--frames N] [--out x.png] [--timings x.json] [--sun-azimuth 度] [--sun-elevation 度] [--ev100 EV] [--seed N] [--baked DIR] [--manifest TOML] [--no-veg] [--no-hiz] [--voxels] [--proxy] [--no-clouds] [--no-shadow-tiles] [--no-main-tiles] [--freeze-time] [--no-auto-exposure] [--no-terrain-prepass] [--no-taa] [--no-gi] [--motion-test] [--capture-frames] [--scene-cache FILE] [--walk-distance METRES] [--walk-start METRES] [--base-elevation METRES] [--yaw 度] [--pitch 度] [--lod-px N]";
+const USAGE: &str = "用法: forest-app [--headless] [--camera ground|mid|aerial|closeup] [--size WxH] \
+[--frames N] [--out x.png] [--timings x.json] [--sun-azimuth 度] [--sun-elevation 度] [--ev100 EV] [--seed N] [--baked DIR] [--manifest TOML] [--no-veg] [--no-hiz] [--voxels] [--proxy] [--no-clouds] [--no-shadow-tiles] [--no-main-tiles] [--freeze-time] [--no-auto-exposure] [--no-terrain-prepass] [--no-taa] [--no-gi] [--motion-test] [--capture-frames] [--scene-cache FILE] [--walk-distance METRES] [--walk-start METRES] [--base-elevation METRES] [--pos X,Y,Z] [--look X,Y,Z] [--yaw 度] [--pitch 度] [--lod-px N]";
 
 fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args> {
     let mut a = Args {
@@ -93,6 +97,8 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args> {
         walk_distance: None,
         walk_start: 0.0,
         base_elevation: forest_terrain::zones::ZonedTerrainParams::default().base_elevation,
+        pos: None,
+        look: None,
     };
     let mut it = args.into_iter();
     while let Some(arg) = it.next() {
@@ -165,6 +171,8 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args> {
                     "base elevation must be within -500..6000 m"
                 );
             }
+            "--pos" => a.pos = Some(parse_vec3(&val()?)?),
+            "--look" => a.look = Some(parse_vec3(&val()?)?),
             "-h" | "--help" => {
                 println!("{USAGE}");
                 std::process::exit(0);
@@ -173,6 +181,19 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args> {
         }
     }
     Ok(a)
+}
+
+fn parse_vec3(v: &str) -> Result<[f32; 3]> {
+    let p: Vec<f32> = v
+        .split(',')
+        .map(|c| c.trim().parse::<f32>())
+        .collect::<Result<_, _>>()
+        .with_context(|| format!("expected X,Y,Z metres: {v}"))?;
+    anyhow::ensure!(
+        p.len() == 3 && p.iter().all(|c| c.is_finite()),
+        "expected X,Y,Z metres: {v}"
+    );
+    Ok([p[0], p[1], p[2]])
 }
 
 /// 依參數加入植被；找不到烘焙目錄時只警告（地形照常渲染）。
@@ -217,11 +238,17 @@ pub fn camera_from(
     trail: &forest_render::trail::Trail,
 ) -> forest_render::Camera {
     let mut c = args.camera.camera_with_trail(terrain, trail);
+    if let Some(p) = args.pos {
+        c.position = p.into();
+    }
     if let Some(y) = args.yaw {
         c.yaw = y.to_radians();
     }
     if let Some(p) = args.pitch {
         c.pitch = p.to_radians();
+    }
+    if let Some(t) = args.look {
+        c.look_at(t.into());
     }
     c
 }
@@ -329,6 +356,16 @@ mod tests {
             2900.0
         );
         assert!(parse("--base-elevation 9000").is_err());
+    }
+
+    #[test]
+    fn parses_free_camera_and_closeup() {
+        let a = parse("--camera closeup --pos 10,20.5,-3 --look 1,2,3").unwrap();
+        assert_eq!(a.camera, CameraPreset::Closeup);
+        assert_eq!(a.pos, Some([10.0, 20.5, -3.0]));
+        assert_eq!(a.look, Some([1.0, 2.0, 3.0]));
+        assert!(parse("--pos 1,2").is_err());
+        assert!(parse("--pos a,b,c").is_err());
     }
 
     #[test]

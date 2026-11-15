@@ -160,17 +160,27 @@ fn vegetation_coverage(a:VegAsset,inst:VegInstance,camera:vec3<f32>,projection:f
     let limits=mix(fade.zw,fade.xy,smoothstep(1.0,3.0,a.height));
     let population=smoothstep(limits.x,limits.y,pixels);
     let far=smoothstep(inst.rank*0.65,inst.rank*0.65+0.35,population);
-    let radius=a.sphere.w*inst.scale;
-    let near=smoothstep(radius*0.8,radius*1.4,distance(camera.xy,p.xy));
-    return far*near;
+    // No camera-proximity fade: a plant the camera stands inside or hovers over
+    // must still be drawn (close-up viewing).
+    return far;
 }
 
-fn selected_geometry_lod(a:VegAsset,scale:f32,projection:f32,dist:f32,budget:f32)->u32 {
+// Within 1.5 m every understorey / ground plant uses its finest geometry; the budget
+// opens up to its nominal value by 4 m, so the LOD cross-fade below still hides the
+// switch. Trees are exempt: `dist` is measured to their bounding sphere, which the
+// camera is already inside (dist = 0.1, finest LOD) long before a leaf is 2 m away.
+fn near_lod_budget(a:VegAsset,budget:f32,dist:f32)->f32 {
+    if a.layer==LAYER_TREE { return budget; }
+    return budget*smoothstep(1.5,4.0,dist);
+}
+fn selected_geometry_lod(a:VegAsset,scale:f32,projection:f32,dist:f32,budget_far:f32)->u32 {
+    let budget=near_lod_budget(a,budget_far,dist);
     var selected=0u;
     for(var l=1u;l<a.lod_count;l++) {if lod_error(a,l)*scale*projection/dist<=budget {selected=l;}}
     return selected;
 }
-fn coarse_lod_coverage(a:VegAsset,lod:u32,scale:f32,projection:f32,dist:f32,budget:f32)->f32 {
+fn coarse_lod_coverage(a:VegAsset,lod:u32,scale:f32,projection:f32,dist:f32,budget_far:f32)->f32 {
     if lod==0u {return 1.0;}
-    return 1.0-smoothstep(budget*0.90,budget,lod_error(a,lod)*scale*projection/dist);
+    let budget=near_lod_budget(a,budget_far,dist);
+    return 1.0-smoothstep(budget*0.90,max(budget,1e-6),lod_error(a,lod)*scale*projection/dist);
 }

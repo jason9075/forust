@@ -189,9 +189,63 @@ fn zone_ground_tint(e: f32) -> vec3<f32> {
     return zone_ground(e) / ZONE_GROUND_1;
 }
 
-// 針葉林佔比：櫟林帶上緣開始混入鐵杉、雲杉，2650 m 以上是針葉純林。
+// 針葉林佔比：2500 m 以下是闊葉林冠（針葉只成群出現，見 zone_conifer_groves），
+// 2500 m 起逐漸混入，2850 m 以上是針葉純林。species.rs 把闊葉冠層樹的上限配合延到 2700 m。
+const ZONE_CONIFER_START: f32 = 2500.0;
+const ZONE_CONIFER_FULL: f32 = 2850.0;
 fn zone_conifer(e: f32) -> f32 {
-    return smoothstep(2350.0, 2650.0, e);
+    return smoothstep(ZONE_CONIFER_START, ZONE_CONIFER_FULL, e);
+}
+
+// ---- World-fixed value noise shared by GPU scatter and terrain shading, so the tree
+// instances and the far canopy colour agree on where a forest edge or conifer grove is. ----
+fn edge_hash(p: vec2<i32>) -> f32 {
+    var h = (bitcast<u32>(p.x) * 0x9e3779b1u) ^ (bitcast<u32>(p.y) * 0x85ebca77u);
+    h ^= h >> 15u;
+    h *= 0x2c1b3c6du;
+    h ^= h >> 12u;
+    h *= 0x297a2d39u;
+    h ^= h >> 15u;
+    return f32(h >> 8u) * (1.0 / 16777216.0);
+}
+
+fn edge_noise(p: vec2<f32>) -> f32 {
+    let i = floor(p);
+    let f = p - i;
+    let u = f * f * (3.0 - 2.0 * f);
+    let c = vec2<i32>(i);
+    return mix(mix(edge_hash(c), edge_hash(c + vec2<i32>(1, 0)), u.x),
+        mix(edge_hash(c + vec2<i32>(0, 1)), edge_hash(c + vec2<i32>(1, 1)), u.x), u.y);
+}
+
+// 空地（forest_terrain 的 clearing_openness）→ 0 林內 … 1 空地中央，與地形端的 smooth(0.25, 0.72) 相同。
+fn clearing_core(openness: f32) -> f32 {
+    return smoothstep(0.25, 0.72, openness);
+}
+
+// 林緣的樹冠覆蓋率：空地周圍不是一刀切的邊界。`wide` 是在 ~20 m 尺度濾過的空地值（aux 的粗 mip），
+// 過渡帶因此有數十公尺寬：密度由林內往空地逐漸變疏，再用多尺度噪聲打碎
+// （孤立木與樹叢伸進草地、草地伸進林內）。離空地遠的地方等同 tree_cover。
+fn forest_edge_cover(mask: f32, wide: f32, p: vec2<f32>) -> f32 {
+    let base = tree_cover(mask);
+    let ring = smoothstep(0.06, 0.22, wide);
+    if ring <= 0.0 {
+        return base;
+    }
+    let n = edge_noise(p / 37.0) * 0.50 + edge_noise(p / 13.0 + 17.3) * 0.32 + edge_noise(p / 5.0 + 5.1) * 0.18;
+    let stand = 1.0 - smoothstep(0.12, 0.78, wide);
+    let graded = smoothstep(0.18, 0.72, stand + (n - 0.5) * 1.0);
+    // 河床、陡坡等其他原因造成的低遮罩仍然有效。
+    return mix(base, graded * smoothstep(0.0, 0.12, max(mask, wide)), ring);
+}
+
+// 針葉樹在闊葉林帶（約 2500 m 以下）的出現率：不是均勻混在林冠裡，而是成群長在
+// 潮濕的溝谷（紅檜、扁柏、台灣杉、雲杉）與曝露的稜線（松），其餘地方沒有；
+// 往上到 zone_conifer = 1 才處處都是。回傳值乘在物種權重上（群內加重，才看得出「一群」）。
+fn zone_conifer_groves(e: f32, moisture: f32, exposure: f32, p: vec2<f32>) -> f32 {
+    let grove = smoothstep(0.60, 0.72, edge_noise(p / 190.0 + 41.0) * 0.7 + edge_noise(p / 55.0 + 9.0) * 0.3);
+    let habitat = max(smoothstep(0.66, 0.84, moisture), smoothstep(0.62, 0.80, exposure));
+    return mix(grove * habitat * 3.0, 1.0, zone_conifer(e));
 }
 
 // 森林界線：最高的喬木（冷杉）上限 3600 m，再往上 ZONE_FADE 公尺內消失。
