@@ -144,7 +144,8 @@ fn classify(@builtin(global_invocation_id) id: vec3<u32>) {
 
     // LOD：投影誤差不超過預算的最粗一級。
     let budget=view.lod.x*select(2.0,1.0,a.layer==LAYER_TREE);
-    var lod=selected_geometry_lod(a,inst.scale,view.camera.w,dist,budget);
+    let lod_state=view_lod(a,inst,view.camera.xyz,view.camera.w,dist,budget);
+    var lod=u32(lod_state.x);
     lod = min(lod + u32(view.lod.y), a.lod_count - 1u);
     // Shadow maps use the whole-tree silhouette, never internal twig copies.
     if view.mode==0u && a.flags>0u { lod=max(lod,a.flags); }
@@ -156,7 +157,7 @@ fn classify(@builtin(global_invocation_id) id: vec3<u32>) {
         if dist>=view.representations.y { b=volume; }
         else if far_distance>view.representations.x { second=volume; }
     }
-    if view.mode!=0u && second==INVALID && b<a.bucket_base+a.lod_count && lod>0u && coarse_lod_coverage(a,lod,inst.scale,view.camera.w,dist,budget)<1.0 {
+    if view.mode!=0u && second==INVALID && b<a.bucket_base+a.lod_count && lod>0u && lod_state.y<1.0 {
         second=a.bucket_base+lod-1u;
     }
     let slot=atomicAdd(&counts[view.pass_index*view.bucket_count+b],1u);
@@ -238,8 +239,8 @@ fn compact(@builtin(global_invocation_id) id: vec3<u32>) {
         let center=instance_pos(inst)+terrain_orient(rotate_z(a.sphere.xyz,inst.yaw),inst,a)*inst.scale;
         let dist=max(distance(view.camera.xyz,center)-a.sphere.w*inst.scale,0.1);
         let budget=view.lod.x*select(2.0,1.0,a.layer==LAYER_TREE);
-        let lod=selected_geometry_lod(a,inst.scale,view.camera.w,dist,budget);
-        let coarse=coarse_lod_coverage(a,lod,inst.scale,view.camera.w,dist,budget);
+        let state=view_lod(a,inst,view.camera.xyz,view.camera.w,dist,budget);
+        let lod=u32(state.x);let coarse=state.y;
         // Picks have been compacted. Reuse this scratch buffer as per-instance
         // draw metadata, saving repeated vertex calculations and another buffer.
         let coverage=vegetation_coverage(a,inst,view.camera.xyz,view.camera.w,vec4<f32>(view.lod.zw,view.fade.xy));

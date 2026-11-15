@@ -68,7 +68,7 @@ fn wind_pose(p0: vec3<f32>, n: vec3<f32>, hrel: f32, h: f32, layer: u32, inst: V
         bend_amp = 0.05 * h;
     }
     let sway = (sin(time * 0.9 + ph) * 0.7 + sin(time * 2.3 + ph * 1.7) * 0.3) * gust * strength;
-    let bend = hrel * hrel * bend_amp * (0.6 + sway);
+    let bend = hrel * hrel * bend_amp * strength * (0.6 + sway);
     // 以 yaw 反轉風向到資產座標。
     let local_wind = rotate_z(vec3<f32>(wdir, 0.0), -inst.yaw).xy;
     var p = vec3<f32>(p0.xy + local_wind * bend, p0.z - bend * bend / max(2.0 * h, 0.1));

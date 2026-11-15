@@ -1,0 +1,41 @@
+Run the deterministic full-scene temporal suite from the repository root:
+
+```sh
+DISPLAY=:1 tools/capped -- python3 crates/forest-app/tests/temporal_suite.py run \
+  --out out/t13/dynamic --scene-cache out/t12/after-scene.bin
+```
+
+The cache argument is optional. Without it, the first route generates terrain
+inside the output directory; subsequent routes reuse it. Install Python numpy,
+OpenCV and Pillow in the existing environment. Build forest-app in release mode
+first, through tools/capped. Keep the same manifest and baked asset set across
+comparisons. Each route writes every PNG, a JSONL camera/depth/statistics trace,
+GPU timestamps, and report.json. The runner exits nonzero if any route fails.
+`check DIRECTORY --kind KIND [--reference DIRECTORY]` reruns only analysis.
+
+Routes: 1,200 frames along 200 m of trail; 360 each approaching an actual fern
+pinnule and tree blade from 5 m to 5 cm; 120 static sky frames with time running;
+1,200 frames from 30 m to 3 km across geometry, voxel and proxy distances.
+Approaches use logarithmic spacing along a straight line. Wind is disabled for
+surface verification; sky time and cloud wind remain enabled. Forty hold frames
+precede capture. The depth probe verifies the centre really reaches a surface;
+merely aiming at an alpha corner does not pass. Statistics are synchronized to
+the captured frame. Handoff is repeated without TAA to detect excessive history
+smearing. All captures use 960x540; performance acceptance uses separate native
+2560x1440 default-preset runs, without diagnostic readbacks.
+
+Fixed gates, expressed in RGB8 units after area reduction to 320x180: optical
+flow compensated adjacent MAE <=14; a spike is >6 above the rolling median AND
+>2 times it; >35% draw-instance drop combined with a spike fails. Isolated drops
+are reported separately, because LOD overlap changes draw counts without changing
+physical tree counts. Static upper-sky MAE <=0.30 after eight frames; TAA versus
+no-TAA MAE <=12. Target species must remain submitted in every approach frame;
+last 20 centre depths must be between 0.4 and 2 times the intended distance.
+See GATES in temporal_suite.py. Failed probes are retained, never filtered out.
+
+These are reproducible regression screens, not a proof that no small leaf can
+pop: optical flow can explain some shape changes, tiny defects can disappear at
+analysis resolution, and species submission does not identify an individual.
+Inspect full-resolution worst pairs and the retained consecutive frames too.
+The automatic depth check strengthens the close-approach case. Re-run at native
+resolution or add a route when a user reports a defect not covered here.

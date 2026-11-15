@@ -1,0 +1,115 @@
+//! Reproducible diagnostic paths; camera-only CPU work per frame.
+use anyhow::{Result, bail};
+use forest_render::{Camera, Renderer};
+use glam::Vec3;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Walk,
+    Fern,
+    Tree,
+    Sky,
+    Handoff,
+}
+impl Kind {
+    pub fn parse(s: &str) -> Result<Self> {
+        Ok(match s {
+            "walk" => Self::Walk,
+            "fern" => Self::Fern,
+            "tree" => Self::Tree,
+            "sky" => Self::Sky,
+            "handoff" => Self::Handoff,
+            _ => bail!("unknown capture path {s}"),
+        })
+    }
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Walk => "walk",
+            Self::Fern => "fern",
+            Self::Tree => "tree",
+            Self::Sky => "sky",
+            Self::Handoff => "handoff",
+        }
+    }
+}
+pub struct Path {
+    pub kind: Kind,
+    pub target: Vec3,
+    pub species: String,
+    normal: Vec3,
+    base: Camera,
+}
+impl Path {
+    pub fn new(kind: Kind, renderer: &Renderer, base: Camera) -> Result<Self> {
+        let (target, normal, species) = if matches!(kind, Kind::Fern | Kind::Tree | Kind::Handoff) {
+            let t = renderer
+                .capture_target(base.position, u32::from(kind == Kind::Fern))
+                .ok_or_else(|| anyhow::anyhow!("no leaf target for {}", kind.name()))?;
+            (t.point, t.normal, t.species)
+        } else {
+            (
+                base.position + base.forward() * 100.0,
+                Vec3::Z,
+                String::new(),
+            )
+        };
+        Ok(Self {
+            kind,
+            target,
+            normal,
+            species,
+            base,
+        })
+    }
+    pub fn camera(
+        &self,
+        f: f32,
+        terrain: &forest_terrain::Terrain,
+        trail: &forest_render::trail::Trail,
+    ) -> (Camera, f32) {
+        let mut c = self.base;
+        match self.kind {
+            Kind::Walk => {
+                let start = trail.camera_distance().min(trail.length() - 212.0).max(0.0);
+                let p = trail.point(start + 200.0 * f);
+                let q = trail.point(start + 200.0 * f + 12.0);
+                c.position = p.extend(terrain.height_at(p.x, p.y) + 1.6);
+                c.look_at(q.extend(terrain.height_at(q.x, q.y) + 1.0));
+                (c, 200.0 * f)
+            }
+            Kind::Fern | Kind::Tree => {
+                // Log spacing gives the last centimetres the same relative pixel motion
+                // as the first metres, instead of accelerating into the near plane.
+                let d = 5.0 * 0.01_f32.powf(f);
+                c.position = self.target + self.normal * d;
+                c.look_at(self.target);
+                (c, d)
+            }
+            Kind::Sky => {
+                c.pitch = 55.0_f32.to_radians();
+                (c, 0.0)
+            }
+            Kind::Handoff => {
+                let d = 30.0 * 100.0_f32.powf(f);
+                let direction = Vec3::new(-0.5, -0.8, 0.30).normalize();
+                c.position = self.target + direction * d;
+                c.look_at(self.target);
+                (c, d)
+            }
+        }
+    }
+}
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn approach_has_bounded_relative_step_and_reaches_five_centimetres() {
+        let distances: Vec<f32> = (0..360)
+            .map(|i| 5.0 * 0.01_f32.powf(i as f32 / 359.0))
+            .collect();
+        assert!((distances[359] - 0.05).abs() < 1e-6);
+        assert!(
+            distances
+                .windows(2)
+                .all(|p| p[1] < p[0] && p[1] / p[0] > 0.98)
+        );
+    }
+}

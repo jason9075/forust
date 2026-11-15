@@ -184,3 +184,19 @@ fn coarse_lod_coverage(a:VegAsset,lod:u32,scale:f32,projection:f32,dist:f32,budg
     let budget=near_lod_budget(a,budget_far,dist);
     return 1.0-smoothstep(budget*0.90,max(budget,1e-6),lod_error(a,lod)*scale*projection/dist);
 }
+
+// The additional leaf-only fine level is confined to the actual crown, not
+// its large ground-touching bounding sphere. This preserves ground performance.
+fn view_lod(a:VegAsset,inst:VegInstance,camera:vec3<f32>,projection:f32,dist:f32,budget:f32)->vec2<f32>{
+    var l=selected_geometry_lod(a,inst.scale,projection,dist,budget);
+    if a.flags==0u {return vec2<f32>(f32(l),coarse_lod_coverage(a,l,inst.scale,projection,dist,budget));}
+    l=max(l,1u);
+    let local=(camera-instance_pos(inst))/max(inst.scale,0.01);
+    var fine=1.0-smoothstep(1.5,4.0,dist);
+    if a.layer==LAYER_TREE {
+        let shell=max(distance(local,vec3<f32>(0.0,0.0,a.height*0.65))-max(a.crown_radius,a.height*0.25),0.0);
+        fine=(1.0-smoothstep(6.0,10.0,shell))*smoothstep(a.height*0.25,a.height*0.5,local.z)*(1.0-smoothstep(a.height+4.0,a.height+8.0,local.z));
+    }
+    if l<=1u { return vec2<f32>(1.0,1.0-fine); }
+    return vec2<f32>(f32(l),coarse_lod_coverage(a,l,inst.scale,projection,dist,budget));
+}

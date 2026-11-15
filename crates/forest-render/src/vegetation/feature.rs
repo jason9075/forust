@@ -157,18 +157,27 @@ pub struct VegetationFeature {
     pub asset_ids: Vec<String>,
     pub rejected: Vec<(String, String)>,
     /// Per asset: asset-space leaf positions on the outer crown (close-up preset).
-    closeup_anchors: Vec<Vec<Vec3>>,
+    closeup_anchors: Vec<Vec<LeafAnchor>>,
 }
 
 /// Outer-crown leaf vertices of every broadleaf tree's finest LOD, one per azimuth
 /// sector, so the close-up preset can stand 0.4 m from real leaf geometry.
-fn closeup_anchors(lib: &VegLibraryData) -> Vec<Vec<Vec3>> {
+#[derive(Clone, Copy, Default)]
+struct LeafAnchor {
+    position: Vec3,
+    normal: Vec3,
+}
+
+fn closeup_anchors(lib: &VegLibraryData) -> Vec<Vec<LeafAnchor>> {
     const SECTORS: usize = 16;
     const LEAF: u32 = 4;
     lib.assets
         .iter()
         .map(|a| {
-            if a.layer != Layer::Tree || super::species::is_conifer(&a.id) || a.lods.is_empty() {
+            if (a.layer != Layer::Tree && a.kind != "fern")
+                || super::species::is_conifer(&a.id)
+                || a.lods.is_empty()
+            {
                 return Vec::new();
             }
             let lod = &a.lods[0];
@@ -184,18 +193,56 @@ fn closeup_anchors(lib: &VegLibraryData) -> Vec<Vec<Vec3>> {
             let total: u64 = ranges.iter().map(|r| r.1 as u64 * r.3 as u64).sum();
             let stride = (total / 200_000).max(1) as usize;
             let height = a.height().max(0.1);
-            let mut best = [(0.0f32, Vec3::ZERO); SECTORS];
+            let mut best = [(0.0f32, LeafAnchor::default()); SECTORS];
             for (first, count, inner_first, inner_count) in ranges {
                 for inner in 0..inner_count {
                     let m = Mat4::from_cols_array_2d(
                         &lib.inner_transforms[(inner_first + inner) as usize].transform,
                     );
-                    for i in (first..first + count).step_by(stride) {
+                    for i in (first..first + count.saturating_sub(2)).step_by(stride * 3) {
                         let v = &lib.vertices[lib.indices[i as usize] as usize];
                         if !lib.material_is((v.misc & 0xfff) as usize, LEAF) {
                             continue;
                         }
-                        let p = m.transform_point3(Vec3::from(v.position));
+                        let b = &lib.vertices[lib.indices[(i + 1) as usize] as usize];
+                        let c = &lib.vertices[lib.indices[(i + 2) as usize] as usize];
+                        let pa = m.transform_point3(Vec3::from(v.position));
+                        let pb = m.transform_point3(Vec3::from(b.position));
+                        let pc = m.transform_point3(Vec3::from(c.position));
+                        let uv = [
+                            glam::Vec2::from(v.uv),
+                            glam::Vec2::from(b.uv),
+                            glam::Vec2::from(c.uv),
+                        ];
+                        if (uv[1] - uv[0]).perp_dot(uv[2] - uv[0]).abs() < 1e-8 {
+                            continue;
+                        } // opaque twig tubes are not blades
+                        let mut p = (pa + pb + pc) / 3.0;
+                        if a.layer == Layer::Tree {
+                            let cost = |u: glam::Vec2| {
+                                ((u * 2.0).fract() - glam::Vec2::splat(0.5)).length_squared()
+                            };
+                            let k = (0..3)
+                                .min_by(|&i, &j| cost(uv[i]).total_cmp(&cost(uv[j])))
+                                .unwrap();
+                            if cost(uv[k]) > 0.08 {
+                                continue;
+                            }
+                            p = p * 0.25 + [pa, pb, pc][k] * 0.75;
+                        } else {
+                            // A pinnule quad's longest UV edge is its diagonal:
+                            // its midpoint lies inside the blade, unlike a triangle centroid.
+                            let (i, j) = [(0, 1), (1, 2), (2, 0)]
+                                .into_iter()
+                                .max_by(|&(i, j), &(k, l)| {
+                                    uv[i]
+                                        .distance_squared(uv[j])
+                                        .total_cmp(&uv[k].distance_squared(uv[l]))
+                                })
+                                .unwrap();
+                            p = ([pa, pb, pc][i] + [pa, pb, pc][j]) * 0.5;
+                        }
+                        let normal = (pb - pa).cross(pc - pa).normalize_or_zero();
                         if p.z < 0.3 * height || p.z > 0.8 * height {
                             continue;
                         }
@@ -204,7 +251,13 @@ fn closeup_anchors(lib: &VegLibraryData) -> Vec<Vec<Vec3>> {
                             * SECTORS as f32) as usize
                             % SECTORS;
                         if r > best[sector].0 {
-                            best[sector] = (r, p);
+                            best[sector] = (
+                                r,
+                                LeafAnchor {
+                                    position: p,
+                                    normal,
+                                },
+                            );
                         }
                     }
                 }
@@ -1129,7 +1182,8 @@ impl VegetationFeature {
             };
             let root = Vec3::from(inst.position);
             for a in anchors {
-                let leaf = root + Mat4::from_rotation_z(inst.yaw).transform_point3(*a) * inst.scale;
+                let leaf = root
+                    + Mat4::from_rotation_z(inst.yaw).transform_point3(a.position) * inst.scale;
                 let out = (leaf - root).truncate().normalize_or(glam::Vec2::X);
                 // Nearest tree first, then the leaf facing the sun.
                 let score = root.truncate().distance(around.truncate()) - 6.0 * out.dot(sun_h);
@@ -1140,6 +1194,89 @@ impl VegetationFeature {
             }
         }
         best.map(|b| (b.1, b.2))
+    }
+
+    fn probe_target(
+        &self,
+        gpu: &Gpu,
+        around: Vec3,
+        layer: u32,
+    ) -> Option<crate::frame::VegetationTarget> {
+        let layer = layer as usize;
+        let (first, count) = if layer == 0 {
+            (0, self.layer_slot_base[1])
+        } else {
+            (
+                self.layer_slot_base[1],
+                self.layer_slot_base[2] - self.layer_slot_base[1],
+            )
+        };
+        let stride = size_of::<VegInstanceGpu>() as u64;
+        // Explicit diagnostics only: one bounded startup readback, not CPU
+        // instances or per-frame work in interactive rendering.
+        let staging = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("capture-target"),
+            size: count as u64 * stride,
+            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let mut encoder = gpu.device.create_command_encoder(&Default::default());
+        encoder.copy_buffer_to_buffer(
+            &self.cull_buffers.instances,
+            first as u64 * stride,
+            &staging,
+            0,
+            staging.size(),
+        );
+        gpu.queue.submit([encoder.finish()]);
+        staging.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+        let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
+        let data = staging.slice(..).get_mapped_range().ok()?;
+        let instances: &[VegInstanceGpu] = bytemuck::cast_slice(&data);
+        let mut best: Option<(f32, crate::frame::VegetationTarget)> = None;
+        for inst in instances {
+            if inst.scale <= 0.0 || inst.rank > 0.6 {
+                continue;
+            }
+            let Some(anchors) = self.closeup_anchors.get(inst.asset as usize) else {
+                continue;
+            };
+            if anchors.is_empty() {
+                continue;
+            }
+            let root = Vec3::from(inst.position);
+            let score = root.distance_squared(around);
+            if best.as_ref().is_some_and(|b| score >= b.0) {
+                continue;
+            }
+            let rotation = glam::Quat::from_rotation_z(inst.yaw);
+            let slope = if layer == 0 {
+                glam::Quat::IDENTITY
+            } else {
+                glam::Quat::from_rotation_arc(
+                    Vec3::Z,
+                    super::library::oct_decode(inst.terrain_normal),
+                )
+            };
+            let a = anchors
+                .iter()
+                .max_by(|a, b| a.normal.z.total_cmp(&b.normal.z))?;
+            let point = root + slope * (rotation * a.position) * inst.scale;
+            let mut normal = (slope * (rotation * a.normal)).normalize_or(Vec3::Z);
+            if normal.z < 0.0 {
+                normal = -normal;
+            }
+            normal = (normal + Vec3::Z * 0.35).normalize();
+            best = Some((
+                score,
+                crate::frame::VegetationTarget {
+                    point,
+                    normal,
+                    species: self.asset_ids[inst.asset as usize].clone(),
+                },
+            ));
+        }
+        best.map(|b| b.1)
     }
 
     pub fn settings(&self) -> &VegetationSettings {
@@ -1500,6 +1637,19 @@ impl RenderFeature for VegetationFeature {
         self.closeup_camera(gpu, around, sun)
     }
 
+    fn capture_target(
+        &self,
+        gpu: &Gpu,
+        around: Vec3,
+        layer: u32,
+    ) -> Option<crate::frame::VegetationTarget> {
+        self.probe_target(gpu, around, layer)
+    }
+    fn sync_stats(&mut self, gpu: &Gpu) {
+        self.poll_stats();
+        let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
+        self.poll_stats();
+    }
     fn resize(&mut self, gpu: &Gpu, targets: &Targets) {
         self.hiz = Self::make_hiz(&gpu.device, targets, &self.hiz_from_depth, &self.hiz_down);
         self.cull_bgs = self.make_cull_bgs(&gpu.device);

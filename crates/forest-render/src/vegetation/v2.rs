@@ -38,9 +38,11 @@ pub struct PartDraw {
 
 fn near_levels(a: &AssetView<'_>) -> Result<Vec<usize>> {
     let levels = a.meshes()?.iter().map(|m| m.lod_count).max().unwrap_or(1) as usize;
-    // M2 near tracer: retain the two coarsest prototype levels. M4 will select
-    // clusters from the original hierarchy without drawing a billion-face tree.
-    Ok((levels.saturating_sub(2)..levels).collect())
+    // Retain two coarse prototype levels plus a leaf-only fine level. Bark
+    // keeps its coarse geometry; fine foliage is selected only inside the crown.
+    Ok(std::iter::once(usize::MAX)
+        .chain(levels.saturating_sub(2)..levels)
+        .collect())
 }
 
 pub(super) fn plan(id: &str, path: &Path, a: &AssetView<'_>) -> Result<AssetPlan> {
@@ -66,10 +68,17 @@ pub(super) fn plan(id: &str, path: &Path, a: &AssetView<'_>) -> Result<AssetPlan
     for level in selected {
         let mut total = 0u64;
         for mesh in meshes {
-            let l = &lods[mesh.first_lod as usize + level.min(mesh.lod_count as usize - 1)];
-            let n = if let Some(g) =
-                a.corrected_lod(mesh.first_lod + level.min(mesh.lod_count as usize - 1) as u32)?
-            {
+            let chosen = if level == usize::MAX {
+                if a.materials()?[mesh.material_id as usize].flags & MATERIAL_LEAF != 0 {
+                    0
+                } else {
+                    near_levels(a)?[1].min(mesh.lod_count as usize - 1)
+                }
+            } else {
+                level.min(mesh.lod_count as usize - 1)
+            };
+            let l = &lods[mesh.first_lod as usize + chosen];
+            let n = if let Some(g) = a.corrected_lod(mesh.first_lod + chosen as u32)? {
                 g.index_count / 3
             } else {
                 l.triangle_count
@@ -180,8 +189,16 @@ pub(super) fn flatten(
         let mut draws = Vec::new();
         let mut error = 0.0f32;
         for (mi, mesh) in meshes.iter().enumerate() {
-            let source =
-                &source_lods[mesh.first_lod as usize + (*level).min(mesh.lod_count as usize - 1)];
+            let chosen = if *level == usize::MAX {
+                if materials[mesh.material_id as usize].flags & MATERIAL_LEAF != 0 {
+                    0
+                } else {
+                    levels[1].min(mesh.lod_count as usize - 1)
+                }
+            } else {
+                (*level).min(mesh.lod_count as usize - 1)
+            };
+            let source = &source_lods[mesh.first_lod as usize + chosen];
             let (inner_first, inner_count) = if mesh.prototype_id < 0 {
                 (0, 1)
             } else {
@@ -350,9 +367,9 @@ mod tests {
         assert_eq!(flattened.parts[0][0].inner_count, 1000);
         assert_eq!(flattened.parts[0][0].inner_first, 1);
         assert_eq!(flattened.parts[0][0].index_count, 3);
-        assert!(flattened.parts[1].is_empty());
-        assert_eq!(flattened.lods[1].1.len(), 3);
-        assert_eq!(flattened.lods[1].2, 0.5);
+        assert!(flattened.parts[flattened.near_lods as usize].is_empty());
+        assert_eq!(flattened.lods[flattened.near_lods as usize].1.len(), 3);
+        assert_eq!(flattened.lods[flattened.near_lods as usize].2, 0.5);
         assert_eq!(flattened.inner_transforms[501].transform[3][0], 500.0);
     }
 }

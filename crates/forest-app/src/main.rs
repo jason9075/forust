@@ -6,6 +6,7 @@
 //!            --out out/x.png --timings out/x.json
 //! ```
 
+mod capture_path;
 mod headless;
 mod scene_cache;
 mod window;
@@ -46,7 +47,9 @@ pub struct Args {
     pub taa: bool,
     pub gi: bool,
     pub motion_test: bool,
+    pub no_wind: bool,
     pub capture_frames: bool,
+    pub capture_path: Option<capture_path::Kind>,
     pub scene_cache: Option<String>,
     pub walk_distance: Option<f32>,
     /// Metres along the walk path where `--walk-distance` begins.
@@ -60,7 +63,7 @@ pub struct Args {
 }
 
 const USAGE: &str = "用法: forest-app [--headless] [--camera ground|mid|aerial|closeup] [--size WxH] \
-[--frames N] [--out x.png] [--timings x.json] [--sun-azimuth 度] [--sun-elevation 度] [--ev100 EV] [--seed N] [--baked DIR] [--manifest TOML] [--no-veg] [--no-hiz] [--voxels] [--proxy] [--no-clouds] [--no-shadow-tiles] [--no-main-tiles] [--freeze-time] [--no-auto-exposure] [--no-terrain-prepass] [--no-taa] [--no-gi] [--motion-test] [--capture-frames] [--scene-cache FILE] [--walk-distance METRES] [--walk-start METRES] [--base-elevation METRES] [--pos X,Y,Z] [--look X,Y,Z] [--yaw 度] [--pitch 度] [--lod-px N]";
+[--frames N] [--out x.png] [--timings x.json] [--sun-azimuth 度] [--sun-elevation 度] [--ev100 EV] [--seed N] [--baked DIR] [--manifest TOML] [--no-veg] [--no-hiz] [--voxels] [--proxy] [--no-clouds] [--no-shadow-tiles] [--no-main-tiles] [--freeze-time] [--no-wind] [--no-auto-exposure] [--no-terrain-prepass] [--no-taa] [--no-gi] [--motion-test] [--capture-frames] [--capture-path walk|fern|tree|sky|handoff] [--scene-cache FILE] [--walk-distance METRES] [--walk-start METRES] [--base-elevation METRES] [--pos X,Y,Z] [--look X,Y,Z] [--yaw 度] [--pitch 度] [--lod-px N]";
 
 fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args> {
     let mut a = Args {
@@ -92,7 +95,9 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args> {
         taa: true,
         gi: true,
         motion_test: false,
+        no_wind: false,
         capture_frames: false,
+        capture_path: None,
         scene_cache: None,
         walk_distance: None,
         walk_start: 0.0,
@@ -119,6 +124,8 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args> {
                     .with_context(|| format!("尺寸格式應為 WxH：{v}"))?;
                 a.size = (w.parse()?, h.parse()?);
             }
+            "--no-wind" => a.no_wind = true,
+            "--capture-path" => a.capture_path = Some(capture_path::Kind::parse(&val()?)?),
             "--frames" => a.frames = val()?.parse()?,
             "--out" => a.out = Some(val()?),
             "--timings" => a.timings = Some(val()?),
@@ -207,6 +214,9 @@ pub fn add_vegetation(renderer: &mut forest_render::Renderer, args: &Args) -> Re
     }
     if let Some(m) = &args.manifest {
         v.manifest = m.into();
+    }
+    if args.no_wind {
+        v.wind = [0.0; 3];
     }
     v.hiz = args.hiz;
     v.voxels = args.voxels;

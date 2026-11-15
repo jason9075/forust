@@ -276,6 +276,21 @@ impl Renderer {
         Some(camera)
     }
 
+    /// Explicit offline sequence diagnostics; never used by normal frames.
+    pub fn capture_target(
+        &self,
+        around: glam::Vec3,
+        layer: u32,
+    ) -> Option<crate::frame::VegetationTarget> {
+        self.features
+            .iter()
+            .find_map(|f| f.capture_target(&self.gpu, around, layer))
+    }
+    pub fn synchronize_statistics(&mut self) {
+        for f in &mut self.features {
+            f.sync_stats(&self.gpu);
+        }
+    }
     /// 目前使用的 EV100（自動曝光開啟時會變動）。
     pub fn current_ev(&self) -> f32 {
         self.current_ev

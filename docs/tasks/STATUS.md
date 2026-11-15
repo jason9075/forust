@@ -1048,4 +1048,42 @@ RTX3080 Ti／Vulkan、1440p、每組120幀（24 warm-up，96 GPU樣本）、時�
 
 紅燈重現：舊 ORM alpha範圍254–255、無空間透射；整理後約24–97並帶有效光學標記。`odd_native_mips_repeat_only_the_missing_edge_blocks` 鎖住1254→156 native mip對應157 GPU mip的邊界情形。`cargo clippy -p forest-render -p forest-app --all-targets -- -D warnings`、renderer lib **44 tests** 通過（正式68筆）。所有命令capped、GPU DISPLAY=:1。
 
-1440p、120幀／24warmup、預設同相機：before / leaf after（ms）：ground 11.66 / 11.49、closeup 10.27 / 9.92、mid 11.83 / 11.80、aerial 9.00 / 9.01；原始before-/leaf- JSON與圖在out/t13/，後續最終驗收會重新記錄。近葉前後取景未移動；新材質效果亦有1280×720探測圖。動態與林內第二／三項尚待完成，不宣稱全T13結束。
+1440p、120幀／24warmup、預設同相機：before / leaf after（ms）：ground 11.640 / 11.487、closeup 10.124 / 9.915、mid 11.840 / 11.798、aerial 9.045 / 9.009；原始before-/leaf- JSON與圖在out/t13/，後續最終驗收會重新記錄。近葉前後取景未移動；新材質效果亦有1280×720探測圖。動態與林內第二／三項尚待完成，不宣稱全T13結束。
+
+
+### 第二項：連續動態驗收與近葉幾何（已完成，獨立提交）
+
+新增 `--capture-path walk|fern|tree|sky|handoff`、`--no-wind`；`crates/forest-app/tests/temporal_suite.py` 與 `TEMPORAL.md` 記錄命令、門檻與限制。測試是正式68筆整景，不是單株預覽。每路徑先hold40幀，逐幀PNG、JSONL同幀同步統計／中心Depth32讀回；正常互動幀不做這些readback。測試960×540，效能另外用預設1440p；不把測試低解析度當效能驗收。scene-cache可指定，省略會在輸出目錄生成，不依賴T12遺留檔。
+
+**找到並修正的根因**：v2載入器近景只保留兩個最粗prototype LOD；樹葉到5cm仍只有4個大三角形。新增leaf-only最細級，幹保留原粗級；只在實際樹冠／貼近林下植物時選取，沿用互補dither交疊，不以縮放長大。classify與compact共用同一LOD／coverage計算。CPU正式library **249 MiB <256 MiB**，原測試未放寬。修正wind_pose的靜態bend未乘strength，使no-wind真正回到可核對的rest pose，預設strength=1畫面不變。
+
+取點亦由alpha空角改為實際葉面：樹用原生blade核心三角形，蕨用羽片quad對角中點。早期蕨試跑有6幀中心深度落到後方（~0.32m），判定失敗並保留report；修正取點後360幀通過。最終最後20幀都檢查實際中心深度為目標距離0.4–2倍；樹最後約0.050004m。這避免「走到透明角落但物種仍有提交」的假通過。
+
+固定門檻：320×180光流補償RGB8相鄰MAE≤14；突波為高於rolling median 6且超過2倍，若伴隨>35%提交實例數下降則失敗；獨立數量下降另列。靜止天空上半MAE≤0.30（略過前8幀）；handoff額外無TAA重跑，差異MAE≤12。最後20幀5cm表面深度與全程目標物種提交皆為硬門檻。draw counts含LOD overlap，**不是唯一物件ID**；光流／降採樣也不能證明所有小葉片絕無pop，仍應看原始連續幀與worst pairs，限制已寫入說明。
+
+| 路徑 | 連續幀 | MAE平均／最大 (RGB8) | >35%數量下降 | 失敗 |
+|---|---:|---:|---:|---:|
+| walk | 1200 | 2.2402 / 3.5194 | 0 | 0 |
+| fern | 360 | 1.6297 / 2.3958 | 0 | 0 |
+| tree | 360 | 0.7600 / 2.9287 | 0 | 0 |
+| sky | 120 | 0.0269 / 0.0320 | 0 | 0 |
+| handoff | 1200 | 1.4478 / 2.4263 | 0 | 0 |
+
+walk實走200m；fern/tree沿直線5m→5cm（log距離步幅）；sky有風／時間運行120幀；handoff從30m→3000m，穿過geometry／voxel／proxy距離帶，無TAA參考最大差異 **2.7644/255**。本輪沒有量到雲閃爍或交接拖影超標，不憑單張圖宣稱修了未重現的bug。
+
+`out/t13/dynamic-before/` 保存修正前診斷，`dynamic/`為最後完整結果。前後幀條為dynamic-*.jpg；因修正了葉面瞄準點，fern/tree前後路徑目標不同，**不是固定世界鏡位畫質比較**。第一項leaf-compare.jpg才是同鏡位光學接線對照。完整影片與逐幀PNG同放out/t13；最終四視角為ground/closeup/mid/aerial.png，*-compare.jpg對照T12。ground/mid/aerial維持預設鏡位；closeup因葉面取點修正而改變。
+
+第二項GPU timestamp，RTX3080Ti/Vulkan、2560×1440、120幀含24warmup、時間／曝光／GI／雲／陰影預設開啟；與GPU測試分開重測，原始leaf-與path- JSON保留每pass數據：
+
+| 視角 | 第一項後 ms | 第二項後 ms | 上限 |
+|---|---:|---:|---:|
+| ground | 11.487 | 11.481 | 14.4 |
+| closeup | 9.915 | 9.884 | — |
+| mid | 11.798 | 11.662 | 15.3 |
+| aerial | 9.009 | 8.928 | 10.3 |
+
+workspace `cargo fmt --all --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace -j2 -- --test-threads=1`：**110 tests通過**，正式選集／GPU測試未略過，所有命令capped、DISPLAY=:1。最初一項fixture把whole-LOD固定在index1，新增near級後改為near_lods索引，沒有刪測試或放寬斷言。logs為fmt-/clippy-/tests-final.log。
+
+### 第三項剩餘工作（尚未完成）
+
+本輪第三項尚未動工：板根／裸露根與苔漸層、附生蕨可見性、落葉新舊色彩與枯枝低頻變化、ground苔石倒木構圖複查、1900m近林霧與樹冠光束。不要把T12既有根／苔／倒木資產當成已完成T13新要求。未做難以反悔的架構選擇，未新增資產幾何／重烘（第一項只離線整理光學貼圖）。恢復後由本段第三項開工，先ai-usage、拍預設基準，再逐項測效能；第二項路徑可直接重跑回歸。

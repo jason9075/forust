@@ -39,9 +39,27 @@ pub const OPAQUE_TARGETS: [Option<wgpu::ColorTargetState>; 3] = [
 /// 主相機 pass 的深度比較函式。
 pub const DEPTH_COMPARE: wgpu::CompareFunction = wgpu::CompareFunction::GreaterEqual;
 
+/// A surface target for explicit offline close-approach diagnostics.
+#[derive(Clone, Debug)]
+pub struct VegetationTarget {
+    pub point: glam::Vec3,
+    pub normal: glam::Vec3,
+    pub species: String,
+}
+
 /// 一個可插入的渲染功能（地形、植被…）。各 hook 自己用 `FrameCtx::begin_*` 開 pass，
 /// 每個 pass 自帶 timestamp 標籤。同一標籤在一幀內可出現多次（例如每個 cascade 一次），結果會加總。
 pub trait RenderFeature {
+    fn capture_target(
+        &self,
+        _gpu: &Gpu,
+        _around: glam::Vec3,
+        _layer: u32,
+    ) -> Option<VegetationTarget> {
+        None
+    }
+    fn sync_stats(&mut self, _gpu: &Gpu) {}
+
     /// 用於除錯。timestamp 標籤由各 pass 自行決定。
     fn name(&self) -> &str;
     /// 視窗大小改變。
@@ -107,7 +125,9 @@ impl Targets {
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: DEPTH_FORMAT,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
         });
         let tex = |label, format, usage| {

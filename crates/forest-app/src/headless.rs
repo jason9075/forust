@@ -1,6 +1,7 @@
 //! 離屏渲染 N 幀、存 PNG、輸出各 pass 平均 GPU 毫秒（JSON）。
 
 use std::fmt::Write as _;
+use std::io::Write as IoWrite;
 use std::path::Path;
 
 use anyhow::{Context, Result};
@@ -69,6 +70,41 @@ pub fn run(args: &Args) -> Result<()> {
             camera.pitch.to_degrees()
         );
     }
+    let diagnostic = if let Some(kind) = args.capture_path {
+        renderer.render(&camera, &view, OUTPUT_FORMAT);
+        renderer.poll_timings(true);
+        Some(crate::capture_path::Path::new(kind, &renderer, camera)?)
+    } else {
+        None
+    };
+    if let Some(path) = &diagnostic {
+        let (start, _) = path.camera(0.0, &terrain, &trail);
+        for _ in 0..40 {
+            renderer.render(&start, &view, OUTPUT_FORMAT);
+            renderer.poll_timings(true);
+            renderer.synchronize_statistics();
+        }
+        eprintln!(
+            "capture {} target {:?} species {}",
+            path.kind.name(),
+            path.target,
+            path.species
+        );
+    }
+    let mut trace = if diagnostic.is_some() {
+        args.out
+            .as_ref()
+            .map(|p| {
+                let path = Path::new(p).with_extension("jsonl");
+                if let Some(dir) = path.parent() {
+                    std::fs::create_dir_all(dir)?;
+                }
+                std::fs::File::create(path).map(std::io::BufWriter::new)
+            })
+            .transpose()?
+    } else {
+        None
+    };
     let frames = args.frames.max(1);
     let warmup = (frames / 5).min(30);
     let cpu_start = std::time::Instant::now();
@@ -76,7 +112,11 @@ pub fn run(args: &Args) -> Result<()> {
     for i in 0..frames {
         let t0 = std::time::Instant::now();
         let mut moving = camera;
-        if let Some(distance) = args.walk_distance {
+        let mut progress = 0.0;
+        if let Some(path) = &diagnostic {
+            (moving, progress) =
+                path.camera(i as f32 / (frames - 1).max(1) as f32, &terrain, &trail);
+        } else if let Some(distance) = args.walk_distance {
             anyhow::ensure!(
                 trail.length() >= args.walk_start + distance + 12.0,
                 "trail is too short for requested walk"
@@ -98,6 +138,24 @@ pub fn run(args: &Args) -> Result<()> {
         }
         renderer.render(&moving, &view, OUTPUT_FORMAT);
         renderer.poll_timings(true);
+        if let Some(file) = &mut trace {
+            renderer.synchronize_statistics();
+            let stats = renderer.stats();
+            let mut row = format!(
+                "{{\"frame\":{i},\"path\":\"{}\",\"progress_m\":{progress},\"camera\":{:?},\"target\":{:?},\"species\":\"{}\",\"stats\":{{",
+                diagnostic.as_ref().unwrap().kind.name(),
+                moving.position.to_array(),
+                diagnostic.as_ref().unwrap().target.to_array(),
+                diagnostic.as_ref().unwrap().species
+            );
+            for (j, (name, value)) in stats.iter().enumerate() {
+                use std::fmt::Write;
+                let _ = write!(row, "{}\"{name}\":{value}", if j == 0 { "" } else { "," });
+            }
+            let depth = centre_depth(&renderer, moving.near)?;
+            let _ = writeln!(row, "}},\"centre_depth_m\":{depth}}}");
+            file.write_all(row.as_bytes())?;
+        }
         if (args.capture_frames
             || (args.motion_test
                 && [
@@ -283,6 +341,46 @@ fn save_png(renderer: &Renderer, texture: &wgpu::Texture, path: &Path) -> Result
         writer.write_image_data(&pixels)?;
     }
     write_file(path, &bytes)
+}
+
+fn centre_depth(renderer: &Renderer, near: f32) -> Result<f32> {
+    let gpu = renderer.gpu();
+    let texture = &renderer.targets().depth;
+    let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("sequence-depth"),
+        size: (texture.width() * 4).div_ceil(256) as u64 * 256 * texture.height() as u64,
+        usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    let mut enc = gpu.device.create_command_encoder(&Default::default());
+    enc.copy_texture_to_buffer(
+        wgpu::TexelCopyTextureInfo {
+            texture,
+            mip_level: 0,
+            origin: wgpu::Origin3d::ZERO,
+            aspect: wgpu::TextureAspect::DepthOnly,
+        },
+        wgpu::TexelCopyBufferInfo {
+            buffer: &buffer,
+            layout: wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some((texture.width() * 4).div_ceil(256) * 256),
+                rows_per_image: Some(texture.height()),
+            },
+        },
+        texture.size(),
+    );
+    gpu.queue.submit([enc.finish()]);
+    buffer.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+    let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
+    let bytes = buffer
+        .slice(..)
+        .get_mapped_range()
+        .context("capture centre depth")?;
+    let offset = (((texture.width() * 4).div_ceil(256) * 256) * (texture.height() / 2)
+        + texture.width() / 2 * 4) as usize;
+    let z = f32::from_le_bytes(bytes[offset..offset + 4].try_into()?);
+    Ok(near / z.max(1e-9))
 }
 
 #[cfg(test)]
