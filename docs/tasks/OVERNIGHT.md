@@ -1,0 +1,37 @@
+# 整夜值班手冊（首腦用）
+
+使用者睡覺中，要求 harness 整夜持續；每次被排程喚醒時照這份做。不要問使用者問題。
+
+## 每次喚醒
+
+1. `ai-usage`，再 `herdr agent list` 看 wV 的 p2（codex-jason）、p3（codex-alice）、p4（Claude Fable）。
+2. 仍在 working 的不要打擾。提示若卡在輸入框沒送出（pane 底部看得到 Pasted Content），補送 Enter。
+3. 已完成的：讀回報 → 自己用 `tools/capped 12 -- cargo run -q --release -p forest-app -- --headless --camera <ground|mid|aerial|closeup> --size 2560x1440 --frames 120 --out ... --timings ...`（`DISPLAY=:1`）截整景，對照 `~/Pictures/taiwan_mountain/` 的照片驗收。退步就退件並寫明差在哪；通過就 commit 共用文件、`tools/discord-post` 傳圖。
+4. 依下面的待辦順序派下一項給有額度的 agent；同一目錄同時只給一個 agent。
+5. 在本檔「值班紀錄」加一行（時間、誰做完什麼、驗收結果、派了什麼）。
+
+## 額度規則
+
+- Codex 帳號 5h Session 低於 5%：不派工給它，等重置。codex-alice 週額度低（約 11%），只派小工作。
+- Claude 5h Session 低於 10% 或週額度低於 10%：不派 Fable，自己也只做檢查與派工。Claude 週額度 2026-11-16 22:59 重置。
+- 5h 額度重置後，被額度中斷的 agent 要重新提示它接續。
+- Fable 的 context 超過 30 萬 token 時，派新任務前先 `/clear`。
+
+## 待辦順序
+
+1. T12（進行中，codex-jason）：蕨平板退步、樹幹偏白、近看葉片、步道切坡上限 1.5 m。
+2. 視窗模式動態驗收（Fable 或 Codex，renderer）：用 `--motion-test`／`--capture-frames` 沿步道與貼近植物的連續幀，確認靠近不消失、前進不冒出、雲不抖；voxel／proxy 交接帶的 TAA 動態驗收。
+3. 林內真實感（renderer）：樹幹的苔與附生、裸露樹根與石頭、落葉色彩變化（深褐夾黃綠）、霧林帶的霧與體積光。
+4. 雲的形狀（renderer）：平底尖頂卡通感，改成有體積的積雲。
+5. 各植物帶 ground 的可辨識度：300／1900／2900 三組林內要一眼分得出；2900 的箭竹草原邊緣過渡。
+6. 2.5 km 外樹冠輪廓（M6 proxy 的遠景幾何輪廓）。
+7. 效能餘裕：ground 目標回到 12 ms 以下。上限永遠是 ground 14.4 / mid 15.3 / aerial 10.3 ms（1440p 預設）。
+
+## 不要做
+
+- 不做難以反悔的架構選擇（AGENTS.md：由使用者拍板）；遇到就寫進 STATUS 留給使用者。
+- 不 push、不刪 baked 以外的東西、不碰其他 workspace 的 agent。
+- 所有載入資產的執行都包在 `tools/capped` 裡。
+
+## 值班紀錄
+
