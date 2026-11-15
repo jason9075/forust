@@ -37,3 +37,6 @@
 
 - 01:03 p2（codex-jason）T12 進行中（42 分鐘）；p3、p4 閒置。Claude 5h 剩 8%（低於 10%，不派 Fable）、codex-alice 週 11%。未派新工作。
 - 01:20 p2 交付 T12（ea31f13）：首腦看過 ground／closeup 並排，蕨恢復拱形、樹幹轉為帶苔深褐、近葉有葉脈與彎曲，驗收通過；Codex 回報 ground 11.67／mid 11.83／aerial 9.00 ms、108 tests。派 T13 給 p2（近葉 shader、動態驗收、林內真實感）。
+- 01:29 p2 T13 進行中（10 分鐘）。Claude 5h 剩 6%（02:40 重置），首腦只做檢查。未派新工作。
+- 02:03 p2 T13 進行中（44 分鐘），已 commit 第 1 項近葉 shader（5f8be2b）。codex-jason 5h 剩 9%、週 23%，接近 5% 停止線（05:20 重置）。Claude 5h 剩 5%（02:40 重置）。未派新工作。
+- 02:29 p2 因 codex-jason 5h 剩 4% 停工（05:20 重置）：T13 第 1、2 項完成並 commit（5f8be2b、883656b：近葉 shader、五條連續幀動態檢查、修近距離用到粗葉片 LOD；Codex 回報 ground 11.48／mid 11.66／aerial 8.93 ms、110 tests），首腦尚未看圖驗收。第 3 項林內真實感改派 Fable p4（T13-C；Claude 5h 02:40 重置、週 31%）。
