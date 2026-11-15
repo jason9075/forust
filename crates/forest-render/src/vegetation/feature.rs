@@ -66,9 +66,9 @@ impl Default for VegetationSettings {
             main_tile_culling: true,
             lod_budget_px: 96.0,
             shadow_lod_scale: 8.0,
-            understory_fade: (55.0, 110.0),
-            understory_shadow_distance: 35.0,
-            ground_fade: (22.0, 46.0),
+            understory_fade: (38.0, 85.0),
+            understory_shadow_distance: 28.0,
+            ground_fade: (14.0, 32.0),
             tree_max_distance: 2600.0,
             shadow_cascades: 2,
             wind: [0.8, 0.6, 1.0],
@@ -489,6 +489,7 @@ impl VegetationFeature {
             height_max: terrain.max_height,
             seed: settings.seed,
             request_count: 0,
+            trail: terrain.trail.gpu(),
         };
         let scatter_params_buffer = init(
             device,

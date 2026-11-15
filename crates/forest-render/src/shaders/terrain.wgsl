@@ -22,12 +22,14 @@ struct TerrainParams {
 @group(1) @binding(7) var aux_tex: texture_2d<f32>;
 @group(1) @binding(8) var character_tex: texture_2d<f32>;
 
-struct FloorParams { factor: vec4<f32>, controls: vec4<f32>, }
+struct FloorParams { tile_m: vec4<f32>, controls: vec4<f32>, }
 @group(2) @binding(0) var<uniform> floor_params: FloorParams;
-@group(2) @binding(1) var litter_color: texture_2d<f32>;
-@group(2) @binding(2) var litter_normal: texture_2d<f32>;
-@group(2) @binding(3) var litter_orm: texture_2d<f32>;
-@group(2) @binding(4) var litter_sampler: sampler;
+// 林床材質陣列（0 落葉、1 腐植土、2 苔蘚、3 小徑），與 forest_asset::ground 相同的通道：
+// base = sRGB albedo；normal = 切線空間 xy；arhm = AO、粗糙度、高度、金屬。
+@group(2) @binding(1) var ground_base: texture_2d_array<f32>;
+@group(2) @binding(2) var ground_normal: texture_2d_array<f32>;
+@group(2) @binding(3) var ground_arhm: texture_2d_array<f32>;
+@group(2) @binding(4) var ground_sampler: sampler;
 
 const CROWN_CELL: f32 = 12.0;
 
@@ -159,6 +161,45 @@ fn crown_cells(p: vec2<f32>) -> vec3<f32> {
     return vec3<f32>(clamp(1.0 - best * 1.25, 0.0, 1.0), to_center);
 }
 
+// color = albedo；nm = 法線 xy（-1..1）；arh = AO、粗糙度、高度。
+struct GroundSample { color: vec3<f32>, nm: vec2<f32>, arh: vec3<f32>, };
+
+// 消除平鋪感的取樣（texture variation）：低頻索引 k 決定兩組隨機位移，
+// 在索引交界依高度混合（高的那片葉子蓋住低的），所以看不到重複的格線也沒有疊影。
+fn ground_sample(layer: i32, world: vec2<f32>, wdx: vec2<f32>, wdy: vec2<f32>, k: f32) -> GroundSample {
+    let inv = 1.0 / floor_params.tile_m[layer];
+    let uv = world * inv;
+    let dx = wdx * inv;
+    let dy = wdy * inv;
+    let i = floor(k);
+    let f = k - i;
+    let seed = i + f32(layer) * 2.7;
+    let ua = uv + sin(vec2<f32>(3.0, 7.0) * seed) * 3.1;
+    let ub = uv + sin(vec2<f32>(3.0, 7.0) * (seed + 1.0)) * 3.1;
+    var t = step(0.5, f);
+    var arh = vec3<f32>(0.0);
+    if f > 0.3 && f < 0.7 {
+        let ha = textureSampleGrad(ground_arhm, ground_sampler, ua, layer, dx, dy).rgb;
+        let hb = textureSampleGrad(ground_arhm, ground_sampler, ub, layer, dx, dy).rgb;
+        t = smoothstep(0.0, 1.0, clamp(0.5 + ((f - 0.5) * 2.5 + (hb.z - ha.z) * 0.9) * 2.0, 0.0, 1.0));
+        arh = mix(ha, hb, t);
+    }
+    var o: GroundSample;
+    if t <= 0.0 || t >= 1.0 {
+        let u = select(ua, ub, t >= 1.0);
+        o.color = textureSampleGrad(ground_base, ground_sampler, u, layer, dx, dy).rgb;
+        o.nm = textureSampleGrad(ground_normal, ground_sampler, u, layer, dx, dy).rg * 2.0 - 1.0;
+        o.arh = textureSampleGrad(ground_arhm, ground_sampler, u, layer, dx, dy).rgb;
+    } else {
+        o.color = mix(textureSampleGrad(ground_base, ground_sampler, ua, layer, dx, dy).rgb,
+            textureSampleGrad(ground_base, ground_sampler, ub, layer, dx, dy).rgb, t);
+        o.nm = mix(textureSampleGrad(ground_normal, ground_sampler, ua, layer, dx, dy).rg,
+            textureSampleGrad(ground_normal, ground_sampler, ub, layer, dx, dy).rg, t) * 2.0 - 1.0;
+        o.arh = arh;
+    }
+    return o;
+}
+
 fn ggx_spec(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, rough: f32, f0: f32) -> f32 {
     let h = normalize(v + l);
     let nh = max(dot(n, h), 0.0);
@@ -190,6 +231,8 @@ fn shade_terrain(in: VsOut) -> GOut {
     let cam = frame.camera_pos.xyz;
     let v = normalize(cam - in.world);
     let footprint = max(length(fwidth(in.world)), 1e-3);
+    let wdx = dpdx(in.world.xy);
+    let wdy = dpdy(in.world.xy);
 
     // 多尺度噪聲：macro（~90 m）、patches（~7 m 斑塊）、detail（~2.5 m）、fine（~0.6 m）。
     let macro_n = fbm(in.world.xy, 1.0 / 90.0, 3, footprint);
@@ -233,31 +276,81 @@ fn shade_terrain(in: VsOut) -> GOut {
     albedo = mix(albedo, canopy_col * (0.82 + 0.36 * clamp(0.5 + macro_n.x + patches.x * 0.6 + detail.x * 0.3, 0.0, 1.0)), far_canopy);
     albedo *= 0.8 + 0.4 * clamp(0.5 + detail.x * 0.5 + fine.x * 0.35, 0.0, 1.0);
     // 林下：隔一段距離看，樹冠縫隙裡是林下層的暗綠，不是土色地面（近處才看得到落葉與泥土）。
-    let under = canopy_cover * smoothstep(30.0, 110.0, dist) * (1.0 - far_canopy);
-    albedo = mix(albedo, CANOPY_ALBEDO * stand * 0.5, under);
+    // 蕨類 / 地被隨距離變稀時由這裡接手：遠處地面顏色 = 地被的平均色（小徑保留到更遠）。
+    let trail_far = 1.0 - smoothstep(0.7, 1.4, trail_distance(in.world.xy, frame.trail));
+    let under = canopy_cover * (1.0 - far_canopy)
+        * smoothstep(16.0, 70.0, dist + patches.x * 8.0) * (1.0 - trail_far * (1.0 - smoothstep(60.0, 140.0, dist)));
+    albedo = mix(albedo, vec3<f32>(0.036, 0.075, 0.016) * mix(vec3<f32>(1.0), stand, 0.5) * (0.85 + 0.3 * clamp(0.5 + patches.x, 0.0, 1.0)), under);
 
-    // Scanned leaf litter hands over to the distant canopy material smoothly.
-    // Alpha in an atlas exposes soil between leaves instead of becoming black.
-    let floor_uv = in.world.xy / 0.65;
-    let floor_uv2 = vec2<f32>(floor_uv.x * 0.68 - floor_uv.y * 0.51,
-        floor_uv.x * 0.51 + floor_uv.y * 0.68) + vec2<f32>(7.37, 19.13);
-    let litter_a = textureSample(litter_color, litter_sampler, floor_uv) * floor_params.factor;
-    let litter_b = textureSample(litter_color, litter_sampler, floor_uv2) * floor_params.factor;
-    let coverage = litter_a.a + litter_b.a * (1.0 - litter_a.a);
-    let litter_sample = vec4<f32>((litter_a.rgb * litter_a.a + litter_b.rgb * litter_b.a * (1.0 - litter_a.a)) / max(coverage, 1e-4), coverage);
-    let nm_a = textureSample(litter_normal, litter_sampler, floor_uv).rg * 2.0 - 1.0;
-    let nm_b = textureSample(litter_normal, litter_sampler, floor_uv2).rg * 2.0 - 1.0;
-    let litter_nm = mix(vec2<f32>(nm_b.x * 0.8 + nm_b.y * 0.6, -nm_b.x * 0.6 + nm_b.y * 0.8), nm_a, litter_a.a);
-    let litter_properties = mix(textureSample(litter_orm, litter_sampler, floor_uv2).rgb,
-        textureSample(litter_orm, litter_sampler, floor_uv).rgb, litter_a.a);
-    let litter_cover = floor_params.controls.x * litter_sample.a * (1.0 - far_canopy) * (1.0 - under)
-        * (1.0 - smoothstep(60.0, 160.0, dist)) * (1.0 - rock_w) * (1.0 - bed_w);
-    let damp = 1.0 - 0.35 * aux.x;
-    albedo = mix(albedo, litter_sample.rgb * damp, litter_cover);
+    // ---- 林床（近處）：四層材質依遮罩決定權重，再依各層高度圖做 height blend。----
+    let trail_d = trail_distance(in.world.xy, frame.trail) + detail.x * 0.3 + fine.x * 0.12;
+    let trail_w = 1.0 - smoothstep(0.55, 1.15, trail_d);
+    let forest_w = smoothstep(0.06, 0.3, masks.x);
+    let floor_cover = max(forest_w, trail_w) * (1.0 - far_canopy) * (1.0 - under)
+        * (1.0 - smoothstep(70.0, 150.0, dist)) * (1.0 - rock_w) * (1.0 - bed_w);
+    var floor_nm = vec2<f32>(0.0);
+    var floor_rough = 0.9;
+    var floor_ao = 1.0;
+    if floor_cover > 0.003 {
+        // 泥：陡處、小徑兩側的路肩、零星的裸露斑塊。苔：潮濕陰暗處成片。落葉：其餘（凹處堆得多）。
+        let shoulder = (1.0 - smoothstep(1.0, 2.2, trail_d)) * 0.55;
+        let soil_m = clamp(smoothstep(0.10, 0.30, slope + patches.x * 0.05) + shoulder
+            + smoothstep(0.32, 0.6, -patches.x + macro_n.x * 0.3) * 0.8, 0.0, 1.0);
+        let moss_m = smoothstep(0.05, 0.45, patches.x * 0.8 + (aux.x - 0.5) * 0.9 + detail.x * 0.25 - macro_n.x * 0.2);
+        var w = vec4<f32>(0.0);
+        // 小徑上也有成堆沒被踩碎的落葉與露出的泥，不是一條均勻的色帶。
+        w[3] = trail_w * (1.0 - 0.75 * smoothstep(0.05, 0.4, patches.x * 0.7 + detail.x * 0.5));
+        w[1] = (1.0 - w[3]) * soil_m;
+        w[2] = (1.0 - w[3] - w[1]) * moss_m;
+        w[0] = max(1.0 - w[1] - w[2] - w[3], 0.0);
+        let k = (noised(in.world.xy / 4.3 + vec2<f32>(17.0, 3.0)).x * 0.5 + 0.5) * 8.0
+            + noised(in.world.xy / 1.3).x * 0.35;
+        var s: array<GroundSample, 4>;
+        var score = vec4<f32>(-1.0);
+        for (var i = 0; i < 4; i++) {
+            if w[i] > 0.004 {
+                s[i] = ground_sample(i, in.world.xy, wdx, wdy, k);
+                score[i] = w[i] + s[i].arh.z * 0.6 * smoothstep(0.0, 0.12, w[i]) * smoothstep(1.0, 0.88, w[i]);
+            }
+        }
+        let top = max(max(score[0], score[1]), max(score[2], score[3])) - 0.12;
+        var total = 0.0;
+        var col = vec3<f32>(0.0);
+        var nm = vec2<f32>(0.0);
+        var arh = vec3<f32>(0.0);
+        for (var i = 0; i < 4; i++) {
+            let b = max(score[i] - top, 0.0);
+            if b > 0.0 {
+                col += s[i].color * b;
+                nm += s[i].nm * b;
+                arh += s[i].arh * b;
+                total += b;
+            }
+        }
+        col /= total;
+        nm /= total;
+        arh /= total;
+        // 宏觀色彩變化（幾公尺到幾十公尺的斑塊：偏紅褐 ↔ 偏暗褐）與濕度造成的深淺。
+        let warm = clamp(0.5 + macro_n.x * 1.1 + patches.x * 0.5, 0.0, 1.0);
+        col *= mix(vec3<f32>(0.50, 0.57, 0.64), vec3<f32>(0.86, 0.86, 0.84), warm);
+        // 濕落葉在漫射光下是偏粉的灰褐，不是磚紅：往亮度收掉四成彩度（苔不收）。
+        let moss_part = clamp(max(score[2] - top, 0.0) / total, 0.0, 1.0);
+        col = mix(col, vec3<f32>(luminance(col)) * vec3<f32>(1.12, 0.98, 0.86), 0.42 * (1.0 - moss_part));
+        // 每片斑塊的明暗（葉堆新舊不同）。
+        col *= 0.8 + 0.4 * clamp(0.5 + detail.x * 0.9 + fine.x * 0.3, 0.0, 1.0);
+        // 苔：壓暗、往墨綠收（貼圖本身接近草皮的亮綠）。
+        col = mix(col, col * vec3<f32>(0.55, 0.62, 0.7), clamp(max(score[2] - top, 0.0) / total, 0.0, 1.0));
+        let wet = clamp(aux.x * 1.1 - 0.15 + patches.x * 0.35, 0.0, 1.0);
+        col *= mix(1.0, 0.62, wet);
+        floor_rough = arh.y * mix(1.0, 0.6, wet);
+        floor_ao = arh.x;
+        floor_nm = nm * floor_params.controls.x;
+        albedo = mix(albedo, col, floor_cover);
+    }
 
     // 細節法線：高度場 bump（岩石最強），加上細尺度的凹凸。
     let bump = mix(0.22, 0.4, rock_w) + dirt_w * 0.08;
-    let grad = detail.yz * bump + fine.yz * 0.05;
+    let grad = (detail.yz * bump + fine.yz * 0.05) * (1.0 - 0.75 * floor_cover);
     // 樹冠球：球頂朝天、側面朝外，縫隙暗。像素涵蓋範圍接近樹冠大小時淡出成平均值。
     let crown_fade = far_canopy * clamp(CROWN_CELL / (footprint * 2.2) - 0.35, 0.0, 1.0);
     let crown = crown_cells(in.world.xy / CROWN_CELL + patches.yz * 0.02);
@@ -266,8 +359,7 @@ fn shade_terrain(in: VsOut) -> GOut {
     let base_n = normalize(n_geo + vec3<f32>(-mix(grad,crown_grad,far_canopy),0.0));
     let tangent = normalize(vec3<f32>(1.0, 0.0, 0.0) - base_n * base_n.x);
     let bitangent = cross(base_n, tangent);
-    let n = normalize(base_n + (tangent * litter_nm.x + bitangent * litter_nm.y)
-        * litter_cover * floor_params.controls.y * 0.6);
+    let n = normalize(base_n + (tangent * floor_nm.x + bitangent * floor_nm.y) * floor_cover);
     // 細節凹處的遮蔽（便宜的 micro AO）。
     let micro_ao = clamp(0.8 + detail.x * 0.35 + fine.x * 0.15, 0.45, 1.0);
 
@@ -278,8 +370,7 @@ fn shade_terrain(in: VsOut) -> GOut {
     if geo_nl > 0.0 {
         vis = sun_shadow(in.world, n_geo);
     }
-    let rough = mix(mix(mix(0.9, 0.7, rock_w), 0.35, bed_w),
-        clamp(litter_properties.g * floor_params.controls.w, 0.35, 1.0), litter_cover * floor_params.controls.z);
+    let rough = mix(mix(mix(0.9, 0.7, rock_w), 0.35, bed_w), clamp(floor_rough, 0.3, 1.0), floor_cover);
     let spec = min(ggx_spec(n, v, l, rough, 0.04), 4.0) * clamp(dot(n_geo, v) * 4.0, 0.0, 1.0);
     // 遠景樹冠：與幾何樹 / voxel 相同的 wrap 漫射 + 葉片透光，亮度才接得上。
     let nl_canopy = max(nl * 0.8 + 0.2, 0.0) + 0.12;
@@ -288,12 +379,16 @@ fn shade_terrain(in: VsOut) -> GOut {
     let crown_ao = mix(1.0, mix(0.35, 1.15, crown.x), crown_fade);
     let canopy_ao = crown_ao * mix(1.0, 0.6, smoothstep(0.2, 0.9, masks.x)) * (1.0 - 0.5 * far_canopy) * (1.0 - 0.75 * under);
     let ao = clamp(cavity, 0.0, 1.0) * micro_ao * canopy_ao
-        * mix(1.0, litter_properties.r, litter_cover * floor_params.controls.z);
+        * mix(1.0, floor_ao, floor_cover);
     let radiance = albedo / PI * sun_e + sun_e * spec * (mix(0.3, 1.0, rock_w) + bed_w * 1.5) * (1.0 - far_canopy) * (1.0 - smoothstep(250.0, 1200.0, dist));
     var o: GOut;
     o.direct = vec4<f32>(radiance * pre_exposure(), 1.0);
     o.albedo = vec4<f32>(albedo, ao);
     o.normal = vec4<f32>(encode_normal(n), motion_vector(in.world, in.world));
+    if floor_params.controls.y > 0.5 && dist < 30.0 && trail_d > 1.2 {
+        o.direct = vec4<f32>(4.0, 0.0, 4.0, 1.0);
+        o.albedo = vec4<f32>(0.0, 0.0, 0.0, 1.0);
+    }
     return o;
 }
 

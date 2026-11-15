@@ -19,7 +19,21 @@ struct FrameUniforms {
     canopy: vec4<f32>,         // geometry fade start/end, proxy fade start/end (0 disables proxy)
     clouds: vec4<f32>,         // enabled, layer height(m), inverse field scale, reserved
     taa: vec4<f32>,            // xy UV jitter，z 上一幀時間，w TAA enabled
+    trail: vec4<f32>,          // 林間小徑：xy 參考點，zw 方向
 };
+
+// ---- 林間小徑（與 src/trail.rs 相同的解析曲線）----
+const TRAIL_HALF_LENGTH: f32 = 420.0;
+
+// 世界座標 p 到小徑中心線的近似距離（公尺）。trail = (參考點 xy, 方向 xy)。
+fn trail_distance(p: vec2<f32>, trail: vec4<f32>) -> f32 {
+    let q = p - trail.xy;
+    let s = dot(q, trail.zw);
+    let f = 9.0 * sin(s * 0.021 + 0.7) + 4.0 * sin(s * 0.057 + 2.1) + 1.2 * sin(s * 0.17 + 4.0);
+    let df = 0.189 * cos(s * 0.021 + 0.7) + 0.228 * cos(s * 0.057 + 2.1) + 0.204 * cos(s * 0.17 + 4.0);
+    let d = abs(dot(q, vec2<f32>(-trail.w, trail.z)) - f) / sqrt(1.0 + df * df);
+    return d + max(abs(s) - TRAIL_HALF_LENGTH, 0.0);
+}
 
 struct ShadowUniforms {
     view_proj: array<mat4x4<f32>, 4>,

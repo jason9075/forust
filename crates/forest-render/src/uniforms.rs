@@ -36,6 +36,8 @@ pub struct FrameUniforms {
     pub clouds: [f32; 4],
     /// xy = UV jitter, z = previous wind time, w = TAA enabled.
     pub taa: [f32; 4],
+    /// 林間小徑：xy = 參考點，zw = 方向（見 `trail.rs`）。
+    pub trail: [f32; 4],
 }
 
 /// Cascaded shadow map 參數。`@group(0) @binding(1)`。
@@ -116,6 +118,7 @@ mod tests {
             ("canopy", std::mem::offset_of!(FrameUniforms, canopy)),
             ("clouds", std::mem::offset_of!(FrameUniforms, clouds)),
             ("taa", std::mem::offset_of!(FrameUniforms, taa)),
+            ("trail", std::mem::offset_of!(FrameUniforms, trail)),
         ];
         assert_eq!(members.len(), expect.len());
         for ((wn, wo), (rn, ro)) in members.iter().zip(expect) {

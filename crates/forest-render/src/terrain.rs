@@ -219,6 +219,7 @@ pub fn f32_to_f16(x: f32) -> u16 {
 // ---------------------------------------------------------------------------
 
 pub struct TerrainGpu {
+    pub trail: crate::trail::Trail,
     pub size: u32,
     pub meters_per_texel: f32,
     pub extent: f32,
@@ -338,6 +339,7 @@ impl TerrainGpu {
             .iter()
             .fold((f32::MAX, f32::MIN), |(a, b), &h| (a.min(h), b.max(h)));
         Self {
+            trail: crate::trail::Trail::for_terrain(t),
             size: t.size,
             meters_per_texel: t.meters_per_texel,
             extent: t.extent_m(),

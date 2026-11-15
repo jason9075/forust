@@ -1,15 +1,18 @@
-//! Real baked litter textures shared by the terrain, without runtime asset conversion.
+//! 林床材質：四層（落葉、腐植土、苔蘚、小徑）的貼圖陣列，地形著色器以隨機位移取樣
+//! 消除平鋪感並依高度混合。`baked/ground.*` 不存在時用 `floor_gen` 的程序化備援。
+use crate::floor_gen;
 use crate::gpu::Gpu;
 use anyhow::Result;
 use bytemuck::{Pod, Zeroable};
-use forest_asset::{MappedAsset, NO_TEXTURE};
 use std::path::Path;
 use wgpu::util::DeviceExt;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct Params {
-    factor: [f32; 4],
+    /// 每層一次平鋪涵蓋的公尺數（落葉、土、苔、小徑）。
+    tile_m: [f32; 4],
+    /// x = 法線強度，y = 覆蓋率量測模式（`FOREST_COVER_DEBUG=1`），其餘保留。
     controls: [f32; 4],
 }
 pub(crate) struct ForestFloor {
@@ -35,7 +38,7 @@ impl ForestFloor {
                 visibility: wgpu::ShaderStages::FRAGMENT,
                 ty: wgpu::BindingType::Texture {
                     sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                    view_dimension: wgpu::TextureViewDimension::D2,
+                    view_dimension: wgpu::TextureViewDimension::D2Array,
                     multisampled: false,
                 },
                 count: None,
@@ -51,47 +54,136 @@ impl ForestFloor {
             label: Some("forest-floor"),
             entries: &entries,
         });
-        let fallback = Self::fallback(gpu);
-        let group = Self::bind(
-            gpu,
-            &layout,
-            [&fallback[0], &fallback[1], &fallback[2]],
-            Params {
-                factor: [1.0; 4],
-                controls: [0.0, 0.0, 0.0, 0.0],
-            },
-        );
+        let group = Self::procedural(gpu, &layout);
         Self { layout, group }
     }
-    fn fallback(gpu: &Gpu) -> [wgpu::TextureView; 3] {
-        [[90, 65, 40, 255], [128, 128, 255, 255], [255, 230, 0, 255]].map(|bytes| {
+
+    /// 程序化備援：四層各自在執行緒上產生後上傳。
+    fn procedural(gpu: &Gpu, layout: &wgpu::BindGroupLayout) -> wgpu::BindGroup {
+        let layers: Vec<floor_gen::LayerMips> = std::thread::scope(|s| {
+            let jobs: Vec<_> = (0..floor_gen::LAYERS)
+                .map(|l| s.spawn(move || floor_gen::generate(l)))
+                .collect();
+            jobs.into_iter()
+                .map(|j| j.join().expect("floor_gen"))
+                .collect()
+        });
+        let mips = layers[0].base.len() as u32;
+        let make = |label, format, pick: fn(&floor_gen::LayerMips) -> &Vec<Vec<u8>>| {
             let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
-                label: Some("floor-fallback"),
+                label: Some(label),
                 size: wgpu::Extent3d {
-                    width: 1,
-                    height: 1,
-                    depth_or_array_layers: 1,
+                    width: floor_gen::SIZE as u32,
+                    height: floor_gen::SIZE as u32,
+                    depth_or_array_layers: floor_gen::LAYERS as u32,
                 },
-                mip_level_count: 1,
+                mip_level_count: mips,
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::Rgba8Unorm,
+                format,
                 usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
                 view_formats: &[],
             });
-            gpu.queue.write_texture(
-                texture.as_image_copy(),
-                &bytes,
-                wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(4),
-                    rows_per_image: Some(1),
-                },
-                texture.size(),
-            );
-            texture.create_view(&Default::default())
-        })
+            for (layer, data) in layers.iter().enumerate() {
+                for (level, bytes) in pick(data).iter().enumerate() {
+                    let size = (floor_gen::SIZE >> level) as u32;
+                    write_level(
+                        gpu,
+                        &texture,
+                        layer as u32,
+                        level as u32,
+                        bytes,
+                        size,
+                        1,
+                        size,
+                    );
+                }
+            }
+            array_view(&texture)
+        };
+        let base = make("floor-base", wgpu::TextureFormat::Rgba8UnormSrgb, |l| {
+            &l.base
+        });
+        let normal = make("floor-normal", wgpu::TextureFormat::Rgba8Unorm, |l| {
+            &l.normal
+        });
+        let arhm = make("floor-arhm", wgpu::TextureFormat::Rgba8Unorm, |l| &l.arhm);
+        Self::bind(
+            gpu,
+            layout,
+            [&base, &normal, &arhm],
+            Params {
+                tile_m: [floor_gen::TILE_M; 4],
+                controls: [1.0, cover_debug(), 0.0, 0.0],
+            },
+        )
     }
+
+    /// A 軌烘焙的 `ground.fground`：三個四層 BC 貼圖陣列，直接從 mmap 串流上傳。
+    fn baked(gpu: &Gpu, layout: &wgpu::BindGroupLayout, path: &Path) -> Result<wgpu::BindGroup> {
+        use forest_asset::ground::{GROUND_CHANNELS, GROUND_LAYERS, MappedGround};
+        let err = |e: forest_asset::AssetError| anyhow::anyhow!("{}: {e}", path.display());
+        let map = MappedGround::open(path).map_err(err)?;
+        let view = map.view().map_err(err)?;
+        let h = *view.header();
+        let formats = [
+            wgpu::TextureFormat::Bc7RgbaUnormSrgb,
+            wgpu::TextureFormat::Bc5RgUnorm,
+            wgpu::TextureFormat::Bc7RgbaUnorm,
+        ];
+        let mut views = Vec::new();
+        for channel in 0..GROUND_CHANNELS {
+            let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("floor-baked"),
+                size: wgpu::Extent3d {
+                    width: h.resolution,
+                    height: h.resolution,
+                    depth_or_array_layers: GROUND_LAYERS,
+                },
+                mip_level_count: h.mip_count,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: formats[channel as usize],
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+            });
+            for layer in 0..GROUND_LAYERS {
+                for level in 0..h.mip_count {
+                    let mip = view.mip(layer, channel, level).map_err(err)?;
+                    let blocks = mip.width.div_ceil(4);
+                    write_level(
+                        gpu,
+                        &texture,
+                        layer,
+                        level,
+                        mip.bytes,
+                        blocks * 4,
+                        16 / 4,
+                        blocks,
+                    );
+                }
+            }
+            views.push(array_view(&texture));
+        }
+        gpu.queue.submit([]);
+        Ok(Self::bind(
+            gpu,
+            layout,
+            [&views[0], &views[1], &views[2]],
+            Params {
+                // 烘焙貼圖的葉片在 2 m 平鋪下只有 ~4 cm（像木屑）：落葉 / 苔 / 小徑縮成
+                // 1–1.2 m 一鋪，葉片才是闊葉落葉的 8–10 cm。泥土維持原尺度。
+                tile_m: [
+                    h.tile_size_m * 0.5,
+                    h.tile_size_m,
+                    h.tile_size_m * 0.5,
+                    h.tile_size_m * 0.6,
+                ],
+                controls: [1.0, cover_debug(), 0.0, 0.0],
+            },
+        ))
+    }
+
     fn bind(
         gpu: &Gpu,
         layout: &wgpu::BindGroupLayout,
@@ -112,7 +204,7 @@ impl ForestFloor {
             mag_filter: wgpu::FilterMode::Linear,
             min_filter: wgpu::FilterMode::Linear,
             mipmap_filter: wgpu::MipmapFilterMode::Linear,
-            anisotropy_clamp: 8,
+            anisotropy_clamp: 4,
             ..Default::default()
         });
         gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -142,56 +234,74 @@ impl ForestFloor {
             ],
         })
     }
+
+    /// 有 `baked/ground.fground` 且支援 BC 就換成烘焙材質；否則維持程序化備援。
     pub fn load(&mut self, gpu: &Gpu, baked: &Path) -> Result<()> {
-        let path = baked.join("dead_leaves_01.fasset");
+        let path = baked.join("ground.fground");
         if !path.exists()
             || !gpu
                 .features
                 .contains(wgpu::Features::TEXTURE_COMPRESSION_BC)
         {
+            eprintln!("forest floor: procedural fallback");
             return Ok(());
         }
-        let map = MappedAsset::open(&path).map_err(|e| anyhow::anyhow!("{e}"))?;
-        let a = map.view().map_err(|e| anyhow::anyhow!("{e}"))?;
-        let materials = a.materials().map_err(|e| anyhow::anyhow!("{e}"))?;
-        let Some(m) = materials
-            .iter()
-            .find(|m| m.base_color_texture != NO_TEXTURE)
-        else {
-            return Ok(());
-        };
-        let textures = crate::textures::upload(gpu, &path)?;
-        let views: Vec<_> = textures
-            .iter()
-            .map(|t| t.create_view(&Default::default()))
-            .collect();
-        let fallback = Self::fallback(gpu);
-        let view = |id: u32, i: usize| {
-            if id == NO_TEXTURE {
-                &fallback[i]
-            } else {
-                &views[id as usize]
+        match Self::baked(gpu, &self.layout, &path) {
+            Ok(group) => {
+                self.group = group;
+                eprintln!("forest floor: {}", path.display());
             }
-        };
-        self.group = Self::bind(
-            gpu,
-            &self.layout,
-            [
-                view(m.base_color_texture, 0),
-                view(m.normal_texture, 1),
-                view(m.orm_texture, 2),
-            ],
-            Params {
-                factor: m.base_color_factor,
-                controls: [
-                    1.0,
-                    f32::from(m.normal_texture != NO_TEXTURE),
-                    f32::from(m.orm_texture != NO_TEXTURE),
-                    m.roughness_factor,
-                ],
-            },
-        );
-        eprintln!("forest floor: {}", path.display());
+            Err(e) => eprintln!("forest floor: procedural fallback ({e})"),
+        }
         Ok(())
     }
+}
+
+/// 覆蓋率量測：30 m 內、小徑以外的地面塗成洋紅，比較有 / 無植被的洋紅像素數。
+fn cover_debug() -> f32 {
+    f32::from(std::env::var_os("FOREST_COVER_DEBUG").is_some())
+}
+
+fn array_view(texture: &wgpu::Texture) -> wgpu::TextureView {
+    texture.create_view(&wgpu::TextureViewDescriptor {
+        dimension: Some(wgpu::TextureViewDimension::D2Array),
+        ..Default::default()
+    })
+}
+
+/// 上傳一層一級：`extent` 為實體邊長（BC 為 4 的倍數），每列 `rows` 個區塊列、每單位 `unit_bytes × 4` bytes。
+#[allow(clippy::too_many_arguments)]
+fn write_level(
+    gpu: &Gpu,
+    texture: &wgpu::Texture,
+    layer: u32,
+    level: u32,
+    bytes: &[u8],
+    extent: u32,
+    unit_bytes: u32,
+    rows: u32,
+) {
+    gpu.queue.write_texture(
+        wgpu::TexelCopyTextureInfo {
+            texture,
+            mip_level: level,
+            origin: wgpu::Origin3d {
+                x: 0,
+                y: 0,
+                z: layer,
+            },
+            aspect: wgpu::TextureAspect::All,
+        },
+        bytes,
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(rows * unit_bytes * 4),
+            rows_per_image: Some(rows),
+        },
+        wgpu::Extent3d {
+            width: extent,
+            height: extent,
+            depth_or_array_layers: 1,
+        },
+    );
 }

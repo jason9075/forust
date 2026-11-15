@@ -32,14 +32,18 @@ impl CameraPreset {
     pub fn camera(self, t: &forest_terrain::Terrain) -> Camera {
         let e = t.extent_m();
         let h = |p: Vec2| t.height_at(p.x, p.y);
-        let ground = ground_spot(t);
         let mut cam = Camera::default();
         match self {
             Self::Ground => {
-                let yaw = open_direction(t, ground, 150.0);
-                cam.position = ground.extend(h(ground) + 1.7);
-                cam.yaw = yaw;
-                cam.pitch = (-3.0f32).to_radians();
+                // 站在小徑上、沿小徑往林內看（構圖對齊 in_forest.JPG）。
+                let trail = crate::trail::Trail::for_terrain(t);
+                let p = trail.point(0.0);
+                let ahead = trail.point(16.0);
+                cam.position = p.extend(h(p) + 1.6);
+                cam.look_at(ahead.extend(h(ahead) + 1.0));
+                cam.pitch = cam
+                    .pitch
+                    .clamp((-12.0f32).to_radians(), (4.0f32).to_radians());
             }
             Self::Mid => {
                 // 隨地形尺度退到山腰，朝林冠密集區保留山勢與地平線。
@@ -81,7 +85,7 @@ impl CameraPreset {
 }
 
 /// 地形中央區域中，周圍樹密度最高且坡度平緩的點。
-fn ground_spot(t: &forest_terrain::Terrain) -> Vec2 {
+pub(crate) fn ground_spot(t: &forest_terrain::Terrain) -> Vec2 {
     let e = t.extent_m();
     let step = e / 48.0;
     let mut best = (f32::MIN, Vec2::splat(e * 0.5));
@@ -113,26 +117,6 @@ fn ground_spot(t: &forest_terrain::Terrain) -> Vec2 {
             if score > best.0 {
                 best = (score, p);
             }
-        }
-    }
-    best.1
-}
-
-/// 從 p 出發、`dist` 公尺外高度變化最小的方向（避免正對山壁）。
-fn open_direction(t: &forest_terrain::Terrain, p: Vec2, dist: f32) -> f32 {
-    let h0 = t.height_at(p.x, p.y);
-    let mut best = (f32::MAX, 0.0);
-    for k in 0..16 {
-        let yaw = k as f32 / 16.0 * std::f32::consts::TAU;
-        let q = p + Vec2::from_angle(yaw).rotate(Vec2::X) * dist;
-        let mut cost = (t.height_at(q.x, q.y) - h0).abs();
-        // 盡量看向地形內部而不是邊界外。
-        let e = t.extent_m();
-        if q.x < 0.0 || q.y < 0.0 || q.x > e || q.y > e {
-            cost += 1000.0;
-        }
-        if cost < best.0 {
-            best = (cost, yaw);
         }
     }
     best.1

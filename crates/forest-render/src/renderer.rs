@@ -332,6 +332,7 @@ impl Renderer {
                 self.prev_time,
                 f32::from(self.settings.taa),
             ],
+            trail: self.terrain_gpu.trail.gpu(),
         }
     }
 

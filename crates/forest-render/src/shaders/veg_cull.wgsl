@@ -162,7 +162,8 @@ fn classify(@builtin(global_invocation_id) id: vec3<u32>) {
     var lod = 0u;
     for (var l = 1u; l < a.lod_count; l++) {
         let px = lod_error(a, l) * inst.scale * view.camera.w / dist;
-        if px <= view.lod.x {
+        // 林下 / 地被的葉片細碎、成片重疊：誤差預算放寬一倍，省下的三角形拿去換密度。
+        if px <= view.lod.x * select(2.0, 1.0, a.layer == LAYER_TREE) {
             lod = l;
         }
     }

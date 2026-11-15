@@ -26,17 +26,19 @@ pub fn layer_config(layer: Layer) -> LayerConfig {
             target_density: 0.019,
             sink: 0.15,
         },
+        // 林下（蕨、姑婆芋、小棕櫚）：manifest 密度是成片區內的株 / m²，這裡只是上限。
         Layer::Understory => LayerConfig {
-            cells: 32,
-            capacity: 1024,
-            target_density: 0.8,
+            cells: 56,
+            capacity: 3136,
+            target_density: 3.0,
             sink: 0.03,
         },
+        // 貼地的低蕨 / 匍匐草本：單株寬 0.2–0.4 m，要 6–8 株 / m² 才連成毯。
         Layer::Groundcover => LayerConfig {
-            cells: 44,
-            capacity: 1936,
-            target_density: 1.8,
-            sink: 0.02,
+            cells: 88,
+            capacity: 7744,
+            target_density: 7.5,
+            sink: 0.01,
         },
     }
 }
@@ -71,91 +73,52 @@ fn rule(a: &VegAsset) -> SpeciesGpu {
         ("hero", _) => {
             s.clump_scale = 70.0;
         }
-        ("medium_tree", id) => {
-            s.clump_scale = 70.0;
-            s.scale_min = 0.75;
-            s.scale_max = 1.1;
-            s.slope_max = 1.3;
-            if id.ends_with("02") {
-                // 大樹：谷地、濕潤處。
-                s.moist_lo = 0.25;
-                s.alt_hi = 0.65;
-            } else if id.ends_with("05") {
-                // 矮樹：高處、較乾。
-                s.moist_hi = 0.65;
-                s.alt_lo = 0.35;
-            }
-        }
-        ("seedling", _) => {
-            s.shade = -0.4;
-            s.clump_scale = 10.0;
-            s.scale_min = 0.8;
-            s.scale_max = 1.5;
-        }
-        ("sapling", _) => {
-            s.shade = -0.2;
-            s.clump_scale = 14.0;
-            s.scale_min = 0.9;
-            s.scale_max = 1.7;
+        ("medium_tree", _) => {
+            // 小型棕櫚（原生 1.4–2.5 m）：潮濕林緣 2–5 株的小群。
+            s.clump_scale = 6.0;
+            s.moist_lo = 0.35;
+            s.scale_min = 0.85;
+            s.scale_max = 1.15;
         }
         ("fern", id) if id.starts_with("beech") => {
-            s.moist_lo = 0.3;
-            s.shade = 0.8;
-            s.clump_scale = 9.0;
-            s.scale_min = 1.6;
-            s.scale_max = 2.6;
-        }
-        ("fern", _) => {
-            s.moist_lo = 0.45;
+            // 低蕨毯（原生高 0.2 m）。
+            s.weight *= 1.5;
             s.shade = 0.6;
-            s.clump_scale = 12.0;
-            s.scale_min = 0.9;
-            s.scale_max = 1.5;
-        }
-        ("grass", id) if id.contains("tall") => {
-            s.shade = -0.6;
-            s.moist_lo = 0.25;
-            s.clump_scale = 9.0;
-            s.scale_min = 0.9;
-            s.scale_max = 1.5;
-        }
-        ("grass", _) => {
-            s.shade = -0.9;
-            s.moist_hi = 0.9;
-            s.clump_scale = 7.0;
-            s.scale_min = 0.8;
-            s.scale_max = 1.3;
-        }
-        ("leaf_litter", _) => {
-            // 林床落葉堆：林下的主要地被。
-            s.weight *= 5.0;
-            s.shade = 1.0;
-            s.clump_scale = 6.0;
-            s.scale_min = 0.8;
-            s.scale_max = 1.4;
-        }
-        ("groundcover", _) => {
-            s.shade = 0.6;
-            s.moist_lo = 0.3;
-            s.moist_hi = 1.0;
             s.clump_scale = 5.0;
-            s.scale_min = 1.0;
-            s.scale_max = 1.8;
-        }
-        ("dead_wood", _) | ("stump", _) => {
-            s.shade = 0.9;
-            s.clump_scale = 30.0;
-            s.slope_max = 0.45;
             s.scale_min = 0.8;
             s.scale_max = 1.25;
         }
-        ("shrub", _) => {
-            s.weight *= 2.5;
-            s.shade = 0.3;
-            s.moist_lo = 0.15;
-            s.clump_scale = 18.0;
-            s.scale_min = 1.0;
-            s.scale_max = 1.8;
+        ("fern", id) => {
+            // 林下的主角：成片蓋滿林床，各變體的片區交錯。實測冠幅約 1 m，
+            // manifest 的片區密度要乘 6（層上限 3 株 / m²）才量到「30 m 內覆蓋 ≥ 70%」。
+            s.weight *= 6.0;
+            s.shade = 0.6;
+            s.clump_scale = if id.ends_with("05") { 11.0 } else { 8.0 };
+            s.scale_min = 0.85;
+            s.scale_max = 1.15;
+        }
+        ("groundcover", id) if id.starts_with("taro") => {
+            // 姑婆芋：只在濕凹處 3–8 株成群。
+            s.shade = 0.6;
+            s.moist_lo = 0.6;
+            s.clump_scale = 6.0;
+            s.scale_min = 0.85;
+            s.scale_max = 1.15;
+        }
+        ("groundcover", _) => {
+            // 匍匐闊葉毯。
+            s.weight *= 1.5;
+            s.shade = 0.5;
+            s.clump_scale = 4.0;
+            s.scale_min = 0.8;
+            s.scale_max = 1.25;
+        }
+        ("dead_wood", _) | ("stump", _) => {
+            s.shade = 0.9;
+            s.clump_scale = 20.0;
+            s.slope_max = 0.6;
+            s.scale_min = 0.85;
+            s.scale_max = 1.15;
         }
         _ => {}
     }

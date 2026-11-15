@@ -139,6 +139,7 @@ pub struct ScatterParamsGpu {
     pub height_max: f32,
     pub seed: u32,
     pub request_count: u32,
+    pub trail: [f32; 4],
 }
 
 #[repr(C)]
@@ -274,6 +275,7 @@ mod tests {
                 offset_of!(ScatterParamsGpu, tile_size),
                 offset_of!(ScatterParamsGpu, height_max),
                 offset_of!(ScatterParamsGpu, request_count),
+                offset_of!(ScatterParamsGpu, trail),
             ],
         );
         check::<TileRequestGpu>(

@@ -6,6 +6,7 @@ pub mod atmosphere;
 pub mod camera;
 mod clouds;
 pub mod exposure;
+mod floor_gen;
 mod forest_floor;
 mod forest_proxy;
 pub mod frame;
@@ -20,6 +21,7 @@ pub mod terrain;
 mod textures;
 pub mod timing;
 pub mod tonemap;
+mod trail;
 pub mod uniforms;
 pub mod vegetation;
 

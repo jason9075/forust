@@ -209,6 +209,21 @@ fn ggx(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, rough: f32) -> f32 {
     return min(a2 / (PI * d * d) * vis * f, 8.0);
 }
 
+fn vnoise3(p: vec3<f32>) -> f32 {
+    let i = floor(p);
+    let f = p - i;
+    let u = f * f * (3.0 - 2.0 * f);
+    let b = bitcast<vec3<u32>>(vec3<i32>(i));
+    var c: array<f32, 8>;
+    for (var k = 0u; k < 8u; k++) {
+        let o = vec3<u32>(k & 1u, (k >> 1u) & 1u, k >> 2u);
+        let q = b + o;
+        c[k] = hash_f(q.x ^ hash_u32(q.y ^ hash_u32(q.z)));
+    }
+    return mix(mix(mix(c[0], c[1], u.x), mix(c[2], c[3], u.x), u.y),
+        mix(mix(c[4], c[5], u.x), mix(c[6], c[7], u.x), u.y), u.z);
+}
+
 struct GOut {
     @location(0) direct: vec4<f32>,
     @location(1) albedo: vec4<f32>,
@@ -250,6 +265,22 @@ fn shade(in: VsOut, front: bool, masked: bool) -> GOut {
         albedo = mix(base.rgb, CANOPY_ALBEDO * detail, 0.75);
     }
     albedo *= select(vec3<f32>(1.0), tint, leaf || in.layer != LAYER_TREE);
+    let trunk = !leaf && in.layer == LAYER_TREE;
+    var moss = 0.0;
+    if trunk {
+        // 樹皮的苔與地衣：樹幹下段、朝上的面與潮濕側（背風面）成片偏綠，其餘散布灰綠的地衣斑。
+        let ng = normalize(in.normal);
+        let patchy = vnoise3(in.world * vec3<f32>(2.3, 2.3, 0.9)) * 0.65 + vnoise3(in.world * vec3<f32>(9.0, 9.0, 4.0)) * 0.35;
+        let low = 1.0 - smoothstep(0.0, 0.3, in.crown.x);
+        let side = dot(ng.xy, vec2<f32>(-0.6, 0.8)) * 0.5 + 0.5;
+        moss = smoothstep(0.52, 0.78, patchy * 0.75 + low * 0.3 + side * 0.22 + max(ng.z, 0.0) * 0.45);
+        let fine = vnoise3(in.world * 40.0);
+        // 樹皮本身提亮成濕潤的灰褐（原貼圖近黑），再疊上苔與地衣。
+        albedo = max(albedo * 1.5, vec3<f32>(0.035, 0.03, 0.026) * (0.7 + 0.6 * fine));
+        let lichen = smoothstep(0.60, 0.70, vnoise3(in.world * vec3<f32>(7.0, 7.0, 3.5) + 31.7)) * (1.0 - moss);
+        albedo = mix(albedo, vec3<f32>(0.20, 0.23, 0.17) * (0.8 + 0.4 * fine), lichen * 0.55);
+        albedo = mix(albedo, vec3<f32>(0.040, 0.075, 0.016) * (0.6 + 0.8 * fine), moss * 0.9);
+    }
 
     var n_geo = normalize(in.normal);
     if !front {
@@ -277,12 +308,13 @@ fn shade(in: VsOut, front: bool, masked: bool) -> GOut {
         let ns = normalize(in.sphere);
         n = normalize(mix(n, ns, 0.6));
     }
-    if in.layer == LAYER_TREE {
+    if trunk {
+        // 樹幹：林下的天空光被樹冠遮住一半，但不死黑（照片裡的樹幹是亮的灰褐）。
+        crown_ao = mix(0.5, 0.85, smoothstep(0.0, 0.7, in.crown.x));
+        rough = mix(rough, 0.95, moss);
+    } else if in.layer == LAYER_TREE {
         crown_ao = mix(0.22, 1.0, smoothstep(0.05, 1.05, 0.55 * in.crown.x + 0.75 * in.crown.y));
         crown_ao *= mix(0.45, 1.0, smoothstep(0.25, 0.9, in.crown.x));
-        if !leaf {
-            crown_ao *= mix(0.55, 1.0, smoothstep(0.0, 0.6, in.crown.x));
-        }
     } else {
         crown_ao = mix(0.55, 1.0, in.crown.x);
     }
