@@ -40,3 +40,5 @@
 - 01:29 p2 T13 進行中（10 分鐘）。Claude 5h 剩 6%（02:40 重置），首腦只做檢查。未派新工作。
 - 02:03 p2 T13 進行中（44 分鐘），已 commit 第 1 項近葉 shader（5f8be2b）。codex-jason 5h 剩 9%、週 23%，接近 5% 停止線（05:20 重置）。Claude 5h 剩 5%（02:40 重置）。未派新工作。
 - 02:29 p2 因 codex-jason 5h 剩 4% 停工（05:20 重置）：T13 第 1、2 項完成並 commit（5f8be2b、883656b：近葉 shader、五條連續幀動態檢查、修近距離用到粗葉片 LOD；Codex 回報 ground 11.48／mid 11.66／aerial 8.93 ms、110 tests），首腦尚未看圖驗收。第 3 項林內真實感改派 Fable p4（T13-C；Claude 5h 02:40 重置、週 31%）。
+- 03:03 首腦看過 out/t13/approach-strip.jpg：相機貼近蕨與樹葉到最後一幀仍畫得出、葉脈清楚，T13 第 1、2 項驗收通過（貼近序列畫面偏暗，待查曝光）。p4 Fable T13-C 進行中，已 commit 02ae68b（落葉林床）、361b7ee（板根、苔、藤、附生蕨、苔石倒木），正在跑動態回歸。Claude 週額度 31%→22%，Fable 這項做完後若低於 12% 就不再派 Fable。codex-jason 3%（05:20 重置）。
+- 03:29 p4 Fable 交付 T13-C（02ae68b、361b7ee、8796302）：首腦看過 out/t13c/ground-vs-photo.jpg，林床落葉、苔石、倒木、樹幹苔與林下霧成立，驗收通過；與照片的差距是林下太疏、像公園。Fable 回報 ground 12.04／mid 12.00／aerial 9.10 ms、111 tests、動態檢查 0 失敗。留給使用者決定：幹軸 metadata（動到 forest-asset 契約）、froxel 體積霧。派 T14-A 給 p3 codex-alice（山蘇、木質藤本、根盤，小任務）。Claude 週 21%，暫不再派 Fable；renderer 下一項（雲形狀、林下加密、植物帶 ground 辨識度）等 codex-jason 05:20 重置後派。
