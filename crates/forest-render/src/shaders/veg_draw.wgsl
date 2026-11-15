@@ -125,7 +125,7 @@ fn pose(vid: u32, iid: u32, draw:u32) -> Posed {
     var p_prev = wind_pose(p, n, hrel, h, a.layer, inst, pos, wr, frame.taa.z);
 
     if a.terrain_kind > 1.5 { p_now = p; p_prev = p; }
-    if a.layer == LAYER_TREE && (mat.flags & MAT_LEAF) == 0u && p.z < BUTTRESS_HEIGHT {
+    if a.layer == LAYER_TREE && (mat.flags & MAT_LEAF) == 0u && p.z < BUTTRESS_HEIGHT && (inst.tint & (1u << 27u)) == 0u {
         let flare = buttress(p, inst.rank);
         p_now = vec3<f32>(p_now.xy * flare, p_now.z);
         p_prev = vec3<f32>(p_prev.xy * flare, p_prev.z);
@@ -424,7 +424,7 @@ fn shade(in: VsOut, front: bool, masked: bool) -> GOut {
         // 以樹幹法線的方位角當圓柱座標，畫在樹皮上（沒有新的幾何）。
         // 攀藤是中低海拔闊葉林的東西：往針葉林帶消失。葉與莖的尺寸用公尺（由法線的曲率估樹幹半徑）。
         let vine_zone = 1.0 - smoothstep(2300.0, 2700.0, elev);
-        if fract(seed * 3.77) < mix(0.35, 0.6, belt) * vine_zone && hm > 0.0 && hm < vine_top {
+        if (in.tint & (1u << 28u)) == 0u && fract(seed * 3.77) < mix(0.35, 0.6, belt) * vine_zone && hm > 0.0 && hm < vine_top {
             let top = vine_top;
             let theta = atan2(ng.y, ng.x);
             var vine = 0.0;

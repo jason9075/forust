@@ -1198,3 +1198,23 @@ RTX 3080 Ti／Vulkan、2560×1440、120 幀（24 warm-up）、預設設定。bef
 | aerial | 9.040 | 9.000 |
 
 第1項clippy renderer/app all-targets -D warnings通過；完整workspace與五路徑在第4項後統一驗收。沒有改資產或材質資料佈局。
+
+### 2. T14-A 附著資產擺放（已提交）
+
+SpeciesGpu.floor_detail新增runtime類別4山蘇／5藤／6根盤（同原大小），這些類別強制普通散佈權重0，不修改manifest或forest-asset。GPU `host_attachments` 同時供喬木宿主flag與林下同格重算使用，每宿主每類只擇一變體；主幀CPU沒有逐棵物件。
+
+- 山蘇：用新bird_nest_fern三變體取代一般fern冒充附生；闊葉宿主最低9m、含帶別／moisture條件，低地30%／霧林最高72%宿主配額，再由實際適性接受。基座埋皮4.5cm、離樹根0.9–2.6m，+Z傾約11°、native0.85–1.0倍。另一稀疏配額放濕苔石頂，基座埋4.5cm；不把山蘇當地面蕨到處撒。
+- 根盤：同樹心／yaw，埋3.5cm、貼局部法線；坡度≤約12°，根幅八個外緣樣本偏離擬合地面平面≤9cm才放，完整根幅離步道至少1.1m。陡坡／切坡拒放，不把剛性根盤橫插成懸空板。三變體有實際提交；宿主bit27關閉原shader板根外推。
+- 藤：以樹高保守估幹半徑，只取估計0.18–0.30m宿主，依半徑調整全株0.85–1.1倍；根部接地、懸垂+X沿trail distance梯度朝離路方向。宿主bit28關閉原畫在樹皮的藤。**缺幹軸metadata，現只啟用2.72m短藤**，5.12／7.72m仍載入但不擺放，避免把長藤懸空於傾幹旁；不擅改契約。估幹徑不是精準的資產幹軸，近看仍有貼合限制。
+
+上述host bits僅重用runtime instance.tint的喬木高位；Rust／WGSL struct大小未改。林下容量3392≥3136一般候選＋36×3宿主配額；地被8768≥7744＋每8個cell至多1個岩石附生配額，所有寫入仍檢查界限。新增容量上限回歸測試，避免附著物搶滿普通植物slot。預設ground的山蘇三變體、短藤、根盤均有GPU triangle submissions，mid／aerial因投影淡出為0屬正常。圖為step2-*。
+
+| 視角 | 第1項 ms | 第2項 ms |
+|---|---:|---:|
+| ground | 13.683 | 13.309 |
+| ground-300 | 11.007 | 11.063 |
+| ground-2900 | 11.786 | 11.794 |
+| mid | 12.071 | 12.146 |
+| aerial | 9.000 | 9.051 |
+
+全1440p預設，採樣方式同第1項；本步未改資產／重烘。renderer/app clippy all-targets -D warnings通過。

@@ -375,7 +375,10 @@ impl VegetationFeature {
                 } else {
                     INVALID
                 },
-                terrain_kind: if matches!(a.kind.as_str(), "rock" | "dead_wood" | "stump") {
+                terrain_kind: if matches!(
+                    a.kind.as_str(),
+                    "rock" | "dead_wood" | "stump" | "root" | "liana"
+                ) {
                     2.0
                 } else if a.layer != Layer::Tree && a.height() < 1.8 {
                     1.0

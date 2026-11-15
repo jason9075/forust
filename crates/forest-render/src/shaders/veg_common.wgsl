@@ -26,7 +26,7 @@ struct VegInstance {
     scale: f32,
     yaw: f32,
     asset: u32,   // INVALID = 空 slot
-    tint: u32,    // rgb8 色調（128 = 1.0）；高 8 位 = floor-detail category
+    tint: u32,    // rgb8 色調（128 = 1.0）；高8位：地被category；喬木bit27/28為根盤／藤宿主
     rank: f32,    // 0..1 隨機，距離淡出稀疏化用
     terrain_normal: u32, // octahedral snorm16x2
 };

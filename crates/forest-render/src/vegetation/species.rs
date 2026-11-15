@@ -43,14 +43,14 @@ pub fn layer_config(layer: Layer) -> LayerConfig {
         // 林下（蕨、姑婆芋、小棕櫚）：manifest 密度是成片區內的株 / m²，這裡只是上限。
         Layer::Understory => LayerConfig {
             cells: 56,
-            capacity: 3136,
+            capacity: 3392,
             target_density: 3.0,
             sink: 0.03,
         },
         // 貼地的低蕨 / 匍匐草本：單株寬 0.2–0.4 m，要 6–8 株 / m² 才連成毯。
         Layer::Groundcover => LayerConfig {
             cells: 88,
-            capacity: 7744,
+            capacity: 8768,
             target_density: 7.5,
             sink: 0.01,
         },
@@ -78,6 +78,9 @@ fn rule(a: &VegAsset) -> SpeciesGpu {
         floor_detail: match a.kind.as_str() {
             "dead_wood" | "stump" => 1,
             "rock" => 2,
+            "epiphyte" => 4,
+            "liana" => 5,
+            "root" => 6,
             // Rosette ferns double as epiphytes on broadleaf trunks (veg_scatter.wgsl).
             "fern" if a.layer == Layer::Understory && a.id.starts_with("fern_") => 3,
             _ => 0,
@@ -101,6 +104,10 @@ fn rule(a: &VegAsset) -> SpeciesGpu {
             1.0
         },
     };
+    // Attachments use dedicated host quotas, never ordinary ground density.
+    if s.floor_detail >= 4 {
+        s.weight = 0.0;
+    }
     if let Some([lo, hi]) = a.elevation {
         (s.elev_lo, s.elev_hi) = (lo, hi);
     }
@@ -295,6 +302,16 @@ mod tests {
         let body = &src[start..start + src[start..].find("\n}").unwrap()];
         assert!(!body.contains("camera.xy"), "{body}");
         assert!(body.trim_end().ends_with("return far;"), "{body}");
+    }
+
+    #[test]
+    fn attachment_capacity_covers_host_quotas() {
+        let t = layer_config(Layer::Tree);
+        let u = layer_config(Layer::Understory);
+        let g = layer_config(Layer::Groundcover);
+        assert!(u.capacity >= u.cells * u.cells + 3 * t.cells * t.cells);
+        // The shader permits a rock epiphyte only for every eighth ground cell.
+        assert!(g.capacity >= g.cells * g.cells + (g.cells * g.cells).div_ceil(8));
     }
 
     #[test]

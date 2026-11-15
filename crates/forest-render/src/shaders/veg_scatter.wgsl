@@ -252,6 +252,80 @@ fn eval_site(layer: u32, tx: u32, ty: u32, origin: vec2<f32>, c: u32) -> Site {
     return site;
 }
 
+// Runtime-only attachment categories. Authored density remains zero.
+const HOST_ROOT: u32 = 1u << 27u;
+const HOST_LIANA: u32 = 1u << 28u;
+struct Attachments { root: u32, liana: u32, fern: u32 };
+
+fn attachment_species(kind: u32, site: Site, seed: u32) -> u32 {
+    let info = params.layers[LAYER_UNDERSTORY];
+    let moisture = textureSampleLevel(aux_tex, lin, site.uv, 0.0).x;
+    var count = 0u;
+    for (var i = 0u; i < info.species_count; i++) {
+        let sp = species[info.first_species+i];
+        // Without a host axis only the short climbing liana is dependable.
+        if sp.floor_detail == kind && (kind != 5u || sp.height < 3.0)
+            && moisture >= sp.moist_lo && moisture <= sp.moist_hi
+            && hash_f(seed ^ 0x19u) < band(site.elev,sp.elev_lo,sp.elev_hi,sp.elev_fade) { count++; }
+    }
+    if count == 0u { return INVALID; }
+    var want = min(u32(hash_f(seed)*f32(count)),count-1u);
+    for (var i = 0u; i < info.species_count; i++) {
+        let sp = species[info.first_species+i];
+        if sp.floor_detail == kind && (kind != 5u || sp.height < 3.0)
+            && moisture >= sp.moist_lo && moisture <= sp.moist_hi
+            && hash_f(seed ^ 0x19u) < band(site.elev,sp.elev_lo,sp.elev_hi,sp.elev_fade) {
+            if want == 0u { return info.first_species+i; }
+            want--;
+        }
+    }
+    return INVALID;
+}
+
+fn host_attachments(site: Site) -> Attachments {
+    var a = Attachments(INVALID,INVALID,INVALID);
+    let tree = species[site.species];
+    let h = tree.height*site.scale;
+    if tree.leaf_tint < 0.99 || h < 9.0 { return a; }
+    let seed = hash_u32(site.h3 ^ 0xe919u);
+    let belt = band(site.elev,1500.0,2400.0,300.0);
+    if hash_f(seed ^ 0x77u) < mix(0.30,0.72,belt) {
+        a.fern = attachment_species(4u,site,seed);
+    }
+    let radius = clamp(h*0.011,0.08,0.40);
+    if radius >= 0.18 && radius <= 0.30 && hash_f(seed ^ 0x81u) < mix(0.30,0.14,belt) {
+        a.liana = attachment_species(5u,site,hash_u32(seed ^ 0x33u));
+    }
+    if radius < 0.14 || site.ground_normal.z < 0.978 || hash_f(seed ^ 0x91u) > 0.55 { return a; }
+    let root = attachment_species(6u,site,hash_u32(seed ^ 0x41u));
+    if root == INVALID { return a; }
+    let r = species[root].height*2.6; // conservative authored root radius
+    if trail_distance(site.p,params.trail,trail_distance_tex,lin) < r+1.1 { return a; }
+    // Reject cut banks / curved ground: the rigid plate must fit its local plane.
+    let slope = -site.ground_normal.xy/site.ground_normal.z;
+    for (var i=0u; i<8u; i++) {
+        let angle=f32(i)*0.785398163;
+        let offset=vec2<f32>(cos(angle),sin(angle))*r;
+        let actual=textureSampleLevel(height_tex,lin,tex_uv(site.p+offset),0.0).r;
+        if abs(actual-site.height-dot(slope,offset))>0.09 { return a; }
+    }
+    a.root=root;
+    return a;
+}
+
+fn emit_attachment(base:u32, capacity:u32, chosen:u32, p:vec3<f32>, scale:f32, yaw:f32, n:vec3<f32>, seed:u32) {
+    if chosen==INVALID { return; }
+    let slot=atomicAdd(&tile_count,1u);
+    if slot>=capacity { return; }
+    var inst:VegInstance;
+    inst.px=p.x; inst.py=p.y; inst.pz=p.z;
+    inst.scale=scale; inst.yaw=yaw; inst.asset=species[chosen].asset;
+    inst.tint=128u | (128u<<8u) | (128u<<16u);
+    inst.rank=hash_f(seed ^ 0xf00du)*0.3;
+    inst.terrain_normal=pack2x16snorm(encode_normal(n));
+    instances[base+slot]=inst;
+}
+
 @compute @workgroup_size(256)
 fn scatter(@builtin(workgroup_id) wg: vec3<u32>, @builtin(num_workgroups) groups:vec3<u32>, @builtin(local_invocation_index) lid: u32) {
     let request=wg.x+wg.y*groups.x;
@@ -326,76 +400,45 @@ fn scatter(@builtin(workgroup_id) wg: vec3<u32>, @builtin(num_workgroups) groups
         inst.tint = t8.x | (t8.y << 8u) | (t8.z << 16u) | (detail << 24u);
         inst.rank = hash_f(h3 ^ 0xf00du);
         inst.terrain_normal = pack2x16snorm(encode_normal(site.ground_normal));
+        if req.layer == LAYER_TREE {
+            let attached = host_attachments(site);
+            if attached.root != INVALID { inst.tint |= HOST_ROOT; }
+            if attached.liana != INVALID { inst.tint |= HOST_LIANA; }
+        }
         instances[base + slot] = inst;
+        // A sparse second host class: mountain bird-nest fern on moist moss rocks.
+        if req.layer == LAYER_GROUND && sp.floor_detail == 2u && c % 8u == 0u {
+            let ep=attachment_species(4u,site,hash_u32(h3 ^ 0x331u));
+            let top=inst.pz+sp.height*scale-0.045;
+            emit_attachment(base,info.capacity,ep,vec3<f32>(p,top),0.85,inst.yaw,vec3<f32>(0.0,0.0,1.0),h3);
+        }
     }
 
-    // 附生蕨（山蘇一類）：林下 tile 重算同一格的喬木位置，把蕨叢放在闊葉樹幹 0.9–2.6 m 高處（樹幹會傾斜，資產沒有幹軸資料，放高了會離開樹幹），
-    // 葉叢朝外斜出。霧林帶多、低海拔少；沒有逐棵的 CPU 資料，也不改喬木層的實例。
+    // The same host evaluation is used by tree flags and all companion placements.
+    // Capacity reserves cover every cell plus three companions per tree candidate.
     if req.layer == LAYER_UNDERSTORY {
-        let tinfo = params.layers[LAYER_TREE];
-        for (var c = lid; c < tinfo.cells * tinfo.cells; c += 256u) {
-            let site = eval_site(LAYER_TREE, tx, ty, origin, c);
-            if !site.ok {
-                continue;
+        let tinfo=params.layers[LAYER_TREE];
+        for(var c=lid;c<tinfo.cells*tinfo.cells;c+=256u){
+            let site=eval_site(LAYER_TREE,tx,ty,origin,c);
+            if !site.ok {continue;}
+            let attached=host_attachments(site);
+            let seed=hash_u32(site.h3 ^ 0xe919u);
+            let tree=species[site.species];
+            let yaw=hash_f(site.h3 ^ 0x5555u)*6.2831853;
+            emit_attachment(base,info.capacity,attached.root,vec3<f32>(site.p,site.height-0.035),1.0,yaw,site.ground_normal,seed);
+            if attached.liana!=INVALID {
+                let d=1.5;
+                let gx=trail_distance(site.p+vec2<f32>(d,0.0),params.trail,trail_distance_tex,lin)-trail_distance(site.p-vec2<f32>(d,0.0),params.trail,trail_distance_tex,lin);
+                let gy=trail_distance(site.p+vec2<f32>(0.0,d),params.trail,trail_distance_tex,lin)-trail_distance(site.p-vec2<f32>(0.0,d),params.trail,trail_distance_tex,lin);
+                let radius=tree.height*site.scale*0.011;
+                let native_radius=0.17+0.0175*species[attached.liana].height;
+                emit_attachment(base,info.capacity,attached.liana,vec3<f32>(site.p,site.height-0.03),clamp(radius/native_radius,0.85,1.1),atan2(gy,gx),vec3<f32>(0.0,0.0,1.0),seed);
             }
-            let tree = species[site.species];
-            let tree_h = tree.height * site.scale;
-            if tree.leaf_tint < 0.99 || tree_h < 9.0 {
-                continue;
-            }
-            let he = hash_u32(site.h3 ^ 0xe919u);
-            let belt = smoothstep(1400.0, 1700.0, site.elev) * (1.0 - smoothstep(3000.0, 3300.0, site.elev));
-            if hash_f(he) >= mix(0.25, 0.75, belt) {
-                continue;
-            }
-            // 適合此海拔的附生蕨（species.rs 標成 floor_detail = 3）。
-            var count = 0u;
-            for (var s = 0u; s < info.species_count; s++) {
-                let sp = species[info.first_species + s];
-                if sp.floor_detail == 3u && band(site.elev, sp.elev_lo, sp.elev_hi, sp.elev_fade) > 0.5 { count++; }
-            }
-            if count == 0u {
-                continue;
-            }
-            var want = u32(hash_f(he ^ 0x31u) * f32(count));
-            var chosen = INVALID;
-            for (var s = 0u; s < info.species_count; s++) {
-                let sp = species[info.first_species + s];
-                if sp.floor_detail == 3u && band(site.elev, sp.elev_lo, sp.elev_hi, sp.elev_fade) > 0.5 {
-                    if want == 0u { chosen = info.first_species + s; break; }
-                    want--;
-                }
-            }
-            if chosen == INVALID {
-                continue;
-            }
-            // 同一棵樹一到兩叢。
-            let clumps = 1u + u32(hash_f(he ^ 0x77u) < 0.35);
-            for (var k = 0u; k < clumps; k++) {
-                let hk = hash_u32(he ^ (k * 0x9e3779b9u + 0x55u));
-                let slot = atomicAdd(&tile_count, 1u);
-                if slot >= info.capacity {
-                    break;
-                }
-                let ang = hash_f(hk) * 6.2831853;
-                let dir = vec2<f32>(cos(ang), sin(ang));
-                // 樹幹半徑由樹高估（資產沒有逐高度的幹徑）；蕨的根頸略埋進樹皮。
-                let radius = clamp(0.011 * tree_h, 0.08, 0.40);
-                let up = mix(0.9, 2.6, hash_f(hk ^ 0x1111u));
-                let b = 0.80 + 0.30 * hash_f(hk ^ 0x99u);
-                let t8 = vec3<u32>(clamp(vec3<f32>(b * 0.86, b * 1.0, b * 0.62) * 128.0, vec3<f32>(0.0), vec3<f32>(255.0)));
-                var inst: VegInstance;
-                inst.px = site.p.x + dir.x * radius * 0.7;
-                inst.py = site.p.y + dir.y * radius * 0.7;
-                inst.pz = site.height - tinfo.sink * site.scale + up;
-                inst.scale = mix(0.8, 1.3, hash_f(hk ^ 0x2222u));
-                inst.yaw = hash_f(hk ^ 0x5555u) * 6.2831853;
-                inst.asset = species[chosen].asset;
-                inst.tint = t8.x | (t8.y << 8u) | (t8.z << 16u);
-                inst.rank = hash_f(hk ^ 0xf00du) * 0.3;
-                inst.terrain_normal = pack2x16snorm(encode_normal(normalize(vec3<f32>(dir * 0.75, 1.0))));
-                instances[base + slot] = inst;
-            }
+            let angle=hash_f(seed ^ 0x55u)*6.2831853;
+            let dir=vec2<f32>(cos(angle),sin(angle));
+            let radius=clamp(tree.height*site.scale*0.011,0.08,0.4);
+            let up=mix(0.9,2.6,hash_f(seed ^ 0x1111u));
+            emit_attachment(base,info.capacity,attached.fern,vec3<f32>(site.p+dir*max(radius-0.045,0.03),site.height-tinfo.sink*site.scale+up),mix(0.85,1.0,hash_f(seed ^ 0x2222u)),angle,normalize(vec3<f32>(dir*0.2,1.0)),seed);
         }
     }
 }
