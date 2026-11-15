@@ -24,6 +24,7 @@ pub mod tonemap;
 pub mod trail;
 pub mod uniforms;
 pub mod vegetation;
+pub mod zones;
 
 pub use camera::Camera;
 pub use frame::{FrameCtx, RenderFeature, Shared, Targets, ViewState};

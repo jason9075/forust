@@ -139,8 +139,21 @@ impl Renderer {
         settings: RenderSettings,
         trail: crate::trail::Trail,
     ) -> Result<Self> {
+        let zones = crate::zones::ZoneMap::flat(crate::zones::LEGACY_BASE_ELEVATION);
+        Self::new_with_zones(gpu, size, terrain, settings, trail, &zones)
+    }
+
+    /// `zones` places the terrain in Taiwan's vegetation belts (see `zones.rs`).
+    pub fn new_with_zones(
+        gpu: Gpu,
+        size: (u32, u32),
+        terrain: &forest_terrain::Terrain,
+        settings: RenderSettings,
+        trail: crate::trail::Trail,
+        zones: &crate::zones::ZoneMap,
+    ) -> Result<Self> {
         let maps = TerrainMaps::build(terrain);
-        let terrain_gpu = Arc::new(TerrainGpu::new(&gpu, terrain, &maps, trail));
+        let terrain_gpu = Arc::new(TerrainGpu::new(&gpu, terrain, &maps, trail, zones));
         let luts = AtmosphereLuts::new(&gpu);
         let shared = Shared::new(
             &gpu,
@@ -348,6 +361,7 @@ impl Renderer {
                 f32::from(self.settings.taa),
             ],
             trail: self.terrain_gpu.trail.gpu(),
+            zone: [self.terrain_gpu.base_elevation, 0.0, 0.0, 0.0],
         }
     }
 

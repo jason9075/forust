@@ -823,3 +823,59 @@ workspace `cargo fmt --all --check`、`cargo clippy --workspace --all-targets --
 限制／複核：約145m陡壁路段的**既有地形陰影閃變**在 before／after 最差幀條仍可見（不是植株尺寸長大）；不宣稱全畫面零時間差。volume 本身仍有體素輪廓近似誤差，proxy舊hash的 fallback 行為不變。互動解析度／FOV 若超出建立時預留的投影範圍，stream window 仍須重建；本輪驗收範圍為1440p、預設FOV與這條200m路徑。影片與幀條保留上述差異供首腦複核。
 
 額度每大步先查；交付前為8% Session，未到5%停止線。`tools/capped -- tools/discord-post` 已傳三張連續幀／路線對照與上述數據，HTTP 200。完整影片保留本機 out/t9d/。
+
+
+## T10-B 植物帶 renderer 接線、切坡與陰影閃爍（Fable，2026-11-15）
+
+只改 `crates/forest-render/`、`crates/forest-app/` 與本段；assets／baker／terrain 未動。規格 `docs/tasks/T10-vegetation-zones.md`，依 T10-A 的接線說明。證據在 `out/t10/`（`e{300,1900,2900}-{ground,mid,aerial}.png`、`board-*.jpg`、`walk-consecutive.jpg`、`gpu-passes.csv`、`tests.log`）。
+
+### 植物帶接線
+
+- **app**：`--base-elevation`（預設 1900，範圍 −500..6000）。載入時呼叫一次 `forest_terrain::zones::elevation_layers`（約 1.1 s），之後 CPU 每幀沒有任何新工作。另加 `--walk-start`（沿步道從第幾公尺開始錄）。
+- **GPU 資料**（`zones.rs`）：等效海拔中除了高度本身都是 12 m 以上的平滑量，所以只上傳「修正量」：1024² `Rg16Float`＋mip（約 5.6 MiB，可線性取樣），R = 修正（±400 m），G = 草原場（稜線曝露＋噪聲）。shader 內 `等效海拔 = frame.zone.x + 高度 + R`。沒有上傳 T10-A 建議的 64 MiB R32Float；4096² 時修正量是 8 m 一格的 box 平均，≤1024² 的地形逐 texel 相同（有測試）。`FrameUniforms` 多一個 `zone` vec4，`ScatterParams` 同；`Renderer::new_with_zones` 是新入口，舊 constructor 給平坦修正、海拔 1000 m（原本的楠櫧林畫面）。
+- **散佈**（`veg_scatter.wgsl`、`species.rs`）：`Species` 48→68 bytes，欄位改為 manifest 的 `elevation`／`elevation_fade_m`／`moisture_preference`（濕度外側 fade 0.15），公式同 `zones::elevation_weight`。喬木密度以「有適生樹種就維持林分密度」正規化，全部樹種都在範圍外才淡出，不退回低地樹。森林界線＝冷杉上限 3600 m 再往上 125 m。鐵杉帶以上的曝露稜線（草原場）沒有喬木，由箭竹接手。圓柏／杜鵑／箭竹改為喜開闊、成片的規則；2–8 m 中層疏開規則只套木本，箭竹不受影響。林下與地被的坡度改讀實際高度圖。
+- **顏色**：六帶的樹冠／地表色與冠高照抄 `assets/zones/belts.toml` 進 `common_types.wgsl`，`palette_matches_belts_toml` 測試鎖住兩邊一致。逐棵樹的 tint 乘該帶葉色，針葉樹種再乘 0.68（墨綠）；地形遠景樹冠、林下色、proxy 用同一組 `zone_*` 函式。箭竹帶草地黃綠，高山帶是碎石與裸岩加零星灌叢，霧林帶苔較多。voxel 沿用實例 tint，不需另外處理。
+- **proxy**：`forest.fproxy` 沒有重烘。它只存與海拔無關的宏觀量（覆蓋、濕度、林相），而 `--base-elevation` 是執行期參數，烘進去就要每個海拔一份檔；所以帶別在 runtime 套用：森林界線以上與草原不長樹冠、冠高依帶縮放（霧林 40 m）、針葉帶樹冠變窄變尖。T10-A 重烘的那份目前 hash 相符、正常載入（上一輪的 fallback 已不存在）。
+
+各海拔的帶面積（等效海拔，全圖）：300 → 榕楠 10%／楠櫧 90%；1900 → 櫟林 63%／鐵杉雲杉 37%；2900 → 鐵杉雲杉 10%／冷杉 69%／高山 21%（其中 8% 在森林界線以上）。
+
+### 驗收畫面（自己看過）
+
+- **300**：圓團闊葉樹冠連綿、偏黃綠；ground 是蕨、姑婆芋、榕類。與 1900 的 ground 差異不大（同樣是闊葉林內，只多了榕與棕櫚），mid／aerial 才明顯。
+- **1900**：mid 是闊葉冠中插著針葉尖塔；aerial 近處闊葉亮綠、主峰上半與北向坡轉暗綠，界線隨坡向起伏，不是水平線。帶界的對比在遠處被霧氣沖淡，算「看得出」但不強烈。
+- **2900**：mid 是墨綠針葉純林，稜線有黃綠箭竹草原；aerial 遠處稜線露出碎石色。ground 是冷杉／鐵杉加林下箭竹。步道不經過森林界線以上，沒有高山帶的 ground 畫面。
+
+資產看起來怪的地方（Codex 的，未改）：針葉樹幹近看幾乎是白的；針葉卡片近看像闊葉的大片葉；箭竹近看是稀疏的灰白細稈加少量葉，不像密生的箭竹海，遠處草原的黃綠主要靠地形色撐；冷杉／鐵杉在 ground 看不太出傘狀與尖塔的差別。
+
+### 步道上邊坡（約 145 m）
+
+- **閃爍的原因不是 cascade**。實測 cascade 0 每幀都是整數 texel 位移（新增 `walking_moves_cascades_by_whole_texels` 測試鎖住），而且關掉植被、只剩地形也照樣閃。真正原因是 **screen-space contact shadow**：`gi.wgsl` 用 `inv_view_proj` 反投影兩個世界座標再相減來重建位置，座標是 4–5 km 量級，f32 相消後誤差到公分；在掠射角看的陡牆上，重建點在某些相機位置落進牆內，整面牆被判成遮蔽，鋸齒條紋是 IGN 噪聲的花樣。改成由相機基底與投影係數做相機相對重建，contact shadow 的投影也改相機相對。
+- 新 GPU 測試 `steep_bank_lighting_is_stable_while_walking`：離原點約 4–5 km 的 68° 向陽坡旁走 48 步。舊 shader 紅燈（牆面平均亮度約 88，零星幀掉到 30–58），修正後通過。實景 143–146 m 逐幀牆面亮度：之前 `…192, 152, 190, 113, 191…`，之後單調 `31→49`（`walk-bank-luma.json`）。
+- **材質**：林內陡坡原本坡度一過約 46° 就當裸岩，又因為曝光是配合林內暗處，日照下的岩色幾乎全白。現在林內要到約 68° 以上才露岩，切坡走腐植土／苔的林床材質；陡坡改用隨機三平面投影（TAA 混合，每像素仍只取一組樣本），貼圖不再沿坡面拉成條紋。蕨與地被的坡度上限放寬到 83°，切坡上有蕨與箭竹。
+- **切坡過高是地形資料造成的，需要地形端改**（`forest-app` 的 `trail_section` example 可重現數字）：145 m 處路床平面寬約 6 m（T9-B 已記錄 2 m 高度圖撐出的 6.96 m），切在 36° 的山坡上，上邊坡在 3 m 水平距離內升高 5–6 m（65–70°），下邊坡同樣 3 m 內掉 6 m。建議：路床寬縮到 ≤2 m（需要比 2 m 更細的局部高度資料或步道專用 mesh），改半挖半填，上邊坡以 45–50° 回接原坡面。renderer 這邊只處理了材質、植被與閃爍，牆仍然是 5–6 m 高。
+
+### 效能
+
+RTX 3080 Ti／Vulkan、2560×1440、120 幀（24 warm-up）、預設參數與預設 1900。before＝HEAD `f1dbeb9`（54 筆資產、未接線，`out/t10/before-app`），與 after 交錯各跑 3–4 次，取中間值；逐 pass 在 `gpu-passes.csv`。
+
+| 視角 | before ms | after ms | 上限 |
+|---|---:|---:|---:|
+| ground | 15.94 | 14.10 | 14.4 |
+| mid | 11.59 | 11.28 | 15.3 |
+| aerial | 8.18 | 8.53 | 10.3 |
+
+- HEAD 的 ground 本來就超標（15.9）：未接線時杜鵑與圓柏長滿低海拔林下。
+- ground 餘裕只有 0.3 ms。after 各次 14.03–14.10；但調整過程中同一設定也量到過 14.3–14.4，期間這台機器的 GPU 上有一個 Steam 遊戲在跑（閒置時約佔 35%），無法排除它的影響。以 T9-D 的固定 binary 校準，今天量到 14.08（當時記錄 13.97），偏差約 1%。
+- 為了回到上限內做的取捨：蕨的片區倍率 2.8→2.55、林下出現門檻 32–96→38–108 px、地被 12–48→14–54 px、林下陰影距離 22→18 m；地形 shader 在近處不再算遠景樹冠球與 proxy 查表。
+- aerial 比 before 慢 0.35 ms，來自 proxy 與地形的植物帶計算；其他海拔：300 為 14.0／10.8／8.1，2900 為 11.4／8.5／6.7。
+
+### 驗證與剩餘問題
+
+`cargo fmt --all --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace -- --test-threads=1`（`FOREST_BAKED=baked`、正式 54 筆 manifest）**98 tests 全通過**；全部包在 `tools/capped`、`DISPLAY=:1`。新增測試：zone 圖降採樣、色表對 belts.toml、針葉 tint 常數、cascade 步行對齊、陡坡亮度穩定、`--base-elevation` 參數。
+
+- 切坡高度（地形端，見上）。
+- 1900 aerial 的帶界對比偏弱；可以再加深針葉帶或減少該距離的霧，但會動到既有的空氣透視。
+- 300 與 1900 的 ground 不容易一眼分辨；需要低地專屬的林下資產（月桃、藤蔓）才會拉開。
+- 草原邊緣在 aerial 看起來像貼上去的色塊，邊界過於平滑；箭竹實例只到約 40 m，更遠靠地形色。
+- 大氣沒有跟著海拔變（`ground_altitude_km` 仍是 0.3）；2900 的天空與霧理應更清澈，這會改變預設畫面，留給首腦決定。
+- voxel 仍是 v1（無貼圖色），proxy 仍是 v1 通用包絡，只在 runtime 依帶調整高度與形狀。

@@ -178,6 +178,38 @@ mod tests {
         }
     }
 
+    /// Walking (translation plus the small rotation of following a path) must
+    /// move every cascade in whole shadow texels: a sub-texel shift would
+    /// re-rasterise all shadow edges differently each frame.
+    #[test]
+    fn walking_moves_cascades_by_whole_texels() {
+        let st = ShadowSettings::default();
+        let sun = crate::RenderSettings::default().sun_dir();
+        let mut cam = Camera {
+            position: Vec3::new(3966.9, 4827.9, 254.2),
+            ..Default::default()
+        };
+        let first = fit_cascades(&cam, 16.0 / 9.0, sun, &st);
+        for step in 1..=240 {
+            cam.position += Vec3::new(0.017, 0.166, 0.006);
+            cam.yaw += 0.0007 * (step as f32 * 0.3).sin();
+            let now = fit_cascades(&cam, 16.0 / 9.0, sun, &st);
+            for (a, b) in first.iter().zip(&now) {
+                assert_eq!(a.texel_world, b.texel_world);
+                // Clip-space offset between the two fits, in texels.
+                let pa = a.view_proj * Vec4::W;
+                let pb = b.view_proj * Vec4::W;
+                for d in [pb.x - pa.x, pb.y - pa.y] {
+                    let texels = d * 0.5 * st.map_size as f32;
+                    assert!(
+                        (texels - texels.round()).abs() < 0.02,
+                        "step {step}: cascade moved {texels} texels"
+                    );
+                }
+            }
+        }
+    }
+
     #[test]
     fn receivers_inside_cascade() {
         let st = ShadowSettings::default();

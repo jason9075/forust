@@ -31,12 +31,23 @@ fn view_z_from_depth(d: f32) -> f32 {
     return frame.camera_pos.w / max(d, 1e-9);
 }
 
+// World offset from the camera per metre of view depth for a (jittered) screen uv.
+// Built from the camera basis and projection scale, never from world-space
+// unprojection: terrain coordinates are kilometres from the origin, and the
+// difference of two unprojected f32 points is wrong by centimetres. On a steep
+// surface seen at a grazing angle that error put the reconstructed point inside
+// the surface on some camera positions, so contact shadows blacked it out.
+fn view_ray(uv: vec2<f32>) -> vec3<f32> {
+    let right = vec3<f32>(frame.view[0].x, frame.view[1].x, frame.view[2].x);
+    let up = vec3<f32>(frame.view[0].y, frame.view[1].y, frame.view[2].y);
+    let x = (uv.x * 2.0 - 1.0 + frame.proj[2].x) / frame.proj[0].x;
+    let y = (1.0 - uv.y * 2.0 + frame.proj[2].y) / frame.proj[1].y;
+    return right * x + up * y + frame.camera_forward.xyz;
+}
+
 // 螢幕 uv（jittered 本幀）+ 視深 → 世界座標。
 fn pos_from(uv: vec2<f32>, vz: f32) -> vec3<f32> {
-    let cam = frame.camera_pos.xyz;
-    let np = world_from_depth(frame.inv_view_proj, uv, 1.0);
-    let d = np - cam;
-    return cam + d * (vz / dot(d, frame.camera_forward.xyz));
+    return frame.camera_pos.xyz + view_ray(uv) * vz;
 }
 
 fn ign(p: vec2<f32>) -> f32 {
@@ -251,6 +262,7 @@ fn vs_fullscreen(@builtin(vertex_index) vi: u32) -> VsOut {
     return o;
 }
 
+// `p` is relative to the camera (see view_ray).
 fn contact_shadow(p: vec3<f32>, n: vec3<f32>, vz: f32, px: vec2<f32>) -> f32 {
     let l = sun_direction();
     if gp.contact.z < 0.5 || dot(n, l) <= 0.0 {
@@ -262,16 +274,18 @@ fn contact_shadow(p: vec3<f32>, n: vec3<f32>, vz: f32, px: vec2<f32>) -> f32 {
     let start = p + n * (0.01 + vz * 0.0015);
     let full = vec2<f32>(textureDimensions(depth_full));
     let fwd = frame.camera_forward.xyz;
-    let cam = frame.camera_pos.xyz;
+    let right = vec3<f32>(frame.view[0].x, frame.view[1].x, frame.view[2].x);
+    let up = vec3<f32>(frame.view[0].y, frame.view[1].y, frame.view[2].y);
     let thick = gp.contact.y * (1.0 + vz * 0.01);
     for (var i = 0u; i < steps; i++) {
         let t = (f32(i) + j) / f32(steps);
         let q = start + l * (t * t * len + 0.02);
-        let c = frame.view_proj * vec4<f32>(q, 1.0);
-        if c.w <= 0.0 {
+        let ray_z = dot(q, fwd);
+        if ray_z <= 0.0 {
             break;
         }
-        let ndc = c.xy / c.w;
+        let ndc = vec2<f32>(dot(q, right) * frame.proj[0].x, dot(q, up) * frame.proj[1].y) / ray_z
+            - frame.proj[2].xy;
         let suv = ndc * vec2<f32>(0.5, -0.5) + 0.5;
         if any(suv <= vec2<f32>(0.0)) || any(suv >= vec2<f32>(1.0)) {
             break;
@@ -281,7 +295,6 @@ fn contact_shadow(p: vec3<f32>, n: vec3<f32>, vz: f32, px: vec2<f32>) -> f32 {
             continue;
         }
         let scene_z = view_z_from_depth(sd);
-        let ray_z = dot(q - cam, fwd);
         let diff = ray_z - scene_z;
         if diff > 0.002 * ray_z && diff < thick {
             return 0.0;
@@ -340,8 +353,7 @@ fn fs_resolve(in: VsOut) -> @location(0) vec4<f32> {
     }
     let albedo = alb.rgb;
     let sky_vis = max(alb.a, gp.misc.z);
-    let p = pos_from(in.uv, vz);
-    let cs = contact_shadow(p, n, vz, in.pos.xy);
+    let cs = contact_shadow(view_ray(in.uv) * vz, n, vz, in.pos.xy);
     let e_sky = sky_irradiance(n) * sky_vis * multi_bounce(ao, albedo);
     let e_ind = gi.rgb * gp.trace.z;
     let ambient = albedo / PI * (e_sky + e_ind) * pre_exposure();

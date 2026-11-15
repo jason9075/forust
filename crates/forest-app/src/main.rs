@@ -49,10 +49,14 @@ pub struct Args {
     pub capture_frames: bool,
     pub scene_cache: Option<String>,
     pub walk_distance: Option<f32>,
+    /// Metres along the walk path where `--walk-distance` begins.
+    pub walk_start: f32,
+    /// Elevation above sea level of terrain z = 0 (vegetation belts).
+    pub base_elevation: f32,
 }
 
 const USAGE: &str = "用法: forest-app [--headless] [--camera ground|mid|aerial] [--size WxH] \
-[--frames N] [--out x.png] [--timings x.json] [--sun-azimuth 度] [--sun-elevation 度] [--ev100 EV] [--seed N] [--baked DIR] [--manifest TOML] [--no-veg] [--no-hiz] [--voxels] [--proxy] [--no-clouds] [--no-shadow-tiles] [--no-main-tiles] [--freeze-time] [--no-auto-exposure] [--no-terrain-prepass] [--no-taa] [--no-gi] [--motion-test] [--capture-frames] [--scene-cache FILE] [--walk-distance METRES] [--yaw 度] [--pitch 度] [--lod-px N]";
+[--frames N] [--out x.png] [--timings x.json] [--sun-azimuth 度] [--sun-elevation 度] [--ev100 EV] [--seed N] [--baked DIR] [--manifest TOML] [--no-veg] [--no-hiz] [--voxels] [--proxy] [--no-clouds] [--no-shadow-tiles] [--no-main-tiles] [--freeze-time] [--no-auto-exposure] [--no-terrain-prepass] [--no-taa] [--no-gi] [--motion-test] [--capture-frames] [--scene-cache FILE] [--walk-distance METRES] [--walk-start METRES] [--base-elevation METRES] [--yaw 度] [--pitch 度] [--lod-px N]";
 
 fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args> {
     let mut a = Args {
@@ -87,6 +91,8 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args> {
         capture_frames: false,
         scene_cache: None,
         walk_distance: None,
+        walk_start: 0.0,
+        base_elevation: forest_terrain::zones::ZonedTerrainParams::default().base_elevation,
     };
     let mut it = args.into_iter();
     while let Some(arg) = it.next() {
@@ -144,6 +150,20 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args> {
                     "walk distance must be finite and nonnegative"
                 );
                 a.walk_distance = Some(distance);
+            }
+            "--walk-start" => {
+                a.walk_start = val()?.parse()?;
+                anyhow::ensure!(
+                    a.walk_start.is_finite() && a.walk_start >= 0.0,
+                    "walk start must be finite and nonnegative"
+                );
+            }
+            "--base-elevation" => {
+                a.base_elevation = val()?.parse()?;
+                anyhow::ensure!(
+                    a.base_elevation.is_finite() && (-500.0..=6000.0).contains(&a.base_elevation),
+                    "base elevation must be within -500..6000 m"
+                );
             }
             "-h" | "--help" => {
                 println!("{USAGE}");
@@ -260,6 +280,20 @@ pub fn make_terrain(args: &Args) -> (forest_terrain::Terrain, forest_render::tra
     (t, trail)
 }
 
+/// Vegetation belts for `--base-elevation`: one-off CPU pass over the terrain.
+pub fn make_zones(args: &Args, terrain: &forest_terrain::Terrain) -> forest_render::zones::ZoneMap {
+    let t0 = std::time::Instant::now();
+    let seed = terrain_params(args).seed;
+    let layers = forest_terrain::zones::elevation_layers(terrain, args.base_elevation, seed);
+    let map = forest_render::zones::ZoneMap::build(terrain, &layers, seed);
+    eprintln!(
+        "植物帶：地形最低點海拔 {} m，等效海拔圖層 {:.2} s",
+        args.base_elevation,
+        t0.elapsed().as_secs_f32()
+    );
+    map
+}
+
 fn main() -> Result<()> {
     let args = parse_args(std::env::args().skip(1))?;
     if args.headless {
@@ -289,6 +323,12 @@ mod tests {
         assert_eq!(a.frames, 300);
         assert_eq!(a.out.as_deref(), Some("out/a.png"));
         assert_eq!(a.timings.as_deref(), Some("out/a.json"));
+        assert_eq!(a.base_elevation, 1900.0);
+        assert_eq!(
+            parse("--base-elevation 2900").unwrap().base_elevation,
+            2900.0
+        );
+        assert!(parse("--base-elevation 9000").is_err());
     }
 
     #[test]

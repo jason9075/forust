@@ -55,6 +55,15 @@ pub struct ManifestAsset {
     pub kind: String,
     pub layer: String,
     pub density_per_m2: f32,
+    /// Equivalent-elevation range in metres; absent = every elevation.
+    #[serde(default)]
+    pub elevation: Option<[f32; 2]>,
+    /// Fade width outside each end of `elevation`, metres.
+    #[serde(default)]
+    pub elevation_fade_m: Option<f32>,
+    /// Terrain moisture range 0..1; absent = the kind's built-in rule.
+    #[serde(default)]
+    pub moisture_preference: Option<[f32; 2]>,
 }
 
 /// 合併頂點（32 bytes），與 `veg_common.wgsl` 的 `VegVertex` 對齊。
@@ -213,6 +222,9 @@ pub struct VegAsset {
     pub kind: String,
     pub layer: Layer,
     pub density_per_m2: f32,
+    pub elevation: Option<[f32; 2]>,
+    pub elevation_fade_m: Option<f32>,
+    pub moisture_preference: Option<[f32; 2]>,
     pub bounds_min: Vec3,
     pub bounds_max: Vec3,
     /// 資產座標的包圍球（xyz 中心、w 半徑）。
@@ -693,6 +705,9 @@ impl VegLibraryData {
                 kind: e.kind.clone(),
                 layer: layer_of(&e.layer)?,
                 density_per_m2: e.density_per_m2,
+                elevation: e.elevation,
+                elevation_fade_m: e.elevation_fade_m,
+                moisture_preference: e.moisture_preference,
                 bounds_min: bmin,
                 bounds_max: bmax,
                 sphere,

@@ -20,6 +20,7 @@ struct FrameUniforms {
     clouds: vec4<f32>,         // enabled, layer height(m), inverse field scale, reserved
     taa: vec4<f32>,            // xy UV jitter，z 上一幀時間，w TAA enabled
     trail: vec4<f32>,          // 小徑距離圖：xy origin，zw size (m)
+    zone: vec4<f32>,           // x 地形 z=0 的海拔（m，植物帶用），yzw 保留
 };
 
 // Local 0.25 m distance field of the terrain's finite polyline; bounds in metres.
@@ -114,4 +115,101 @@ fn stand_tint(c: f32) -> vec3<f32> {
     let fresh = vec3<f32>(1.30, 1.16, 0.74);
     let t = clamp(c, 0.0, 1.0);
     return mix(mix(deep, mid, smoothstep(0.0, 0.5, t)), fresh, smoothstep(0.5, 1.0, t));
+}
+
+
+// ---- T10 植物帶（等效海拔，公尺）。數值逐項對應 assets/zones/belts.toml，
+// 由 zones.rs 的 palette_matches_belts_toml 測試鎖住；改一邊就改另一邊。----
+// 等效海拔 = frame.zone.x + 地形高度 + zone_tex.r；zone_tex.g 是草原場（稜線曝露 + 噪聲）。
+const ZONE_FADE: f32 = 125.0;
+const ZONE_EDGE_0: f32 = 500.0;
+const ZONE_EDGE_1: f32 = 1500.0;
+const ZONE_EDGE_2: f32 = 2500.0;
+const ZONE_EDGE_3: f32 = 3100.0;
+const ZONE_EDGE_4: f32 = 3600.0;
+const ZONE_CANOPY_0: vec3<f32> = vec3<f32>(0.083638, 0.178669, 0.015191);
+const ZONE_CANOPY_1: vec3<f32> = vec3<f32>(0.08759, 0.144487, 0.019827);
+const ZONE_CANOPY_2: vec3<f32> = vec3<f32>(0.085151, 0.135679, 0.022618);
+const ZONE_CANOPY_3: vec3<f32> = vec3<f32>(0.063622, 0.107724, 0.023036);
+const ZONE_CANOPY_4: vec3<f32> = vec3<f32>(0.046185, 0.079759, 0.010808);
+const ZONE_CANOPY_5: vec3<f32> = vec3<f32>(0.077115, 0.127728, 0.065346);
+const ZONE_GROUND_0: vec3<f32> = vec3<f32>(0.045, 0.032, 0.018);
+const ZONE_GROUND_1: vec3<f32> = vec3<f32>(0.04, 0.033, 0.018);
+const ZONE_GROUND_2: vec3<f32> = vec3<f32>(0.035, 0.043, 0.025);
+const ZONE_GROUND_3: vec3<f32> = vec3<f32>(0.03, 0.035, 0.02);
+const ZONE_GROUND_4: vec3<f32> = vec3<f32>(0.04, 0.042, 0.026);
+const ZONE_GROUND_5: vec3<f32> = vec3<f32>(0.12, 0.115, 0.095);
+const ZONE_HEIGHT_0: f32 = 20.0;
+const ZONE_HEIGHT_1: f32 = 22.0;
+const ZONE_HEIGHT_2: f32 = 40.0;
+const ZONE_HEIGHT_3: f32 = 28.0;
+const ZONE_HEIGHT_4: f32 = 24.0;
+const ZONE_HEIGHT_5: f32 = 1.5;
+
+// 相鄰兩帶在帶界兩側各 ZONE_FADE 公尺內混合（共 250 m），與物種的 elevation_fade_m 一致。
+fn zone_step(e: f32, edge: f32) -> f32 {
+    return smoothstep(edge - ZONE_FADE, edge + ZONE_FADE, e);
+}
+
+// 該海拔的平均樹冠 albedo（線性）。
+fn zone_canopy(e: f32) -> vec3<f32> {
+    var c = mix(ZONE_CANOPY_0, ZONE_CANOPY_1, zone_step(e, ZONE_EDGE_0));
+    c = mix(c, ZONE_CANOPY_2, zone_step(e, ZONE_EDGE_1));
+    c = mix(c, ZONE_CANOPY_3, zone_step(e, ZONE_EDGE_2));
+    c = mix(c, ZONE_CANOPY_4, zone_step(e, ZONE_EDGE_3));
+    return mix(c, ZONE_CANOPY_5, zone_step(e, ZONE_EDGE_4));
+}
+
+fn zone_ground(e: f32) -> vec3<f32> {
+    var c = mix(ZONE_GROUND_0, ZONE_GROUND_1, zone_step(e, ZONE_EDGE_0));
+    c = mix(c, ZONE_GROUND_2, zone_step(e, ZONE_EDGE_1));
+    c = mix(c, ZONE_GROUND_3, zone_step(e, ZONE_EDGE_2));
+    c = mix(c, ZONE_GROUND_4, zone_step(e, ZONE_EDGE_3));
+    return mix(c, ZONE_GROUND_5, zone_step(e, ZONE_EDGE_4));
+}
+
+// 代表冠高（公尺）：遠景 proxy 的樹冠包絡用。
+fn zone_height(e: f32) -> f32 {
+    var h = mix(ZONE_HEIGHT_0, ZONE_HEIGHT_1, zone_step(e, ZONE_EDGE_0));
+    h = mix(h, ZONE_HEIGHT_2, zone_step(e, ZONE_EDGE_1));
+    h = mix(h, ZONE_HEIGHT_3, zone_step(e, ZONE_EDGE_2));
+    h = mix(h, ZONE_HEIGHT_4, zone_step(e, ZONE_EDGE_3));
+    return mix(h, ZONE_HEIGHT_5, zone_step(e, ZONE_EDGE_4));
+}
+
+// 相對於楠櫧林帶（既有畫面校準的基準）的色調乘數。
+// 針葉樹冠除了葉色較深，尖塔狀的冠層自遮蔽也重，整片林看起來比葉片 albedo 的比例更暗（墨綠）。
+// 逐棵樹由散佈乘上物種的 leaf_tint（針葉 = ZONE_CONIFER_TINT），遠景依針葉林佔比內插，兩者平均一致。
+const ZONE_CONIFER_TINT: f32 = 0.68;
+fn zone_canopy_tint(e: f32) -> vec3<f32> {
+    return zone_canopy(e) / ZONE_CANOPY_1 * mix(1.0, ZONE_CONIFER_TINT, zone_conifer(e));
+}
+
+fn zone_ground_tint(e: f32) -> vec3<f32> {
+    return zone_ground(e) / ZONE_GROUND_1;
+}
+
+// 針葉林佔比：櫟林帶上緣開始混入鐵杉、雲杉，2650 m 以上是針葉純林。
+fn zone_conifer(e: f32) -> f32 {
+    return smoothstep(2350.0, 2650.0, e);
+}
+
+// 森林界線：最高的喬木（冷杉）上限 3600 m，再往上 ZONE_FADE 公尺內消失。
+fn zone_treeline(e: f32) -> f32 {
+    return 1.0 - smoothstep(ZONE_EDGE_4, ZONE_EDGE_4 + ZONE_FADE, e);
+}
+
+// 玉山箭竹草原：鐵杉帶以上的曝露稜線與乾燥面沒有喬木，由箭竹接手。
+fn zone_meadow(e: f32, field: f32) -> f32 {
+    return smoothstep(2650.0, 3000.0, e) * smoothstep(0.42, 0.62, field);
+}
+
+// 喬木覆蓋倍數（0 = 沒有喬木）。散佈、地形遠景樹冠、proxy 共用，三者才一致。
+fn zone_tree_cover(e: f32, field: f32) -> f32 {
+    return zone_treeline(e) * (1.0 - 0.94 * zone_meadow(e, field));
+}
+
+// 高山植群帶：裸岩與碎石坡的比例。
+fn zone_alpine(e: f32) -> f32 {
+    return smoothstep(ZONE_EDGE_4 - 50.0, ZONE_EDGE_4 + 250.0, e);
 }

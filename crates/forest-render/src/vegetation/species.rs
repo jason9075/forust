@@ -17,6 +17,13 @@ pub struct LayerConfig {
 
 pub const TILE_SIZE: f32 = 32.0;
 
+/// `ZONE_CONIFER_TINT` in `common_types.wgsl` (checked by a test below).
+pub const CONIFER_TINT: f32 = 0.68;
+/// Needle / scale-leaved tree forms in the manifest ids.
+const CONIFERS: [&str; 7] = [
+    "hemlock", "spruce", "fir", "cypress", "hinoki", "taiwania", "pine",
+];
+
 pub fn layer_config(layer: Layer) -> LayerConfig {
     match layer {
         // ~1 棵 / 110 m²：樹冠寬 12–20 m 的中模樹可以連成樹冠而不過度重疊。
@@ -52,9 +59,12 @@ fn rule(a: &VegAsset) -> SpeciesGpu {
         moist_lo: -0.3,
         moist_hi: 1.3,
         shade: 0.0,
-        slope_max: 1.3,
-        alt_lo: -0.3,
-        alt_hi: 1.3,
+        // Radians. Trees read the smoothed vegetation slope; understorey and ground
+        // cover read the real surface, so ferns and herbs also clothe cut banks.
+        slope_max: if a.layer == Layer::Tree { 1.3 } else { 1.45 },
+        // No manifest range: every elevation (the fade keeps the band open).
+        elev_lo: -1.0e5,
+        elev_hi: 1.0e5,
         scale_min: 0.9,
         scale_max: 1.2,
         height: a.height(),
@@ -63,7 +73,28 @@ fn rule(a: &VegAsset) -> SpeciesGpu {
             "rock" => 2,
             _ => 0,
         },
+        elev_fade: a.elevation_fade_m.unwrap_or(125.0).max(1.0),
+        // Understorey trees and shrubs between 1.8 and 8 m hide the trunks beside
+        // the trail; herbaceous stands of that height (arrow bamboo) are the
+        // ground layer of their belt and stay dense.
+        mid_layer: f32::from(
+            a.layer == Layer::Understory
+                && matches!(
+                    a.kind.as_str(),
+                    "medium_tree" | "shrub" | "sapling" | "hero"
+                )
+                && a.height() > 1.8
+                && a.height() < 8.0,
+        ),
+        leaf_tint: if a.layer == Layer::Tree && CONIFERS.iter().any(|k| a.id.contains(k)) {
+            CONIFER_TINT
+        } else {
+            1.0
+        },
     };
+    if let Some([lo, hi]) = a.elevation {
+        (s.elev_lo, s.elev_hi) = (lo, hi);
+    }
     match (a.kind.as_str(), a.id.as_str()) {
         ("hero", id) if !id.contains("bamboo") && !id.contains("palm") && a.height() < 8.0 => {
             // The subtropical medlar/willow sources are 2.4–7.3m plants,
@@ -96,8 +127,8 @@ fn rule(a: &VegAsset) -> SpeciesGpu {
         }
         ("fern", id) => {
             // 林下的主角：成片蓋滿林床，各變體的片區交錯。實測冠幅約 1 m，
-            // 片區倍率 2.8、層上限 3 株 / m²，保留低蕨叢並控制 alpha overdraw。
-            s.weight *= 2.8;
+            // 片區倍率 2.55、層上限 3 株 / m²，保留低蕨叢並控制 alpha overdraw。
+            s.weight *= 2.55;
             s.shade = 0.6;
             s.clump_scale = if id.ends_with("05") { 11.0 } else { 8.0 };
             s.scale_min = 0.85;
@@ -144,6 +175,26 @@ fn rule(a: &VegAsset) -> SpeciesGpu {
         }
         _ => {}
     }
+    // Alpine and subalpine shrubs / arrow bamboo: open-ground plants forming
+    // metres-wide mats and thickets, not shade-loving forest-floor herbs.
+    if ["juniper", "rhododendron", "arrow_bamboo"]
+        .iter()
+        .any(|k| a.id.contains(k))
+    {
+        s.weight = a.density_per_m2;
+        s.shade = -0.35;
+        s.clump_scale = if a.id.contains("arrow_bamboo") {
+            26.0
+        } else {
+            9.0
+        };
+        s.scale_min = 0.8;
+        s.scale_max = 1.25;
+    }
+    // The manifest's habitat data overrides the per-kind defaults.
+    if let Some([lo, hi]) = a.moisture_preference {
+        (s.moist_lo, s.moist_hi) = (lo, hi);
+    }
     s
 }
 
@@ -178,6 +229,14 @@ pub fn build_species(assets: &[VegAsset]) -> (Vec<SpeciesGpu>, [LayerInfoGpu; 3]
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn conifer_tint_matches_wgsl() {
+        assert!(
+            crate::shaders::COMMON_TYPES
+                .contains(&format!("const ZONE_CONIFER_TINT: f32 = {CONIFER_TINT};"))
+        );
+    }
 
     #[test]
     fn capacity_covers_all_cells_at_full_density() {

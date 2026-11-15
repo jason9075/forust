@@ -38,6 +38,8 @@ pub struct FrameUniforms {
     pub taa: [f32; 4],
     /// 林間小徑：xy = 距離圖原點，zw = 範圍（公尺）（見 `trail.rs`）。
     pub trail: [f32; 4],
+    /// x = 地形 z=0 的海拔（公尺，植物帶用；與大氣的 `world.y` 無關），yzw 保留。
+    pub zone: [f32; 4],
 }
 
 /// Cascaded shadow map 參數。`@group(0) @binding(1)`。
@@ -119,6 +121,7 @@ mod tests {
             ("clouds", std::mem::offset_of!(FrameUniforms, clouds)),
             ("taa", std::mem::offset_of!(FrameUniforms, taa)),
             ("trail", std::mem::offset_of!(FrameUniforms, trail)),
+            ("zone", std::mem::offset_of!(FrameUniforms, zone)),
         ];
         assert_eq!(members.len(), expect.len());
         for ((wn, wo), (rn, ro)) in members.iter().zip(expect) {

@@ -221,6 +221,10 @@ pub fn f32_to_f16(x: f32) -> u16 {
 pub struct TerrainGpu {
     pub trail: crate::trail::Trail,
     pub trail_view: wgpu::TextureView,
+    /// Rg16Float：(等效海拔修正 m, 草原場 0..1)，見 `zones.rs`。用 `height_sampler` 取樣。
+    pub zone_view: wgpu::TextureView,
+    /// 地形 z = 0 的海拔（公尺）。
+    pub base_elevation: f32,
     pub size: u32,
     pub meters_per_texel: f32,
     pub extent: f32,
@@ -253,6 +257,7 @@ impl TerrainGpu {
         t: &forest_terrain::Terrain,
         maps: &TerrainMaps,
         trail: crate::trail::Trail,
+        zones: &crate::zones::ZoneMap,
     ) -> Self {
         let device = &gpu.device;
         let levels = maps.height_mips.len() as u32;
@@ -347,6 +352,8 @@ impl TerrainGpu {
         Self {
             trail_view: trail.upload(gpu),
             trail,
+            zone_view: zones.upload(gpu),
+            base_elevation: zones.base_elevation,
             size: t.size,
             meters_per_texel: t.meters_per_texel,
             extent: t.extent_m(),
@@ -750,6 +757,7 @@ impl TerrainFeature {
                 samp(6),
                 tex(7),
                 tex(8),
+                tex(9),
             ],
         });
         let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -791,6 +799,10 @@ impl TerrainFeature {
                 wgpu::BindGroupEntry {
                     binding: 8,
                     resource: wgpu::BindingResource::TextureView(&data.character_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 9,
+                    resource: wgpu::BindingResource::TextureView(&data.zone_view),
                 },
             ],
         });

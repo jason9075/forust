@@ -88,12 +88,13 @@ impl App<'_> {
             format,
             present_mode
         );
-        let mut renderer = Renderer::new_with_trail(
+        let mut renderer = Renderer::new_with_zones(
             gpu,
             (config.width, config.height),
             &self.terrain,
             crate::settings_from(self.args),
             self.trail.clone(),
+            &crate::make_zones(self.args, &self.terrain),
         )?;
         crate::add_vegetation(&mut renderer, self.args)?;
         self.state = Some(State {

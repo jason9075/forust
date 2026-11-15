@@ -15,12 +15,13 @@ pub fn run(args: &Args) -> Result<()> {
     let gpu = Gpu::headless()?;
     let adapter = gpu.adapter_name();
     eprintln!("adapter: {adapter}");
-    let mut renderer = Renderer::new_with_trail(
+    let mut renderer = Renderer::new_with_zones(
         gpu,
         args.size,
         &terrain,
         crate::settings_from(args),
         trail.clone(),
+        &crate::make_zones(args, &terrain),
     )?;
     crate::add_vegetation(&mut renderer, args)?;
     anyhow::ensure!(
@@ -63,13 +64,16 @@ pub fn run(args: &Args) -> Result<()> {
         let mut moving = camera;
         if let Some(distance) = args.walk_distance {
             anyhow::ensure!(
-                trail.length() >= distance + 12.0,
+                trail.length() >= args.walk_start + distance + 12.0,
                 "trail is too short for requested walk"
             );
             let f = i as f32 / (frames - 1).max(1) as f32;
             let start = trail
                 .camera_distance()
-                .min(trail.length() - distance - 12.0);
+                .min(trail.length() - 200.0 - 12.0)
+                .max(0.0)
+                + args.walk_start;
+            let start = start.min(trail.length() - distance - 12.0);
             let p = trail.point(start + distance * f);
             let q = trail.point(start + distance * f + 12.0);
             moving.position = p.extend(terrain.height_at(p.x, p.y) + 1.6);

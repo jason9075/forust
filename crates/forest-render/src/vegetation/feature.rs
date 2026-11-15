@@ -65,9 +65,9 @@ impl Default for VegetationSettings {
             main_tile_culling: true,
             lod_budget_px: 96.0,
             shadow_lod_scale: 8.0,
-            understory_pixels: (32.0, 96.0),
-            understory_shadow_distance: 22.0,
-            ground_pixels: (12.0, 48.0),
+            understory_pixels: (38.0, 108.0),
+            understory_shadow_distance: 18.0,
+            ground_pixels: (14.0, 54.0),
             tree_max_distance: 2600.0,
             shadow_cascades: 2,
             wind: [0.8, 0.6, 1.0],
@@ -521,6 +521,7 @@ impl VegetationFeature {
             seed: settings.seed,
             request_count: 0,
             trail: terrain.trail.gpu(),
+            zone: [terrain.base_elevation, 0.0, 0.0, 0.0],
         };
         let scatter_params_buffer = init(
             device,
@@ -560,6 +561,7 @@ impl VegetationFeature {
             layout: &scatter_pipeline.get_bind_group_layout(0),
             entries: &[
                 bge(10, vis_bits.as_entire_binding()),
+                bge(11, wgpu::BindingResource::TextureView(&terrain.zone_view)),
                 bge(9, wgpu::BindingResource::TextureView(&terrain.trail_view)),
                 bge(0, scatter_params_buffer.as_entire_binding()),
                 bge(1, request_buffer.as_entire_binding()),

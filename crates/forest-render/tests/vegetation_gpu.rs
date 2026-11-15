@@ -373,3 +373,72 @@ fn frozen_clouds_stay_stable_on_the_display_grid() {
     }
     assert!(maximum < 0.3, "frozen cloud flicker {maximum} RGB8/pixel");
 }
+
+/// T10-B regression: walking beside a steep sunlit cut bank kilometres from the
+/// world origin. Screen-space contact shadows used to rebuild positions from
+/// world-space unprojection, lost centimetres to f32 cancellation and blacked
+/// out the whole bank on some camera positions (one frame in ~10).
+#[test]
+fn steep_bank_lighting_is_stable_while_walking() {
+    let Ok(gpu) = Gpu::headless() else {
+        return;
+    };
+    let mut t = forest_terrain::generate(&forest_terrain::TerrainParams {
+        size: 2048,
+        meters_per_texel: 4.0,
+        relief_m: 0.0,
+        ..Default::default()
+    });
+    let n = t.size as usize;
+    for (i, h) in t.heights.iter_mut().enumerate() {
+        // 68° bank rising towards -x, facing the default sun.
+        let x = (i % n) as f32 * t.meters_per_texel;
+        *h = ((3964.0 - x) * 2.5).clamp(0.0, 40.0);
+    }
+    t.scatter_masks.fill([0, 0, 0, 255]);
+    let mut r = Renderer::new(
+        gpu,
+        (W, H),
+        &t,
+        RenderSettings {
+            auto_exposure: false,
+            fixed_time_step: Some(0.0),
+            taa: false,
+            clouds: false,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let mut levels = Vec::new();
+    for step in 0..48 {
+        let mut camera = Camera {
+            position: glam::Vec3::new(
+                3967.0 + step as f32 * 0.0171,
+                4827.9 + step as f32 * 0.1657,
+                1.6,
+            ),
+            ..Default::default()
+        };
+        camera.look_at(camera.position + glam::Vec3::new(0.1, 1.0, -0.05));
+        let pixels = render(&mut r, &camera);
+        // Mean luminance of the bank: left third of the frame, middle rows.
+        let mut sum = 0u64;
+        let mut count = 0u64;
+        for y in H / 4..H * 3 / 4 {
+            for x in 0..W / 3 {
+                let p = &pixels[((y * W + x) * 4) as usize..][..3];
+                sum += p[0] as u64 + p[1] as u64 + p[2] as u64;
+                count += 3;
+            }
+        }
+        levels.push(sum as f64 / count as f64);
+    }
+    let mean = levels.iter().sum::<f64>() / levels.len() as f64;
+    assert!(mean > 40.0, "bank should be sunlit, mean {mean}");
+    for (step, pair) in levels.windows(2).enumerate().skip(2) {
+        assert!(
+            (pair[1] - pair[0]).abs() < 0.06 * mean,
+            "bank brightness jumped at step {step}: {levels:.1?}"
+        );
+    }
+}

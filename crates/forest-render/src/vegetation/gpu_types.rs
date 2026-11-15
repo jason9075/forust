@@ -110,13 +110,20 @@ pub struct SpeciesGpu {
     pub moist_hi: f32,
     pub shade: f32,
     pub slope_max: f32,
-    pub alt_lo: f32,
-    pub alt_hi: f32,
+    /// Equivalent-elevation range in metres (manifest `elevation`).
+    pub elev_lo: f32,
+    pub elev_hi: f32,
     pub scale_min: f32,
     pub scale_max: f32,
     pub height: f32,
     /// 0 vegetation, 1 fallen wood, 2 moss rock.
     pub floor_detail: u32,
+    /// Fade width outside the elevation range, metres.
+    pub elev_fade: f32,
+    /// 1 = 1.8–8 m woody mid layer, thinned beside the trail.
+    pub mid_layer: f32,
+    /// Crown brightness multiplier: 1 broadleaf, `CONIFER_TINT` conifer.
+    pub leaf_tint: f32,
 }
 
 #[repr(C)]
@@ -145,6 +152,8 @@ pub struct ScatterParamsGpu {
     pub seed: u32,
     pub request_count: u32,
     pub trail: [f32; 4],
+    /// x = elevation above sea level of terrain z = 0 (metres).
+    pub zone: [f32; 4],
 }
 
 #[repr(C)]
@@ -274,6 +283,10 @@ mod tests {
                 offset_of!(SpeciesGpu, scale_max),
                 offset_of!(SpeciesGpu, height),
                 offset_of!(SpeciesGpu, floor_detail),
+                offset_of!(SpeciesGpu, elev_lo),
+                offset_of!(SpeciesGpu, elev_fade),
+                offset_of!(SpeciesGpu, mid_layer),
+                offset_of!(SpeciesGpu, leaf_tint),
             ],
         );
         check::<LayerInfoGpu>(
@@ -292,6 +305,7 @@ mod tests {
                 offset_of!(ScatterParamsGpu, height_max),
                 offset_of!(ScatterParamsGpu, request_count),
                 offset_of!(ScatterParamsGpu, trail),
+                offset_of!(ScatterParamsGpu, zone),
             ],
         );
         check::<TileRequestGpu>(
