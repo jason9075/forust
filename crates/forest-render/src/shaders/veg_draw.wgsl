@@ -415,10 +415,10 @@ fn shade(in: VsOut, front: bool, masked: bool) -> GOut {
         moss = smoothstep(0.52, 0.78, patchy * 0.75 + low * mix(0.36, 0.52, belt) + side * 0.16 + max(ng.z, 0.0) * 0.45);
         let fine = vnoise3(in.world * 40.0);
         let vine_top = 2.5 + 7.0 * fract(seed * 9.1);
-        // 樹皮本身提亮成濕潤的灰褐（原貼圖近黑），再疊上苔與地衣。
-        albedo = max(albedo * 1.5, vec3<f32>(0.035, 0.03, 0.026) * (0.7 + 0.6 * fine));
+        // Bark textures are calibrated linear reflectance; preserve their dark fissures.
+        albedo *= 0.96 + 0.04 * fine;
         let lichen = smoothstep(0.60, 0.70, vnoise3(in.world * vec3<f32>(7.0, 7.0, 3.5) + 31.7)) * (1.0 - moss);
-        albedo = mix(albedo, vec3<f32>(0.20, 0.23, 0.17) * (0.8 + 0.4 * fine), lichen * 0.55);
+        albedo = mix(albedo, vec3<f32>(0.075, 0.085, 0.055) * (0.8 + 0.4 * fine), lichen * 0.25);
         albedo = mix(albedo, vec3<f32>(0.030, 0.062, 0.012) * (0.6 + 0.8 * fine), moss * 0.9);
         // 貼著樹皮往上爬的藤（薜荔一類）：部分的樹有一到兩條，沿樹幹螺旋而上，兩側互生小葉。
         // 以樹幹法線的方位角當圓柱座標，畫在樹皮上（沒有新的幾何）。

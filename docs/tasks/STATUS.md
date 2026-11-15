@@ -1316,3 +1316,19 @@ workspace `cargo fmt --all --check`、`cargo clippy --workspace --all-targets --
 | aerial | 9.759 | 9.627 |
 
 雲像素最大相鄰MAE 0.0199/255，門檻0.30；上半天空平均／最大0.0158/0.0201。
+
+### 2. 樹皮根因、來源修正與防退步（已完成並提交）
+
+實際BC7 mip0解碼：鐵杉家族平均線性Y約0.095、檜木0.089，runtime確實用Bc7RgbaUnormSrgb，沒有把sRGB當線性。主要洗白來自renderer遺留的1.5倍提亮、0.035暗部下限與亮地衣0.20/0.23/0.17混合，壓掉深裂縫與色差；已移除提亮／暗部抬升，地衣改成低亮度稀疏覆蓋，苔保留近基部漸層。
+
+另發現hemlock原來源刻意調成偏冷的0.94/1.0/1.04，實景偏粉灰；assets/foliage/repair_conifer_bark.py保留原生1254²與裂紋亮度結構，改暖灰褐、平均Y0.075。共享此樹皮的五種針葉喬木及juniper／箭竹莖共7個USDZ更新；其他貼圖／幾何未改，檜木原本紅褐來源保留。只為本項修改assets/baked；既有baker重烘7筆、光學重新封裝、五個tree voxel sidecar有效性重查。USDZ重新封裝有localization快取警告，已逐一確認最終所有asset references存在包內，BC7實測hemlock Y0.07519；沒有遺失貼圖或用白色備援。
+
+新增assets/foliage/audit_bark.py：逐一mmap正式manifest所有喬木，解碼真BC7 mip0並用sRGB標準轉線性，同時檢查貼圖平均Y及material factor後平均Y≤0.25；無貼圖材質按線性factor檢查，不把它當白色圖。27個樹皮材質全部通過（最大material Y0.1351），人工在隔離fasset注入4倍gain，Y0.30075正確被拒。這個檢查保護資產／material數值；renderer額外覆寫仍須同鏡位整景複查，不能拿原圖均值替代畫面驗收。
+
+| 視角 | 雲修正後 ms | 樹皮修正後 ms |
+|---|---:|---:|
+| ground | 14.114 | 14.181 |
+| ground-300 | 11.695 | 11.575 |
+| ground-2900 | 13.090 | 13.196 |
+| mid | 12.643 | 12.654 |
+| aerial | 9.627 | 9.677 |
