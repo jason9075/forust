@@ -171,6 +171,7 @@ fn rule(a: &VegAsset) -> SpeciesGpu {
             s.shade = 0.6;
             s.moist_lo = 0.45;
             s.weight *= 2.3;
+            s.mid_layer = -1.0; // low-stature wet herb margin, like arrow bamboo
             s.elev_hi = 2200.0;
             s.clump_scale = 4.0;
             s.scale_min = 0.85;

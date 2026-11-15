@@ -21,7 +21,7 @@ def check(directory,kind,reference=None):
     files=sorted(directory.glob('frame-[0-9]*.png'),key=lambda p:int(p.stem.split('-')[-1]))
     trace=[json.loads(line) for line in (directory/'frame.jsonl').read_text().splitlines()]
     assert len(files)>=COUNTS[kind] and len(trace)==len(files),'missing consecutive frames or telemetry'
-    rows=[];previous=None;failures=[];count_events=[];reference_errors=[]
+    rows=[];previous=None;failures=[];count_events=[];reference_errors=[];cloud_errors=[];cloud_fractions=[]
     for i,file in enumerate(files):
         raw=cv2.imread(str(file));current=cv2.resize(raw,(320,180),interpolation=cv2.INTER_AREA)
         if reference:
@@ -30,7 +30,14 @@ def check(directory,kind,reference=None):
             error=float(np.abs(current.astype(float)-ref).mean());reference_errors.append(error)
             if i>8 and error>GATES['reference_mae_max']:failures.append((i,'TAA reference error',error))
         if previous is not None:
-            if kind=='sky':residual=np.abs(current[:90].astype(float)-previous[:90])
+            if kind=='sky':
+                residual=np.abs(current[:90].astype(float)-previous[:90])
+                def cloud_mask(a):
+                    a=a[:90].astype(float)
+                    return (a[:,:,2]>a[:,:,0]*.65)&(a[:,:,1]>a[:,:,0]*.70)&(a.mean(axis=-1)>40)
+                mask=cloud_mask(current)|cloud_mask(previous)
+                assert mask.sum()>500,'sky route contains too little cloud to verify flicker'
+                cloud_errors.append(float(residual[mask].mean()));cloud_fractions.append(float(mask.mean()))
             else:
                 flow=cv2.calcOpticalFlowFarneback(cv2.cvtColor(current,cv2.COLOR_BGR2GRAY),cv2.cvtColor(previous,cv2.COLOR_BGR2GRAY),None,.5,3,19,3,5,1.2,0)
                 yy,xx=np.mgrid[:180,:320].astype(np.float32);x=xx+flow[:,:,0];y=yy+flow[:,:,1]
@@ -44,7 +51,7 @@ def check(directory,kind,reference=None):
             median=float(np.median([r['mae'] for r in rows[max(0,len(rows)-31):-1]])) if len(rows)>1 else mae
             spike=mae>median+GATES['spike_delta'] and mae>median*GATES['spike_ratio']
             if drop>GATES['draw_drop'] and before>100:count_events.append(row)
-            if kind=='sky' and i>8 and mae>GATES['sky_mae_max']:failures.append((i,'cloud flicker',mae))
+            if kind=='sky' and i>8 and max(mae,cloud_errors[-1])>GATES['sky_mae_max']:failures.append((i,'cloud flicker',max(mae,cloud_errors[-1])))
             if kind!='sky' and (mae>GATES['flow_mae_max'] or (spike and drop>GATES['draw_drop'])):failures.append((i,'temporal spike',mae))
         if kind in ['fern','tree']:
             species=trace[i]['species'];submitted=trace[i]['stats'].get('veg_triangles:'+species,0)
@@ -57,7 +64,7 @@ def check(directory,kind,reference=None):
         assert abs(trace[0]['progress_m']-5)<.001 and abs(trace[-1]['progress_m']-.05)<.001
     if kind=='walk':assert abs(trace[-1]['progress_m']-200)<.01
     if kind=='handoff':assert trace[0]['progress_m']<110 and trace[-1]['progress_m']>2600
-    report={'kind':kind,'frames':len(files),'gates':GATES,'mae_mean':float(np.mean([r['mae'] for r in rows])),'mae_max':max(r['mae'] for r in rows),'worst':sorted(rows,key=lambda r:r['mae'],reverse=True)[:12],'count_events':count_events,'reference_mae_max':max(reference_errors,default=0),'failures':failures}
+    report={'kind':kind,'frames':len(files),'gates':GATES,'mae_mean':float(np.mean([r['mae'] for r in rows])),'mae_max':max(r['mae'] for r in rows),'worst':sorted(rows,key=lambda r:r['mae'],reverse=True)[:12],'count_events':count_events,'reference_mae_max':max(reference_errors,default=0),'cloud_mae_max':max(cloud_errors,default=0),'cloud_fraction_mean':float(np.mean(cloud_fractions)) if cloud_fractions else 0,'failures':failures}
     (directory/'report.json').write_text(json.dumps(report,indent=2)+'\n');print(kind,len(files),'frames',report['mae_mean'],report['mae_max'],'failures',len(failures),flush=True)
     return not failures
 

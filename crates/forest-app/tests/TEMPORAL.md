@@ -39,3 +39,11 @@ analysis resolution, and species submission does not identify an individual.
 Inspect full-resolution worst pairs and the retained consecutive frames too.
 The automatic depth check strengthens the close-approach case. Re-run at native
 resolution or add a route when a user reports a defect not covered here.
+
+Sky also checks the union of cloud pixels in adjacent frames (neutral grey /
+white versus blue sky), with the same 0.30 RGB8 gate. At least 500 cloud pixels
+at analysis resolution are required so an empty blue view cannot pass. Both
+whole-region and cloud-only differences are reported. The 30 m off-trail ground
+occlusion regression is separate: run interior_coverage.py through tools/capped;
+its 80% gate includes all vegetation, trunks, rocks and logs, and supplements
+rather than replaces native-resolution review of species and sight lines.

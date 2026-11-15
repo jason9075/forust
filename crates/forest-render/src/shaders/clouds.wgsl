@@ -1,9 +1,9 @@
-// ---- 積雲：平的雲底 + 高度場雲頂（cloud_field.r），天空逐像素 ray march，地面雲影取同一個場。----
-// 貼圖由 `clouds.rs` 產生：r 雲頂高度比例，g 花椰菜細節，b 絮狀細節。
+// ---- 積雲：天氣場控制覆蓋，多層圓團密度；天空與地面雲影共用靜態場。----
+// R為相交球冠的雲頂，GB為侵蝕細節；只依世界位置與風平移取樣。
 
 const CLOUD_TILE: f32 = 32000.0; // 高度場的平鋪週期（m），= clouds.rs FIELD_TILE_M
 const CLOUD_DEPTH: f32 = 1050.0;      // 最高的雲頂相對雲底（m）
-const CLOUD_SIGMA: f32 = 0.010;       // 消光係數（1/m）
+const CLOUD_SIGMA: f32 = 0.0045;       // 消光係數（1/m）
 
 fn cloud_uv(xy: vec2<f32>) -> vec2<f32> {
     return (xy - frame.exposure.z * vec2<f32>(8.0, 3.0)) / CLOUD_TILE;
@@ -32,19 +32,14 @@ fn cloud_density(xy: vec2<f32>, z: f32, lod: f32) -> f32 {
         return 0.0;
     }
     let uv = cloud_uv(xy);
-    let warp = textureSampleLevel(cloud_field, linear_repeat, uv * 6.0 + vec2<f32>(z, -z * 0.7) * 0.00035, lod + 2.6).gb - 0.5;
-    let top = textureSampleLevel(cloud_field, linear_repeat, uv + warp * (230.0 / CLOUD_TILE), lod).r * CLOUD_DEPTH;
-    if top <= z {
-        return 0.0;
-    }
-    let detail = textureSampleLevel(cloud_field, linear_repeat, uv * 13.0 + vec2<f32>(z, -z) * 0.0004, lod + 3.7).gb;
-    let edge = min((top - z) / 280.0, 1.0);
-    let base = clamp(z / 40.0, 0.0, 1.0);
-    // 邊緣不是一刀切的輪廓：密度由外往內緩升（外圈是半透明的絮狀水氣，被細節噪聲侵蝕成絲），
-    // 核心才不透明。smoothstep 的平方讓最外圈特別稀薄。
-    let shape = edge - (1.0 - detail.x) * 0.6 - (1.0 - detail.y) * 0.18 * (1.0 - edge);
-    let soft = smoothstep(0.0, 0.62, shape);
-    return soft * soft * base;
+    let warp = textureSampleLevel(cloud_field,linear_repeat,uv*6.0+vec2<f32>(z,-z*0.7)*0.0002,lod+2.6).gb-0.5;
+    let top = textureSampleLevel(cloud_field,linear_repeat,uv+warp*(90.0/CLOUD_TILE),lod).r*CLOUD_DEPTH;
+    if top<=z {return 0.0;}
+    let detail=textureSampleLevel(cloud_field,linear_repeat,uv*13.0+vec2<f32>(z,-z)*0.0004,lod+3.7).gb;
+    let edge=min((top-z)/180.0,1.0);
+    let soft=smoothstep(0.0,0.85,edge-(1.0-detail.x)*0.55-(1.0-detail.y)*0.30);
+    let base=smoothstep(0.0,55.0+70.0*detail.y,z);
+    return soft*base;
 }
 
 fn cloud_hg(c: f32, g: f32) -> f32 {
@@ -64,14 +59,14 @@ fn cloud_march(dir: vec3<f32>, noise: f32) -> vec4<f32> {
         return vec4<f32>(0.0, 0.0, 0.0, 1.0);
     }
     let span = min(CLOUD_DEPTH / dir.z, 14000.0);
-    let steps = 34u;
+    let steps = u32(clamp(ceil(span / 140.0), 34.0, 100.0));
     let dt = span / f32(steps);
     // 步距越長取越粗的 mip：遠處的雲是預先濾過的平滑團塊，不會因取樣不足而閃爍。
     let lod = clamp(log2(dt / (CLOUD_TILE / 1024.0)) - 0.5, 0.0, 6.0);
     let l = frame.sun_dir.xyz;
     let cos_t = dot(dir, l);
     let e_sun = sun_illuminance();
-    let phase = 0.21 + 0.45 * cloud_hg(cos_t, 0.55);
+    let phase = 0.12 + 0.55 * cloud_hg(cos_t, 0.55);
     let sky_up = sky_irradiance(vec3<f32>(0.0, 0.0, 1.0)) / PI;
     // 雲底受地面（森林）反射的光：偏暗的灰綠。
     let ground = (e_sun * max(l.z, 0.0) + sky_up * PI) / PI * vec3<f32>(0.07, 0.09, 0.07);
@@ -100,26 +95,27 @@ fn cloud_march(dir: vec3<f32>, noise: f32) -> vec4<f32> {
                     lo = mid;
                 }
             }
-            seg = t - hi + 0.25 * dt;
-            t = hi + 0.1 * dt;
+            seg = t + 0.5 * dt - hi;
+            t = hi + 0.5 * seg;
             p = cam + dir * t;
-            dens = max(cloud_density(p.xy, p.z - base, lod), dens * 0.5);
+            dens = cloud_density(p.xy, p.z - base, lod);
         }
         was_empty = false;
         let z = p.z - base;
-        let top = cloud_top(p.xy, lod);
-        // 往太陽方向的光學深度：以高度場估計上方還有多厚的雲。
+
+        // Two sunward volume probes provide self-shadow within the overlapping lobes.
         let s1 = p + l * 160.0;
         let s2 = p + l * 480.0;
         let d1 = cloud_density(s1.xy, s1.z - base, lod + 1.0);
-        let d2 = max(cloud_top(s2.xy, lod + 2.0) - (s2.z - base), 0.0);
-        let depth = d1 * 200.0 + min(d2, 340.0) * 0.8 + max(top - z, 0.0) * 0.22;
+        let d2 = cloud_density(s2.xy, s2.z - base, lod + 2.0);
+        let depth = dens * 80.0 + d1 * 240.0 + d2 * 160.0;
         // Beer + powder：迎光面亮、深處暗，但不會全黑（多重散射）。
-        let sun_t = exp(-depth * 0.0075) * 0.78 + exp(-depth * 0.0012) * 0.22;
-        let hrel = clamp(z / max(top, 1.0), 0.0, 1.0);
+        let sun_t = exp(-depth * 0.006) * 0.65 + exp(-depth * 0.0012) * 0.35;
+        let hrel = clamp(z / CLOUD_DEPTH, 0.0, 1.0);
         // 雲底與團塊之間的凹處收不到天空光：底部是藍灰色的暗面，體積感來自這個明暗差。
         let amb = sky_up * mix(0.30, 1.0, hrel * hrel) + ground * (1.0 - hrel);
-        let lum = e_sun * phase * sun_t + amb * 1.05;
+        let silver = 1.0 + 0.35 * (1.0-dens) * pow(max(cos_t,0.0),8.0);
+        let lum = e_sun * phase * sun_t * silver + amb * 1.05;
         let alpha = 1.0 - exp(-dens * CLOUD_SIGMA * seg);
         radiance += trans * alpha * lum;
         trans *= 1.0 - alpha;

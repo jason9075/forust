@@ -375,7 +375,9 @@ impl VegetationFeature {
                 } else {
                     INVALID
                 },
-                terrain_kind: if matches!(
+                terrain_kind: if a.kind == "root" {
+                    3.0
+                } else if matches!(
                     a.kind.as_str(),
                     "rock" | "dead_wood" | "stump" | "root" | "liana"
                 ) {

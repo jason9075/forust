@@ -397,7 +397,7 @@ fn shade(in: VsOut, front: bool, masked: bool) -> GOut {
     albedo *= select(vec3<f32>(1.0), tint, leaf || in.layer != LAYER_TREE);
     let trunk = !leaf && in.layer == LAYER_TREE;
     var moss = 0.0;
-    let detail_kind = in.tint >> 24u;
+    let detail_kind = (in.tint >> 24u) & 7u;
     // 樹幹半徑的估計：位置變化 / 法線變化（圓柱的曲率半徑），給貼在樹皮上的藤用。
     let trunk_r = clamp(length(fwidth(in.world)) / max(length(fwidth(normalize(in.normal))), 1e-4), 0.08, 1.2);
     if trunk {

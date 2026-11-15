@@ -1177,7 +1177,7 @@ RTX 3080 Ti／Vulkan、2560×1440、120 幀（24 warm-up）、預設設定。bef
 
 77筆正式manifest重烘成功（68筆既有資產cached、9筆新增）；未改既有資產幾何／光學。全部載入、生成、烘焙、檢查、預覽均包 `tools/capped` 原12GB上限。`cargo fmt -p forest-bake --check`、capped clippy（all-targets、-D warnings）與 **18項baker tests** 通過；新增9資產的封裝、單位、面數、尺寸、苔面、四級LOD及實際texel密度驗證通過。`tools/preview_manifest.py` 產出九種的側／上／下視角LOD預覽，另三種山蘇有0.4m等效近照；已逐張目視對照指定照片。輸出 `out/t14-a/`；baked／out不進git。每個大步驟前已檢查ai-usage，本帳號最後檢查Session約92%、週9%，未觸及停止門檻。
 
-## T14-B 林下、附著擺放、植物帶與積雲（Codex Jason，2026-11-16；進行中）
+## T14-B 林下、附著擺放、植物帶與積雲（Codex Jason，2026-11-16；完成）
 
 擁有renderer/app，未改forest-asset契約；讀過T13-C／T14-A、attachments README與三張山景／林內參考。固定seed與T13-C地形cache，所有載入／測試／headless命令在tools/capped原12GB、DISPLAY=:1；每項前查ai-usage，開工本帳號Session未使用、週22%。他人的OVERNIGHT.md不納入提交。
 
@@ -1203,8 +1203,8 @@ RTX 3080 Ti／Vulkan、2560×1440、120 幀（24 warm-up）、預設設定。bef
 
 SpeciesGpu.floor_detail新增runtime類別4山蘇／5藤／6根盤（同原大小），這些類別強制普通散佈權重0，不修改manifest或forest-asset。GPU `host_attachments` 同時供喬木宿主flag與林下同格重算使用，每宿主每類只擇一變體；主幀CPU沒有逐棵物件。
 
-- 山蘇：用新bird_nest_fern三變體取代一般fern冒充附生；闊葉宿主最低9m、含帶別／moisture條件，低地30%／霧林最高72%宿主配額，再由實際適性接受。基座埋皮4.5cm、離樹根0.9–2.6m，+Z傾約11°、native0.85–1.0倍。另一稀疏配額放濕苔石頂，基座埋4.5cm；不把山蘇當地面蕨到處撒。
-- 根盤：同樹心／yaw，埋3.5cm、貼局部法線；坡度≤約12°，根幅八個外緣樣本偏離擬合地面平面≤9cm才放，完整根幅離步道至少1.1m。陡坡／切坡拒放，不把剛性根盤橫插成懸空板。三變體有實際提交；宿主bit27關閉原shader板根外推。
+- 山蘇：用新bird_nest_fern三變體取代一般fern冒充附生；闊葉宿主最低9m、含帶別／moisture條件，低地30%／霧林最高72%宿主配額，再由實際適性接受。基座埋皮4.5cm、離樹根0.9–2.6m，+Z傾約11°、native1.0–1.05倍。另一稀疏配額放濕苔石頂，基座埋4.5cm；不把山蘇當地面蕨到處撒。
+- 根盤：同樹心／yaw，埋3.5cm、貼局部法線；坡度≤約12°，根幅八個外緣樣本偏離擬合地面平面≤9cm才放，完整根幅離步道至少1.1m。陡坡／切坡拒放，不把剛性根盤橫插成懸空板。三變體由同一配額擇一；預設主要可見02／03，01不保證在此鏡位出現。宿主bit27關閉原shader板根外推。
 - 藤：以樹高保守估幹半徑，只取估計0.18–0.30m宿主，依半徑調整全株0.85–1.1倍；根部接地、懸垂+X沿trail distance梯度朝離路方向。宿主bit28關閉原畫在樹皮的藤。**缺幹軸metadata，現只啟用2.72m短藤**，5.12／7.72m仍載入但不擺放，避免把長藤懸空於傾幹旁；不擅改契約。估幹徑不是精準的資產幹軸，近看仍有貼合限制。
 
 上述host bits僅重用runtime instance.tint的喬木高位；Rust／WGSL struct大小未改。林下容量3392≥3136一般候選＋36×3宿主配額；地被8768≥7744＋每8個cell至多1個岩石附生配額，所有寫入仍檢查界限。新增容量上限回歸測試，避免附著物搶滿普通植物slot。預設ground的山蘇三變體、短藤、根盤均有GPU triangle submissions，mid／aerial因投影淡出為0屬正常。圖為step2-*。
@@ -1236,3 +1236,63 @@ SpeciesGpu.floor_detail新增runtime類別4山蘇／5藤／6根盤（同原大�
 | aerial | 9.051 | 8.534 |
 
 取樣同前，renderer/app clippy -D warnings通過；第4項後跑完整workspace與五路徑。
+
+### 4. 積雲與最後整合（已完成）
+
+雲場改為每個天氣cell一個較低的寬球冠，加四個相交的較高球冠，疊加兩尺度未經直方圖等化的Worley小圓團。排序只決定整體footprint半徑／約27%覆蓋率，不扭曲圓頂高度梯度，避免原先尖峰。保留原1024²平鋪雲頂／細節場與沿高度的domain warp；沒有新增3D雲場、froxel或資產格式。試過分層橢球密度，但鳥瞰顯出水平層次，未採用。最後仍是高度場支撐的體密度近似，近處輪廓保有程序化特徵，不宣稱已是完整自由對流雲體。
+
+雲底保留共同凝結高度，但55–125m的細節過渡與侵蝕打碎邊界；消光0.010→0.0045/m，邊緣透出天空光。兩個向陽體密度樣本與當點密度以梯形積分估光學深度，保留多重散射近似／前向薄邊亮光；降低會壓平亮部的phase基底，使圓團內的陰影可讀。遠處持續和藍色天空依距離混合。march由固定34步改為34–100步、步距上限140m；修正進入雲表面的部分區間積分，不再把舊點的半密度硬塞到表面。display-grid取樣、歷史重投影、16-frame phase時序未改。
+
+天空pass原始timestamp（第3項後→最後）：
+
+| 視角 | sky+atmosphere before ms | after ms |
+|---|---:|---:|
+| ground | 0.199 | 0.229 |
+| mid | 0.488 | 1.210 |
+| aerial | 0.755 | 1.877 |
+
+**路緣最後修正**：原CPU tree-exclusion mask在路旁1–2m的樹通道為0，蕨／草本仍約120/255；renderer卻也用該樹通道估頭上遮蔭，壓低喜陰植物權重。只提高全域密度時路外近地遮蔽仍僅約64%。現在林下／地被在距路3–7m內以8m鄰域的林冠估計恢復遮蔭與生境，樹根排除與路床排除保持各自作用；樹木本身不因此長到路床。近路姑婆芋亦用與箭竹相同的永久低株帶（1.05–1.4m），視線以上仍看得見多根樹幹與遠處。沒有相機靠近時縮放／消失。
+
+新增 `crates/forest-app/tests/interior_coverage.py`：正式整景960×540、30m內／距路心>1.2m的debug洋紅地面，有／無植被同鏡位比較，**80%遮蔽硬門檻**；測量包含喬木、所有植被、石與倒木的遮蔽，不冒稱純林下葉面覆蓋率。固定曝光、關GI/air僅用於debug量測；正式1440p驗收全部預設開啟。開工的T13-C與僅加密的中間狀態皆低於此門檻，最後三帶通過，並以native圖複查混種／株高／視線，避免只靠數字。
+
+| 海拔 | T13-C路外近地遮蔽 | 最後遮蔽 |
+|---|---:|---:|
+| 300 | 49.9% | 85.9% |
+| 1900 | 46.5% | 89.5% |
+| 2900 | 48.7% | 89.0% |
+
+另補齊附著細節：岩石上的山蘇原點沿實際岩石旋轉後的+Z頂點定位，避免坡面岩石轉斜後懸浮；native比例限制已校準為樹上1.0–1.05、岩上1.0。根盤的投影淡入改用較大的實際足幅，避免以僅0.4–0.8m的高度決定幾公尺寬根盤的出現；仍為dither coverage，沒有scale-in。debug地物分類遮掉喬木宿主bits，避免debug把附根／藤的樹幹誤塗成地物。
+
+### 最終效能與連續幀驗收
+
+RTX3080Ti/Vulkan、2560×1440預設、120幀含24warmup／96 GPU樣本；before為本輪開工HEAD含T14-A零密度資產，after為最後全部改動（含路肩修正）。沒有關GI／雲／air／陰影／TAA或降低native解析度通過。原始逐pass JSON為before-*／ship-*，彙整gpu-summary.csv/json。
+
+| 視角 | before ms | final ms | 上限 |
+|---|---:|---:|---:|
+| ground | 12.198 | 14.081 | 14.4 |
+| ground-300 | 10.469 | 11.513 | 14.4 |
+| ground-2900 | 11.620 | 13.079 | 14.4 |
+| mid | 12.039 | 12.678 | 15.3 |
+| aerial | 9.040 | 9.642 | 10.3 |
+
+`temporal_suite.py`最後版五條完整路徑、同幀GPU統計／中心深度、handoff無TAA參考：
+
+| 路徑 | 幀數 | 相鄰MAE平均／最大 RGB8 | >35%提交數下降 | 失敗 |
+|---|---:|---:|---:|---:|
+| walk | 1200 | 2.6594 / 4.4323 | 0 | 0 |
+| fern | 360 | 0.6326 / 1.2789 | 0 | 0 |
+| tree | 360 | 1.1198 / 4.8774 | 0 | 0 |
+| sky | 120 | 0.0063 / 0.0079 | 0 | 0 |
+| handoff | 1200 | 2.0442 / 3.7632 | 0 | 0 |
+
+天空另新增**雲像素專用mask**（相鄰幀union，排除藍天），同用0.30/255門檻且至少500個cloud pixels才可驗收，避免空天空通過。本輪雲像素平均佔上半天區9.6%，cloud-only相鄰MAE最大 **0.0358/255**（同方法T13-C約0.0434），全上半天區最大0.0079。handoff與無TAA最大差異 **4.8161/255 <12**。沿路200m、fern/tree直線5m→5cm與最後20幀表面深度均通過。script／TEMPORAL.md記錄門檻與限制；提交數不是唯一物件ID，光流降採樣亦不能證明每片小葉零pop，原始逐幀與影片保留供重看。
+
+最後資料在 `out/t14/dynamic-ship/`，較早試作留在dynamic*其他目錄，請勿混用。五條並排MP4為`*-comparison.mp4`，前後各1200／360／360／120／1200幀（30fps完整編碼），幀條dynamic-comparison.jpg為worst pair相鄰兩幀。fern/tree/handoff依新散佈選到不同宿主／葉面，前後目標不同；它們比較相同路徑規則的時間連續性，**不是固定世界鏡位畫質AB**。walk／sky與五張正式preset並排維持相同相機；log已核對位置／方向。
+
+workspace `cargo fmt --all --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace -j2 -- --test-threads=1`：**112 tests通過**（77筆正式資產、GPU測試未略過）。另三帶coverage gate及五路徑通過。最後logs為fmt-ship.log／clippy-ship.log／tests-ship.log、coverage-ship.log／dynamic-ship.log。全部capped原12GB，沒有提高上限。
+
+最終native截圖為out/t14/ground(-300/-2900)/mid/aerial.png與同名JSON；*-compare.jpg對T13-C，ground-vs-photo.jpg／mountains-vs-photos.jpg對指定參考。三帶、ground／mid／aerial及動態worst pairs已自己看過；路緣覆蓋、三帶差異與雲圓頂改善仍保留程序化資產／單值雲頂的外形限制。沒有改assets、baked、forest-bake、forest-terrain或forest-asset契約。幹軸metadata與高位山蘇／長藤的精準貼幹仍是後續提案，本輪沒有私自擴格式。
+
+本輪前三項commit為d686ca1／0dfe098／a07b286；第四項連同路緣回歸修正獨立提交。每大步查ai-usage，交付前本帳號Session約54%、週15%，高於5%／8%停止線。
+
+`tools/capped -- tools/discord-post` 已送十張最終並排／參考照片／三帶／雲與動態worst-pair圖及數據，HTTP **200**。五條並排MP4以ffprobe逐一確認完整幀數，包含999→1000正確順序。

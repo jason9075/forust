@@ -157,17 +157,24 @@ fn eval_site(layer: u32, tx: u32, ty: u32, origin: vec2<f32>, c: u32) -> Site {
     let open_core = clearing_core(aux.z);
     let open_wide = textureSampleLevel(aux_tex, lin, uv, 3.5).z;
     let edge_cover = forest_edge_cover(m.x, open_wide, p);
-    let canopy = edge_cover * zone_tree_cover(elev, zone.y);
+    let trail_d = trail_distance(p, params.trail, trail_distance_tex, lin) + (value_noise(p / 1.7, 4231u) - 0.5) * 0.7;
+    var canopy = edge_cover * zone_tree_cover(elev, zone.y);
+    if layer != LAYER_TREE {
+        // The tree-exclusion mask is not an overhead-light mask. Crown cover
+        // spans the narrow trail even where tree roots cannot be planted.
+        let surrounding = textureSampleLevel(mask_tex,lin,uv,2.0).x;
+        let crown = tree_cover(surrounding)*zone_tree_cover(elev,zone.y);
+        canopy = max(canopy,crown*(1.0-smoothstep(3.0,7.0,trail_d)));
+    }
     var layer_mask = canopy;
     // 林下與地被：樹冠下整片都長（林床要被蕨類 / 草本蓋滿），林外才看各自的遮罩。
     // 沒有喬木的高海拔（草原、高山）仍由原本的樹遮罩決定哪裡長灌叢與箭竹。
     if layer == LAYER_UNDERSTORY {
-        layer_mask = max(max(m.y, tree_cover(m.x)), 0.85 * open_core);
+        layer_mask = max(max(max(m.y, tree_cover(m.x)), canopy), 0.85 * open_core);
     } else if layer == LAYER_GROUND {
-        layer_mask = max(max(m.z, tree_cover(m.x)), 0.85 * open_core);
+        layer_mask = max(max(max(m.z, tree_cover(m.x)), canopy), 0.85 * open_core);
     }
     // 小徑：踩實的路面不長東西，路緣的邊界用噪聲打散；樹離路心至少 ~1.5 m。
-    let trail_d = trail_distance(p, params.trail, trail_distance_tex, lin) + (value_noise(p / 1.7, 4231u) - 0.5) * 0.7;
     if layer == LAYER_TREE {
         layer_mask *= smoothstep(1.2, 2.2, trail_d);
     } else {
@@ -414,8 +421,8 @@ fn scatter(@builtin(workgroup_id) wg: vec3<u32>, @builtin(num_workgroups) groups
         // A sparse second host class: mountain bird-nest fern on moist moss rocks.
         if req.layer == LAYER_GROUND && sp.floor_detail == 2u && c % 8u == 0u {
             let ep=attachment_species(4u,site,hash_u32(h3 ^ 0x331u));
-            let top=inst.pz+sp.height*scale-0.045;
-            emit_attachment(base,info.capacity,ep,vec3<f32>(p,top),0.85,inst.yaw,vec3<f32>(0.0,0.0,1.0),h3);
+            let top=vec3<f32>(p,inst.pz)+site.ground_normal*(sp.height*scale)-vec3<f32>(0.0,0.0,0.045);
+            emit_attachment(base,info.capacity,ep,top,1.0,inst.yaw,vec3<f32>(0.0,0.0,1.0),h3);
         }
     }
 
@@ -443,7 +450,7 @@ fn scatter(@builtin(workgroup_id) wg: vec3<u32>, @builtin(num_workgroups) groups
             let dir=vec2<f32>(cos(angle),sin(angle));
             let radius=clamp(tree.height*site.scale*0.011,0.08,0.4);
             let up=mix(0.9,2.6,hash_f(seed ^ 0x1111u));
-            emit_attachment(base,info.capacity,attached.fern,vec3<f32>(site.p+dir*max(radius-0.045,0.03),site.height-tinfo.sink*site.scale+up),mix(0.85,1.0,hash_f(seed ^ 0x2222u)),angle,normalize(vec3<f32>(dir*0.2,1.0)),seed);
+            emit_attachment(base,info.capacity,attached.fern,vec3<f32>(site.p+dir*max(radius-0.045,0.03),site.height-tinfo.sink*site.scale+up),mix(1.0,1.05,hash_f(seed ^ 0x2222u)),angle,normalize(vec3<f32>(dir*0.2,1.0)),seed);
         }
     }
 }

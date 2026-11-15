@@ -92,6 +92,51 @@ fn equalize(values: &mut [f32]) {
     }
 }
 
+// Overlapping spherical caps with periodic feature centres. Ranking is used only
+// to choose the footprint radius; it never reshapes the height of a round peak.
+fn caps(u: f32, v: f32, cutoff: f32) -> (f32, f32) {
+    let x = u * 16.0;
+    let y = v * 16.0;
+    let (ix, iy) = (x.floor() as i32, y.floor() as i32);
+    let (mut nearest, mut top) = (f32::MAX, 0.0f32);
+    for oy in -1..=1 {
+        for ox in -1..=1 {
+            let (cx, cy) = (ix + ox, iy + oy);
+            let (wx, wy) = (cx.rem_euclid(16), cy.rem_euclid(16));
+            let weather = 0.5 + perlin(wx as f32 / 4.0, wy as f32 / 4.0, 4, 901) * 0.4;
+            if hash01(wx, wy, 903) > 0.25 + weather * 0.5 {
+                continue;
+            }
+            let px = cx as f32 + 0.15 + 0.7 * hash01(wx, wy, 905);
+            let py = cy as f32 + 0.15 + 0.7 * hash01(wx, wy, 907);
+            // A broad low body and four intersecting taller caps form a pile,
+            // instead of one isolated hemispherical mushroom per weather cell.
+            for child in 0..5u32 {
+                let seed = 919 + child * 31;
+                let (qx, qy, radius, height) = if child == 0 {
+                    (
+                        px,
+                        py,
+                        0.45 + 0.18 * hash01(wx, wy, 909),
+                        0.34 + 0.20 * hash01(wx, wy, 911),
+                    )
+                } else {
+                    (
+                        px + (hash01(wx, wy, seed) - 0.5) * 0.65,
+                        py + (hash01(wx, wy, seed + 2) - 0.5) * 0.65,
+                        0.23 + 0.17 * hash01(wx, wy, seed + 4),
+                        0.60 + 0.40 * hash01(wx, wy, seed + 6),
+                    )
+                };
+                let d = ((x - qx).powi(2) + (y - qy).powi(2)) / (radius * radius);
+                nearest = nearest.min(d);
+                top = top.max((1.0 - d / cutoff.max(1e-5)).max(0.0).sqrt() * height);
+            }
+        }
+    }
+    (nearest, top)
+}
+
 /// 產生 `size`² 的 RGBA8 雲場（row-major）。
 pub fn cloud_field(size: u32) -> Vec<[u8; 4]> {
     let n = size as usize;
@@ -105,33 +150,24 @@ pub fn cloud_field(size: u32) -> Vec<[u8; 4]> {
             })
             .collect()
     };
-    // 花椰菜團塊：反相 Worley（cell 中心高、邊界低）。
-    let billow = map(&|u, v| 1.0 - fbm(u, v, 24, 3, 11, worley));
-    let mut billow_eq = billow.clone();
-    equalize(&mut billow_eq);
-    // 雲團位置：幾公里的團 + 十幾公里的「天氣」（成群、留出整片藍天）。
-    let mut cover: Vec<f32> = (0..n * n)
-        .into_par_iter()
-        .map(|i| {
-            let (u, v) = coord(i);
-            fbm(u, v, 11, 4, 3, perlin) * 0.62
-                + perlin(u * 3.0, v * 3.0, 3, 29) * 0.30
-                + (billow[i] - 0.5) * 0.35
-        })
-        .collect();
-    equalize(&mut cover);
+    let mut distances = map(&|u, v| caps(u, v, 1.0).0);
+    distances.par_sort_unstable_by(f32::total_cmp);
+    let cutoff = distances[(distances.len() as f32 * COVERAGE) as usize];
+    drop(distances);
     let mut detail = map(&|u, v| 1.0 - fbm(u, v, 6, 4, 47, worley));
     equalize(&mut detail);
     let mut wisps = map(&|u, v| fbm(u, v, 12, 4, 71, perlin));
     equalize(&mut wisps);
-    let thr = 1.0 - COVERAGE;
     (0..n * n)
+        .into_par_iter()
         .map(|i| {
-            let s = ((cover[i] - thr) / (1.0 - thr)).max(0.0);
-            // 圓頂：邊緣陡、頂部平緩（拋物線）；每一團的高度再依 billow 起伏。
-            let dome = 1.0 - (1.0 - s).powf(2.6);
-            let h = dome * (0.45 + 0.55 * billow_eq[i]) * (0.45 + 0.55 * s.sqrt());
-            let q = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+            let (u, v) = coord(i);
+            // Unranked squared-distance billows keep rounded local peaks and add
+            // small cauliflower lobes instead of an entirely smooth plaster dome.
+            let billow = 1.0 - worley(u * 100.0, v * 100.0, 100, 117);
+            let fine = 1.0 - worley(u * 200.0, v * 200.0, 200, 119);
+            let h = caps(u, v, cutoff).1 * (0.78 + 0.17 * billow + 0.05 * fine);
+            let q = |x: f32| (x.clamp(0.0, 1.0) * 255.0).round() as u8;
             [q(h), q(detail[i]), q(wisps[i]), 255]
         })
         .collect()
