@@ -533,3 +533,29 @@ B 成本自查關鍵（11:42）：固定舊執行檔重現 mid **77.257 ms**，`
   3. ground 的林內光仍偏暗、對比高：樹冠下幾乎沒有光斑，蕨比參考照片暗；樹蕨的橘色莖與偏紅的樹皮是資產色。
   4. mid 的樹冠仍看得出一球一球的 voxel 輪廓，色塊變化比 `topimg01.jpg` 少。
   5. 驗證時 `crates/forest-terrain/src/trail.rs`（別的 agent 未提交的檔）編不過，fmt / clippy / test 是以 HEAD 的 forest-terrain 加上本次渲染端程式在暫存目錄跑過的。
+
+## T9-B 地形步道（2026-11-15，terrain 交付／renderer 待接線）
+
+只修改 `crates/forest-terrain/` 與本段；未修改 renderer、app、assets。屬 M1 高度圖與 M2 散佈輸入補強，無新圖形／資產架構選擇。
+
+- `generate()` 現在會雕刻實際路床、更新局部幾何 normals／slopes 與散佈遮罩。路線從**雕刻前舊 ground benchmark 的相機位置**附近開始（沿用 ground_spot 評分與舊曲線 s=0 偏移），按地形繞等高線／支稜；2 m 步長、連續非格線方向、8 m 前視、限制轉角與相鄰路段間距。縱坡設計上限 18%，實際追蹤保留插值餘裕（目標最大 8.1%）；中心線允許至多 0.6 m 切填，不穿深槽硬拉直線。找不到符合切填／坡度／間距的延伸時結束該側路段，**不保證每個 seed 都有 840 m**。
+- 路床踩實寬 **1.3 m**，mask 路緣 **0.75 m smoothstep**；同一有限 polyline 投影決定 mask 與設計高程，上側切、下側填。樹木遮罩連同高度圖支撐頂點排除，確保雙線性取樣的路床也沒有樹；蕨草在 1.05 m 外恢復原密度，路緣保留林下植被。原本的 moisture／channels／vegetation_slopes 留作山體棲地資料，不因小徑重跑集水分析；幾何 normals／slopes 依修改後高度更新。
+- **既有 API／資料佈局保持相容**：`Terrain` 欄位、`generate(&TerrainParams) -> Terrain` 都沒改。新增 `generate_with_trail(&TerrainParams) -> (Terrain, trail::Trail, Vec<f32>)`；第三項為與 heights 同尺寸 row-major 的 0..1 path mask。`Trail.points` 是 Z-up 公尺 `[x,y,z]`，`nearest([x,y])` 回傳距離／路床高程，`mask_at([x,y])` 可在次 texel 精度查詢。
+
+### renderer／app 必要接線
+
+1. 需要路線資料的呼叫端改用 `generate_with_trail()`，保留回傳的 polyline／mask；既有 height、normal、scatter upload 直接得到已雕刻資料，GPU struct 不用改。
+2. **替換** renderer 自有 `Trail::offset`／WGSL `trail_distance` 解析正弦曲線，材質和額外散佈排除共用新 polyline 的最近線段距離，或高解析度烘焙的新 mask。**不能只把新地形配上舊正弦 mask**。原生 2 m mask texture 線性取樣會抹寬／減弱窄路，近景建議採 polyline 距離。
+3. ground preset 從回傳 polyline 選取路段並沿切線看，不再在修改後地形重算 ground_spot；樹木排除與坡度變化會改變原評分，舊 preset 可能移至另一處。新路線已覆蓋原 benchmark 相機附近，但**本次未接線，不能宣稱現行 ground 材質／相機已與新路床對齊**。
+
+### 驗證與限制
+
+所有執行皆包 `tools/capped`；`cargo fmt -p forest-terrain --check`、`cargo clippy -p forest-terrain --all-targets -- -D warnings`、`cargo test -p forest-terrain` 通過，**16 tests**。新增橫坡／實際雙線性高度縱坡、切填、mask 高程一致、路緣植被、路床樹木雙線性排除、有限端點、不對齊格線、不同 seed 的山形與原生 4096² 路段互相干擾回歸。既有森林覆蓋與可重現性測試通過。
+
+CPU 量測（相同取樣位置，`roadbed_is_level_across_slope_and_cuts_and_fills -- --nocapture`）：斜坡測景橫坡 **56.82% → 0.001%（0.25 m）／0.206%（2 m）**；2 m 測景最大縱坡 5.51%、中心高程誤差 2.53 mm。
+
+預設 4096² @ 2 m／900 m relief、release `trail_profile 1`：生成 **1.116 s**，路線 **522 m**，最大橫坡 **0.626%**、縱坡 **8.217%**、中心高程誤差 **9.52 mm**。原生 seed=u32::MAX 路段間距回歸：840 m、橫坡 1.562%、縱坡 8.076%、誤差 6.96 mm。重現：`tools/capped -- cargo run --release -p forest-terrain --example trail_profile [seed]`。俯視 hillshade＋同中心線 mask 圖 `out/t9-b/trail-hillshade.png` 已目視：曲線沿地形彎繞、無格線方向；這是 CPU 地形診斷，**不是林內最終畫面驗收**。本輪未改 GPU pass，沒有新 GPU 前後數據。
+
+**解析度限制尚存**：2 m 規則高度圖無法精確表示 1.3 m 的獨立平床＋窄路緣。實作為確保雙線性路床平坦，整地支撐半寬取 `0.65 + sqrt(2)*meters_per_texel`，外加 0.75 m 過渡；預設支撐平床約 **6.96 m**、總影響約 **8.46 m**，踩實材質仍只 1.3 m。這不等同已達成幾何寬度 1–1.5 m 的完整驗收；精確近景寬度需要 renderer 的局部細化／細解析度地形，或獨立路床幾何，由渲染任務決定接線方案，本次未擅改。全域提高解析度會放大既有所有圖層記憶體，不建議直接把 8 km 全圖改成 0.25 m。
+
+每個大步驟先查 `ai-usage`；本帳號 Session 最後約 91%，未達停止門檻。

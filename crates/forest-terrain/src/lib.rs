@@ -5,6 +5,8 @@
 
 use rayon::prelude::*;
 
+pub mod trail;
+
 /// 地形生成參數。相同參數必須產生逐位元相同的結果（benchmark 可重現）。
 #[derive(Clone, Debug)]
 pub struct TerrainParams {
@@ -411,6 +413,13 @@ fn environmental_layers(n: usize, meters_per_texel: f32, seed: u32) -> (Vec<f32>
 /// parallel; all reductions are order-independent for reproducibility.
 /// Panics for zero size, nonpositive/nonfinite texel spacing or negative relief.
 pub fn generate(params: &TerrainParams) -> Terrain {
+    generate_with_trail(params).0
+}
+
+/// Generate the same terrain as [`generate`], retaining the shared footpath
+/// centreline and row-major compacted-tread mask (0..=1). This additive entry
+/// point keeps `Terrain` and existing renderer buffer layouts unchanged.
+pub fn generate_with_trail(params: &TerrainParams) -> (Terrain, trail::Trail, Vec<f32>) {
     assert!(
         params.size > 0
             && params.meters_per_texel.is_finite()
@@ -651,7 +660,8 @@ pub fn generate(params: &TerrainParams) -> Terrain {
                 }
             },
         );
-    terrain
+    let (trail, path_mask) = trail::carve(&mut terrain, seed);
+    (terrain, trail, path_mask)
 }
 
 #[cfg(test)]
@@ -901,9 +911,12 @@ mod tests {
             size: 192,
             ..Default::default()
         };
-        let a = generate(&p);
-        let b = generate(&p);
+        let (a, trail_a, mask_a) = generate_with_trail(&p);
+        let (b, trail_b, mask_b) = generate_with_trail(&p);
         assert_eq!(a.heights, b.heights);
+        assert_eq!(trail_a, trail_b);
+        assert_eq!(mask_a, mask_b);
+        assert!(mask_a.iter().all(|v| (0.0..=1.0).contains(v)));
         assert_eq!(a.scatter_masks, b.scatter_masks);
         assert_eq!(a.moisture, b.moisture);
         assert_eq!(a.normals, b.normals);
