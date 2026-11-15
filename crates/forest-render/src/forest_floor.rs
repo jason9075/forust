@@ -45,6 +45,16 @@ impl ForestFloor {
             });
         }
         entries.push(wgpu::BindGroupLayoutEntry {
+            binding: 5,
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            ty: wgpu::BindingType::Texture {
+                sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                view_dimension: wgpu::TextureViewDimension::D2,
+                multisampled: false,
+            },
+            count: None,
+        });
+        entries.push(wgpu::BindGroupLayoutEntry {
             binding: 4,
             visibility: wgpu::ShaderStages::FRAGMENT,
             ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
@@ -197,6 +207,26 @@ impl ForestFloor {
                 contents: bytemuck::bytes_of(&p),
                 usage: wgpu::BufferUsages::UNIFORM,
             });
+        let overlay = floor_gen::leaf_overlay();
+        let overlay_texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("floor-leaf-overlay"),
+            size: wgpu::Extent3d {
+                width: floor_gen::SIZE as u32,
+                height: floor_gen::SIZE as u32,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: overlay.len() as u32,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        for (level, bytes) in overlay.iter().enumerate() {
+            let size = (floor_gen::SIZE >> level) as u32;
+            write_level(gpu, &overlay_texture, 0, level as u32, bytes, size, 1, size);
+        }
+        let overlay_view = overlay_texture.create_view(&Default::default());
         let sampler = gpu.device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("forest-floor-repeat"),
             address_mode_u: wgpu::AddressMode::Repeat,
@@ -230,6 +260,10 @@ impl ForestFloor {
                 wgpu::BindGroupEntry {
                     binding: 4,
                     resource: wgpu::BindingResource::Sampler(&sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 5,
+                    resource: wgpu::BindingResource::TextureView(&overlay_view),
                 },
             ],
         })

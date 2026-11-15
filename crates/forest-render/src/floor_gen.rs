@@ -460,6 +460,62 @@ pub fn generate(layer: usize) -> LayerMips {
     }
 }
 
+/// 散落在林床表面的完整落葉（RGBA8 mip chain：sRGB 葉色 + 覆蓋率 alpha），疊在四層材質上：
+/// 烘焙材質的葉片細碎，近看需要幾片看得出形狀的 8–12 cm 闊葉。
+pub fn leaf_overlay() -> Vec<Vec<u8>> {
+    let mut rng = Rng(0x51ed_270b_9f3c_a1d7);
+    let mut c = Canvas::new(|_, _| ([0.0; 3], -1.0, 0.7));
+    c.leaves(&mut rng, 380, (11.0, 20.0), (0.4, 0.9), 0.95);
+    let mut data: Vec<[f32; 4]> = c
+        .color
+        .iter()
+        .zip(&c.height)
+        .map(|(col, &h)| {
+            let a = f32::from(h >= 0.0);
+            [col[0] * a, col[1] * a, col[2] * a, a]
+        })
+        .collect();
+    let mut out = Vec::new();
+    let mut size = SIZE;
+    loop {
+        out.push(
+            data.iter()
+                .flat_map(|p| {
+                    let inv = 1.0 / p[3].max(1e-3);
+                    let srgb =
+                        |c: f32| ((c * inv).clamp(0.0, 1.0).powf(1.0 / 2.2) * 255.0 + 0.5) as u8;
+                    [
+                        srgb(p[0]),
+                        srgb(p[1]),
+                        srgb(p[2]),
+                        (p[3] * 255.0 + 0.5) as u8,
+                    ]
+                })
+                .collect(),
+        );
+        if size == 1 {
+            break;
+        }
+        let half = size / 2;
+        let mut next = Vec::with_capacity(half * half);
+        for y in 0..half {
+            for x in 0..half {
+                let mut acc = [0.0f32; 4];
+                for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                    let p = data[(y * 2 + dy) * size + x * 2 + dx];
+                    for k in 0..4 {
+                        acc[k] += p[k] * 0.25;
+                    }
+                }
+                next.push(acc);
+            }
+        }
+        data = next;
+        size = half;
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -485,6 +541,9 @@ mod tests {
             );
             means.push(m.base[9][..3].to_vec());
         }
+        let overlay = leaf_overlay();
+        let cover = overlay[9][3] as f32 / 255.0;
+        assert!((0.15..0.6).contains(&cover), "落葉覆蓋率 {cover}");
         assert_ne!(means[LAYER_LITTER], means[LAYER_MOSS]);
         // 落葉偏紅褐、苔偏綠。
         assert!(means[LAYER_LITTER][0] > means[LAYER_LITTER][1]);

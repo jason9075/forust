@@ -97,6 +97,13 @@ fn rule(a: &VegAsset) -> SpeciesGpu {
             s.scale_min = 0.85;
             s.scale_max = 1.15;
         }
+        ("leaf_litter", _) => {
+            // 貼地的落葉卡片：蕨叢之間的空隙與路緣，1 m 上下的小堆。
+            s.shade = 0.8;
+            s.clump_scale = 2.5;
+            s.scale_min = 0.8;
+            s.scale_max = 1.25;
+        }
         ("groundcover", id) if id.starts_with("taro") => {
             // 姑婆芋：只在濕凹處 3–8 株成群。
             s.shade = 0.6;

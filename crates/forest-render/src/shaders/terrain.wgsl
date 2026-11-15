@@ -30,6 +30,8 @@ struct FloorParams { tile_m: vec4<f32>, controls: vec4<f32>, }
 @group(2) @binding(2) var ground_normal: texture_2d_array<f32>;
 @group(2) @binding(3) var ground_arhm: texture_2d_array<f32>;
 @group(2) @binding(4) var ground_sampler: sampler;
+// 散落的完整落葉：rgb 葉色、a 覆蓋率。
+@group(2) @binding(5) var leaf_overlay: texture_2d<f32>;
 
 const CROWN_CELL: f32 = 12.0;
 
@@ -330,6 +332,21 @@ fn shade_terrain(in: VsOut) -> GOut {
         col /= total;
         nm /= total;
         arh /= total;
+        // 表面散落的完整落葉（看得出葉形的 8–12 cm 闊葉），成堆的疏密隨斑塊變化；苔與泥上較少。
+        let moss_w = clamp(max(score[2] - top, 0.0) / total, 0.0, 1.0);
+        let ouv = vec2<f32>(in.world.x * 0.8 - in.world.y * 0.6, in.world.x * 0.6 + in.world.y * 0.8) / 1.7;
+        let odx = vec2<f32>(wdx.x * 0.8 - wdx.y * 0.6, wdx.x * 0.6 + wdx.y * 0.8) / 1.7;
+        let ody = vec2<f32>(wdy.x * 0.8 - wdy.y * 0.6, wdy.x * 0.6 + wdy.y * 0.8) / 1.7;
+        let ok = k + 3.5;
+        let oi = floor(ok);
+        let ofr = ok - oi;
+        var leaf = textureSampleGrad(leaf_overlay, ground_sampler, ouv + sin(vec2<f32>(5.0, 11.0) * oi) * 2.3, odx, ody);
+        if ofr > 0.8 {
+            leaf = mix(leaf, textureSampleGrad(leaf_overlay, ground_sampler, ouv + sin(vec2<f32>(5.0, 11.0) * (oi + 1.0)) * 2.3, odx, ody),
+                (ofr - 0.8) * 5.0);
+        }
+        let leaf_fall = clamp(0.6 + patches.x * 0.9 + detail.x * 0.5, 0.0, 1.0) * (1.0 - 0.7 * moss_w);
+        arh.y = mix(arh.y, 0.6, leaf.a * leaf_fall);
         // 宏觀色彩變化（幾公尺到幾十公尺的斑塊：偏紅褐 ↔ 偏暗褐）與濕度造成的深淺。
         let warm = clamp(0.5 + macro_n.x * 1.1 + patches.x * 0.5, 0.0, 1.0);
         col *= mix(vec3<f32>(0.50, 0.57, 0.64), vec3<f32>(0.86, 0.86, 0.84), warm);
@@ -342,6 +359,7 @@ fn shade_terrain(in: VsOut) -> GOut {
         col = mix(col, col * vec3<f32>(0.55, 0.62, 0.7), clamp(max(score[2] - top, 0.0) / total, 0.0, 1.0));
         let wet = clamp(aux.x * 1.1 - 0.15 + patches.x * 0.35, 0.0, 1.0);
         col *= mix(1.0, 0.62, wet);
+        col = mix(col, leaf.rgb * mix(0.85, 0.6, wet) * (0.8 + 0.4 * warm), leaf.a * leaf_fall);
         floor_rough = arh.y * mix(1.0, 0.6, wet);
         floor_ao = arh.x;
         floor_nm = nm * floor_params.controls.x;
