@@ -42,3 +42,10 @@
 - 02:29 p2 因 codex-jason 5h 剩 4% 停工（05:20 重置）：T13 第 1、2 項完成並 commit（5f8be2b、883656b：近葉 shader、五條連續幀動態檢查、修近距離用到粗葉片 LOD；Codex 回報 ground 11.48／mid 11.66／aerial 8.93 ms、110 tests），首腦尚未看圖驗收。第 3 項林內真實感改派 Fable p4（T13-C；Claude 5h 02:40 重置、週 31%）。
 - 03:03 首腦看過 out/t13/approach-strip.jpg：相機貼近蕨與樹葉到最後一幀仍畫得出、葉脈清楚，T13 第 1、2 項驗收通過（貼近序列畫面偏暗，待查曝光）。p4 Fable T13-C 進行中，已 commit 02ae68b（落葉林床）、361b7ee（板根、苔、藤、附生蕨、苔石倒木），正在跑動態回歸。Claude 週額度 31%→22%，Fable 這項做完後若低於 12% 就不再派 Fable。codex-jason 3%（05:20 重置）。
 - 03:29 p4 Fable 交付 T13-C（02ae68b、361b7ee、8796302）：首腦看過 out/t13c/ground-vs-photo.jpg，林床落葉、苔石、倒木、樹幹苔與林下霧成立，驗收通過；與照片的差距是林下太疏、像公園。Fable 回報 ground 12.04／mid 12.00／aerial 9.10 ms、111 tests、動態檢查 0 失敗。留給使用者決定：幹軸 metadata（動到 forest-asset 契約）、froxel 體積霧。派 T14-A 給 p3 codex-alice（山蘇、木質藤本、根盤，小任務）。Claude 週 21%，暫不再派 Fable；renderer 下一項（雲形狀、林下加密、植物帶 ground 辨識度）等 codex-jason 05:20 重置後派。
+- 04:03 p3 codex-alice 交付 T14-A（8460ff7：山蘇、木質藤本、根盤，11 分鐘）；尚未看圖，等 renderer 接上擺放規則後以整景驗收。codex-alice 週剩 9%，今晚不再派。全員閒置；renderer 下一項等 codex-jason 05:20 重置後派（Claude 週 21%，保留）。
+- 04:29 全員閒置，codex-jason 尚未重置（05:20），未派工。
+- 05:03 全員閒置，codex-jason 尚未重置（05:20），未派工。
+- 05:29 codex-jason 已重置。派 T14-B 給 p2（林下加密加雜、T14-A 資產擺放、三個植物帶林內辨識度、雲的形狀）。
+- 06:03 p2 T14-B 進行中，已 commit 前三項（d686ca1 林下加密、0dfe098 新資產擺放、a07b286 植物帶林內區分），正在做雲。codex-jason 5h 74%、週 18%。
+- 06:29 p2 T14-B 進行中（60 分鐘），正在收尾驗證（動態路徑、與照片並排）。未交付，未派新工作。codex-jason 5h 61%、週 16%。
+- 07:03 p2 交付 T14-B（d686ca1、0dfe098、a07b286、0c806a7）：首腦看過 out/t14/belts.jpg 與 mountains-vs-photos.jpg，林下加密與三帶林內區分驗收通過；退件：雲仍是陣列排列的棉花球、2900 針葉樹幹粉白、ground 14.08 ms 貼近上限（Codex 回報 mid 12.68／aerial 9.64、112 tests、五條動態路徑通過）。派 T15 給 p2（雲、幹色根因與防再犯測試、ground 降到 13 ms 以下）。codex-jason 週 14%。
