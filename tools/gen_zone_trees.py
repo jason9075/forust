@@ -76,7 +76,8 @@ def generate(family, out, variant=1, close=False):
         'roughness': relative(bark_root/'bark_smooth_roughness.png')}, (.2,.15,.08), .9)
     if close:
         import close_foliage as cf
-        bark = gt.material(stage,'Bark',cf.maps('cypress' if family in ['red_cypress','hinoki','taiwania'] else 'hemlock',out),(1,1,1),.9)
+        root.GetPrim().CreateAttribute('forest:wholeLodTriangleTargets',Sdf.ValueTypeNames.IntArray).Set([36000,12000,4000,2000])
+        bark = gt.material(stage,'Bark',cf.maps('broad_bark_2' if family in ['banyan','trema','rhododendron'] else ('cypress' if family in ['red_cypress','hinoki','taiwania'] else 'hemlock'),out),(1,1,1),.9)
     body = gt.Geometry()
     positions, rotations, scales, ids = [], [], [], []
     prototypes, prototype_faces = [], []

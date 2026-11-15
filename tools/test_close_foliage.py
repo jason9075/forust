@@ -7,6 +7,53 @@ import close_foliage as cf
 
 
 class CloseFoliageTests(unittest.TestCase):
+    def test_fern_rachis_arches_up_then_droops(self):
+        for style in ['once','narrow','triangular','feather']:
+            g=cf.frond(.85,style=style,author_cards=True)
+            # stem() emits 18 four-vertex rings for the actual rachis.
+            centers=np.asarray(g.points[:72]).reshape(18,4,3).mean(axis=1)
+            self.assertGreater(centers[:,2].max(),.85*.30)
+            self.assertGreater(centers[:,2].max()-centers[-1,2],.85*.20)
+            self.assertGreater(centers[1,2],centers[0,2])
+            normals=np.asarray([g.normals[c[0]] for c in g.cards])
+            self.assertGreater(float(np.std(normals[:,2])),.03)
+
+    def test_native_leaf_has_transverse_fold_and_curved_lod_patches(self):
+        g=cf.single(0,.12,.5,atlas='broad')
+        pts=np.asarray(g.points[:9]).reshape(3,3,3)
+        self.assertGreater(pts[1,1,2]-pts[1,0,2],.001)
+        self.assertEqual(len(g.cards),4)
+        # Whole LOD must retain the four bent patches, not flatten the blade.
+        self.assertGreater(np.ptp(np.asarray([g.points[i] for c in g.cards for i in c])[:,2]),.006)
+
+    def test_native_pbr_has_resolved_relief_and_waxy_roughness(self):
+        for name in ['broad','micro','understory']:
+            alpha=np.asarray(Image.open(cf.ROOT/(name+'-base.png')).getchannel('A'))>230
+            normal=np.asarray(Image.open(cf.ROOT/(name+'-normal.png')),dtype=float)/127.5-1
+            slopes=np.linalg.norm(normal[alpha,:2],axis=1)
+            self.assertGreater(float(np.percentile(slopes,90)),.08)
+            rough=np.asarray(Image.open(cf.ROOT/(name+'-roughness.png')))/255
+            self.assertGreater(float(np.std(rough[alpha])),.025)
+            self.assertLess(float(np.median(rough[alpha])),.55)
+            trans=np.asarray(Image.open(cf.ROOT/(name+'-transmission.png')))/255
+            self.assertGreater(float(np.ptp(trans[alpha])),.10)
+
+    def test_money_plant_packages_are_low_creeping_herbs(self):
+        import tempfile
+        from pathlib import Path
+        from pxr import Usd,UsdGeom
+        import gen_t11_assets as generator
+        old_out=generator.OUT
+        try:
+            with tempfile.TemporaryDirectory() as directory:
+                generator.OUT=Path(directory)
+                generator.plant('money_04')
+                stage=Usd.Stage.Open(str(generator.OUT/'money_04.usdz'))
+                bbox=UsdGeom.BBoxCache(Usd.TimeCode.Default(),['default','render']).ComputeWorldBound(stage.GetDefaultPrim()).ComputeAlignedRange()
+                self.assertLess(float(bbox.GetMax()[2]),.30)
+                self.assertLess(float(bbox.GetSize()[0]),.50)
+        finally:generator.OUT=old_out
+
     def test_axis_aligned_twig_tubes_have_no_collapsed_triangles(self):
         import gen_tree as gt
         for axis in np.eye(3):

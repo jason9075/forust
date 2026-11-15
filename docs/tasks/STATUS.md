@@ -989,3 +989,51 @@ RTX 3080 Ti／Vulkan、2560×1440、120 幀（24 warm-up）、預設參數、bas
 | aerial | 8.853 | 8.984 |
 
 鳥瞰增加 0.131 ms（約 1.5%，仍低於 10.3 ms 預算），地面與中景改善。另用 Fable `ab966ce` 的最新既有執行檔整合驗收：300／1900／2900 ground 為 **12.34／11.33／13.55 ms**，1900 mid **11.25 ms**。整合圖與量測為 `integrated-*.png/json`。程序化外形與 normal／roughness 是近似資產；遠景 proxy／voxel 的現行通用色與輪廓限制仍依原 renderer 契約。
+
+## T12 退件資產／切坡修正（Codex Jason，2026-11-16）
+
+只改 `assets/`、`tools/`、`crates/forest-bake/`、`crates/forest-terrain/` 與本段；`forest-render`／`forest-app` 沒有修改。使用 diagnosing-bugs 的紅燈重現、單變數探測與整景回歸。所有資產處理／烘焙／測試／headless 都在 `tools/capped` 的原 12 GB 上限內；GPU 用 `DISPLAY=:1`。
+
+### 退步來源與修正
+
+- **蕨與桌面葉**：`34c81f5` 的 `fern_01/04/05/06` 指向原資產庫的自然蕨，`5aaa02e` 改指 `assets/close/` 的程序化模型。`close_foliage.frond()` 的 `.35*sin(.9*pi*t)-.29*t` 葉軸過低；上拱測試先失敗（0.85 m 葉軸僅上拱0.173 m，門檻0.255）。更明顯的「水平桌面」還包括 `gen_t11_assets.plant()` 的 **money_04／05 與 generated_herb_card**：舊程式用0.5 m莖、水平 compound branchlets，已由分別關閉蕨／money 的整景探測確認；舊 money 實際烘焙高度0.5 m，低草本測試紅燈。
+- 蕨改為由根頸放射、向上拱起再下垂的葉軸；兩側羽片真正朝葉軸兩側開展，帶扭轉與前後角變化，增加羽片覆蓋避免只剩細線。`fern_01/04/05/06`、`beech_fern_05`、`floor_feather_fern` **每種三個獨立種子株形**（原ID、`_v2`、`_v3`），分攤原總權重，不把三株權重直接相加。money 改成低矮匍匐草本、葉柄有角度及高低；herb slot 改低羽狀蕨。11個 Python 幾何／材質測試包含真正封裝 USDZ 的 money bounds。
+- **幹色**：不是 sRGB 當線性。逐一解碼舊 BC7，闊葉幹平均線性 RGB 約 `[.116,.091,.080]`；GPU 上傳也是 `Bc7RgbaUnormSrgb`。T11 把闊葉都換成偏中性的 hemlock 樹皮，加上既有 shader 的1.5倍提亮／亮地衣。現改回保存的 T8 濕褐帶苔來源，三種褐色變體；實際新 BC7 約 `[.126,.078,.030]`，線性平均亮度約 **0.085**。0.08–0.2 是平均 albedo 目標，不是把裂縫與每個藍色通道都抬到0.08的灰色下限。榕／山黃麻／杜鵑也使用褐色來源。
+- **近葉**：原生圖不放大，重新校準闊葉 albedo 的線性亮度及葉脈對比；近葉 BC7 平均約 `[.0155,.0299,.0037]`。舊 normal 幾乎平坦，改為多尺度葉脈起伏，另重製有變化的蠟質 roughness、較厚葉脈低透射圖與較淡的 `broad-back.png`。connected roughness 的0.8中性因子避免貼圖再乘一次原0.43。彎葉有縱向弧度與橫向折曲，四個彎曲 patch 保留到 authored whole-LOD metadata；近景仍有接上小枝的葉柄。`forest:subsurfaceWeight` 經 extractor／baker 進既有 MaterialRecord（0.32、舊資料預設0.65），沒有改 fasset 或 GPU struct 佈局。
+
+### 真正的近看解析度與整合記憶體
+
+`tools/audit_close_texels.py` 從**烘焙量化後 UV Jacobian 的最小奇異值**計算最差方向，包含 prototype transform 與保守的1.25倍 runtime縮放；不是拿圖集邊長除以假設的葉長。最差近闊葉 **3225 texel/m**、一般蕨 **4096 texel/m**、樹蕨 **3862 texel/m**，都超過3100。constant-UV 小枝管不當成葉面計算。實際材質數值與密度在 `assets/close/texel-density.json`。
+
+workspace 回歸另抓到原 T11-A 快照已超出既有 CPU 幾何上限（**276 MiB > 256 MiB**），T12 初稿加變體後為347 MiB。沒有改 renderer 的測試／上限，也沒有略過正式選集：這批 USD 的 whole-LOD 目標改為 **36000／12000／4000／2000**；必要針葉／巨竹的4k最低級、箭竹8000／2500／768／512保留；近景原型精度不減，原10%三視角覆蓋率門檻不變。最後 **68筆全載入、無排除，247 MiB**，原 `library_memory_is_bounded` 通過。通用 baker 預設預算沒有改。
+
+### 切坡與路床
+
+- 選線優先避開約30°以上橫坡；從緩坡出發不再進入陡橫坡候選，並對前方陡橫坡加代價。若出發區整片已陡，保留可通行的沿等高線路線並讓路床帶橫坡，避免直接無路。
+- 平整高度只支撐實際路床所觸及的雙線性格點，移除均勻擴張整圈的平臺；肩帶保留平滑過渡。所有相對原坡面的挖／填改動限制 **1.5 m**，超量保留順坡傾斜。mask、散佈排除、法線重算仍使用同一路線；外部資料佈局不變，不需 renderer 接線。
+- 新增陡坡0.55／0.73／1.2及完整預設地形的挖填上限測試；原測試原封保留並通過。`generate_ungraded` 僅為私有拆分，供真實原坡面對照。
+- 預設路長 **522→376 m**（仍可前進200m）；橫向坡度最大0.03145、縱向0.08483、中心高度誤差0.02103 m。路段145m已改走緩地：舊路橫向+3→+6m由0.02升至6.06m，新路約0.22→0.69m。`trail-profiles.png` 同時畫各自145m橫斷面及**相同舊世界位置**；舊切坡位置恢復連續原坡面，不用換地點掩蓋牆。1.5m上限指相對原坡面的挖填高度，不把天然山坡的總落差稱為切高。
+
+### 整景、相機與 GPU timestamp
+
+驗收圖已自己與 `in_forest.JPG`、山景參考並排看過；沒有用單株預覽取代整景。最終檔為 `out/t12/{ground,closeup,mid,aerial}.png`（全2560×1440預設渲染設定），以及 `fixed-{ground,closeup,mid}.png`。因為重選線／地形 mask 改變預設評分，**新預設相機會移動**，不能把它假裝是原鏡位：與 `out/t11c/` 比較的三張 `*-compare.jpg` 一律用固定舊鏡位；`presets.jpg` 另展示新預設。ground 由舊 replay 重建座標／look，closeup／mid 使用原 headless log（分別0.01m／0.1m、角度0.1°精度），參數在 `fixed-cameras.json`。增加物種也會改動散佈選種／植株位置；固定鏡位不代表逐棵相同。
+
+RTX3080 Ti／Vulkan、1440p、每組120幀（24 warm-up，96 GPU樣本）、時間與曝光預設開啟。before為本輪開始保存的 `5aaa02e` 資產／執行檔。兩欄 after 分開記錄同世界鏡位與新預設，完整每pass timestamp 在 `gpu-passes.csv`、原JSON與 `summary.json`：
+
+| 視角 | before ms | after同鏡位 ms | after新預設 ms | 上限 |
+|---|---:|---:|---:|---:|
+| ground | 11.071 | 10.620 | **11.665** | 14.4 |
+| mid | 11.156 | 11.064 | **11.831** | 15.3 |
+| aerial | 8.903 | 9.004 | **9.004** | 10.3 |
+
+新預設 closeup 10.266 ms；固定 closeup 10.499 ms。沒有以降低解析度、關 GI／雲／陰影或調曝光通過效能門檻。`before-baked/`、before／after replay 及 hashes 保留在 out 供重現。新地形的 `forest.fproxy` 已重烘且正常載入；所有相關 voxel hash 同步。
+
+### 驗證、重現與 renderer 待辦
+
+- 68筆完整重烘；66個 USDZ 在獨立目錄再次產生，SHA256逐一相同（`reproducibility.json`）。正式資產接點最大抽樣間隙約0.0125m，BC7 mip覆蓋率最大絕對偏差約1.73百分點；bounds／逐級面數／封裝結果在 `lod-budgets.json`。所有報告為最後一批烘焙後重算。
+- workspace `cargo fmt --all --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace -j 2 -- --test-threads=1`：**108 tests通過**，正式68筆、GPU測試未略過。另 Python foliage **11 tests**、extractor **3 tests**、全資產驗證與3100密度檢查通過。初次平行編譯收到終止訊號，最後降低編譯工作數重跑，沒有提高12GB上限。logs保留在 out/t12/。
+- 能防止同類退步的驗收是：正式選集的整景同鏡位、實際UV密度與完整 library memory 回歸；單看 source平均色、單株預覽或只跑 baker crate 會漏掉這次的桌面葉與整合記憶體問題。
+
+**renderer／app 必要後續（本輪未改，近葉蠟質感不宣稱完全達標）**：`veg_draw.wgsl::shade` 的近葉仍混35%共用 CANOPY_ALBEDO，roughness硬下限0.5、subsurface硬下限0.35，加上背光透射增益，會沖淡已經很深的原生貼圖；請保留近葉本色與有變化的粗糙度，再於同鏡位檢視。`forest:transmission`／`forest:backColor` 原生圖已封裝，但目前 runtime僅吃透射scalar，**空間透射與獨立淺色葉背尚未接線**（可由ORM空槽或明確material擴充承載；若改GPU struct需同步Rust/WGSL）。`closeup_camera` 取外緣頂點可能落在alpha空角，且正對葉面難讀曲率，建議取opaque葉面中心並保留斜視角。步道不需任何新renderer API。
+
+`tools/capped -- tools/discord-post` 已傳送五張最終整景／原鏡位／橫斷面對照及上述數據，HTTP 200。每大步均查 ai-usage；交付前本帳號5h Session約51%，未觸及5%停止線。

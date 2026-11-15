@@ -75,7 +75,10 @@ def main():
     data=tomllib.loads(Path('assets/forest.toml').read_text());library=Path(data['library_root']).expanduser()
     quality=json.loads(Path('assets/foliage/quality.json').read_text())
     assert all(u['native_long_edge_texels']>=256 for units in quality['units'].values() for u in units)
-    for value in quality['bark'].values():assert .0499<=value['linear_channel_range'][0]<=value['linear_channel_range'][1]<=.2001
+    for name,value in quality['bark'].items():
+        if name.startswith('broad_bark'):
+            assert .08<=np.dot(value['mean_linear_rgb'],[.2126,.7152,.0722])<=.2
+        else:assert .0499<=value['linear_channel_range'][0]<=value['linear_channel_range'][1]<=.2001
     report=[]
     for e in data['assets']:
         if '/assets/close/' not in e['source']:continue

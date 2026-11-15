@@ -1,0 +1,1244 @@
+[
+  {
+    "id": "fern_01",
+    "materials": [
+      {
+        "flags": 55,
+        "mean_decoded_linear_rgb": [
+          0.07129858631913481,
+          0.12950953276604193,
+          0.01444380730050652
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.3199999928474426
+      },
+      {
+        "flags": 42,
+        "mean_decoded_linear_rgb": [
+          0.09270093882035109,
+          0.0702909098653446,
+          0.05976752004831875
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.0
+      }
+    ],
+    "minimum_texels_per_m": 4156.122765778187,
+    "p05_texels_per_m": 4166.816269463856,
+    "runtime_scale_bound": 1.25,
+    "triangles_measured": 72
+  },
+  {
+    "id": "fern_01_v2",
+    "materials": [
+      {
+        "flags": 55,
+        "mean_decoded_linear_rgb": [
+          0.07129858631913481,
+          0.12950953276604193,
+          0.01444380730050652
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.3199999928474426
+      },
+      {
+        "flags": 42,
+        "mean_decoded_linear_rgb": [
+          0.09270093882035109,
+          0.0702909098653446,
+          0.05976752004831875
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.0
+      }
+    ],
+    "minimum_texels_per_m": 4096.629013423075,
+    "p05_texels_per_m": 4107.116247970627,
+    "runtime_scale_bound": 1.25,
+    "triangles_measured": 72
+  },
+  {
+    "id": "fern_01_v3",
+    "materials": [
+      {
+        "flags": 55,
+        "mean_decoded_linear_rgb": [
+          0.07129858631913481,
+          0.12950953276604193,
+          0.01444380730050652
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.3199999928474426
+      },
+      {
+        "flags": 42,
+        "mean_decoded_linear_rgb": [
+          0.09270093882035109,
+          0.0702909098653446,
+          0.05976752004831875
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.0
+      }
+    ],
+    "minimum_texels_per_m": 4124.885949438243,
+    "p05_texels_per_m": 4135.46822892208,
+    "runtime_scale_bound": 1.25,
+    "triangles_measured": 72
+  },
+  {
+    "id": "fern_04",
+    "materials": [
+      {
+        "flags": 55,
+        "mean_decoded_linear_rgb": [
+          0.07129858631913481,
+          0.12950953276604193,
+          0.01444380730050652
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.3199999928474426
+      },
+      {
+        "flags": 42,
+        "mean_decoded_linear_rgb": [
+          0.09270093882035109,
+          0.0702909098653446,
+          0.05976752004831875
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.0
+      }
+    ],
+    "minimum_texels_per_m": 11487.00157116693,
+    "p05_texels_per_m": 11487.215113441602,
+    "runtime_scale_bound": 1.25,
+    "triangles_measured": 768
+  },
+  {
+    "id": "fern_04_v2",
+    "materials": [
+      {
+        "flags": 55,
+        "mean_decoded_linear_rgb": [
+          0.07129858631913481,
+          0.12950953276604193,
+          0.01444380730050652
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.3199999928474426
+      },
+      {
+        "flags": 42,
+        "mean_decoded_linear_rgb": [
+          0.09270093882035109,
+          0.0702909098653446,
+          0.05976752004831875
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.0
+      }
+    ],
+    "minimum_texels_per_m": 12386.657675673127,
+    "p05_texels_per_m": 12386.88921587012,
+    "runtime_scale_bound": 1.25,
+    "triangles_measured": 768
+  },
+  {
+    "id": "fern_04_v3",
+    "materials": [
+      {
+        "flags": 55,
+        "mean_decoded_linear_rgb": [
+          0.07129858631913481,
+          0.12950953276604193,
+          0.01444380730050652
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.3199999928474426
+      },
+      {
+        "flags": 42,
+        "mean_decoded_linear_rgb": [
+          0.09270093882035109,
+          0.0702909098653446,
+          0.05976752004831875
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.0
+      }
+    ],
+    "minimum_texels_per_m": 12382.445555513383,
+    "p05_texels_per_m": 12386.760625911274,
+    "runtime_scale_bound": 1.25,
+    "triangles_measured": 768
+  },
+  {
+    "id": "fern_05",
+    "materials": [
+      {
+        "flags": 55,
+        "mean_decoded_linear_rgb": [
+          0.07129858631913481,
+          0.12950953276604193,
+          0.01444380730050652
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.3199999928474426
+      },
+      {
+        "flags": 42,
+        "mean_decoded_linear_rgb": [
+          0.09270093882035109,
+          0.0702909098653446,
+          0.05976752004831875
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.0
+      }
+    ],
+    "minimum_texels_per_m": 12146.821320124587,
+    "p05_texels_per_m": 12146.84049169669,
+    "runtime_scale_bound": 1.25,
+    "triangles_measured": 704
+  },
+  {
+    "id": "fern_05_v2",
+    "materials": [
+      {
+        "flags": 55,
+        "mean_decoded_linear_rgb": [
+          0.07129858631913481,
+          0.12950953276604193,
+          0.01444380730050652
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.3199999928474426
+      },
+      {
+        "flags": 42,
+        "mean_decoded_linear_rgb": [
+          0.09270093882035109,
+          0.0702909098653446,
+          0.05976752004831875
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.0
+      }
+    ],
+    "minimum_texels_per_m": 12244.192275602874,
+    "p05_texels_per_m": 12244.67517164399,
+    "runtime_scale_bound": 1.25,
+    "triangles_measured": 704
+  },
+  {
+    "id": "fern_05_v3",
+    "materials": [
+      {
+        "flags": 55,
+        "mean_decoded_linear_rgb": [
+          0.07129858631913481,
+          0.12950953276604193,
+          0.01444380730050652
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.3199999928474426
+      },
+      {
+        "flags": 42,
+        "mean_decoded_linear_rgb": [
+          0.09270093882035109,
+          0.0702909098653446,
+          0.05976752004831875
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.0
+      }
+    ],
+    "minimum_texels_per_m": 12345.222224010207,
+    "p05_texels_per_m": 12349.445268107467,
+    "runtime_scale_bound": 1.25,
+    "triangles_measured": 704
+  },
+  {
+    "id": "fern_06",
+    "materials": [
+      {
+        "flags": 55,
+        "mean_decoded_linear_rgb": [
+          0.07129858631913481,
+          0.12950953276604193,
+          0.01444380730050652
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.3199999928474426
+      },
+      {
+        "flags": 42,
+        "mean_decoded_linear_rgb": [
+          0.09270093882035109,
+          0.0702909098653446,
+          0.05976752004831875
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.0
+      }
+    ],
+    "minimum_texels_per_m": 7286.861960169633,
+    "p05_texels_per_m": 7287.072387510413,
+    "runtime_scale_bound": 1.25,
+    "triangles_measured": 56
+  },
+  {
+    "id": "fern_06_v2",
+    "materials": [
+      {
+        "flags": 55,
+        "mean_decoded_linear_rgb": [
+          0.07129858631913481,
+          0.12950953276604193,
+          0.01444380730050652
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.3199999928474426
+      },
+      {
+        "flags": 42,
+        "mean_decoded_linear_rgb": [
+          0.09270093882035109,
+          0.0702909098653446,
+          0.05976752004831875
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.0
+      }
+    ],
+    "minimum_texels_per_m": 7366.7266281278025,
+    "p05_texels_per_m": 7367.1382238920905,
+    "runtime_scale_bound": 1.25,
+    "triangles_measured": 56
+  },
+  {
+    "id": "fern_06_v3",
+    "materials": [
+      {
+        "flags": 55,
+        "mean_decoded_linear_rgb": [
+          0.07129858631913481,
+          0.12950953276604193,
+          0.01444380730050652
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.3199999928474426
+      },
+      {
+        "flags": 42,
+        "mean_decoded_linear_rgb": [
+          0.09270093882035109,
+          0.0702909098653446,
+          0.05976752004831875
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.0
+      }
+    ],
+    "minimum_texels_per_m": 7281.943950888406,
+    "p05_texels_per_m": 7282.149983791009,
+    "runtime_scale_bound": 1.25,
+    "triangles_measured": 56
+  },
+  {
+    "id": "beech_fern_05",
+    "materials": [
+      {
+        "flags": 55,
+        "mean_decoded_linear_rgb": [
+          0.07129858631913481,
+          0.12950953276604193,
+          0.01444380730050652
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.3199999928474426
+      },
+      {
+        "flags": 42,
+        "mean_decoded_linear_rgb": [
+          0.09270093882035109,
+          0.0702909098653446,
+          0.05976752004831875
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.0
+      }
+    ],
+    "minimum_texels_per_m": 17718.742331523157,
+    "p05_texels_per_m": 17718.78010720801,
+    "runtime_scale_bound": 1.25,
+    "triangles_measured": 576
+  },
+  {
+    "id": "beech_fern_05_v2",
+    "materials": [
+      {
+        "flags": 55,
+        "mean_decoded_linear_rgb": [
+          0.07129858631913481,
+          0.12950953276604193,
+          0.01444380730050652
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.3199999928474426
+      },
+      {
+        "flags": 42,
+        "mean_decoded_linear_rgb": [
+          0.09270093882035109,
+          0.0702909098653446,
+          0.05976752004831875
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.0
+      }
+    ],
+    "minimum_texels_per_m": 18346.187963842738,
+    "p05_texels_per_m": 18346.902053269787,
+    "runtime_scale_bound": 1.25,
+    "triangles_measured": 576
+  },
+  {
+    "id": "beech_fern_05_v3",
+    "materials": [
+      {
+        "flags": 55,
+        "mean_decoded_linear_rgb": [
+          0.07129858631913481,
+          0.12950953276604193,
+          0.01444380730050652
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.3199999928474426
+      },
+      {
+        "flags": 42,
+        "mean_decoded_linear_rgb": [
+          0.09270093882035109,
+          0.0702909098653446,
+          0.05976752004831875
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.0
+      }
+    ],
+    "minimum_texels_per_m": 17952.307852498983,
+    "p05_texels_per_m": 17958.46782648796,
+    "runtime_scale_bound": 1.25,
+    "triangles_measured": 576
+  },
+  {
+    "id": "taiwan_competitive_01",
+    "materials": [
+      {
+        "flags": 55,
+        "mean_decoded_linear_rgb": [
+          0.01545589016975384,
+          0.029856675950943646,
+          0.0036506775509176697
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.3199999928474426
+      },
+      {
+        "flags": 42,
+        "mean_decoded_linear_rgb": [
+          0.12629757150036816,
+          0.0783207141912485,
+          0.030041581293312088
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.0
+      }
+    ],
+    "minimum_texels_per_m": 3227.1089696606778,
+    "p05_texels_per_m": 3332.9628175860116,
+    "runtime_scale_bound": 1.25,
+    "triangles_measured": 224
+  },
+  {
+    "id": "taiwan_competitive_02",
+    "materials": [
+      {
+        "flags": 55,
+        "mean_decoded_linear_rgb": [
+          0.01545589016975384,
+          0.029856675950943646,
+          0.0036506775509176697
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.3199999928474426
+      },
+      {
+        "flags": 55,
+        "mean_decoded_linear_rgb": [
+          0.07129858631913481,
+          0.12950953276604193,
+          0.01444380730050652
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.3199999928474426
+      },
+      {
+        "flags": 42,
+        "mean_decoded_linear_rgb": [
+          0.11451496047081783,
+          0.08171482519102129,
+          0.03122627688896937
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.0
+      },
+      {
+        "flags": 42,
+        "mean_decoded_linear_rgb": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "roughness_factor": 0.75,
+        "subsurface_weight": 0.0
+      }
+    ],
+    "minimum_texels_per_m": 3227.466562293405,
+    "p05_texels_per_m": 3493.104582255856,
+    "runtime_scale_bound": 1.25,
+    "triangles_measured": 1120
+  },
+  {
+    "id": "taiwan_competitive_03",
+    "materials": [
+      {
+        "flags": 55,
+        "mean_decoded_linear_rgb": [
+          0.01545589016975384,
+          0.029856675950943646,
+          0.0036506775509176697
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.3199999928474426
+      },
+      {
+        "flags": 55,
+        "mean_decoded_linear_rgb": [
+          0.07129858631913481,
+          0.12950953276604193,
+          0.01444380730050652
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.3199999928474426
+      },
+      {
+        "flags": 42,
+        "mean_decoded_linear_rgb": [
+          0.11962776551880282,
+          0.07999932399637778,
+          0.03281633909539748
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.0
+      },
+      {
+        "flags": 42,
+        "mean_decoded_linear_rgb": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "roughness_factor": 0.75,
+        "subsurface_weight": 0.0
+      }
+    ],
+    "minimum_texels_per_m": 3225.0405417588727,
+    "p05_texels_per_m": 3490.4788870604884,
+    "runtime_scale_bound": 1.25,
+    "triangles_measured": 1120
+  },
+  {
+    "id": "taiwan_dominant_01",
+    "materials": [
+      {
+        "flags": 55,
+        "mean_decoded_linear_rgb": [
+          0.01545589016975384,
+          0.029856675950943646,
+          0.0036506775509176697
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.3199999928474426
+      },
+      {
+        "flags": 42,
+        "mean_decoded_linear_rgb": [
+          0.12629757150036816,
+          0.0783207141912485,
+          0.030041581293312088
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.0
+      }
+    ],
+    "minimum_texels_per_m": 3225.849206506133,
+    "p05_texels_per_m": 3332.6776056641093,
+    "runtime_scale_bound": 1.25,
+    "triangles_measured": 224
+  },
+  {
+    "id": "taiwan_dominant_02",
+    "materials": [
+      {
+        "flags": 55,
+        "mean_decoded_linear_rgb": [
+          0.01545589016975384,
+          0.029856675950943646,
+          0.0036506775509176697
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.3199999928474426
+      },
+      {
+        "flags": 55,
+        "mean_decoded_linear_rgb": [
+          0.07129858631913481,
+          0.12950953276604193,
+          0.01444380730050652
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.3199999928474426
+      },
+      {
+        "flags": 42,
+        "mean_decoded_linear_rgb": [
+          0.11451496047081783,
+          0.08171482519102129,
+          0.03122627688896937
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.0
+      },
+      {
+        "flags": 42,
+        "mean_decoded_linear_rgb": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "roughness_factor": 0.75,
+        "subsurface_weight": 0.0
+      }
+    ],
+    "minimum_texels_per_m": 3227.097519380638,
+    "p05_texels_per_m": 3491.106814022818,
+    "runtime_scale_bound": 1.25,
+    "triangles_measured": 1120
+  },
+  {
+    "id": "taiwan_dominant_03",
+    "materials": [
+      {
+        "flags": 55,
+        "mean_decoded_linear_rgb": [
+          0.01545589016975384,
+          0.029856675950943646,
+          0.0036506775509176697
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.3199999928474426
+      },
+      {
+        "flags": 55,
+        "mean_decoded_linear_rgb": [
+          0.07129858631913481,
+          0.12950953276604193,
+          0.01444380730050652
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.3199999928474426
+      },
+      {
+        "flags": 42,
+        "mean_decoded_linear_rgb": [
+          0.11962776551880282,
+          0.07999932399637778,
+          0.03281633909539748
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.0
+      },
+      {
+        "flags": 42,
+        "mean_decoded_linear_rgb": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "roughness_factor": 0.75,
+        "subsurface_weight": 0.0
+      }
+    ],
+    "minimum_texels_per_m": 3226.6377010358633,
+    "p05_texels_per_m": 3491.8766796000386,
+    "runtime_scale_bound": 1.25,
+    "triangles_measured": 1120
+  },
+  {
+    "id": "taiwan_subcanopy_01",
+    "materials": [
+      {
+        "flags": 55,
+        "mean_decoded_linear_rgb": [
+          0.01545589016975384,
+          0.029856675950943646,
+          0.0036506775509176697
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.3199999928474426
+      },
+      {
+        "flags": 42,
+        "mean_decoded_linear_rgb": [
+          0.12629757150036816,
+          0.0783207141912485,
+          0.030041581293312088
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.0
+      }
+    ],
+    "minimum_texels_per_m": 3225.75984556102,
+    "p05_texels_per_m": 3331.8987353647335,
+    "runtime_scale_bound": 1.25,
+    "triangles_measured": 224
+  },
+  {
+    "id": "taiwan_subcanopy_02",
+    "materials": [
+      {
+        "flags": 55,
+        "mean_decoded_linear_rgb": [
+          0.01545589016975384,
+          0.029856675950943646,
+          0.0036506775509176697
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.3199999928474426
+      },
+      {
+        "flags": 55,
+        "mean_decoded_linear_rgb": [
+          0.07129858631913481,
+          0.12950953276604193,
+          0.01444380730050652
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.3199999928474426
+      },
+      {
+        "flags": 42,
+        "mean_decoded_linear_rgb": [
+          0.11451496047081783,
+          0.08171482519102129,
+          0.03122627688896937
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.0
+      },
+      {
+        "flags": 42,
+        "mean_decoded_linear_rgb": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "roughness_factor": 0.75,
+        "subsurface_weight": 0.0
+      }
+    ],
+    "minimum_texels_per_m": 3227.2596363484026,
+    "p05_texels_per_m": 3492.914313614715,
+    "runtime_scale_bound": 1.25,
+    "triangles_measured": 1120
+  },
+  {
+    "id": "taiwan_subcanopy_03",
+    "materials": [
+      {
+        "flags": 55,
+        "mean_decoded_linear_rgb": [
+          0.01545589016975384,
+          0.029856675950943646,
+          0.0036506775509176697
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.3199999928474426
+      },
+      {
+        "flags": 55,
+        "mean_decoded_linear_rgb": [
+          0.07129858631913481,
+          0.12950953276604193,
+          0.01444380730050652
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.3199999928474426
+      },
+      {
+        "flags": 42,
+        "mean_decoded_linear_rgb": [
+          0.11962776551880282,
+          0.07999932399637778,
+          0.03281633909539748
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.0
+      },
+      {
+        "flags": 42,
+        "mean_decoded_linear_rgb": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "roughness_factor": 0.75,
+        "subsurface_weight": 0.0
+      }
+    ],
+    "minimum_texels_per_m": 3226.673700463652,
+    "p05_texels_per_m": 3492.441608339757,
+    "runtime_scale_bound": 1.25,
+    "triangles_measured": 1120
+  },
+  {
+    "id": "taiwan_suppressed_01",
+    "materials": [
+      {
+        "flags": 55,
+        "mean_decoded_linear_rgb": [
+          0.01545589016975384,
+          0.029856675950943646,
+          0.0036506775509176697
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.3199999928474426
+      },
+      {
+        "flags": 42,
+        "mean_decoded_linear_rgb": [
+          0.12629757150036816,
+          0.0783207141912485,
+          0.030041581293312088
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.0
+      }
+    ],
+    "minimum_texels_per_m": 3231.1314624264523,
+    "p05_texels_per_m": 3335.2906615189177,
+    "runtime_scale_bound": 1.25,
+    "triangles_measured": 224
+  },
+  {
+    "id": "taiwan_suppressed_02",
+    "materials": [
+      {
+        "flags": 55,
+        "mean_decoded_linear_rgb": [
+          0.01545589016975384,
+          0.029856675950943646,
+          0.0036506775509176697
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.3199999928474426
+      },
+      {
+        "flags": 42,
+        "mean_decoded_linear_rgb": [
+          0.11451496047081783,
+          0.08171482519102129,
+          0.03122627688896937
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.0
+      }
+    ],
+    "minimum_texels_per_m": 3230.551067760418,
+    "p05_texels_per_m": 3334.7226658218087,
+    "runtime_scale_bound": 1.25,
+    "triangles_measured": 224
+  },
+  {
+    "id": "taiwan_suppressed_03",
+    "materials": [
+      {
+        "flags": 55,
+        "mean_decoded_linear_rgb": [
+          0.01545589016975384,
+          0.029856675950943646,
+          0.0036506775509176697
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.3199999928474426
+      },
+      {
+        "flags": 42,
+        "mean_decoded_linear_rgb": [
+          0.11962776551880282,
+          0.07999932399637778,
+          0.03281633909539748
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.0
+      }
+    ],
+    "minimum_texels_per_m": 3227.5491532316596,
+    "p05_texels_per_m": 3339.8293099488383,
+    "runtime_scale_bound": 1.25,
+    "triangles_measured": 224
+  },
+  {
+    "id": "taiwan_shade_tree_01",
+    "materials": [
+      {
+        "flags": 55,
+        "mean_decoded_linear_rgb": [
+          0.01545589016975384,
+          0.029856675950943646,
+          0.0036506775509176697
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.3199999928474426
+      },
+      {
+        "flags": 42,
+        "mean_decoded_linear_rgb": [
+          0.12629757150036816,
+          0.0783207141912485,
+          0.030041581293312088
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.0
+      }
+    ],
+    "minimum_texels_per_m": 3230.1738886165826,
+    "p05_texels_per_m": 3334.627099989089,
+    "runtime_scale_bound": 1.25,
+    "triangles_measured": 224
+  },
+  {
+    "id": "taiwan_shade_tree_02",
+    "materials": [
+      {
+        "flags": 55,
+        "mean_decoded_linear_rgb": [
+          0.01545589016975384,
+          0.029856675950943646,
+          0.0036506775509176697
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.3199999928474426
+      },
+      {
+        "flags": 42,
+        "mean_decoded_linear_rgb": [
+          0.11451496047081783,
+          0.08171482519102129,
+          0.03122627688896937
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.0
+      }
+    ],
+    "minimum_texels_per_m": 3228.6921798786766,
+    "p05_texels_per_m": 3334.342120987171,
+    "runtime_scale_bound": 1.25,
+    "triangles_measured": 224
+  },
+  {
+    "id": "taiwan_shade_tree_03",
+    "materials": [
+      {
+        "flags": 55,
+        "mean_decoded_linear_rgb": [
+          0.01545589016975384,
+          0.029856675950943646,
+          0.0036506775509176697
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.3199999928474426
+      },
+      {
+        "flags": 42,
+        "mean_decoded_linear_rgb": [
+          0.11962776551880282,
+          0.07999932399637778,
+          0.03281633909539748
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.0
+      }
+    ],
+    "minimum_texels_per_m": 3228.124689347038,
+    "p05_texels_per_m": 3333.116212315115,
+    "runtime_scale_bound": 1.25,
+    "triangles_measured": 224
+  },
+  {
+    "id": "taiwan_sapling_01",
+    "materials": [
+      {
+        "flags": 55,
+        "mean_decoded_linear_rgb": [
+          0.01545589016975384,
+          0.029856675950943646,
+          0.0036506775509176697
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.3199999928474426
+      },
+      {
+        "flags": 42,
+        "mean_decoded_linear_rgb": [
+          0.12629757150036816,
+          0.0783207141912485,
+          0.030041581293312088
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.0
+      }
+    ],
+    "minimum_texels_per_m": 3227.355513394086,
+    "p05_texels_per_m": 3344.20966628341,
+    "runtime_scale_bound": 1.25,
+    "triangles_measured": 224
+  },
+  {
+    "id": "taiwan_sapling_02",
+    "materials": [
+      {
+        "flags": 55,
+        "mean_decoded_linear_rgb": [
+          0.01545589016975384,
+          0.029856675950943646,
+          0.0036506775509176697
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.3199999928474426
+      },
+      {
+        "flags": 42,
+        "mean_decoded_linear_rgb": [
+          0.11451496047081783,
+          0.08171482519102129,
+          0.03122627688896937
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.0
+      }
+    ],
+    "minimum_texels_per_m": 3229.848653565913,
+    "p05_texels_per_m": 3337.6063022092053,
+    "runtime_scale_bound": 1.25,
+    "triangles_measured": 224
+  },
+  {
+    "id": "taiwan_sapling_03",
+    "materials": [
+      {
+        "flags": 55,
+        "mean_decoded_linear_rgb": [
+          0.01545589016975384,
+          0.029856675950943646,
+          0.0036506775509176697
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.3199999928474426
+      },
+      {
+        "flags": 42,
+        "mean_decoded_linear_rgb": [
+          0.11962776551880282,
+          0.07999932399637778,
+          0.03281633909539748
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.0
+      }
+    ],
+    "minimum_texels_per_m": 3228.705429042715,
+    "p05_texels_per_m": 3332.9517201150184,
+    "runtime_scale_bound": 1.25,
+    "triangles_measured": 224
+  },
+  {
+    "id": "taiwan_tree_fern_01",
+    "materials": [
+      {
+        "flags": 55,
+        "mean_decoded_linear_rgb": [
+          0.07129858631913481,
+          0.12950953276604193,
+          0.01444380730050652
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.3199999928474426
+      },
+      {
+        "flags": 42,
+        "mean_decoded_linear_rgb": [
+          0.09270093882035109,
+          0.0702909098653446,
+          0.05976752004831875
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.0
+      },
+      {
+        "flags": 42,
+        "mean_decoded_linear_rgb": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "roughness_factor": 0.75,
+        "subsurface_weight": 0.0
+      }
+    ],
+    "minimum_texels_per_m": 3862.3564555913827,
+    "p05_texels_per_m": 3862.3621493279247,
+    "runtime_scale_bound": 1.25,
+    "triangles_measured": 896
+  },
+  {
+    "id": "taiwan_tree_fern_02",
+    "materials": [
+      {
+        "flags": 55,
+        "mean_decoded_linear_rgb": [
+          0.07129858631913481,
+          0.12950953276604193,
+          0.01444380730050652
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.3199999928474426
+      },
+      {
+        "flags": 42,
+        "mean_decoded_linear_rgb": [
+          0.09270093882035109,
+          0.0702909098653446,
+          0.05976752004831875
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.0
+      },
+      {
+        "flags": 42,
+        "mean_decoded_linear_rgb": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "roughness_factor": 0.75,
+        "subsurface_weight": 0.0
+      }
+    ],
+    "minimum_texels_per_m": 3915.5725297867352,
+    "p05_texels_per_m": 3915.5783019723563,
+    "runtime_scale_bound": 1.25,
+    "triangles_measured": 896
+  },
+  {
+    "id": "floor_feather_fern",
+    "materials": [
+      {
+        "flags": 55,
+        "mean_decoded_linear_rgb": [
+          0.07129858631913481,
+          0.12950953276604193,
+          0.01444380730050652
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.3199999928474426
+      },
+      {
+        "flags": 42,
+        "mean_decoded_linear_rgb": [
+          0.09270093882035109,
+          0.0702909098653446,
+          0.05976752004831875
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.0
+      }
+    ],
+    "minimum_texels_per_m": 18297.36988665302,
+    "p05_texels_per_m": 18297.3935969313,
+    "runtime_scale_bound": 1.25,
+    "triangles_measured": 896
+  },
+  {
+    "id": "floor_feather_fern_v2",
+    "materials": [
+      {
+        "flags": 55,
+        "mean_decoded_linear_rgb": [
+          0.07129858631913481,
+          0.12950953276604193,
+          0.01444380730050652
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.3199999928474426
+      },
+      {
+        "flags": 42,
+        "mean_decoded_linear_rgb": [
+          0.09270093882035109,
+          0.0702909098653446,
+          0.05976752004831875
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.0
+      }
+    ],
+    "minimum_texels_per_m": 17797.983844380553,
+    "p05_texels_per_m": 17798.520263109305,
+    "runtime_scale_bound": 1.25,
+    "triangles_measured": 896
+  },
+  {
+    "id": "floor_feather_fern_v3",
+    "materials": [
+      {
+        "flags": 55,
+        "mean_decoded_linear_rgb": [
+          0.07129858631913481,
+          0.12950953276604193,
+          0.01444380730050652
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.3199999928474426
+      },
+      {
+        "flags": 42,
+        "mean_decoded_linear_rgb": [
+          0.09270093882035109,
+          0.0702909098653446,
+          0.05976752004831875
+        ],
+        "roughness_factor": 0.800000011920929,
+        "subsurface_weight": 0.0
+      }
+    ],
+    "minimum_texels_per_m": 17927.00336688864,
+    "p05_texels_per_m": 17927.55631976841,
+    "runtime_scale_bound": 1.25,
+    "triangles_measured": 896
+  }
+]

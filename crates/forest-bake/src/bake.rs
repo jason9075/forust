@@ -53,10 +53,16 @@ struct SourceTexture {
     channel: String,
 }
 
+fn default_subsurface() -> f32 {
+    0.65
+}
+
 #[derive(Clone, Debug, Deserialize)]
 struct SourceMaterial {
     name: String,
     base_color_factor: [f32; 3],
+    #[serde(default = "default_subsurface")]
+    subsurface_weight: f32,
     roughness_factor: f32,
     metallic_factor: f32,
     opacity_factor: f32,
@@ -747,7 +753,11 @@ fn bake_materials(
             roughness_factor: material.roughness_factor.clamp(0.0, 1.0),
             metallic_factor: material.metallic_factor.clamp(0.0, 1.0),
             alpha_cutoff,
-            subsurface_weight: if material.leaf { 0.65 } else { 0.0 },
+            subsurface_weight: if material.leaf {
+                material.subsurface_weight.clamp(0.0, 1.0)
+            } else {
+                0.0
+            },
             base_color_texture,
             normal_texture,
             orm_texture,
@@ -1716,10 +1726,29 @@ mod tests {
     }
 
     #[test]
+    fn authored_leaf_transmission_reaches_the_existing_material_record() {
+        let mut description = serde_json::json!({
+            "name":"LeatheryLeaf", "base_color_factor":[0.04,0.08,0.015],
+            "roughness_factor":0.43, "metallic_factor":0.0,
+            "opacity_factor":1.0, "alpha_cutoff":0.0,
+            "double_sided":true, "leaf":true, "bark":false, "textures":{}
+        });
+        let legacy: SourceMaterial = serde_json::from_value(description.clone()).unwrap();
+        assert_eq!(legacy.subsurface_weight, 0.65);
+        description["subsurface_weight"] = serde_json::json!(0.32);
+        let material: SourceMaterial = serde_json::from_value(description).unwrap();
+        let (records, _) =
+            bake_materials(&[material], Path::new("."), &mut StringTable::default()).unwrap();
+        assert_eq!(records[0].subsurface_weight, 0.32);
+        assert_ne!(records[0].flags & MATERIAL_LEAF, 0);
+    }
+
+    #[test]
     fn generic_material_names_classify_disconnected_opaque_leaves() {
         let material = || SourceMaterial {
             name: "UnrealMaterial".into(),
             base_color_factor: [0.8; 3],
+            subsurface_weight: 0.65,
             roughness_factor: 0.8,
             metallic_factor: 0.0,
             opacity_factor: 1.0,

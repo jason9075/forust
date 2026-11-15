@@ -421,6 +421,12 @@ pub fn generate(params: &TerrainParams) -> Terrain {
 /// centreline and row-major compacted-tread mask (0..=1). This additive entry
 /// point keeps `Terrain` and existing renderer buffer layouts unchanged.
 pub fn generate_with_trail(params: &TerrainParams) -> (Terrain, trail::Trail, Vec<f32>) {
+    let mut terrain = generate_ungraded(params);
+    let (trail, path_mask) = trail::carve(&mut terrain, params.seed);
+    (terrain, trail, path_mask)
+}
+
+fn generate_ungraded(params: &TerrainParams) -> Terrain {
     assert!(
         params.size > 0
             && params.meters_per_texel.is_finite()
@@ -661,8 +667,7 @@ pub fn generate_with_trail(params: &TerrainParams) -> (Terrain, trail::Trail, Ve
                 }
             },
         );
-    let (trail, path_mask) = trail::carve(&mut terrain, seed);
-    (terrain, trail, path_mask)
+    terrain
 }
 
 #[cfg(test)]

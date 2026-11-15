@@ -18,8 +18,12 @@ ROOT=Path(__file__).resolve().parent.parent/'assets/foliage'
 
 
 def maps(name,out):
-    return {role:Path(os.path.relpath(ROOT/(name+'-'+suffix+'.png'),out)).as_posix()
+    result={role:Path(os.path.relpath(ROOT/(name+'-'+suffix+'.png'),out)).as_posix()
             for role,suffix in [('base_color','base'),('normal','normal'),('roughness','roughness')]}
+    for role,suffix in [('transmission','transmission'),('back_color','back')]:
+        path=ROOT/(name+'-'+suffix+'.png')
+        if path.exists():result[role]=Path(os.path.relpath(path,out)).as_posix()
+    return result
 
 
 def tile(cell):
@@ -60,9 +64,9 @@ def stem(g,points,radius,uv,sides=4):
 def single(cell,length,aspect=.55,bend=.12,atlas='broad',simple=False,sessile=False):
     g=gt.Geometry();u0,v0,u1,v1=tile(cell)
     if atlas.endswith('_twig'):u0,v0,u1,v1=0,0,1,1
-    # Two curved quads suffice: the native alpha owns the fine silhouette,
-    # while veins are normal-mapped. Avoid multiplying every leaf's geometry.
-    nx,ny=1,1 if simple or sessile else 2
+    # Four bent patches preserve both camber and transverse fold in CLOD
+    # and authored whole-LOD metadata. Sessile micro-pinnules stay economical.
+    nx,ny=(1,1) if simple or sessile else (2,2)
     # Geometry aspect is the botanical blade's aspect, not an atlas square's.
     # Crop transparent gutters or the alpha silhouette is narrowed twice.
     box,size=unit_bounds(atlas,cell)
@@ -71,9 +75,12 @@ def single(cell,length,aspect=.55,bend=.12,atlas='broad',simple=False,sessile=Fa
         t=j/ny
         for i in range(nx+1):
             x=(i/nx-.5)*length*aspect
-            z=length*(bend*math.sin(t*math.pi)-.04*(x/max(length*aspect,.0001))**2)
+            fold=.10 if atlas in ['broad','understory'] else .04
+            z=length*(bend*math.sin(t*math.pi)+fold*(1-(2*x/max(length*aspect,.0001))**2)*math.sin(t*math.pi))
             g.points.append((x,t*length,z))
-            g.normals.append(tuple(gt.unit([0,-bend*math.pi*math.cos(t*math.pi),1])))
+            dzdx=-8*fold*x/max(length*aspect*aspect,.0001)*math.sin(t*math.pi)
+            dzdy=(bend+fold*(1-(2*x/max(length*aspect,.0001))**2))*math.pi*math.cos(t*math.pi)
+            g.normals.append(tuple(gt.unit([-dzdx,-dzdy,1])))
             u,v=u0+i/nx*(u1-u0),1-v1+t*(v1-v0)
             if atlas=='scale_fern' and cell==0:
                 # This drooping source spray's stem is at the TOP of the scan.
@@ -83,7 +90,10 @@ def single(cell,length,aspect=.55,bend=.12,atlas='broad',simple=False,sessile=Fa
         for i in range(nx):
             a=j*(nx+1)+i;b=a+nx+1
             g.indices.extend([a,a+1,b+1,a,b+1,b])
-    g.cards.append([0,nx,(nx+1)*(ny+1)-1,ny*(nx+1)])
+    for j in range(ny):
+        for i in range(nx):
+            a=j*(nx+1)+i;b=a+nx+1
+            g.cards.append([a,a+1,b+1,b])
     # The transparent gutter occupies ~3% of a tile; visible petiole bridges it.
     uv=opaque_uv(atlas,cell)
     if not sessile:stem(g,[(0,0,0),(0,length*.16,length*bend*.45)],length*.008,uv,sides=3)
@@ -155,7 +165,7 @@ def branchlet(cell=0,width=.55,atlas='broad',conifer=False,sprays=None):
     uv=opaque_uv(atlas,cell)
     length=width*.9
     stem(g,[(0,0,0),(0,length*.5,.012),(0,length,.018)],.002 if not conifer else .003,uv)
-    count=sprays or (18 if not conifer else (40 if atlas=='scale_fern' else 18))
+    count=sprays or (14 if not conifer else (40 if atlas=='scale_fern' else 18))
     whorled=atlas=='broad' and cell==2 and not conifer
     if whorled:count=15
     for i in range(count):
@@ -163,11 +173,11 @@ def branchlet(cell=0,width=.55,atlas='broad',conifer=False,sprays=None):
         side=1 if i%2 else -1
         origin=np.array([0,t*length,.018*t])
         yaw=side*(1.05 if not conifer else .85)
-        L=(.16 if not conifer else .15)*(1-(.12 if not conifer else .28)*t)
+        L=(.115 if not conifer else .15)*(1-(.12 if not conifer else .28)*t)
         if whorled:
             t=.55+.18*(i//5);origin=np.array([0,t*length,.018*t])
             yaw=(i%5)*math.tau/5+(i//5)*.25;L=.07
-        if atlas=='understory' and cell==3:L=.18*(1-.3*t)
+        if atlas=='understory' and cell==3:L=.14*(1-.3*t)
         if atlas=='micro':L=.022*(1-.3*t)
         aspect=({'broad':[.45,.62,.50,.10],
                  'understory':[.85,.32,.75,.18],
@@ -184,13 +194,30 @@ def branchlet(cell=0,width=.55,atlas='broad',conifer=False,sprays=None):
             leaf.points=[tuple(rotation@np.array(p)) for p in leaf.points]
             leaf.normals=[tuple(rotation@np.array(n)) for n in leaf.normals]
             yaw=0
+        if not conifer:
+            # Alternating torsion and droop break the flat two-ranked tabletop.
+            pitch=.25*math.sin(i*2.39996)-.12
+            roll=side*(.22+.17*math.sin(i*1.73))
+            rx=np.array([[1,0,0],[0,math.cos(pitch),-math.sin(pitch)],[0,math.sin(pitch),math.cos(pitch)]])
+            ry=np.array([[math.cos(roll),0,math.sin(roll)],[0,1,0],[-math.sin(roll),0,math.cos(roll)]])
+            rotation=rx@ry
+            leaf.points=[tuple(rotation@np.array(p)) for p in leaf.points]
+            leaf.normals=[tuple(rotation@np.array(n)) for n in leaf.normals]
         append(g,leaf,origin,yaw)
     return g
 
 
-def frond(length=2.,pairs=14,author_cards=False,style='feather'):
+def tilt_leaf(leaf,side,row,variant):
+    angle=side*(.25+.35*math.sin(row*1.73+variant))
+    c,s=math.cos(angle),math.sin(angle)
+    rotation=np.array([[c,0,s],[0,1,0],[-s,0,c]])
+    leaf.points=[tuple(rotation@np.array(p)) for p in leaf.points]
+    leaf.normals=[tuple(rotation@np.array(n)) for n in leaf.normals]
+
+
+def frond(length=2.,pairs=14,author_cards=False,style='feather',variant=0):
     g=gt.Geometry();uv=opaque_uv('micro',0)
-    def center(t):return np.array([0,length*t,length*(.35*math.sin(math.pi*t*.9)-.29*t)])
+    def center(t):return np.array([length*.035*math.sin(t*3.7+variant)*t,length*t,length*((.62+.035*variant)*math.sin(math.pi*t*.88)-(.13+.02*variant)*t)])
     stem(g,[center(t) for t in np.linspace(0,1,18)],length*.003,uv,sides=3)
     for row in range(pairs):
         t=.12+.84*row/pairs
@@ -201,18 +228,20 @@ def frond(length=2.,pairs=14,author_cards=False,style='feather'):
         for side in [-1,1]:
             start=center(t)
             if style=='once':
-                leaf=single(0,spread,aspect=.26,bend=.08,atlas='micro',sessile=True)
-                append(g,leaf,start,-side*math.pi/2+.25)
+                leaf=single(0,spread,aspect=.36,bend=.08,atlas='micro',sessile=True)
+                tilt_leaf(leaf,side,row,variant)
+                append(g,leaf,start,-side*math.pi/2+.25+.12*math.sin(row*2.4+variant))
                 continue
-            end=start+np.array([side*spread,length*.10,0])
+            end=start+np.array([side*spread,length*(.07+.04*math.sin(row*1.7+variant)),length*.045*math.sin(row*1.41+side)])
             stem(g,[start,end],length*.0011,uv,sides=3)
-            for j in range(6):
-                u=.10+.85*j/6
+            for j in range(8):
+                u=.08+.88*j/8
                 p=start+(end-start)*u
                 for k in [-1,1]:
                     # Each pinnule samples ONE 590-texel source leaf.
-                    leaf=single(0,length*.028*(1-.45*u),aspect=.44,bend=.08,atlas='micro',sessile=True)
-                    append(g,leaf,p,-side*math.pi/2+k*.66)
+                    leaf=single(0,length*.045*(1-.32*u),aspect=.44,bend=.08,atlas='micro',sessile=True)
+                    tilt_leaf(leaf,side,row+j,variant)
+                    append(g,leaf,p,-side*math.pi/2+k*math.pi/2+side*.20)
     if not author_cards:g.cards=[]  # Standalone ferns keep the arched rachis.
     return g
 
@@ -222,6 +251,6 @@ def broad_builder(tile,width=.5,fern=False,**kwargs):
 
 
 def config(out):
-    return {'bark':[maps('hemlock',out)],'fern_bark':maps('wet_log',out),
+    return {'whole_targets':[36000,12000,4000,2000], 'bark':[maps('broad_bark_'+str(i),out) for i in range(1,4)],'fern_bark':maps('wet_log',out),
             'leaves':[maps('broad',out)],'tiles':[tile(0),tile(1)],
             'fern':maps('micro',out),'geometry_builder':broad_builder}

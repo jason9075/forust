@@ -2,27 +2,28 @@
   {
     "id": "areca_palm_01",
     "source": {
-      "expanded_triangles": 4528,
-      "unique_triangles": 1028,
+      "expanded_triangles": 5808,
+      "unique_triangles": 1188,
       "instances": 8,
       "dependencies": [
         "textures/understory-base.png",
         "textures/understory-normal.png",
         "textures/understory-roughness.png",
+        "textures/understory-transmission.png",
         "textures/wet_log-base.png",
         "textures/wet_log-normal.png",
         "textures/wet_log-roughness.png"
       ],
-      "sha256": "a0264d81b5d6820b7e133137cdb29db1b36a9f04b93a171ff7a7b9cec23ae516"
+      "sha256": "fb6023a05684cce4295d625ea5ee57ae26516dad3eea2e99934450263ebb2e0f"
     },
     "near_lod_triangles": [
-      4528
+      5808
     ],
     "whole_lod_triangles": [
-      1168,
-      1168,
-      1168,
-      1030
+      3088,
+      3088,
+      3088,
+      2000
     ],
     "sampled_attachment_gap_m": 6.226983860491142e-08,
     "alpha_mips": [
@@ -96,33 +97,34 @@
     "bounds_max_m": [
       1.593677043914795,
       1.5644561052322388,
-      3.0034642219543457
+      3.027106285095215
     ]
   },
   {
     "id": "areca_palm_02",
     "source": {
-      "expanded_triangles": 4528,
-      "unique_triangles": 1028,
+      "expanded_triangles": 5808,
+      "unique_triangles": 1188,
       "instances": 8,
       "dependencies": [
         "textures/understory-base.png",
         "textures/understory-normal.png",
         "textures/understory-roughness.png",
+        "textures/understory-transmission.png",
         "textures/wet_log-base.png",
         "textures/wet_log-normal.png",
         "textures/wet_log-roughness.png"
       ],
-      "sha256": "c210c3aa3e4b3e566489af33f0254deb6d78ccb6dccfe6ff54efdd0915d03d5a"
+      "sha256": "9e7dc5b75b0b7fa2de3efbe8176ee2706b2d5e21d3fa767ec7cf031d48981751"
     },
     "near_lod_triangles": [
-      4528
+      5808
     ],
     "whole_lod_triangles": [
-      1168,
-      1168,
-      1168,
-      1028
+      3088,
+      3088,
+      3088,
+      2000
     ],
     "sampled_attachment_gap_m": 1.6853226135829513e-07,
     "alpha_mips": [
@@ -196,7 +198,7 @@
     "bounds_max_m": [
       1.5146803855895996,
       1.6029410362243652,
-      3.1119751930236816
+      3.134223699569702
     ]
   },
   {
@@ -209,11 +211,12 @@
         "textures/micro-base.png",
         "textures/micro-normal.png",
         "textures/micro-roughness.png",
+        "textures/micro-transmission.png",
         "textures/wet_log-base.png",
         "textures/wet_log-normal.png",
         "textures/wet_log-roughness.png"
       ],
-      "sha256": "5569fbd29a62ef1f96a35276214a1e1c3ddea5736ea6d1122316c414d1717ca6"
+      "sha256": "e450c4684f7537f698f5286adfe0c2124f2781b11cf87ac511f494a7c4194730"
     },
     "near_lod_triangles": [
       1780
@@ -289,39 +292,242 @@
       }
     ],
     "bounds_min_m": [
-      -0.92392498254776,
-      -0.7013058662414551,
-      -0.08487322926521301
+      -0.816017210483551,
+      -0.7183941006660461,
+      0.0
     ],
     "bounds_max_m": [
-      0.8496054410934448,
-      0.8936383128166199,
-      0.4918537139892578
+      0.7047328352928162,
+      0.5962207913398743,
+      1.1492618322372437
     ]
   },
   {
-    "id": "fern_04",
+    "id": "fern_01_v2",
     "source": {
-      "expanded_triangles": 8740,
-      "unique_triangles": 892,
+      "expanded_triangles": 1780,
+      "unique_triangles": 196,
       "instances": 10,
       "dependencies": [
         "textures/micro-base.png",
         "textures/micro-normal.png",
         "textures/micro-roughness.png",
+        "textures/micro-transmission.png",
         "textures/wet_log-base.png",
         "textures/wet_log-normal.png",
         "textures/wet_log-roughness.png"
       ],
-      "sha256": "063ba5739d13f8e4019e4693c47d7d3d1462934cb0deeca677230470d10ba8ac"
+      "sha256": "f93e1a61c96e9c9f8bdef1bcb3b5c7415a08517c299fb0016f9f22aabbabd984"
     },
     "near_lod_triangles": [
-      8740
+      1780
     ],
     "whole_lod_triangles": [
-      8740,
-      8740,
-      6000,
+      1780,
+      1780,
+      1780,
+      1780
+    ],
+    "sampled_attachment_gap_m": 0,
+    "alpha_mips": [
+      {
+        "texture": 0,
+        "mips": [
+          {
+            "size": [
+              1254,
+              1254
+            ],
+            "coverage": 0.1753215865530144,
+            "absolute_error": 0.0
+          },
+          {
+            "size": [
+              627,
+              627
+            ],
+            "coverage": 0.1753241302473234,
+            "absolute_error": 2.5436943089929276e-06
+          },
+          {
+            "size": [
+              313,
+              313
+            ],
+            "coverage": 0.17521869162694323,
+            "absolute_error": 0.00010289492607118422
+          },
+          {
+            "size": [
+              156,
+              156
+            ],
+            "coverage": 0.17533694937541092,
+            "absolute_error": 1.5362822396502995e-05
+          },
+          {
+            "size": [
+              78,
+              78
+            ],
+            "coverage": 0.175706771860618,
+            "absolute_error": 0.0003851853076035916
+          },
+          {
+            "size": [
+              39,
+              39
+            ],
+            "coverage": 0.1755424063116371,
+            "absolute_error": 0.00022081975862267567
+          },
+          {
+            "size": [
+              19,
+              19
+            ],
+            "coverage": 0.18005540166204986,
+            "absolute_error": 0.00473381510903545
+          }
+        ]
+      }
+    ],
+    "bounds_min_m": [
+      -0.8496764302253723,
+      -0.6566768884658813,
+      0.0
+    ],
+    "bounds_max_m": [
+      0.7558313608169556,
+      0.6200623512268066,
+      1.1266064643859863
+    ]
+  },
+  {
+    "id": "fern_01_v3",
+    "source": {
+      "expanded_triangles": 1780,
+      "unique_triangles": 196,
+      "instances": 10,
+      "dependencies": [
+        "textures/micro-base.png",
+        "textures/micro-normal.png",
+        "textures/micro-roughness.png",
+        "textures/micro-transmission.png",
+        "textures/wet_log-base.png",
+        "textures/wet_log-normal.png",
+        "textures/wet_log-roughness.png"
+      ],
+      "sha256": "0691159f6df40f79681b3b7eb8cac4929b02f8b3f00635a35516a0ec595c48d9"
+    },
+    "near_lod_triangles": [
+      1780
+    ],
+    "whole_lod_triangles": [
+      1780,
+      1780,
+      1780,
+      1780
+    ],
+    "sampled_attachment_gap_m": 0,
+    "alpha_mips": [
+      {
+        "texture": 0,
+        "mips": [
+          {
+            "size": [
+              1254,
+              1254
+            ],
+            "coverage": 0.1753215865530144,
+            "absolute_error": 0.0
+          },
+          {
+            "size": [
+              627,
+              627
+            ],
+            "coverage": 0.1753241302473234,
+            "absolute_error": 2.5436943089929276e-06
+          },
+          {
+            "size": [
+              313,
+              313
+            ],
+            "coverage": 0.17521869162694323,
+            "absolute_error": 0.00010289492607118422
+          },
+          {
+            "size": [
+              156,
+              156
+            ],
+            "coverage": 0.17533694937541092,
+            "absolute_error": 1.5362822396502995e-05
+          },
+          {
+            "size": [
+              78,
+              78
+            ],
+            "coverage": 0.175706771860618,
+            "absolute_error": 0.0003851853076035916
+          },
+          {
+            "size": [
+              39,
+              39
+            ],
+            "coverage": 0.1755424063116371,
+            "absolute_error": 0.00022081975862267567
+          },
+          {
+            "size": [
+              19,
+              19
+            ],
+            "coverage": 0.18005540166204986,
+            "absolute_error": 0.00473381510903545
+          }
+        ]
+      }
+    ],
+    "bounds_min_m": [
+      -0.6243746876716614,
+      -0.6254823803901672,
+      0.0
+    ],
+    "bounds_max_m": [
+      0.7334728240966797,
+      0.7680984139442444,
+      1.1036770343780518
+    ]
+  },
+  {
+    "id": "fern_04",
+    "source": {
+      "expanded_triangles": 10660,
+      "unique_triangles": 1084,
+      "instances": 10,
+      "dependencies": [
+        "textures/micro-base.png",
+        "textures/micro-normal.png",
+        "textures/micro-roughness.png",
+        "textures/micro-transmission.png",
+        "textures/wet_log-base.png",
+        "textures/wet_log-normal.png",
+        "textures/wet_log-roughness.png"
+      ],
+      "sha256": "531c86298f55b29a988b17fb911bcd0ed16c512e21c6a4f3edb66229afea915c"
+    },
+    "near_lod_triangles": [
+      10660
+    ],
+    "whole_lod_triangles": [
+      10660,
+      10660,
+      4000,
       2000
     ],
     "sampled_attachment_gap_m": 0,
@@ -389,39 +595,242 @@
       }
     ],
     "bounds_min_m": [
-      -0.9847673773765564,
-      -0.9205155372619629,
-      -0.11142198741436005
+      -0.7538959980010986,
+      -0.74029141664505,
+      0.0
     ],
     "bounds_max_m": [
-      0.7892705798149109,
-      0.7839587926864624,
-      0.3989853262901306
+      0.7523732781410217,
+      0.6903260946273804,
+      1.23508620262146
+    ]
+  },
+  {
+    "id": "fern_04_v2",
+    "source": {
+      "expanded_triangles": 10660,
+      "unique_triangles": 1084,
+      "instances": 10,
+      "dependencies": [
+        "textures/micro-base.png",
+        "textures/micro-normal.png",
+        "textures/micro-roughness.png",
+        "textures/micro-transmission.png",
+        "textures/wet_log-base.png",
+        "textures/wet_log-normal.png",
+        "textures/wet_log-roughness.png"
+      ],
+      "sha256": "f950ab78312e8d71604bb5cee12aa4f457119abb996e7c4de8c04ef38209ba7e"
+    },
+    "near_lod_triangles": [
+      10660
+    ],
+    "whole_lod_triangles": [
+      10660,
+      10660,
+      4000,
+      2000
+    ],
+    "sampled_attachment_gap_m": 0,
+    "alpha_mips": [
+      {
+        "texture": 0,
+        "mips": [
+          {
+            "size": [
+              1254,
+              1254
+            ],
+            "coverage": 0.1753215865530144,
+            "absolute_error": 0.0
+          },
+          {
+            "size": [
+              627,
+              627
+            ],
+            "coverage": 0.1753241302473234,
+            "absolute_error": 2.5436943089929276e-06
+          },
+          {
+            "size": [
+              313,
+              313
+            ],
+            "coverage": 0.17521869162694323,
+            "absolute_error": 0.00010289492607118422
+          },
+          {
+            "size": [
+              156,
+              156
+            ],
+            "coverage": 0.17533694937541092,
+            "absolute_error": 1.5362822396502995e-05
+          },
+          {
+            "size": [
+              78,
+              78
+            ],
+            "coverage": 0.175706771860618,
+            "absolute_error": 0.0003851853076035916
+          },
+          {
+            "size": [
+              39,
+              39
+            ],
+            "coverage": 0.1755424063116371,
+            "absolute_error": 0.00022081975862267567
+          },
+          {
+            "size": [
+              19,
+              19
+            ],
+            "coverage": 0.18005540166204986,
+            "absolute_error": 0.00473381510903545
+          }
+        ]
+      }
+    ],
+    "bounds_min_m": [
+      -0.7551026940345764,
+      -0.8326097130775452,
+      0.0
+    ],
+    "bounds_max_m": [
+      0.7423778772354126,
+      0.660054087638855,
+      1.1353470087051392
+    ]
+  },
+  {
+    "id": "fern_04_v3",
+    "source": {
+      "expanded_triangles": 10660,
+      "unique_triangles": 1084,
+      "instances": 10,
+      "dependencies": [
+        "textures/micro-base.png",
+        "textures/micro-normal.png",
+        "textures/micro-roughness.png",
+        "textures/micro-transmission.png",
+        "textures/wet_log-base.png",
+        "textures/wet_log-normal.png",
+        "textures/wet_log-roughness.png"
+      ],
+      "sha256": "a38d15065a0fefff0f03ffd40537284737485c7472eb7d937b91dc915da2ecc8"
+    },
+    "near_lod_triangles": [
+      10660
+    ],
+    "whole_lod_triangles": [
+      10660,
+      10660,
+      4000,
+      2000
+    ],
+    "sampled_attachment_gap_m": 0,
+    "alpha_mips": [
+      {
+        "texture": 0,
+        "mips": [
+          {
+            "size": [
+              1254,
+              1254
+            ],
+            "coverage": 0.1753215865530144,
+            "absolute_error": 0.0
+          },
+          {
+            "size": [
+              627,
+              627
+            ],
+            "coverage": 0.1753241302473234,
+            "absolute_error": 2.5436943089929276e-06
+          },
+          {
+            "size": [
+              313,
+              313
+            ],
+            "coverage": 0.17521869162694323,
+            "absolute_error": 0.00010289492607118422
+          },
+          {
+            "size": [
+              156,
+              156
+            ],
+            "coverage": 0.17533694937541092,
+            "absolute_error": 1.5362822396502995e-05
+          },
+          {
+            "size": [
+              78,
+              78
+            ],
+            "coverage": 0.175706771860618,
+            "absolute_error": 0.0003851853076035916
+          },
+          {
+            "size": [
+              39,
+              39
+            ],
+            "coverage": 0.1755424063116371,
+            "absolute_error": 0.00022081975862267567
+          },
+          {
+            "size": [
+              19,
+              19
+            ],
+            "coverage": 0.18005540166204986,
+            "absolute_error": 0.00473381510903545
+          }
+        ]
+      }
+    ],
+    "bounds_min_m": [
+      -0.8044373989105225,
+      -0.6965922713279724,
+      0.0
+    ],
+    "bounds_max_m": [
+      0.7873489260673523,
+      0.7031534910202026,
+      1.1790752410888672
     ]
   },
   {
     "id": "fern_05",
     "source": {
-      "expanded_triangles": 8908,
-      "unique_triangles": 828,
+      "expanded_triangles": 10844,
+      "unique_triangles": 1004,
       "instances": 11,
       "dependencies": [
         "textures/micro-base.png",
         "textures/micro-normal.png",
         "textures/micro-roughness.png",
+        "textures/micro-transmission.png",
         "textures/wet_log-base.png",
         "textures/wet_log-normal.png",
         "textures/wet_log-roughness.png"
       ],
-      "sha256": "2f7e408dc38ca324095bc7d87eabb5a7ff434e78e46aa01aa2c2ee1a65298284"
+      "sha256": "57750d2ca5c872d6f2d023a325fe226e1739037eb2afc814246082a4c50a2497"
     },
     "near_lod_triangles": [
-      8908
+      10844
     ],
     "whole_lod_triangles": [
-      8908,
-      8908,
-      6000,
+      10844,
+      10844,
+      4000,
       2000
     ],
     "sampled_attachment_gap_m": 0,
@@ -489,14 +898,216 @@
       }
     ],
     "bounds_min_m": [
-      -0.9481613636016846,
-      -0.9304473400115967,
-      -0.1458667367696762
+      -0.8046995997428894,
+      -0.6973925828933716,
+      0.0
     ],
     "bounds_max_m": [
-      0.8625582456588745,
-      0.8211511969566345,
-      0.5770219564437866
+      0.6117619276046753,
+      0.8260771632194519,
+      1.138917326927185
+    ]
+  },
+  {
+    "id": "fern_05_v2",
+    "source": {
+      "expanded_triangles": 10844,
+      "unique_triangles": 1004,
+      "instances": 11,
+      "dependencies": [
+        "textures/micro-base.png",
+        "textures/micro-normal.png",
+        "textures/micro-roughness.png",
+        "textures/micro-transmission.png",
+        "textures/wet_log-base.png",
+        "textures/wet_log-normal.png",
+        "textures/wet_log-roughness.png"
+      ],
+      "sha256": "c457f9ce66345f6acc361de2e3cf05e7a845e3ddf3bfe7191bfbe39dddb1b1cf"
+    },
+    "near_lod_triangles": [
+      10844
+    ],
+    "whole_lod_triangles": [
+      10844,
+      10844,
+      4000,
+      2000
+    ],
+    "sampled_attachment_gap_m": 0,
+    "alpha_mips": [
+      {
+        "texture": 0,
+        "mips": [
+          {
+            "size": [
+              1254,
+              1254
+            ],
+            "coverage": 0.1753215865530144,
+            "absolute_error": 0.0
+          },
+          {
+            "size": [
+              627,
+              627
+            ],
+            "coverage": 0.1753241302473234,
+            "absolute_error": 2.5436943089929276e-06
+          },
+          {
+            "size": [
+              313,
+              313
+            ],
+            "coverage": 0.17521869162694323,
+            "absolute_error": 0.00010289492607118422
+          },
+          {
+            "size": [
+              156,
+              156
+            ],
+            "coverage": 0.17533694937541092,
+            "absolute_error": 1.5362822396502995e-05
+          },
+          {
+            "size": [
+              78,
+              78
+            ],
+            "coverage": 0.175706771860618,
+            "absolute_error": 0.0003851853076035916
+          },
+          {
+            "size": [
+              39,
+              39
+            ],
+            "coverage": 0.1755424063116371,
+            "absolute_error": 0.00022081975862267567
+          },
+          {
+            "size": [
+              19,
+              19
+            ],
+            "coverage": 0.18005540166204986,
+            "absolute_error": 0.00473381510903545
+          }
+        ]
+      }
+    ],
+    "bounds_min_m": [
+      -0.6846945881843567,
+      -0.6036388278007507,
+      0.0
+    ],
+    "bounds_max_m": [
+      0.6756218075752258,
+      0.849360466003418,
+      1.1781381368637085
+    ]
+  },
+  {
+    "id": "fern_05_v3",
+    "source": {
+      "expanded_triangles": 10844,
+      "unique_triangles": 1004,
+      "instances": 11,
+      "dependencies": [
+        "textures/micro-base.png",
+        "textures/micro-normal.png",
+        "textures/micro-roughness.png",
+        "textures/micro-transmission.png",
+        "textures/wet_log-base.png",
+        "textures/wet_log-normal.png",
+        "textures/wet_log-roughness.png"
+      ],
+      "sha256": "962995a0c78c5dccb7a27e4c5b44125d5ba044dee134ae28fc8f2a735610a695"
+    },
+    "near_lod_triangles": [
+      10844
+    ],
+    "whole_lod_triangles": [
+      10844,
+      10844,
+      4000,
+      2000
+    ],
+    "sampled_attachment_gap_m": 0,
+    "alpha_mips": [
+      {
+        "texture": 0,
+        "mips": [
+          {
+            "size": [
+              1254,
+              1254
+            ],
+            "coverage": 0.1753215865530144,
+            "absolute_error": 0.0
+          },
+          {
+            "size": [
+              627,
+              627
+            ],
+            "coverage": 0.1753241302473234,
+            "absolute_error": 2.5436943089929276e-06
+          },
+          {
+            "size": [
+              313,
+              313
+            ],
+            "coverage": 0.17521869162694323,
+            "absolute_error": 0.00010289492607118422
+          },
+          {
+            "size": [
+              156,
+              156
+            ],
+            "coverage": 0.17533694937541092,
+            "absolute_error": 1.5362822396502995e-05
+          },
+          {
+            "size": [
+              78,
+              78
+            ],
+            "coverage": 0.175706771860618,
+            "absolute_error": 0.0003851853076035916
+          },
+          {
+            "size": [
+              39,
+              39
+            ],
+            "coverage": 0.1755424063116371,
+            "absolute_error": 0.00022081975862267567
+          },
+          {
+            "size": [
+              19,
+              19
+            ],
+            "coverage": 0.18005540166204986,
+            "absolute_error": 0.00473381510903545
+          }
+        ]
+      }
+    ],
+    "bounds_min_m": [
+      -0.7179443836212158,
+      -0.8151906728744507,
+      0.0
+    ],
+    "bounds_max_m": [
+      0.8073907494544983,
+      0.824828028678894,
+      1.1364909410476685
     ]
   },
   {
@@ -509,11 +1120,12 @@
         "textures/micro-base.png",
         "textures/micro-normal.png",
         "textures/micro-roughness.png",
+        "textures/micro-transmission.png",
         "textures/wet_log-base.png",
         "textures/wet_log-normal.png",
         "textures/wet_log-roughness.png"
       ],
-      "sha256": "51a244349fe19dbd9f3bfc7cb5dd063f5dd3f9b4592a478658dba9d21538b931"
+      "sha256": "105ed896790aad20eb77afd181b3bc772dc45a54ff0090e66f8c27b35a13fcb6"
     },
     "near_lod_triangles": [
       2420
@@ -589,139 +1201,40 @@
       }
     ],
     "bounds_min_m": [
-      -0.5272959470748901,
-      -0.4689660668373108,
-      -0.00826631486415863
+      -0.4791905879974365,
+      -0.4099574387073517,
+      0.0
     ],
     "bounds_max_m": [
-      0.5123972296714783,
-      0.49659866094589233,
-      0.3556610941886902
+      0.49190419912338257,
+      0.4117256700992584,
+      0.6385087370872498
     ]
   },
   {
-    "id": "taro_05",
+    "id": "fern_06_v2",
     "source": {
-      "expanded_triangles": 612,
-      "unique_triangles": 516,
-      "instances": 9,
-      "dependencies": [
-        "textures/taro_leaf-base.png",
-        "textures/taro_leaf-normal.png",
-        "textures/taro_leaf-roughness.png",
-        "textures/wet_log-base.png",
-        "textures/wet_log-normal.png",
-        "textures/wet_log-roughness.png"
-      ],
-      "sha256": "c909a98c8e901b85352c8f98a02ae1b75c50f38ad05a758c8484a9e970fe2de1"
-    },
-    "near_lod_triangles": [
-      612
-    ],
-    "whole_lod_triangles": [
-      522,
-      522,
-      522,
-      404
-    ],
-    "sampled_attachment_gap_m": 5.724828655573333e-08,
-    "alpha_mips": [
-      {
-        "texture": 0,
-        "mips": [
-          {
-            "size": [
-              1254,
-              1254
-            ],
-            "coverage": 0.6491234429411211,
-            "absolute_error": 0.0
-          },
-          {
-            "size": [
-              627,
-              627
-            ],
-            "coverage": 0.6492092926240496,
-            "absolute_error": 8.584968292846273e-05
-          },
-          {
-            "size": [
-              313,
-              313
-            ],
-            "coverage": 0.6491543243270831,
-            "absolute_error": 3.088138596196721e-05
-          },
-          {
-            "size": [
-              156,
-              156
-            ],
-            "coverage": 0.6492028270874425,
-            "absolute_error": 7.93841463213596e-05
-          },
-          {
-            "size": [
-              78,
-              78
-            ],
-            "coverage": 0.6494082840236687,
-            "absolute_error": 0.00028484108254756
-          },
-          {
-            "size": [
-              39,
-              39
-            ],
-            "coverage": 0.6495726495726496,
-            "absolute_error": 0.00044920663152847595
-          },
-          {
-            "size": [
-              19,
-              19
-            ],
-            "coverage": 0.6509695290858726,
-            "absolute_error": 0.0018460861447514576
-          }
-        ]
-      }
-    ],
-    "bounds_min_m": [
-      -0.8946029543876648,
-      -0.888850748538971,
-      -0.0053758504800498486
-    ],
-    "bounds_max_m": [
-      0.9515645503997803,
-      0.868152379989624,
-      1.3765976428985596
-    ]
-  },
-  {
-    "id": "beech_fern_05",
-    "source": {
-      "expanded_triangles": 8860,
-      "unique_triangles": 700,
-      "instances": 13,
+      "expanded_triangles": 2420,
+      "unique_triangles": 180,
+      "instances": 15,
       "dependencies": [
         "textures/micro-base.png",
         "textures/micro-normal.png",
         "textures/micro-roughness.png",
+        "textures/micro-transmission.png",
         "textures/wet_log-base.png",
         "textures/wet_log-normal.png",
         "textures/wet_log-roughness.png"
       ],
-      "sha256": "8009634966435a14c01d4bba272fcb4cbd1a50b1c6821fa2841a6cf079b8cd9c"
+      "sha256": "d9b11b8563d6e67d70841dbde7b757db841fe31c3377338259cfa011220bd7c0"
     },
     "near_lod_triangles": [
-      8860
+      2420
     ],
     "whole_lod_triangles": [
-      8860,
-      8860,
-      6000,
+      2420,
+      2420,
+      2420,
       2000
     ],
     "sampled_attachment_gap_m": 0,
@@ -789,42 +1302,548 @@
       }
     ],
     "bounds_min_m": [
-      -0.652126669883728,
-      -0.6138030290603638,
-      -0.03472495079040527
+      -0.4092484414577484,
+      -0.3729456067085266,
+      0.0
     ],
     "bounds_max_m": [
-      0.6597005128860474,
-      0.5410475730895996,
-      0.45959001779556274
+      0.4159998893737793,
+      0.3532443642616272,
+      0.6251727938652039
+    ]
+  },
+  {
+    "id": "fern_06_v3",
+    "source": {
+      "expanded_triangles": 2420,
+      "unique_triangles": 180,
+      "instances": 15,
+      "dependencies": [
+        "textures/micro-base.png",
+        "textures/micro-normal.png",
+        "textures/micro-roughness.png",
+        "textures/micro-transmission.png",
+        "textures/wet_log-base.png",
+        "textures/wet_log-normal.png",
+        "textures/wet_log-roughness.png"
+      ],
+      "sha256": "3b4fda899840ab937c0199d0e2572f00cfa6d512a23cb102459aebfaa64fad1a"
+    },
+    "near_lod_triangles": [
+      2420
+    ],
+    "whole_lod_triangles": [
+      2420,
+      2420,
+      2420,
+      2000
+    ],
+    "sampled_attachment_gap_m": 0,
+    "alpha_mips": [
+      {
+        "texture": 0,
+        "mips": [
+          {
+            "size": [
+              1254,
+              1254
+            ],
+            "coverage": 0.1753215865530144,
+            "absolute_error": 0.0
+          },
+          {
+            "size": [
+              627,
+              627
+            ],
+            "coverage": 0.1753241302473234,
+            "absolute_error": 2.5436943089929276e-06
+          },
+          {
+            "size": [
+              313,
+              313
+            ],
+            "coverage": 0.17521869162694323,
+            "absolute_error": 0.00010289492607118422
+          },
+          {
+            "size": [
+              156,
+              156
+            ],
+            "coverage": 0.17533694937541092,
+            "absolute_error": 1.5362822396502995e-05
+          },
+          {
+            "size": [
+              78,
+              78
+            ],
+            "coverage": 0.175706771860618,
+            "absolute_error": 0.0003851853076035916
+          },
+          {
+            "size": [
+              39,
+              39
+            ],
+            "coverage": 0.1755424063116371,
+            "absolute_error": 0.00022081975862267567
+          },
+          {
+            "size": [
+              19,
+              19
+            ],
+            "coverage": 0.18005540166204986,
+            "absolute_error": 0.00473381510903545
+          }
+        ]
+      }
+    ],
+    "bounds_min_m": [
+      -0.405607670545578,
+      -0.43515580892562866,
+      0.0
+    ],
+    "bounds_max_m": [
+      0.4344833493232727,
+      0.47652438282966614,
+      0.701301097869873
+    ]
+  },
+  {
+    "id": "taro_05",
+    "source": {
+      "expanded_triangles": 648,
+      "unique_triangles": 520,
+      "instances": 9,
+      "dependencies": [
+        "textures/taro_leaf-base.png",
+        "textures/taro_leaf-normal.png",
+        "textures/taro_leaf-roughness.png",
+        "textures/taro_leaf-transmission.png",
+        "textures/wet_log-base.png",
+        "textures/wet_log-normal.png",
+        "textures/wet_log-roughness.png"
+      ],
+      "sha256": "cade84b678fff8377b1d53394745d79c46c6fcde2281d667e9bbbd8924bce8c6"
+    },
+    "near_lod_triangles": [
+      648
+    ],
+    "whole_lod_triangles": [
+      576,
+      576,
+      576,
+      458
+    ],
+    "sampled_attachment_gap_m": 5.724828655573333e-08,
+    "alpha_mips": [
+      {
+        "texture": 0,
+        "mips": [
+          {
+            "size": [
+              1254,
+              1254
+            ],
+            "coverage": 0.6491234429411211,
+            "absolute_error": 0.0
+          },
+          {
+            "size": [
+              627,
+              627
+            ],
+            "coverage": 0.6492092926240496,
+            "absolute_error": 8.584968292846273e-05
+          },
+          {
+            "size": [
+              313,
+              313
+            ],
+            "coverage": 0.6491543243270831,
+            "absolute_error": 3.088138596196721e-05
+          },
+          {
+            "size": [
+              156,
+              156
+            ],
+            "coverage": 0.6492028270874425,
+            "absolute_error": 7.93841463213596e-05
+          },
+          {
+            "size": [
+              78,
+              78
+            ],
+            "coverage": 0.6494082840236687,
+            "absolute_error": 0.00028484108254756
+          },
+          {
+            "size": [
+              39,
+              39
+            ],
+            "coverage": 0.6495726495726496,
+            "absolute_error": 0.00044920663152847595
+          },
+          {
+            "size": [
+              19,
+              19
+            ],
+            "coverage": 0.6509695290858726,
+            "absolute_error": 0.0018460861447514576
+          }
+        ]
+      }
+    ],
+    "bounds_min_m": [
+      -0.8940800428390503,
+      -0.8885190486907959,
+      -0.0053758504800498486
+    ],
+    "bounds_max_m": [
+      0.9510167837142944,
+      0.8671858310699463,
+      1.4006284475326538
+    ]
+  },
+  {
+    "id": "beech_fern_05",
+    "source": {
+      "expanded_triangles": 10732,
+      "unique_triangles": 844,
+      "instances": 13,
+      "dependencies": [
+        "textures/micro-base.png",
+        "textures/micro-normal.png",
+        "textures/micro-roughness.png",
+        "textures/micro-transmission.png",
+        "textures/wet_log-base.png",
+        "textures/wet_log-normal.png",
+        "textures/wet_log-roughness.png"
+      ],
+      "sha256": "0207e47e0d58f388ba68e508766ef29fcc83521fa5f54f56cda05fb9756bde9e"
+    },
+    "near_lod_triangles": [
+      10732
+    ],
+    "whole_lod_triangles": [
+      10732,
+      10732,
+      4000,
+      2000
+    ],
+    "sampled_attachment_gap_m": 0,
+    "alpha_mips": [
+      {
+        "texture": 0,
+        "mips": [
+          {
+            "size": [
+              1254,
+              1254
+            ],
+            "coverage": 0.1753215865530144,
+            "absolute_error": 0.0
+          },
+          {
+            "size": [
+              627,
+              627
+            ],
+            "coverage": 0.1753241302473234,
+            "absolute_error": 2.5436943089929276e-06
+          },
+          {
+            "size": [
+              313,
+              313
+            ],
+            "coverage": 0.17521869162694323,
+            "absolute_error": 0.00010289492607118422
+          },
+          {
+            "size": [
+              156,
+              156
+            ],
+            "coverage": 0.17533694937541092,
+            "absolute_error": 1.5362822396502995e-05
+          },
+          {
+            "size": [
+              78,
+              78
+            ],
+            "coverage": 0.175706771860618,
+            "absolute_error": 0.0003851853076035916
+          },
+          {
+            "size": [
+              39,
+              39
+            ],
+            "coverage": 0.1755424063116371,
+            "absolute_error": 0.00022081975862267567
+          },
+          {
+            "size": [
+              19,
+              19
+            ],
+            "coverage": 0.18005540166204986,
+            "absolute_error": 0.00473381510903545
+          }
+        ]
+      }
+    ],
+    "bounds_min_m": [
+      -0.4443643093109131,
+      -0.5036491751670837,
+      0.0
+    ],
+    "bounds_max_m": [
+      0.5563585758209229,
+      0.6134873628616333,
+      0.7594409584999084
+    ]
+  },
+  {
+    "id": "beech_fern_05_v2",
+    "source": {
+      "expanded_triangles": 10732,
+      "unique_triangles": 844,
+      "instances": 13,
+      "dependencies": [
+        "textures/micro-base.png",
+        "textures/micro-normal.png",
+        "textures/micro-roughness.png",
+        "textures/micro-transmission.png",
+        "textures/wet_log-base.png",
+        "textures/wet_log-normal.png",
+        "textures/wet_log-roughness.png"
+      ],
+      "sha256": "f34bd1710c32e948cdf4b54bb708ba1d4358a40e5484cc8a17cb844b788d0400"
+    },
+    "near_lod_triangles": [
+      10732
+    ],
+    "whole_lod_triangles": [
+      10732,
+      10732,
+      4000,
+      2000
+    ],
+    "sampled_attachment_gap_m": 0,
+    "alpha_mips": [
+      {
+        "texture": 0,
+        "mips": [
+          {
+            "size": [
+              1254,
+              1254
+            ],
+            "coverage": 0.1753215865530144,
+            "absolute_error": 0.0
+          },
+          {
+            "size": [
+              627,
+              627
+            ],
+            "coverage": 0.1753241302473234,
+            "absolute_error": 2.5436943089929276e-06
+          },
+          {
+            "size": [
+              313,
+              313
+            ],
+            "coverage": 0.17521869162694323,
+            "absolute_error": 0.00010289492607118422
+          },
+          {
+            "size": [
+              156,
+              156
+            ],
+            "coverage": 0.17533694937541092,
+            "absolute_error": 1.5362822396502995e-05
+          },
+          {
+            "size": [
+              78,
+              78
+            ],
+            "coverage": 0.175706771860618,
+            "absolute_error": 0.0003851853076035916
+          },
+          {
+            "size": [
+              39,
+              39
+            ],
+            "coverage": 0.1755424063116371,
+            "absolute_error": 0.00022081975862267567
+          },
+          {
+            "size": [
+              19,
+              19
+            ],
+            "coverage": 0.18005540166204986,
+            "absolute_error": 0.00473381510903545
+          }
+        ]
+      }
+    ],
+    "bounds_min_m": [
+      -0.43327227234840393,
+      -0.49974972009658813,
+      0.0
+    ],
+    "bounds_max_m": [
+      0.5326195955276489,
+      0.477218896150589,
+      0.831371009349823
+    ]
+  },
+  {
+    "id": "beech_fern_05_v3",
+    "source": {
+      "expanded_triangles": 10732,
+      "unique_triangles": 844,
+      "instances": 13,
+      "dependencies": [
+        "textures/micro-base.png",
+        "textures/micro-normal.png",
+        "textures/micro-roughness.png",
+        "textures/micro-transmission.png",
+        "textures/wet_log-base.png",
+        "textures/wet_log-normal.png",
+        "textures/wet_log-roughness.png"
+      ],
+      "sha256": "720b3dd8eefbcb78fedbe6508a05ecd1a1751339de0ce4c367845d4bf53b7dc0"
+    },
+    "near_lod_triangles": [
+      10732
+    ],
+    "whole_lod_triangles": [
+      10732,
+      10732,
+      4000,
+      2000
+    ],
+    "sampled_attachment_gap_m": 0,
+    "alpha_mips": [
+      {
+        "texture": 0,
+        "mips": [
+          {
+            "size": [
+              1254,
+              1254
+            ],
+            "coverage": 0.1753215865530144,
+            "absolute_error": 0.0
+          },
+          {
+            "size": [
+              627,
+              627
+            ],
+            "coverage": 0.1753241302473234,
+            "absolute_error": 2.5436943089929276e-06
+          },
+          {
+            "size": [
+              313,
+              313
+            ],
+            "coverage": 0.17521869162694323,
+            "absolute_error": 0.00010289492607118422
+          },
+          {
+            "size": [
+              156,
+              156
+            ],
+            "coverage": 0.17533694937541092,
+            "absolute_error": 1.5362822396502995e-05
+          },
+          {
+            "size": [
+              78,
+              78
+            ],
+            "coverage": 0.175706771860618,
+            "absolute_error": 0.0003851853076035916
+          },
+          {
+            "size": [
+              39,
+              39
+            ],
+            "coverage": 0.1755424063116371,
+            "absolute_error": 0.00022081975862267567
+          },
+          {
+            "size": [
+              19,
+              19
+            ],
+            "coverage": 0.18005540166204986,
+            "absolute_error": 0.00473381510903545
+          }
+        ]
+      }
+    ],
+    "bounds_min_m": [
+      -0.5400998592376709,
+      -0.5167131423950195,
+      0.0
+    ],
+    "bounds_max_m": [
+      0.5757107734680176,
+      0.5918301939964294,
+      0.8257795572280884
     ]
   },
   {
     "id": "money_04",
     "source": {
-      "expanded_triangles": 2744,
-      "unique_triangles": 620,
-      "instances": 10,
+      "expanded_triangles": 484,
+      "unique_triangles": 356,
+      "instances": 9,
       "dependencies": [
         "textures/understory-base.png",
         "textures/understory-normal.png",
         "textures/understory-roughness.png",
+        "textures/understory-transmission.png",
         "textures/wet_log-base.png",
         "textures/wet_log-normal.png",
         "textures/wet_log-roughness.png"
       ],
-      "sha256": "68098153a1e4fb293861a82b3222df57854b06078ed86d31ee945cbeb36c43ba"
+      "sha256": "40d2c302c552e8b31f89502a9cfb3ed26c5ef15bbcc433334738a06edd945a78"
     },
     "near_lod_triangles": [
-      2744
+      484
     ],
     "whole_lod_triangles": [
-      744,
-      744,
-      744,
-      744
+      412,
+      412,
+      412,
+      412
     ],
-    "sampled_attachment_gap_m": 1.641530156248905e-08,
+    "sampled_attachment_gap_m": 3.1701758995694718e-09,
     "alpha_mips": [
       {
         "texture": 0,
@@ -889,42 +1908,43 @@
       }
     ],
     "bounds_min_m": [
-      -0.5997910499572754,
-      -0.60587078332901,
-      0.0
+      -0.1958915889263153,
+      -0.14134320616722107,
+      -0.0045755114406347275
     ],
     "bounds_max_m": [
-      0.5623903274536133,
-      0.5302882790565491,
-      0.5
+      0.20745137333869934,
+      0.15967775881290436,
+      0.1628168523311615
     ]
   },
   {
     "id": "money_05",
     "source": {
-      "expanded_triangles": 2744,
-      "unique_triangles": 620,
-      "instances": 10,
+      "expanded_triangles": 484,
+      "unique_triangles": 356,
+      "instances": 9,
       "dependencies": [
         "textures/understory-base.png",
         "textures/understory-normal.png",
         "textures/understory-roughness.png",
+        "textures/understory-transmission.png",
         "textures/wet_log-base.png",
         "textures/wet_log-normal.png",
         "textures/wet_log-roughness.png"
       ],
-      "sha256": "315fcfc72b8bb9481ddab0c022fd1f7392e3f14e67341ddfed8a1978298b3411"
+      "sha256": "bc9bea4acd6580458ecd8db37dbe71aa1edfec2e15bb523572cbd1c15e93eac2"
     },
     "near_lod_triangles": [
-      2744
+      484
     ],
     "whole_lod_triangles": [
-      744,
-      744,
-      744,
-      744
+      412,
+      412,
+      412,
+      412
     ],
-    "sampled_attachment_gap_m": 1.4610691823069288e-08,
+    "sampled_attachment_gap_m": 5.5610095417435446e-09,
     "alpha_mips": [
       {
         "texture": 0,
@@ -989,14 +2009,14 @@
       }
     ],
     "bounds_min_m": [
-      -0.5872684717178345,
-      -0.5621780753135681,
-      0.0
+      -0.1392798274755478,
+      -0.15694254636764526,
+      -0.0045755114406347275
     ],
     "bounds_max_m": [
-      0.5593481659889221,
-      0.6227104067802429,
-      0.5
+      0.15507608652114868,
+      0.14826878905296326,
+      0.18124417960643768
     ]
   },
   {
@@ -1010,7 +2030,7 @@
         "textures/wet_log-normal.png",
         "textures/wet_log-roughness.png"
       ],
-      "sha256": "df9be4485b05e0c2dbe34b1ed6c547b8a91a85729559faf742eff2c6f13d8688"
+      "sha256": "1fb36905221ba0d0d84f22490d4ba16858e94da6e84c0d543112197a13811d33"
     },
     "near_lod_triangles": [
       18276,
@@ -1035,29 +2055,30 @@
   {
     "id": "generated_herb_card",
     "source": {
-      "expanded_triangles": 2744,
-      "unique_triangles": 620,
-      "instances": 10,
+      "expanded_triangles": 5440,
+      "unique_triangles": 920,
+      "instances": 6,
       "dependencies": [
-        "textures/broad-base.png",
-        "textures/broad-normal.png",
-        "textures/broad-roughness.png",
+        "textures/micro-base.png",
+        "textures/micro-normal.png",
+        "textures/micro-roughness.png",
+        "textures/micro-transmission.png",
         "textures/wet_log-base.png",
         "textures/wet_log-normal.png",
         "textures/wet_log-roughness.png"
       ],
-      "sha256": "ae5187ceddcaa0e0dcee72a24c06af9c8f47b9c8cff027fc5ca6e1d75c6607e9"
+      "sha256": "22f223b20ad19d02fc83d97f3f5316de6896fdf15df63ed5af5ced35c3551d03"
     },
     "near_lod_triangles": [
-      2744
+      5440
     ],
     "whole_lod_triangles": [
-      744,
-      744,
-      744,
-      744
+      5440,
+      5440,
+      4000,
+      2000
     ],
-    "sampled_attachment_gap_m": 1.4309790796751543e-08,
+    "sampled_attachment_gap_m": 0,
     "alpha_mips": [
       {
         "texture": 0,
@@ -1067,7 +2088,7 @@
               1254,
               1254
             ],
-            "coverage": 0.2566244159041943,
+            "coverage": 0.1753215865530144,
             "absolute_error": 0.0
           },
           {
@@ -1075,90 +2096,92 @@
               627,
               627
             ],
-            "coverage": 0.25668164902614665,
-            "absolute_error": 5.723312195232699e-05
+            "coverage": 0.1753241302473234,
+            "absolute_error": 2.5436943089929276e-06
           },
           {
             "size": [
               313,
               313
             ],
-            "coverage": 0.2567036511549572,
-            "absolute_error": 7.923525076286575e-05
+            "coverage": 0.17521869162694323,
+            "absolute_error": 0.00010289492607118422
           },
           {
             "size": [
               156,
               156
             ],
-            "coverage": 0.25653353057199213,
-            "absolute_error": 9.088533220219519e-05
+            "coverage": 0.17533694937541092,
+            "absolute_error": 1.5362822396502995e-05
           },
           {
             "size": [
               78,
               78
             ],
-            "coverage": 0.25657462195923736,
-            "absolute_error": 4.979394495696621e-05
+            "coverage": 0.175706771860618,
+            "absolute_error": 0.0003851853076035916
           },
           {
             "size": [
               39,
               39
             ],
-            "coverage": 0.2564102564102564,
-            "absolute_error": 0.00021415949393793765
+            "coverage": 0.1755424063116371,
+            "absolute_error": 0.00022081975862267567
           },
           {
             "size": [
               19,
               19
             ],
-            "coverage": 0.25761772853185594,
-            "absolute_error": 0.0009933126276616133
+            "coverage": 0.18005540166204986,
+            "absolute_error": 0.00473381510903545
           }
         ]
       }
     ],
     "bounds_min_m": [
-      -0.6100270748138428,
-      -0.5418830513954163,
+      -0.20904506742954254,
+      -0.26922598481178284,
       0.0
     ],
     "bounds_max_m": [
-      0.5639967918395996,
-      0.612310528755188,
-      0.5
+      0.2472134232521057,
+      0.25082534551620483,
+      0.3862592577934265
     ]
   },
   {
     "id": "taiwan_bamboo_grove_a",
     "source": {
-      "expanded_triangles": 200700,
-      "unique_triangles": 21576,
+      "expanded_triangles": 206780,
+      "unique_triangles": 21584,
       "instances": 760,
       "dependencies": [
+        "textures/broad-back.png",
         "textures/broad-base.png",
         "textures/broad-normal.png",
         "textures/broad-roughness.png",
+        "textures/broad-transmission.png",
         "textures/wet_log-base.png",
         "textures/wet_log-normal.png",
         "textures/wet_log-roughness.png"
       ],
-      "sha256": "28d2f6d044f70b8ebdb909b05c9c1f92d702149b90bbb7832f28facab68ae08e"
+      "sha256": "ca1dff5945f55c5f4424687536368e3f0c1b91b88bca8010073e1c6a8f95be94"
     },
     "near_lod_triangles": [
-      200700,
-      100350,
-      39928,
-      15830
+      206780,
+      103390,
+      41448,
+      16586
     ],
     "whole_lod_triangles": [
-      28750,
-      20000,
-      6000,
-      3999
+      36000,
+      12000,
+      4000,
+      4000
     ],
     "sampled_attachment_gap_m": 8.44478416084371e-07,
     "alpha_mips": [
@@ -1170,7 +2193,7 @@
               1254,
               1254
             ],
-            "coverage": 0.2566244159041943,
+            "coverage": 0.25662759552208053,
             "absolute_error": 0.0
           },
           {
@@ -1178,24 +2201,24 @@
               627,
               627
             ],
-            "coverage": 0.25668164902614665,
-            "absolute_error": 5.723312195232699e-05
+            "coverage": 0.25666893055460166,
+            "absolute_error": 4.1335032521128134e-05
           },
           {
             "size": [
               313,
               313
             ],
-            "coverage": 0.2567036511549572,
-            "absolute_error": 7.923525076286575e-05
+            "coverage": 0.2566934438444814,
+            "absolute_error": 6.584832240086325e-05
           },
           {
             "size": [
               156,
               156
             ],
-            "coverage": 0.25653353057199213,
-            "absolute_error": 9.088533220219519e-05
+            "coverage": 0.2567389875082183,
+            "absolute_error": 0.00011139198613774326
           },
           {
             "size": [
@@ -1203,7 +2226,7 @@
               78
             ],
             "coverage": 0.25657462195923736,
-            "absolute_error": 4.979394495696621e-05
+            "absolute_error": 5.297356284317267e-05
           },
           {
             "size": [
@@ -1211,7 +2234,7 @@
               39
             ],
             "coverage": 0.2564102564102564,
-            "absolute_error": 0.00021415949393793765
+            "absolute_error": 0.00021733911182414412
           },
           {
             "size": [
@@ -1219,49 +2242,51 @@
               19
             ],
             "coverage": 0.25761772853185594,
-            "absolute_error": 0.0009933126276616133
+            "absolute_error": 0.0009901330097754069
           }
         ]
       }
     ],
     "bounds_min_m": [
-      -3.099935293197632,
-      -3.2740159034729004,
+      -3.0695090293884277,
+      -3.228675365447998,
       -0.0002011110191233456
     ],
     "bounds_max_m": [
-      3.1925320625305176,
-      2.8770389556884766,
+      3.1649088859558105,
+      2.849698781967163,
       17.11016845703125
     ]
   },
   {
     "id": "taiwan_bamboo_grove_c",
     "source": {
-      "expanded_triangles": 200700,
-      "unique_triangles": 21576,
+      "expanded_triangles": 206780,
+      "unique_triangles": 21584,
       "instances": 760,
       "dependencies": [
+        "textures/broad-back.png",
         "textures/broad-base.png",
         "textures/broad-normal.png",
         "textures/broad-roughness.png",
+        "textures/broad-transmission.png",
         "textures/wet_log-base.png",
         "textures/wet_log-normal.png",
         "textures/wet_log-roughness.png"
       ],
-      "sha256": "e5fe2528a7ed3a2be9dbc653ea4ebd7c8016d0338da9deee7c69127453213b5e"
+      "sha256": "071c8887f97f6cadf27d48a5cce0f3453ad049975927ca9a19cb9e65c2cfc601"
     },
     "near_lod_triangles": [
-      200700,
-      100349,
-      39947,
-      15812
+      206780,
+      103389,
+      41467,
+      16570
     ],
     "whole_lod_triangles": [
-      28732,
-      20000,
-      5999,
-      4000
+      36000,
+      12000,
+      3999,
+      3999
     ],
     "sampled_attachment_gap_m": 4.739288885780013e-07,
     "alpha_mips": [
@@ -1273,7 +2298,7 @@
               1254,
               1254
             ],
-            "coverage": 0.2566244159041943,
+            "coverage": 0.25662759552208053,
             "absolute_error": 0.0
           },
           {
@@ -1281,24 +2306,24 @@
               627,
               627
             ],
-            "coverage": 0.25668164902614665,
-            "absolute_error": 5.723312195232699e-05
+            "coverage": 0.25666893055460166,
+            "absolute_error": 4.1335032521128134e-05
           },
           {
             "size": [
               313,
               313
             ],
-            "coverage": 0.2567036511549572,
-            "absolute_error": 7.923525076286575e-05
+            "coverage": 0.2566934438444814,
+            "absolute_error": 6.584832240086325e-05
           },
           {
             "size": [
               156,
               156
             ],
-            "coverage": 0.25653353057199213,
-            "absolute_error": 9.088533220219519e-05
+            "coverage": 0.2567389875082183,
+            "absolute_error": 0.00011139198613774326
           },
           {
             "size": [
@@ -1306,7 +2331,7 @@
               78
             ],
             "coverage": 0.25657462195923736,
-            "absolute_error": 4.979394495696621e-05
+            "absolute_error": 5.297356284317267e-05
           },
           {
             "size": [
@@ -1314,7 +2339,7 @@
               39
             ],
             "coverage": 0.2564102564102564,
-            "absolute_error": 0.00021415949393793765
+            "absolute_error": 0.00021733911182414412
           },
           {
             "size": [
@@ -1322,50 +2347,52 @@
               19
             ],
             "coverage": 0.25761772853185594,
-            "absolute_error": 0.0009933126276616133
+            "absolute_error": 0.0009901330097754069
           }
         ]
       }
     ],
     "bounds_min_m": [
-      -3.1980645656585693,
-      -3.514824867248535,
+      -3.164445400238037,
+      -3.469881772994995,
       -0.00020725958165712655
     ],
     "bounds_max_m": [
-      3.364342212677002,
-      3.0367841720581055,
+      3.336719036102295,
+      3.009444236755371,
       16.239519119262695
     ]
   },
   {
     "id": "taiwan_competitive_01",
     "source": {
-      "expanded_triangles": 911592,
-      "unique_triangles": 92672,
+      "expanded_triangles": 939368,
+      "unique_triangles": 92688,
       "instances": 3472,
       "dependencies": [
+        "textures/broad-back.png",
         "textures/broad-base.png",
         "textures/broad-normal.png",
         "textures/broad-roughness.png",
-        "textures/hemlock-base.png",
-        "textures/hemlock-normal.png",
-        "textures/hemlock-roughness.png"
+        "textures/broad-transmission.png",
+        "textures/broad_bark_1-base.png",
+        "textures/broad_bark_1-normal.png",
+        "textures/broad_bark_1-roughness.png"
       ],
-      "sha256": "a74ea6e2948e374dd0a532b49b18d2ef7e97491f84b35bead7f25907cd756168"
+      "sha256": "28f6a871829cd7b0868d5d92e35797a2f809d5ed0fe39a415df22b27445475a8"
     },
     "near_lod_triangles": [
-      911592,
-      455256,
-      180076,
-      73104,
+      939368,
+      469144,
+      187020,
+      76576,
       23132,
       15662
     ],
     "whole_lod_triangles": [
-      60000,
-      20000,
-      6000,
+      36000,
+      12000,
+      4000,
       2000
     ],
     "sampled_attachment_gap_m": 6.712545541631698e-07,
@@ -1378,7 +2405,7 @@
               1254,
               1254
             ],
-            "coverage": 0.2566244159041943,
+            "coverage": 0.25662759552208053,
             "absolute_error": 0.0
           },
           {
@@ -1386,24 +2413,24 @@
               627,
               627
             ],
-            "coverage": 0.25668164902614665,
-            "absolute_error": 5.723312195232699e-05
+            "coverage": 0.25666893055460166,
+            "absolute_error": 4.1335032521128134e-05
           },
           {
             "size": [
               313,
               313
             ],
-            "coverage": 0.2567036511549572,
-            "absolute_error": 7.923525076286575e-05
+            "coverage": 0.2566934438444814,
+            "absolute_error": 6.584832240086325e-05
           },
           {
             "size": [
               156,
               156
             ],
-            "coverage": 0.25653353057199213,
-            "absolute_error": 9.088533220219519e-05
+            "coverage": 0.2567389875082183,
+            "absolute_error": 0.00011139198613774326
           },
           {
             "size": [
@@ -1411,7 +2438,7 @@
               78
             ],
             "coverage": 0.25657462195923736,
-            "absolute_error": 4.979394495696621e-05
+            "absolute_error": 5.297356284317267e-05
           },
           {
             "size": [
@@ -1419,7 +2446,7 @@
               39
             ],
             "coverage": 0.2564102564102564,
-            "absolute_error": 0.00021415949393793765
+            "absolute_error": 0.00021733911182414412
           },
           {
             "size": [
@@ -1427,53 +2454,56 @@
               19
             ],
             "coverage": 0.25761772853185594,
-            "absolute_error": 0.0009933126276616133
+            "absolute_error": 0.0009901330097754069
           }
         ]
       }
     ],
     "bounds_min_m": [
-      -3.773775339126587,
-      -3.3460755348205566,
+      -3.7323484420776367,
+      -3.3130455017089844,
       0.0
     ],
     "bounds_max_m": [
-      3.481109380722046,
-      4.086233139038086,
-      17.969552993774414
+      3.473844289779663,
+      4.047728538513184,
+      17.959148406982422
     ]
   },
   {
     "id": "taiwan_competitive_02",
     "source": {
-      "expanded_triangles": 920516,
-      "unique_triangles": 94596,
+      "expanded_triangles": 950084,
+      "unique_triangles": 94836,
       "instances": 3480,
       "dependencies": [
+        "textures/broad-back.png",
         "textures/broad-base.png",
         "textures/broad-normal.png",
         "textures/broad-roughness.png",
-        "textures/hemlock-base.png",
-        "textures/hemlock-normal.png",
-        "textures/hemlock-roughness.png",
+        "textures/broad-transmission.png",
+        "textures/broad_bark_2-base.png",
+        "textures/broad_bark_2-normal.png",
+        "textures/broad_bark_2-roughness.png",
         "textures/micro-base.png",
         "textures/micro-normal.png",
-        "textures/micro-roughness.png"
+        "textures/micro-roughness.png",
+        "textures/micro-transmission.png"
       ],
-      "sha256": "9ab9a055be5e4c52abc3349ffb3e04372acedc510940fe946fb987403b25e434"
+      "sha256": "3ab7941fc6bbafb98a5f76297fd0c5e88f6bd701019c4cb3c8e605a1b68e4b63"
     },
     "near_lod_triangles": [
-      920516,
-      459606,
-      181776,
-      73804,
+      950084,
+      474430,
+      189064,
+      77364,
       23280,
-      15778
+      15776
     ],
     "whole_lod_triangles": [
-      60000,
-      20000,
-      5999,
+      36000,
+      12000,
+      3999,
       2000
     ],
     "sampled_attachment_gap_m": 8.016444255076749e-07,
@@ -1486,7 +2516,7 @@
               1254,
               1254
             ],
-            "coverage": 0.2566244159041943,
+            "coverage": 0.25662759552208053,
             "absolute_error": 0.0
           },
           {
@@ -1494,24 +2524,24 @@
               627,
               627
             ],
-            "coverage": 0.25668164902614665,
-            "absolute_error": 5.723312195232699e-05
+            "coverage": 0.25666893055460166,
+            "absolute_error": 4.1335032521128134e-05
           },
           {
             "size": [
               313,
               313
             ],
-            "coverage": 0.2567036511549572,
-            "absolute_error": 7.923525076286575e-05
+            "coverage": 0.2566934438444814,
+            "absolute_error": 6.584832240086325e-05
           },
           {
             "size": [
               156,
               156
             ],
-            "coverage": 0.25653353057199213,
-            "absolute_error": 9.088533220219519e-05
+            "coverage": 0.2567389875082183,
+            "absolute_error": 0.00011139198613774326
           },
           {
             "size": [
@@ -1519,7 +2549,7 @@
               78
             ],
             "coverage": 0.25657462195923736,
-            "absolute_error": 4.979394495696621e-05
+            "absolute_error": 5.297356284317267e-05
           },
           {
             "size": [
@@ -1527,7 +2557,7 @@
               39
             ],
             "coverage": 0.2564102564102564,
-            "absolute_error": 0.00021415949393793765
+            "absolute_error": 0.00021733911182414412
           },
           {
             "size": [
@@ -1535,7 +2565,7 @@
               19
             ],
             "coverage": 0.25761772853185594,
-            "absolute_error": 0.0009933126276616133
+            "absolute_error": 0.0009901330097754069
           }
         ]
       },
@@ -1602,48 +2632,51 @@
       }
     ],
     "bounds_min_m": [
-      -4.521039009094238,
-      -5.320194244384766,
+      -4.478179454803467,
+      -5.27607536315918,
       0.0
     ],
     "bounds_max_m": [
-      3.9624085426330566,
-      3.077944278717041,
-      19.71269989013672
+      3.940338134765625,
+      3.057541847229004,
+      19.69148063659668
     ]
   },
   {
     "id": "taiwan_competitive_03",
     "source": {
-      "expanded_triangles": 920516,
-      "unique_triangles": 94596,
+      "expanded_triangles": 950084,
+      "unique_triangles": 94836,
       "instances": 3480,
       "dependencies": [
+        "textures/broad-back.png",
         "textures/broad-base.png",
         "textures/broad-normal.png",
         "textures/broad-roughness.png",
-        "textures/hemlock-base.png",
-        "textures/hemlock-normal.png",
-        "textures/hemlock-roughness.png",
+        "textures/broad-transmission.png",
+        "textures/broad_bark_3-base.png",
+        "textures/broad_bark_3-normal.png",
+        "textures/broad_bark_3-roughness.png",
         "textures/micro-base.png",
         "textures/micro-normal.png",
-        "textures/micro-roughness.png"
+        "textures/micro-roughness.png",
+        "textures/micro-transmission.png"
       ],
-      "sha256": "7053794bef57241eb45286fb23869c4f080b6c9188550c5d865627ca5c5a48dc"
+      "sha256": "e9c1638a0bdcad58f57010ee0460b4be823c812db5b3ff5ed4439b0c939d789a"
     },
     "near_lod_triangles": [
-      920516,
-      459640,
-      181902,
-      73742,
+      950084,
+      474464,
+      189190,
+      77302,
       23290,
-      15778
+      15774
     ],
     "whole_lod_triangles": [
-      60000,
-      20000,
-      6000,
-      2000
+      36000,
+      12000,
+      4000,
+      1999
     ],
     "sampled_attachment_gap_m": 9.198217298944655e-07,
     "alpha_mips": [
@@ -1655,7 +2688,7 @@
               1254,
               1254
             ],
-            "coverage": 0.2566244159041943,
+            "coverage": 0.25662759552208053,
             "absolute_error": 0.0
           },
           {
@@ -1663,24 +2696,24 @@
               627,
               627
             ],
-            "coverage": 0.25668164902614665,
-            "absolute_error": 5.723312195232699e-05
+            "coverage": 0.25666893055460166,
+            "absolute_error": 4.1335032521128134e-05
           },
           {
             "size": [
               313,
               313
             ],
-            "coverage": 0.2567036511549572,
-            "absolute_error": 7.923525076286575e-05
+            "coverage": 0.2566934438444814,
+            "absolute_error": 6.584832240086325e-05
           },
           {
             "size": [
               156,
               156
             ],
-            "coverage": 0.25653353057199213,
-            "absolute_error": 9.088533220219519e-05
+            "coverage": 0.2567389875082183,
+            "absolute_error": 0.00011139198613774326
           },
           {
             "size": [
@@ -1688,7 +2721,7 @@
               78
             ],
             "coverage": 0.25657462195923736,
-            "absolute_error": 4.979394495696621e-05
+            "absolute_error": 5.297356284317267e-05
           },
           {
             "size": [
@@ -1696,7 +2729,7 @@
               39
             ],
             "coverage": 0.2564102564102564,
-            "absolute_error": 0.00021415949393793765
+            "absolute_error": 0.00021733911182414412
           },
           {
             "size": [
@@ -1704,7 +2737,7 @@
               19
             ],
             "coverage": 0.25761772853185594,
-            "absolute_error": 0.0009933126276616133
+            "absolute_error": 0.0009901330097754069
           }
         ]
       },
@@ -1771,44 +2804,46 @@
       }
     ],
     "bounds_min_m": [
-      -3.5331153869628906,
-      -4.19257116317749,
+      -3.4831738471984863,
+      -4.155690670013428,
       0.0
     ],
     "bounds_max_m": [
-      5.628021240234375,
-      5.054539203643799,
-      21.198976516723633
+      5.598805904388428,
+      5.031388759613037,
+      21.18586540222168
     ]
   },
   {
     "id": "taiwan_dominant_01",
     "source": {
-      "expanded_triangles": 1209416,
-      "unique_triangles": 122400,
+      "expanded_triangles": 1246280,
+      "unique_triangles": 122416,
       "instances": 4608,
       "dependencies": [
+        "textures/broad-back.png",
         "textures/broad-base.png",
         "textures/broad-normal.png",
         "textures/broad-roughness.png",
-        "textures/hemlock-base.png",
-        "textures/hemlock-normal.png",
-        "textures/hemlock-roughness.png"
+        "textures/broad-transmission.png",
+        "textures/broad_bark_1-base.png",
+        "textures/broad_bark_1-normal.png",
+        "textures/broad_bark_1-roughness.png"
       ],
-      "sha256": "4e851ae8e7520e9d58ac7cfcb044266e9cb3f30617a0564cc6175f13b3880e0f"
+      "sha256": "6dbee69f6ec14178546a15061897dce9d69b61219799426c9a457c01d55ac87f"
     },
     "near_lod_triangles": [
-      1209416,
-      604224,
-      239294,
-      97250,
+      1246280,
+      622656,
+      248510,
+      101858,
       30668,
       15576
     ],
     "whole_lod_triangles": [
-      60000,
-      20000,
-      6000,
+      36000,
+      12000,
+      4000,
       2000
     ],
     "sampled_attachment_gap_m": 7.220177735689504e-07,
@@ -1821,7 +2856,7 @@
               1254,
               1254
             ],
-            "coverage": 0.2566244159041943,
+            "coverage": 0.25662759552208053,
             "absolute_error": 0.0
           },
           {
@@ -1829,24 +2864,24 @@
               627,
               627
             ],
-            "coverage": 0.25668164902614665,
-            "absolute_error": 5.723312195232699e-05
+            "coverage": 0.25666893055460166,
+            "absolute_error": 4.1335032521128134e-05
           },
           {
             "size": [
               313,
               313
             ],
-            "coverage": 0.2567036511549572,
-            "absolute_error": 7.923525076286575e-05
+            "coverage": 0.2566934438444814,
+            "absolute_error": 6.584832240086325e-05
           },
           {
             "size": [
               156,
               156
             ],
-            "coverage": 0.25653353057199213,
-            "absolute_error": 9.088533220219519e-05
+            "coverage": 0.2567389875082183,
+            "absolute_error": 0.00011139198613774326
           },
           {
             "size": [
@@ -1854,7 +2889,7 @@
               78
             ],
             "coverage": 0.25657462195923736,
-            "absolute_error": 4.979394495696621e-05
+            "absolute_error": 5.297356284317267e-05
           },
           {
             "size": [
@@ -1862,7 +2897,7 @@
               39
             ],
             "coverage": 0.2564102564102564,
-            "absolute_error": 0.00021415949393793765
+            "absolute_error": 0.00021733911182414412
           },
           {
             "size": [
@@ -1870,53 +2905,56 @@
               19
             ],
             "coverage": 0.25761772853185594,
-            "absolute_error": 0.0009933126276616133
+            "absolute_error": 0.0009901330097754069
           }
         ]
       }
     ],
     "bounds_min_m": [
-      -5.227639198303223,
-      -4.871738433837891,
+      -5.20560359954834,
+      -4.820399284362793,
       0.0
     ],
     "bounds_max_m": [
-      5.048824310302734,
-      5.296574592590332,
-      18.287342071533203
+      5.002358913421631,
+      5.25736665725708,
+      18.276445388793945
     ]
   },
   {
     "id": "taiwan_dominant_02",
     "source": {
-      "expanded_triangles": 1218340,
-      "unique_triangles": 124324,
+      "expanded_triangles": 1256996,
+      "unique_triangles": 124564,
       "instances": 4616,
       "dependencies": [
+        "textures/broad-back.png",
         "textures/broad-base.png",
         "textures/broad-normal.png",
         "textures/broad-roughness.png",
-        "textures/hemlock-base.png",
-        "textures/hemlock-normal.png",
-        "textures/hemlock-roughness.png",
+        "textures/broad-transmission.png",
+        "textures/broad_bark_2-base.png",
+        "textures/broad_bark_2-normal.png",
+        "textures/broad_bark_2-roughness.png",
         "textures/micro-base.png",
         "textures/micro-normal.png",
-        "textures/micro-roughness.png"
+        "textures/micro-roughness.png",
+        "textures/micro-transmission.png"
       ],
-      "sha256": "414e5f3d7b1d47696249e68160980bffe5d9345b1be70047d48e6bf551181031"
+      "sha256": "b3a91508ce6f25b18771760d5ed272debaafd0ac03ba53cbba40db097735b1d4"
     },
     "near_lod_triangles": [
-      1218340,
-      608912,
-      241256,
-      97762,
+      1256996,
+      628280,
+      250816,
+      102458,
       30840,
-      15670
+      15714
     ],
     "whole_lod_triangles": [
-      60000,
-      20000,
-      5999,
+      36000,
+      12000,
+      3999,
       1999
     ],
     "sampled_attachment_gap_m": 9.180295599264809e-07,
@@ -1929,7 +2967,7 @@
               1254,
               1254
             ],
-            "coverage": 0.2566244159041943,
+            "coverage": 0.25662759552208053,
             "absolute_error": 0.0
           },
           {
@@ -1937,24 +2975,24 @@
               627,
               627
             ],
-            "coverage": 0.25668164902614665,
-            "absolute_error": 5.723312195232699e-05
+            "coverage": 0.25666893055460166,
+            "absolute_error": 4.1335032521128134e-05
           },
           {
             "size": [
               313,
               313
             ],
-            "coverage": 0.2567036511549572,
-            "absolute_error": 7.923525076286575e-05
+            "coverage": 0.2566934438444814,
+            "absolute_error": 6.584832240086325e-05
           },
           {
             "size": [
               156,
               156
             ],
-            "coverage": 0.25653353057199213,
-            "absolute_error": 9.088533220219519e-05
+            "coverage": 0.2567389875082183,
+            "absolute_error": 0.00011139198613774326
           },
           {
             "size": [
@@ -1962,7 +3000,7 @@
               78
             ],
             "coverage": 0.25657462195923736,
-            "absolute_error": 4.979394495696621e-05
+            "absolute_error": 5.297356284317267e-05
           },
           {
             "size": [
@@ -1970,7 +3008,7 @@
               39
             ],
             "coverage": 0.2564102564102564,
-            "absolute_error": 0.00021415949393793765
+            "absolute_error": 0.00021733911182414412
           },
           {
             "size": [
@@ -1978,7 +3016,7 @@
               19
             ],
             "coverage": 0.25761772853185594,
-            "absolute_error": 0.0009933126276616133
+            "absolute_error": 0.0009901330097754069
           }
         ]
       },
@@ -2045,47 +3083,50 @@
       }
     ],
     "bounds_min_m": [
-      -5.967687606811523,
-      -4.857120513916016,
+      -5.944793224334717,
+      -4.80293083190918,
       0.0
     ],
     "bounds_max_m": [
-      5.354559421539307,
-      6.211217403411865,
-      19.9599609375
+      5.314238548278809,
+      6.20510721206665,
+      19.940698623657227
     ]
   },
   {
     "id": "taiwan_dominant_03",
     "source": {
-      "expanded_triangles": 1218520,
-      "unique_triangles": 124504,
+      "expanded_triangles": 1257176,
+      "unique_triangles": 124744,
       "instances": 4616,
       "dependencies": [
+        "textures/broad-back.png",
         "textures/broad-base.png",
         "textures/broad-normal.png",
         "textures/broad-roughness.png",
-        "textures/hemlock-base.png",
-        "textures/hemlock-normal.png",
-        "textures/hemlock-roughness.png",
+        "textures/broad-transmission.png",
+        "textures/broad_bark_3-base.png",
+        "textures/broad_bark_3-normal.png",
+        "textures/broad_bark_3-roughness.png",
         "textures/micro-base.png",
         "textures/micro-normal.png",
-        "textures/micro-roughness.png"
+        "textures/micro-roughness.png",
+        "textures/micro-transmission.png"
       ],
-      "sha256": "12eb3212dd7099480d041479ddf7f62a80f4e28936e982464199b5bf97285a86"
+      "sha256": "e914bd02456de83711741ced5cffcea2fcab0ab52738bf70464b1781acda46e0"
     },
     "near_lod_triangles": [
-      1218520,
-      608990,
-      241212,
-      97928,
+      1257176,
+      628358,
+      250772,
+      102624,
       30852,
-      15630
+      15674
     ],
     "whole_lod_triangles": [
-      60000,
-      20000,
-      6000,
+      36000,
+      12000,
+      4000,
       2000
     ],
     "sampled_attachment_gap_m": 8.936361006739446e-07,
@@ -2098,7 +3139,7 @@
               1254,
               1254
             ],
-            "coverage": 0.2566244159041943,
+            "coverage": 0.25662759552208053,
             "absolute_error": 0.0
           },
           {
@@ -2106,24 +3147,24 @@
               627,
               627
             ],
-            "coverage": 0.25668164902614665,
-            "absolute_error": 5.723312195232699e-05
+            "coverage": 0.25666893055460166,
+            "absolute_error": 4.1335032521128134e-05
           },
           {
             "size": [
               313,
               313
             ],
-            "coverage": 0.2567036511549572,
-            "absolute_error": 7.923525076286575e-05
+            "coverage": 0.2566934438444814,
+            "absolute_error": 6.584832240086325e-05
           },
           {
             "size": [
               156,
               156
             ],
-            "coverage": 0.25653353057199213,
-            "absolute_error": 9.088533220219519e-05
+            "coverage": 0.2567389875082183,
+            "absolute_error": 0.00011139198613774326
           },
           {
             "size": [
@@ -2131,7 +3172,7 @@
               78
             ],
             "coverage": 0.25657462195923736,
-            "absolute_error": 4.979394495696621e-05
+            "absolute_error": 5.297356284317267e-05
           },
           {
             "size": [
@@ -2139,7 +3180,7 @@
               39
             ],
             "coverage": 0.2564102564102564,
-            "absolute_error": 0.00021415949393793765
+            "absolute_error": 0.00021733911182414412
           },
           {
             "size": [
@@ -2147,7 +3188,7 @@
               19
             ],
             "coverage": 0.25761772853185594,
-            "absolute_error": 0.0009933126276616133
+            "absolute_error": 0.0009901330097754069
           }
         ]
       },
@@ -2214,44 +3255,46 @@
       }
     ],
     "bounds_min_m": [
-      -7.695403099060059,
-      -6.378228664398193,
+      -7.656959533691406,
+      -6.339844703674316,
       0.0
     ],
     "bounds_max_m": [
-      4.447750568389893,
-      5.919597625732422,
-      21.053115844726562
+      4.407807350158691,
+      5.877722263336182,
+      21.041826248168945
     ]
   },
   {
     "id": "taiwan_subcanopy_01",
     "source": {
-      "expanded_triangles": 823560,
-      "unique_triangles": 83936,
+      "expanded_triangles": 848648,
+      "unique_triangles": 83952,
       "instances": 3136,
       "dependencies": [
+        "textures/broad-back.png",
         "textures/broad-base.png",
         "textures/broad-normal.png",
         "textures/broad-roughness.png",
-        "textures/hemlock-base.png",
-        "textures/hemlock-normal.png",
-        "textures/hemlock-roughness.png"
+        "textures/broad-transmission.png",
+        "textures/broad_bark_1-base.png",
+        "textures/broad_bark_1-normal.png",
+        "textures/broad_bark_1-roughness.png"
       ],
-      "sha256": "4b7529c8faad77e42404c522c006fe6e6fef716b0ed51238f64df4333c6e92db"
+      "sha256": "d5bb97aaa2caa7a375303244f9e999a2677bfe32b3f4d7e47b92be8c9beedf39"
     },
     "near_lod_triangles": [
-      823560,
-      411358,
-      163800,
-      66122,
+      848648,
+      423902,
+      170072,
+      69258,
       20892,
       17462
     ],
     "whole_lod_triangles": [
-      60000,
-      20000,
-      6000,
+      36000,
+      12000,
+      4000,
       2000
     ],
     "sampled_attachment_gap_m": 4.364260952627319e-07,
@@ -2264,7 +3307,7 @@
               1254,
               1254
             ],
-            "coverage": 0.2566244159041943,
+            "coverage": 0.25662759552208053,
             "absolute_error": 0.0
           },
           {
@@ -2272,24 +3315,24 @@
               627,
               627
             ],
-            "coverage": 0.25668164902614665,
-            "absolute_error": 5.723312195232699e-05
+            "coverage": 0.25666893055460166,
+            "absolute_error": 4.1335032521128134e-05
           },
           {
             "size": [
               313,
               313
             ],
-            "coverage": 0.2567036511549572,
-            "absolute_error": 7.923525076286575e-05
+            "coverage": 0.2566934438444814,
+            "absolute_error": 6.584832240086325e-05
           },
           {
             "size": [
               156,
               156
             ],
-            "coverage": 0.25653353057199213,
-            "absolute_error": 9.088533220219519e-05
+            "coverage": 0.2567389875082183,
+            "absolute_error": 0.00011139198613774326
           },
           {
             "size": [
@@ -2297,7 +3340,7 @@
               78
             ],
             "coverage": 0.25657462195923736,
-            "absolute_error": 4.979394495696621e-05
+            "absolute_error": 5.297356284317267e-05
           },
           {
             "size": [
@@ -2305,7 +3348,7 @@
               39
             ],
             "coverage": 0.2564102564102564,
-            "absolute_error": 0.00021415949393793765
+            "absolute_error": 0.00021733911182414412
           },
           {
             "size": [
@@ -2313,53 +3356,56 @@
               19
             ],
             "coverage": 0.25761772853185594,
-            "absolute_error": 0.0009933126276616133
+            "absolute_error": 0.0009901330097754069
           }
         ]
       }
     ],
     "bounds_min_m": [
-      -4.271651268005371,
-      -4.204703330993652,
+      -4.225432395935059,
+      -4.159470558166504,
       0.0
     ],
     "bounds_max_m": [
-      3.5370192527770996,
-      3.7483553886413574,
-      12.174357414245605
+      3.510255813598633,
+      3.749546766281128,
+      12.160077095031738
     ]
   },
   {
     "id": "taiwan_subcanopy_02",
     "source": {
-      "expanded_triangles": 832484,
-      "unique_triangles": 85860,
+      "expanded_triangles": 859364,
+      "unique_triangles": 86100,
       "instances": 3144,
       "dependencies": [
+        "textures/broad-back.png",
         "textures/broad-base.png",
         "textures/broad-normal.png",
         "textures/broad-roughness.png",
-        "textures/hemlock-base.png",
-        "textures/hemlock-normal.png",
-        "textures/hemlock-roughness.png",
+        "textures/broad-transmission.png",
+        "textures/broad_bark_2-base.png",
+        "textures/broad_bark_2-normal.png",
+        "textures/broad_bark_2-roughness.png",
         "textures/micro-base.png",
         "textures/micro-normal.png",
-        "textures/micro-roughness.png"
+        "textures/micro-roughness.png",
+        "textures/micro-transmission.png"
       ],
-      "sha256": "3f37e71abb8c33f65efe51d01cacb9914a1e97ed812371c3da8ecfee4d79d6b8"
+      "sha256": "436b6b6110c93334a431f7419f6b66855b95d9317d11d3e9c879af533a1bf05e"
     },
     "near_lod_triangles": [
-      832484,
-      415812,
-      165134,
-      66918,
+      859364,
+      429292,
+      171750,
+      70142,
       21070,
-      14250
+      17586
     ],
     "whole_lod_triangles": [
-      60000,
-      20000,
-      6000,
+      36000,
+      12000,
+      4000,
       2000
     ],
     "sampled_attachment_gap_m": 4.5322336461595114e-07,
@@ -2372,7 +3418,7 @@
               1254,
               1254
             ],
-            "coverage": 0.2566244159041943,
+            "coverage": 0.25662759552208053,
             "absolute_error": 0.0
           },
           {
@@ -2380,24 +3426,24 @@
               627,
               627
             ],
-            "coverage": 0.25668164902614665,
-            "absolute_error": 5.723312195232699e-05
+            "coverage": 0.25666893055460166,
+            "absolute_error": 4.1335032521128134e-05
           },
           {
             "size": [
               313,
               313
             ],
-            "coverage": 0.2567036511549572,
-            "absolute_error": 7.923525076286575e-05
+            "coverage": 0.2566934438444814,
+            "absolute_error": 6.584832240086325e-05
           },
           {
             "size": [
               156,
               156
             ],
-            "coverage": 0.25653353057199213,
-            "absolute_error": 9.088533220219519e-05
+            "coverage": 0.2567389875082183,
+            "absolute_error": 0.00011139198613774326
           },
           {
             "size": [
@@ -2405,7 +3451,7 @@
               78
             ],
             "coverage": 0.25657462195923736,
-            "absolute_error": 4.979394495696621e-05
+            "absolute_error": 5.297356284317267e-05
           },
           {
             "size": [
@@ -2413,7 +3459,7 @@
               39
             ],
             "coverage": 0.2564102564102564,
-            "absolute_error": 0.00021415949393793765
+            "absolute_error": 0.00021733911182414412
           },
           {
             "size": [
@@ -2421,7 +3467,7 @@
               19
             ],
             "coverage": 0.25761772853185594,
-            "absolute_error": 0.0009933126276616133
+            "absolute_error": 0.0009901330097754069
           }
         ]
       },
@@ -2488,47 +3534,50 @@
       }
     ],
     "bounds_min_m": [
-      -4.818122863769531,
-      -3.9298741817474365,
+      -4.784125804901123,
+      -3.9067420959472656,
       0.0
     ],
     "bounds_max_m": [
-      3.660423755645752,
-      4.514151573181152,
-      13.327418327331543
+      3.6280367374420166,
+      4.485552787780762,
+      13.30569839477539
     ]
   },
   {
     "id": "taiwan_subcanopy_03",
     "source": {
-      "expanded_triangles": 832484,
-      "unique_triangles": 85860,
+      "expanded_triangles": 859364,
+      "unique_triangles": 86100,
       "instances": 3144,
       "dependencies": [
+        "textures/broad-back.png",
         "textures/broad-base.png",
         "textures/broad-normal.png",
         "textures/broad-roughness.png",
-        "textures/hemlock-base.png",
-        "textures/hemlock-normal.png",
-        "textures/hemlock-roughness.png",
+        "textures/broad-transmission.png",
+        "textures/broad_bark_3-base.png",
+        "textures/broad_bark_3-normal.png",
+        "textures/broad_bark_3-roughness.png",
         "textures/micro-base.png",
         "textures/micro-normal.png",
-        "textures/micro-roughness.png"
+        "textures/micro-roughness.png",
+        "textures/micro-transmission.png"
       ],
-      "sha256": "eb1852fd9ab3667f8107dc9a7571ce593617edfd8dd3a405d57501bb50d6240a"
+      "sha256": "0a6fa56442caaf770e951d09285f0bc25bfa9e8ef574654dff5982ca480b5db3"
     },
     "near_lod_triangles": [
-      832484,
-      415870,
-      165436,
-      66772,
+      859364,
+      429350,
+      172052,
+      69996,
       21066,
-      14450
+      17580
     ],
     "whole_lod_triangles": [
-      60000,
-      20000,
-      5999,
+      36000,
+      12000,
+      3999,
       1999
     ],
     "sampled_attachment_gap_m": 4.88604655402014e-07,
@@ -2541,7 +3590,7 @@
               1254,
               1254
             ],
-            "coverage": 0.2566244159041943,
+            "coverage": 0.25662759552208053,
             "absolute_error": 0.0
           },
           {
@@ -2549,24 +3598,24 @@
               627,
               627
             ],
-            "coverage": 0.25668164902614665,
-            "absolute_error": 5.723312195232699e-05
+            "coverage": 0.25666893055460166,
+            "absolute_error": 4.1335032521128134e-05
           },
           {
             "size": [
               313,
               313
             ],
-            "coverage": 0.2567036511549572,
-            "absolute_error": 7.923525076286575e-05
+            "coverage": 0.2566934438444814,
+            "absolute_error": 6.584832240086325e-05
           },
           {
             "size": [
               156,
               156
             ],
-            "coverage": 0.25653353057199213,
-            "absolute_error": 9.088533220219519e-05
+            "coverage": 0.2567389875082183,
+            "absolute_error": 0.00011139198613774326
           },
           {
             "size": [
@@ -2574,7 +3623,7 @@
               78
             ],
             "coverage": 0.25657462195923736,
-            "absolute_error": 4.979394495696621e-05
+            "absolute_error": 5.297356284317267e-05
           },
           {
             "size": [
@@ -2582,7 +3631,7 @@
               39
             ],
             "coverage": 0.2564102564102564,
-            "absolute_error": 0.00021415949393793765
+            "absolute_error": 0.00021733911182414412
           },
           {
             "size": [
@@ -2590,7 +3639,7 @@
               19
             ],
             "coverage": 0.25761772853185594,
-            "absolute_error": 0.0009933126276616133
+            "absolute_error": 0.0009901330097754069
           }
         ]
       },
@@ -2657,42 +3706,44 @@
       }
     ],
     "bounds_min_m": [
-      -5.354257583618164,
-      -3.993309497833252,
+      -5.302961349487305,
+      -3.970452070236206,
       0.0
     ],
     "bounds_max_m": [
-      4.512059211730957,
-      5.3296942710876465,
-      14.049570083618164
+      4.469289779663086,
+      5.312069892883301,
+      14.035625457763672
     ]
   },
   {
     "id": "taiwan_suppressed_01",
     "source": {
-      "expanded_triangles": 90664,
-      "unique_triangles": 17504,
+      "expanded_triangles": 93160,
+      "unique_triangles": 17520,
       "instances": 312,
       "dependencies": [
+        "textures/broad-back.png",
         "textures/broad-base.png",
         "textures/broad-normal.png",
         "textures/broad-roughness.png",
-        "textures/hemlock-base.png",
-        "textures/hemlock-normal.png",
-        "textures/hemlock-roughness.png"
+        "textures/broad-transmission.png",
+        "textures/broad_bark_1-base.png",
+        "textures/broad_bark_1-normal.png",
+        "textures/broad_bark_1-roughness.png"
       ],
-      "sha256": "3f1b7d7ccf7fa3a2d4fc03cbe5332679de486238a315cf808e85343789e50280"
+      "sha256": "9fc22e8025358bb61a1e0dd4b3d1602df34f4f4aa767ec65b82efe5215b66615"
     },
     "near_lod_triangles": [
-      90664,
-      45150,
-      17744,
-      9234
+      93160,
+      46398,
+      18368,
+      9544
     ],
     "whole_lod_triangles": [
-      12978,
-      12978,
-      6000,
+      36000,
+      12000,
+      4000,
       2000
     ],
     "sampled_attachment_gap_m": 4.730953668818927e-07,
@@ -2705,7 +3756,7 @@
               1254,
               1254
             ],
-            "coverage": 0.2566244159041943,
+            "coverage": 0.25662759552208053,
             "absolute_error": 0.0
           },
           {
@@ -2713,24 +3764,24 @@
               627,
               627
             ],
-            "coverage": 0.25668164902614665,
-            "absolute_error": 5.723312195232699e-05
+            "coverage": 0.25666893055460166,
+            "absolute_error": 4.1335032521128134e-05
           },
           {
             "size": [
               313,
               313
             ],
-            "coverage": 0.2567036511549572,
-            "absolute_error": 7.923525076286575e-05
+            "coverage": 0.2566934438444814,
+            "absolute_error": 6.584832240086325e-05
           },
           {
             "size": [
               156,
               156
             ],
-            "coverage": 0.25653353057199213,
-            "absolute_error": 9.088533220219519e-05
+            "coverage": 0.2567389875082183,
+            "absolute_error": 0.00011139198613774326
           },
           {
             "size": [
@@ -2738,7 +3789,7 @@
               78
             ],
             "coverage": 0.25657462195923736,
-            "absolute_error": 4.979394495696621e-05
+            "absolute_error": 5.297356284317267e-05
           },
           {
             "size": [
@@ -2746,7 +3797,7 @@
               39
             ],
             "coverage": 0.2564102564102564,
-            "absolute_error": 0.00021415949393793765
+            "absolute_error": 0.00021733911182414412
           },
           {
             "size": [
@@ -2754,48 +3805,50 @@
               19
             ],
             "coverage": 0.25761772853185594,
-            "absolute_error": 0.0009933126276616133
+            "absolute_error": 0.0009901330097754069
           }
         ]
       }
     ],
     "bounds_min_m": [
-      -1.8231452703475952,
-      -1.7806684970855713,
+      -1.8087835311889648,
+      -1.7512991428375244,
       0.0
     ],
     "bounds_max_m": [
-      1.5411126613616943,
-      1.855898141860962,
-      10.164072036743164
+      1.4914495944976807,
+      1.8170390129089355,
+      10.142144203186035
     ]
   },
   {
     "id": "taiwan_suppressed_02",
     "source": {
-      "expanded_triangles": 90664,
-      "unique_triangles": 17504,
+      "expanded_triangles": 93160,
+      "unique_triangles": 17520,
       "instances": 312,
       "dependencies": [
+        "textures/broad-back.png",
         "textures/broad-base.png",
         "textures/broad-normal.png",
         "textures/broad-roughness.png",
-        "textures/hemlock-base.png",
-        "textures/hemlock-normal.png",
-        "textures/hemlock-roughness.png"
+        "textures/broad-transmission.png",
+        "textures/broad_bark_2-base.png",
+        "textures/broad_bark_2-normal.png",
+        "textures/broad_bark_2-roughness.png"
       ],
-      "sha256": "764c79a5a3c127778ac35d24ca4c10ecdf97db0e10529911d6ef411295acfaa3"
+      "sha256": "b5c9e16b23450ca6bdb61771894be71792714015c32a58305bb2450672a349d8"
     },
     "near_lod_triangles": [
-      90664,
-      45330,
-      17870,
-      9220
+      93160,
+      46578,
+      18494,
+      9530
     ],
     "whole_lod_triangles": [
-      12964,
-      12964,
-      6000,
+      36000,
+      12000,
+      4000,
       2000
     ],
     "sampled_attachment_gap_m": 4.661404435779559e-07,
@@ -2808,7 +3861,7 @@
               1254,
               1254
             ],
-            "coverage": 0.2566244159041943,
+            "coverage": 0.25662759552208053,
             "absolute_error": 0.0
           },
           {
@@ -2816,24 +3869,24 @@
               627,
               627
             ],
-            "coverage": 0.25668164902614665,
-            "absolute_error": 5.723312195232699e-05
+            "coverage": 0.25666893055460166,
+            "absolute_error": 4.1335032521128134e-05
           },
           {
             "size": [
               313,
               313
             ],
-            "coverage": 0.2567036511549572,
-            "absolute_error": 7.923525076286575e-05
+            "coverage": 0.2566934438444814,
+            "absolute_error": 6.584832240086325e-05
           },
           {
             "size": [
               156,
               156
             ],
-            "coverage": 0.25653353057199213,
-            "absolute_error": 9.088533220219519e-05
+            "coverage": 0.2567389875082183,
+            "absolute_error": 0.00011139198613774326
           },
           {
             "size": [
@@ -2841,7 +3894,7 @@
               78
             ],
             "coverage": 0.25657462195923736,
-            "absolute_error": 4.979394495696621e-05
+            "absolute_error": 5.297356284317267e-05
           },
           {
             "size": [
@@ -2849,7 +3902,7 @@
               39
             ],
             "coverage": 0.2564102564102564,
-            "absolute_error": 0.00021415949393793765
+            "absolute_error": 0.00021733911182414412
           },
           {
             "size": [
@@ -2857,48 +3910,50 @@
               19
             ],
             "coverage": 0.25761772853185594,
-            "absolute_error": 0.0009933126276616133
+            "absolute_error": 0.0009901330097754069
           }
         ]
       }
     ],
     "bounds_min_m": [
-      -2.1245365142822266,
-      -2.152045249938965,
+      -2.0772814750671387,
+      -2.1021552085876465,
       0.0
     ],
     "bounds_max_m": [
-      1.2522454261779785,
-      1.5930767059326172,
-      10.419622421264648
+      1.2230002880096436,
+      1.5554896593093872,
+      10.402836799621582
     ]
   },
   {
     "id": "taiwan_suppressed_03",
     "source": {
-      "expanded_triangles": 90664,
-      "unique_triangles": 17504,
+      "expanded_triangles": 93160,
+      "unique_triangles": 17520,
       "instances": 312,
       "dependencies": [
+        "textures/broad-back.png",
         "textures/broad-base.png",
         "textures/broad-normal.png",
         "textures/broad-roughness.png",
-        "textures/hemlock-base.png",
-        "textures/hemlock-normal.png",
-        "textures/hemlock-roughness.png"
+        "textures/broad-transmission.png",
+        "textures/broad_bark_3-base.png",
+        "textures/broad_bark_3-normal.png",
+        "textures/broad_bark_3-roughness.png"
       ],
-      "sha256": "9782d6e76564907b849a88b1ac1b1f171e8cdb27f42f781af3c899e2d09cf6c6"
+      "sha256": "008bd2af4caa70f4c83d27ad3c5ee6729e8415b7781b7fa8757275b7581e27de"
     },
     "near_lod_triangles": [
-      90664,
-      45320,
-      17838,
-      9076
+      93160,
+      46568,
+      18462,
+      9352
     ],
     "whole_lod_triangles": [
-      12820,
-      12820,
-      6000,
+      36000,
+      12000,
+      3999,
       2000
     ],
     "sampled_attachment_gap_m": 4.687069097286667e-07,
@@ -2911,7 +3966,7 @@
               1254,
               1254
             ],
-            "coverage": 0.2566244159041943,
+            "coverage": 0.25662759552208053,
             "absolute_error": 0.0
           },
           {
@@ -2919,24 +3974,24 @@
               627,
               627
             ],
-            "coverage": 0.25668164902614665,
-            "absolute_error": 5.723312195232699e-05
+            "coverage": 0.25666893055460166,
+            "absolute_error": 4.1335032521128134e-05
           },
           {
             "size": [
               313,
               313
             ],
-            "coverage": 0.2567036511549572,
-            "absolute_error": 7.923525076286575e-05
+            "coverage": 0.2566934438444814,
+            "absolute_error": 6.584832240086325e-05
           },
           {
             "size": [
               156,
               156
             ],
-            "coverage": 0.25653353057199213,
-            "absolute_error": 9.088533220219519e-05
+            "coverage": 0.2567389875082183,
+            "absolute_error": 0.00011139198613774326
           },
           {
             "size": [
@@ -2944,7 +3999,7 @@
               78
             ],
             "coverage": 0.25657462195923736,
-            "absolute_error": 4.979394495696621e-05
+            "absolute_error": 5.297356284317267e-05
           },
           {
             "size": [
@@ -2952,7 +4007,7 @@
               39
             ],
             "coverage": 0.2564102564102564,
-            "absolute_error": 0.00021415949393793765
+            "absolute_error": 0.00021733911182414412
           },
           {
             "size": [
@@ -2960,49 +4015,51 @@
               19
             ],
             "coverage": 0.25761772853185594,
-            "absolute_error": 0.0009933126276616133
+            "absolute_error": 0.0009901330097754069
           }
         ]
       }
     ],
     "bounds_min_m": [
-      -1.832874059677124,
-      -1.245416283607483,
+      -1.8041348457336426,
+      -1.217407464981079,
       0.0
     ],
     "bounds_max_m": [
-      1.8260103464126587,
-      2.796569347381592,
-      11.658364295959473
+      1.7704288959503174,
+      2.771663188934326,
+      11.640745162963867
     ]
   },
   {
     "id": "taiwan_shade_tree_01",
     "source": {
-      "expanded_triangles": 285848,
-      "unique_triangles": 38520,
+      "expanded_triangles": 294248,
+      "unique_triangles": 38536,
       "instances": 1050,
       "dependencies": [
+        "textures/broad-back.png",
         "textures/broad-base.png",
         "textures/broad-normal.png",
         "textures/broad-roughness.png",
-        "textures/hemlock-base.png",
-        "textures/hemlock-normal.png",
-        "textures/hemlock-roughness.png"
+        "textures/broad-transmission.png",
+        "textures/broad_bark_1-base.png",
+        "textures/broad_bark_1-normal.png",
+        "textures/broad_bark_1-roughness.png"
       ],
-      "sha256": "bf31637b9c1d8230e331fcf1f69fd217cf9eaa7a74cdc643c16577badcc940c2"
+      "sha256": "bf8471a1d28dc8d9796c900a00187a27086b4212d3f240184e31ed684c657acc"
     },
     "near_lod_triangles": [
-      285848,
-      142338,
-      56332,
-      22976,
+      294248,
+      146538,
+      58432,
+      24026,
       13310
     ],
     "whole_lod_triangles": [
-      39560,
-      20000,
-      6000,
+      36000,
+      12000,
+      4000,
       2000
     ],
     "sampled_attachment_gap_m": 1.1761494871087574e-07,
@@ -3015,7 +4072,7 @@
               1254,
               1254
             ],
-            "coverage": 0.2566244159041943,
+            "coverage": 0.25662759552208053,
             "absolute_error": 0.0
           },
           {
@@ -3023,24 +4080,24 @@
               627,
               627
             ],
-            "coverage": 0.25668164902614665,
-            "absolute_error": 5.723312195232699e-05
+            "coverage": 0.25666893055460166,
+            "absolute_error": 4.1335032521128134e-05
           },
           {
             "size": [
               313,
               313
             ],
-            "coverage": 0.2567036511549572,
-            "absolute_error": 7.923525076286575e-05
+            "coverage": 0.2566934438444814,
+            "absolute_error": 6.584832240086325e-05
           },
           {
             "size": [
               156,
               156
             ],
-            "coverage": 0.25653353057199213,
-            "absolute_error": 9.088533220219519e-05
+            "coverage": 0.2567389875082183,
+            "absolute_error": 0.00011139198613774326
           },
           {
             "size": [
@@ -3048,7 +4105,7 @@
               78
             ],
             "coverage": 0.25657462195923736,
-            "absolute_error": 4.979394495696621e-05
+            "absolute_error": 5.297356284317267e-05
           },
           {
             "size": [
@@ -3056,7 +4113,7 @@
               39
             ],
             "coverage": 0.2564102564102564,
-            "absolute_error": 0.00021415949393793765
+            "absolute_error": 0.00021733911182414412
           },
           {
             "size": [
@@ -3064,49 +4121,51 @@
               19
             ],
             "coverage": 0.25761772853185594,
-            "absolute_error": 0.0009933126276616133
+            "absolute_error": 0.0009901330097754069
           }
         ]
       }
     ],
     "bounds_min_m": [
-      -2.1884403228759766,
-      -2.392131805419922,
+      -2.139266014099121,
+      -2.3558030128479004,
       0.0
     ],
     "bounds_max_m": [
-      2.224493980407715,
-      2.1217360496520996,
-      4.814718246459961
+      2.1994595527648926,
+      2.0965468883514404,
+      4.795011043548584
     ]
   },
   {
     "id": "taiwan_shade_tree_02",
     "source": {
-      "expanded_triangles": 285848,
-      "unique_triangles": 38520,
+      "expanded_triangles": 294248,
+      "unique_triangles": 38536,
       "instances": 1050,
       "dependencies": [
+        "textures/broad-back.png",
         "textures/broad-base.png",
         "textures/broad-normal.png",
         "textures/broad-roughness.png",
-        "textures/hemlock-base.png",
-        "textures/hemlock-normal.png",
-        "textures/hemlock-roughness.png"
+        "textures/broad-transmission.png",
+        "textures/broad_bark_2-base.png",
+        "textures/broad_bark_2-normal.png",
+        "textures/broad_bark_2-roughness.png"
       ],
-      "sha256": "be6246c14939b0efa1e1ae588a1d7f4767deb85a0be0f7b80497766dfb0a9216"
+      "sha256": "293b593aea69bb6c02efb09d6490c5af618eb95a6f4ea09e01fc920944811414"
     },
     "near_lod_triangles": [
-      285848,
-      141894,
-      56466,
-      22976,
+      294248,
+      146094,
+      58566,
+      24026,
       12712
     ],
     "whole_lod_triangles": [
-      38962,
-      20000,
-      6000,
+      36000,
+      12000,
+      4000,
       2000
     ],
     "sampled_attachment_gap_m": 1.1450984871430592e-07,
@@ -3119,7 +4178,7 @@
               1254,
               1254
             ],
-            "coverage": 0.2566244159041943,
+            "coverage": 0.25662759552208053,
             "absolute_error": 0.0
           },
           {
@@ -3127,24 +4186,24 @@
               627,
               627
             ],
-            "coverage": 0.25668164902614665,
-            "absolute_error": 5.723312195232699e-05
+            "coverage": 0.25666893055460166,
+            "absolute_error": 4.1335032521128134e-05
           },
           {
             "size": [
               313,
               313
             ],
-            "coverage": 0.2567036511549572,
-            "absolute_error": 7.923525076286575e-05
+            "coverage": 0.2566934438444814,
+            "absolute_error": 6.584832240086325e-05
           },
           {
             "size": [
               156,
               156
             ],
-            "coverage": 0.25653353057199213,
-            "absolute_error": 9.088533220219519e-05
+            "coverage": 0.2567389875082183,
+            "absolute_error": 0.00011139198613774326
           },
           {
             "size": [
@@ -3152,7 +4211,7 @@
               78
             ],
             "coverage": 0.25657462195923736,
-            "absolute_error": 4.979394495696621e-05
+            "absolute_error": 5.297356284317267e-05
           },
           {
             "size": [
@@ -3160,7 +4219,7 @@
               39
             ],
             "coverage": 0.2564102564102564,
-            "absolute_error": 0.00021415949393793765
+            "absolute_error": 0.00021733911182414412
           },
           {
             "size": [
@@ -3168,49 +4227,51 @@
               19
             ],
             "coverage": 0.25761772853185594,
-            "absolute_error": 0.0009933126276616133
+            "absolute_error": 0.0009901330097754069
           }
         ]
       }
     ],
     "bounds_min_m": [
-      -2.4840087890625,
-      -2.65054988861084,
+      -2.427455425262451,
+      -2.6411244869232178,
       0.0
     ],
     "bounds_max_m": [
-      2.4046523571014404,
-      2.334167957305908,
-      4.838780403137207
+      2.3561081886291504,
+      2.306273937225342,
+      4.820986270904541
     ]
   },
   {
     "id": "taiwan_shade_tree_03",
     "source": {
-      "expanded_triangles": 285848,
-      "unique_triangles": 38520,
+      "expanded_triangles": 294248,
+      "unique_triangles": 38536,
       "instances": 1050,
       "dependencies": [
+        "textures/broad-back.png",
         "textures/broad-base.png",
         "textures/broad-normal.png",
         "textures/broad-roughness.png",
-        "textures/hemlock-base.png",
-        "textures/hemlock-normal.png",
-        "textures/hemlock-roughness.png"
+        "textures/broad-transmission.png",
+        "textures/broad_bark_3-base.png",
+        "textures/broad_bark_3-normal.png",
+        "textures/broad_bark_3-roughness.png"
       ],
-      "sha256": "f4b77786c17a7965171be0f1c67b3f86bbbf4719c4465d208a13ebfaf1aa8419"
+      "sha256": "d8c433a0173c446e55c170740497defd49d3c9ef8758c852ecbc030672216e2e"
     },
     "near_lod_triangles": [
-      285848,
-      142388,
-      56230,
-      22448,
+      294248,
+      146588,
+      58330,
+      23498,
       12906
     ],
     "whole_lod_triangles": [
-      39156,
-      20000,
-      6000,
+      36000,
+      12000,
+      4000,
       2000
     ],
     "sampled_attachment_gap_m": 1.6953336512415262e-07,
@@ -3223,7 +4284,7 @@
               1254,
               1254
             ],
-            "coverage": 0.2566244159041943,
+            "coverage": 0.25662759552208053,
             "absolute_error": 0.0
           },
           {
@@ -3231,24 +4292,24 @@
               627,
               627
             ],
-            "coverage": 0.25668164902614665,
-            "absolute_error": 5.723312195232699e-05
+            "coverage": 0.25666893055460166,
+            "absolute_error": 4.1335032521128134e-05
           },
           {
             "size": [
               313,
               313
             ],
-            "coverage": 0.2567036511549572,
-            "absolute_error": 7.923525076286575e-05
+            "coverage": 0.2566934438444814,
+            "absolute_error": 6.584832240086325e-05
           },
           {
             "size": [
               156,
               156
             ],
-            "coverage": 0.25653353057199213,
-            "absolute_error": 9.088533220219519e-05
+            "coverage": 0.2567389875082183,
+            "absolute_error": 0.00011139198613774326
           },
           {
             "size": [
@@ -3256,7 +4317,7 @@
               78
             ],
             "coverage": 0.25657462195923736,
-            "absolute_error": 4.979394495696621e-05
+            "absolute_error": 5.297356284317267e-05
           },
           {
             "size": [
@@ -3264,7 +4325,7 @@
               39
             ],
             "coverage": 0.2564102564102564,
-            "absolute_error": 0.00021415949393793765
+            "absolute_error": 0.00021733911182414412
           },
           {
             "size": [
@@ -3272,48 +4333,50 @@
               19
             ],
             "coverage": 0.25761772853185594,
-            "absolute_error": 0.0009933126276616133
+            "absolute_error": 0.0009901330097754069
           }
         ]
       }
     ],
     "bounds_min_m": [
-      -2.8322207927703857,
-      -2.8888072967529297,
+      -2.812067747116089,
+      -2.845574140548706,
       0.0
     ],
     "bounds_max_m": [
-      2.472672939300537,
-      2.4176838397979736,
-      5.281648635864258
+      2.430232524871826,
+      2.3800103664398193,
+      5.260143756866455
     ]
   },
   {
     "id": "taiwan_sapling_01",
     "source": {
-      "expanded_triangles": 61656,
-      "unique_triangles": 12568,
+      "expanded_triangles": 63336,
+      "unique_triangles": 12584,
       "instances": 210,
       "dependencies": [
+        "textures/broad-back.png",
         "textures/broad-base.png",
         "textures/broad-normal.png",
         "textures/broad-roughness.png",
-        "textures/hemlock-base.png",
-        "textures/hemlock-normal.png",
-        "textures/hemlock-roughness.png"
+        "textures/broad-transmission.png",
+        "textures/broad_bark_1-base.png",
+        "textures/broad_bark_1-normal.png",
+        "textures/broad_bark_1-roughness.png"
       ],
-      "sha256": "21dc37ed88b63ead4ca05c290f094b4cdc1b6a91c1576dcba8e3a59f93f75937"
+      "sha256": "7edb051fdeda3992a875586cd9665a15388c54bad9926613c054ad3a28efe58b"
     },
     "near_lod_triangles": [
-      61656,
-      30818,
-      12278,
-      8638
+      63336,
+      31658,
+      12698,
+      8846
     ],
     "whole_lod_triangles": [
-      9268,
-      9268,
-      5999,
+      25226,
+      12000,
+      3999,
       2000
     ],
     "sampled_attachment_gap_m": 5.969724625742856e-08,
@@ -3326,7 +4389,7 @@
               1254,
               1254
             ],
-            "coverage": 0.2566244159041943,
+            "coverage": 0.25662759552208053,
             "absolute_error": 0.0
           },
           {
@@ -3334,24 +4397,24 @@
               627,
               627
             ],
-            "coverage": 0.25668164902614665,
-            "absolute_error": 5.723312195232699e-05
+            "coverage": 0.25666893055460166,
+            "absolute_error": 4.1335032521128134e-05
           },
           {
             "size": [
               313,
               313
             ],
-            "coverage": 0.2567036511549572,
-            "absolute_error": 7.923525076286575e-05
+            "coverage": 0.2566934438444814,
+            "absolute_error": 6.584832240086325e-05
           },
           {
             "size": [
               156,
               156
             ],
-            "coverage": 0.25653353057199213,
-            "absolute_error": 9.088533220219519e-05
+            "coverage": 0.2567389875082183,
+            "absolute_error": 0.00011139198613774326
           },
           {
             "size": [
@@ -3359,7 +4422,7 @@
               78
             ],
             "coverage": 0.25657462195923736,
-            "absolute_error": 4.979394495696621e-05
+            "absolute_error": 5.297356284317267e-05
           },
           {
             "size": [
@@ -3367,7 +4430,7 @@
               39
             ],
             "coverage": 0.2564102564102564,
-            "absolute_error": 0.00021415949393793765
+            "absolute_error": 0.00021733911182414412
           },
           {
             "size": [
@@ -3375,48 +4438,50 @@
               19
             ],
             "coverage": 0.25761772853185594,
-            "absolute_error": 0.0009933126276616133
+            "absolute_error": 0.0009901330097754069
           }
         ]
       }
     ],
     "bounds_min_m": [
-      -1.3294087648391724,
-      -1.3858126401901245,
-      -0.003531903028488159
+      -1.2938482761383057,
+      -1.3351191282272339,
+      0.0
     ],
     "bounds_max_m": [
-      0.9959657192230225,
-      1.2864519357681274,
-      2.385044813156128
+      0.9619987607002258,
+      1.2580615282058716,
+      2.374931812286377
     ]
   },
   {
     "id": "taiwan_sapling_02",
     "source": {
-      "expanded_triangles": 61656,
-      "unique_triangles": 12568,
+      "expanded_triangles": 63336,
+      "unique_triangles": 12584,
       "instances": 210,
       "dependencies": [
+        "textures/broad-back.png",
         "textures/broad-base.png",
         "textures/broad-normal.png",
         "textures/broad-roughness.png",
-        "textures/hemlock-base.png",
-        "textures/hemlock-normal.png",
-        "textures/hemlock-roughness.png"
+        "textures/broad-transmission.png",
+        "textures/broad_bark_2-base.png",
+        "textures/broad_bark_2-normal.png",
+        "textures/broad_bark_2-roughness.png"
       ],
-      "sha256": "5659a3a683f47eced57b175e9da0289dbcc9707718a906d3f8e5ef3ef4be9fcd"
+      "sha256": "f49b926f5b21719214ae87737093f9dec90c4ff3616fa4693171d5a7e4f418d3"
     },
     "near_lod_triangles": [
-      61656,
-      30778,
-      12104,
-      8466
+      63336,
+      31618,
+      12524,
+      8676
     ],
     "whole_lod_triangles": [
-      9096,
-      9096,
-      6000,
+      25056,
+      12000,
+      4000,
       1999
     ],
     "sampled_attachment_gap_m": 5.475910391794514e-08,
@@ -3429,7 +4494,7 @@
               1254,
               1254
             ],
-            "coverage": 0.2566244159041943,
+            "coverage": 0.25662759552208053,
             "absolute_error": 0.0
           },
           {
@@ -3437,24 +4502,24 @@
               627,
               627
             ],
-            "coverage": 0.25668164902614665,
-            "absolute_error": 5.723312195232699e-05
+            "coverage": 0.25666893055460166,
+            "absolute_error": 4.1335032521128134e-05
           },
           {
             "size": [
               313,
               313
             ],
-            "coverage": 0.2567036511549572,
-            "absolute_error": 7.923525076286575e-05
+            "coverage": 0.2566934438444814,
+            "absolute_error": 6.584832240086325e-05
           },
           {
             "size": [
               156,
               156
             ],
-            "coverage": 0.25653353057199213,
-            "absolute_error": 9.088533220219519e-05
+            "coverage": 0.2567389875082183,
+            "absolute_error": 0.00011139198613774326
           },
           {
             "size": [
@@ -3462,7 +4527,7 @@
               78
             ],
             "coverage": 0.25657462195923736,
-            "absolute_error": 4.979394495696621e-05
+            "absolute_error": 5.297356284317267e-05
           },
           {
             "size": [
@@ -3470,7 +4535,7 @@
               39
             ],
             "coverage": 0.2564102564102564,
-            "absolute_error": 0.00021415949393793765
+            "absolute_error": 0.00021733911182414412
           },
           {
             "size": [
@@ -3478,49 +4543,51 @@
               19
             ],
             "coverage": 0.25761772853185594,
-            "absolute_error": 0.0009933126276616133
+            "absolute_error": 0.0009901330097754069
           }
         ]
       }
     ],
     "bounds_min_m": [
-      -1.3085720539093018,
-      -1.223836064338684,
+      -1.2669059038162231,
+      -1.1811671257019043,
       0.0
     ],
     "bounds_max_m": [
-      1.2496192455291748,
-      1.353989601135254,
-      2.408362865447998
+      1.1994587182998657,
+      1.3059264421463013,
+      2.392692804336548
     ]
   },
   {
     "id": "taiwan_sapling_03",
     "source": {
-      "expanded_triangles": 61656,
-      "unique_triangles": 12568,
+      "expanded_triangles": 63336,
+      "unique_triangles": 12584,
       "instances": 210,
       "dependencies": [
+        "textures/broad-back.png",
         "textures/broad-base.png",
         "textures/broad-normal.png",
         "textures/broad-roughness.png",
-        "textures/hemlock-base.png",
-        "textures/hemlock-normal.png",
-        "textures/hemlock-roughness.png"
+        "textures/broad-transmission.png",
+        "textures/broad_bark_3-base.png",
+        "textures/broad_bark_3-normal.png",
+        "textures/broad_bark_3-roughness.png"
       ],
-      "sha256": "3c2674fd975b5392dd6944c5eda43ab0867ecb78a4f64e1904a0ea721d82a3cd"
+      "sha256": "7bb2ed32bc8349cdee294e31d3554cc2dea0d7b7ef259111d4c80c2108a8a56f"
     },
     "near_lod_triangles": [
-      61656,
-      30828,
-      12286,
-      8660
+      63336,
+      31668,
+      12706,
+      8868
     ],
     "whole_lod_triangles": [
-      9290,
-      9290,
-      6000,
-      1999
+      25248,
+      12000,
+      3999,
+      2000
     ],
     "sampled_attachment_gap_m": 8.7932377823563e-08,
     "alpha_mips": [
@@ -3532,7 +4599,7 @@
               1254,
               1254
             ],
-            "coverage": 0.2566244159041943,
+            "coverage": 0.25662759552208053,
             "absolute_error": 0.0
           },
           {
@@ -3540,24 +4607,24 @@
               627,
               627
             ],
-            "coverage": 0.25668164902614665,
-            "absolute_error": 5.723312195232699e-05
+            "coverage": 0.25666893055460166,
+            "absolute_error": 4.1335032521128134e-05
           },
           {
             "size": [
               313,
               313
             ],
-            "coverage": 0.2567036511549572,
-            "absolute_error": 7.923525076286575e-05
+            "coverage": 0.2566934438444814,
+            "absolute_error": 6.584832240086325e-05
           },
           {
             "size": [
               156,
               156
             ],
-            "coverage": 0.25653353057199213,
-            "absolute_error": 9.088533220219519e-05
+            "coverage": 0.2567389875082183,
+            "absolute_error": 0.00011139198613774326
           },
           {
             "size": [
@@ -3565,7 +4632,7 @@
               78
             ],
             "coverage": 0.25657462195923736,
-            "absolute_error": 4.979394495696621e-05
+            "absolute_error": 5.297356284317267e-05
           },
           {
             "size": [
@@ -3573,7 +4640,7 @@
               39
             ],
             "coverage": 0.2564102564102564,
-            "absolute_error": 0.00021415949393793765
+            "absolute_error": 0.00021733911182414412
           },
           {
             "size": [
@@ -3581,48 +4648,49 @@
               19
             ],
             "coverage": 0.25761772853185594,
-            "absolute_error": 0.0009933126276616133
+            "absolute_error": 0.0009901330097754069
           }
         ]
       }
     ],
     "bounds_min_m": [
-      -1.2733803987503052,
-      -1.2060494422912598,
-      -0.09700223803520203
+      -1.2326838970184326,
+      -1.186902642250061,
+      -0.09512683749198914
     ],
     "bounds_max_m": [
-      1.4006102085113525,
-      1.3100013732910156,
-      2.474811315536499
+      1.3641810417175293,
+      1.2818257808685303,
+      2.4713854789733887
     ]
   },
   {
     "id": "taiwan_tree_fern_01",
     "source": {
-      "expanded_triangles": 36064,
-      "unique_triangles": 6064,
+      "expanded_triangles": 43008,
+      "unique_triangles": 6288,
       "instances": 31,
       "dependencies": [
         "textures/micro-base.png",
         "textures/micro-normal.png",
         "textures/micro-roughness.png",
+        "textures/micro-transmission.png",
         "textures/wet_log-base.png",
         "textures/wet_log-normal.png",
         "textures/wet_log-roughness.png"
       ],
-      "sha256": "cdd416d601a64fecd7a7b4d2a9df533186ba2b4cca04c8c7e4c1697057db484e"
+      "sha256": "b87ed813da14690c377a5d270478847e46242e1ab23436678d3175db6fb90321"
     },
     "near_lod_triangles": [
-      36064,
-      17782,
-      10584
+      43008,
+      21409,
+      11701
     ],
     "whole_lod_triangles": [
-      22333,
-      19999,
-      5999,
-      1999
+      29216,
+      12000,
+      3999,
+      2000
     ],
     "sampled_attachment_gap_m": 1.2367314389249984e-07,
     "alpha_mips": [
@@ -3689,41 +4757,42 @@
       }
     ],
     "bounds_min_m": [
-      -2.574448823928833,
-      -2.8447320461273193,
+      -2.6451098918914795,
+      -2.8371036052703857,
       0.0
     ],
     "bounds_max_m": [
-      2.536072254180908,
-      2.44822359085083,
-      4.651023864746094
+      2.454288959503174,
+      2.446049213409424,
+      5.39877986907959
     ]
   },
   {
     "id": "taiwan_tree_fern_02",
     "source": {
-      "expanded_triangles": 36748,
-      "unique_triangles": 6748,
+      "expanded_triangles": 43692,
+      "unique_triangles": 6972,
       "instances": 31,
       "dependencies": [
         "textures/micro-base.png",
         "textures/micro-normal.png",
         "textures/micro-roughness.png",
+        "textures/micro-transmission.png",
         "textures/wet_log-base.png",
         "textures/wet_log-normal.png",
         "textures/wet_log-roughness.png"
       ],
-      "sha256": "7af95421c9d2c0b331c206a5f5379f952a0eb955fb73c4ad786d6739c8310558"
+      "sha256": "013f7d1caba2f3c7506c6dfdb547ada70fde545a40a5c693de908f6d420b60ec"
     },
     "near_lod_triangles": [
-      36748,
-      18104,
-      9698
+      43692,
+      21731,
+      10728
     ],
     "whole_lod_triangles": [
-      22346,
-      20000,
-      6000,
+      29235,
+      11999,
+      4000,
       1999
     ],
     "sampled_attachment_gap_m": 2.969285612087168e-07,
@@ -3791,14 +4860,14 @@
       }
     ],
     "bounds_min_m": [
-      -2.689779043197632,
-      -2.7130630016326904,
+      -2.669375419616699,
+      -2.6833643913269043,
       0.0
     ],
     "bounds_max_m": [
-      2.5759027004241943,
-      2.7445008754730225,
-      5.682147979736328
+      2.5042598247528076,
+      2.8362231254577637,
+      6.387724876403809
     ]
   },
   {
@@ -3815,7 +4884,7 @@
         "textures/wet_log-normal.png",
         "textures/wet_log-roughness.png"
       ],
-      "sha256": "b7c61c8ee6322beb5f1a466c6441fdd95b2d4da25a200c6eab2693944196ca0b"
+      "sha256": "e6911f7ac8dddd522dc9a125c7f6a34c6f66b569ec04a0512f424c0f4c817a10"
     },
     "near_lod_triangles": [
       6002,
@@ -3839,27 +4908,28 @@
   {
     "id": "taro_02",
     "source": {
-      "expanded_triangles": 612,
-      "unique_triangles": 516,
+      "expanded_triangles": 648,
+      "unique_triangles": 520,
       "instances": 9,
       "dependencies": [
         "textures/taro_leaf-base.png",
         "textures/taro_leaf-normal.png",
         "textures/taro_leaf-roughness.png",
+        "textures/taro_leaf-transmission.png",
         "textures/wet_log-base.png",
         "textures/wet_log-normal.png",
         "textures/wet_log-roughness.png"
       ],
-      "sha256": "a9d0b4e526330789a4f8bb3582f67cb8649e89459ae457202375a34a00b97bc2"
+      "sha256": "f1c894de1e42d929badcf5b0f82ee124be0a4b1b106c78632eb080f33aa068a0"
     },
     "near_lod_triangles": [
-      612
+      648
     ],
     "whole_lod_triangles": [
-      522,
-      522,
-      522,
-      401
+      576,
+      576,
+      576,
+      455
     ],
     "sampled_attachment_gap_m": 3.190670778627225e-08,
     "alpha_mips": [
@@ -3926,40 +4996,42 @@
       }
     ],
     "bounds_min_m": [
-      -0.938022255897522,
-      -0.9363242387771606,
+      -0.9370942115783691,
+      -0.9358475208282471,
       -0.0059247869066894054
     ],
     "bounds_max_m": [
-      0.8508177995681763,
-      0.7585163116455078,
-      1.2783106565475464
+      0.8497806787490845,
+      0.7580462694168091,
+      1.3014618158340454
     ]
   },
   {
     "id": "elderberry_03",
     "source": {
-      "expanded_triangles": 4376,
-      "unique_triangles": 836,
+      "expanded_triangles": 4504,
+      "unique_triangles": 844,
       "instances": 16,
       "dependencies": [
+        "textures/broad-back.png",
         "textures/broad-base.png",
         "textures/broad-normal.png",
         "textures/broad-roughness.png",
+        "textures/broad-transmission.png",
         "textures/wet_log-base.png",
         "textures/wet_log-normal.png",
         "textures/wet_log-roughness.png"
       ],
-      "sha256": "8c82d08cf843bf9217f8e4c8970706d64b899c09587df7ba552de433ad4cfafc"
+      "sha256": "9b4d3e14c4e109230e1eb20257b35b5118bf9e943feb8577a8044e03a0ae6ca3"
     },
     "near_lod_triangles": [
-      4376
+      4504
     ],
     "whole_lod_triangles": [
-      1176,
-      1176,
-      1176,
-      970
+      2392,
+      2392,
+      2392,
+      2000
     ],
     "sampled_attachment_gap_m": 2.4970588263784066e-08,
     "alpha_mips": [
@@ -3971,7 +5043,7 @@
               1254,
               1254
             ],
-            "coverage": 0.2566244159041943,
+            "coverage": 0.25662759552208053,
             "absolute_error": 0.0
           },
           {
@@ -3979,24 +5051,24 @@
               627,
               627
             ],
-            "coverage": 0.25668164902614665,
-            "absolute_error": 5.723312195232699e-05
+            "coverage": 0.25666893055460166,
+            "absolute_error": 4.1335032521128134e-05
           },
           {
             "size": [
               313,
               313
             ],
-            "coverage": 0.2567036511549572,
-            "absolute_error": 7.923525076286575e-05
+            "coverage": 0.2566934438444814,
+            "absolute_error": 6.584832240086325e-05
           },
           {
             "size": [
               156,
               156
             ],
-            "coverage": 0.25653353057199213,
-            "absolute_error": 9.088533220219519e-05
+            "coverage": 0.2567389875082183,
+            "absolute_error": 0.00011139198613774326
           },
           {
             "size": [
@@ -4004,7 +5076,7 @@
               78
             ],
             "coverage": 0.25657462195923736,
-            "absolute_error": 4.979394495696621e-05
+            "absolute_error": 5.297356284317267e-05
           },
           {
             "size": [
@@ -4012,7 +5084,7 @@
               39
             ],
             "coverage": 0.2564102564102564,
-            "absolute_error": 0.00021415949393793765
+            "absolute_error": 0.00021733911182414412
           },
           {
             "size": [
@@ -4020,46 +5092,48 @@
               19
             ],
             "coverage": 0.25761772853185594,
-            "absolute_error": 0.0009933126276616133
+            "absolute_error": 0.0009901330097754069
           }
         ]
       }
     ],
     "bounds_min_m": [
-      -0.6212465763092041,
-      -0.5381614565849304,
+      -0.5750958919525146,
+      -0.49371039867401123,
       0.0
     ],
     "bounds_max_m": [
-      0.5493058562278748,
-      0.6372197270393372,
+      0.5054134130477905,
+      0.5875506401062012,
       1.899999976158142
     ]
   },
   {
     "id": "floor_seedling",
     "source": {
-      "expanded_triangles": 2744,
-      "unique_triangles": 620,
+      "expanded_triangles": 2824,
+      "unique_triangles": 628,
       "instances": 10,
       "dependencies": [
+        "textures/broad-back.png",
         "textures/broad-base.png",
         "textures/broad-normal.png",
         "textures/broad-roughness.png",
+        "textures/broad-transmission.png",
         "textures/wet_log-base.png",
         "textures/wet_log-normal.png",
         "textures/wet_log-roughness.png"
       ],
-      "sha256": "24ebbacadc731fac904f6a78f2af2dbad6c48ddd4839c23300a57216674dcfac"
+      "sha256": "06e4a8e8622ded2a4a9b40e918957cddba740689e22af20970542d9624fde309"
     },
     "near_lod_triangles": [
-      2744
+      2824
     ],
     "whole_lod_triangles": [
-      744,
-      744,
-      744,
-      744
+      1504,
+      1504,
+      1504,
+      1504
     ],
     "sampled_attachment_gap_m": 1.4291598127158522e-08,
     "alpha_mips": [
@@ -4071,7 +5145,7 @@
               1254,
               1254
             ],
-            "coverage": 0.2566244159041943,
+            "coverage": 0.25662759552208053,
             "absolute_error": 0.0
           },
           {
@@ -4079,24 +5153,24 @@
               627,
               627
             ],
-            "coverage": 0.25668164902614665,
-            "absolute_error": 5.723312195232699e-05
+            "coverage": 0.25666893055460166,
+            "absolute_error": 4.1335032521128134e-05
           },
           {
             "size": [
               313,
               313
             ],
-            "coverage": 0.2567036511549572,
-            "absolute_error": 7.923525076286575e-05
+            "coverage": 0.2566934438444814,
+            "absolute_error": 6.584832240086325e-05
           },
           {
             "size": [
               156,
               156
             ],
-            "coverage": 0.25653353057199213,
-            "absolute_error": 9.088533220219519e-05
+            "coverage": 0.2567389875082183,
+            "absolute_error": 0.00011139198613774326
           },
           {
             "size": [
@@ -4104,7 +5178,7 @@
               78
             ],
             "coverage": 0.25657462195923736,
-            "absolute_error": 4.979394495696621e-05
+            "absolute_error": 5.297356284317267e-05
           },
           {
             "size": [
@@ -4112,7 +5186,7 @@
               39
             ],
             "coverage": 0.2564102564102564,
-            "absolute_error": 0.00021415949393793765
+            "absolute_error": 0.00021733911182414412
           },
           {
             "size": [
@@ -4120,45 +5194,46 @@
               19
             ],
             "coverage": 0.25761772853185594,
-            "absolute_error": 0.0009933126276616133
+            "absolute_error": 0.0009901330097754069
           }
         ]
       }
     ],
     "bounds_min_m": [
-      -0.4397757649421692,
-      -0.38929226994514465,
+      -0.39838486909866333,
+      -0.35423213243484497,
       0.0
     ],
     "bounds_max_m": [
-      0.3965786397457123,
-      0.4061170220375061,
+      0.3521983027458191,
+      0.3671507239341736,
       0.5
     ]
   },
   {
     "id": "floor_feather_fern",
     "source": {
-      "expanded_triangles": 11020,
-      "unique_triangles": 1020,
+      "expanded_triangles": 13484,
+      "unique_triangles": 1244,
       "instances": 11,
       "dependencies": [
         "textures/micro-base.png",
         "textures/micro-normal.png",
         "textures/micro-roughness.png",
+        "textures/micro-transmission.png",
         "textures/wet_log-base.png",
         "textures/wet_log-normal.png",
         "textures/wet_log-roughness.png"
       ],
-      "sha256": "b1260632a15d55e3a66ce27ae9b3cafde181abe1bdf0209d34cb33d1f98e0516"
+      "sha256": "d69c7d5f632e9768a5fe314b1ed66e8c055541bb83759045f9d671a526ce501c"
     },
     "near_lod_triangles": [
-      11020
+      13484
     ],
     "whole_lod_triangles": [
-      11020,
-      11020,
-      6000,
+      13484,
+      12000,
+      4000,
       2000
     ],
     "sampled_attachment_gap_m": 0,
@@ -4226,14 +5301,216 @@
       }
     ],
     "bounds_min_m": [
-      -0.6321707367897034,
-      -0.506645679473877,
-      -0.04062117636203766
+      -0.5011045932769775,
+      -0.5393574237823486,
+      0.0
     ],
     "bounds_max_m": [
-      0.6295455694198608,
-      0.6377856135368347,
-      0.38372379541397095
+      0.5159687399864197,
+      0.5249636769294739,
+      0.7664767503738403
+    ]
+  },
+  {
+    "id": "floor_feather_fern_v2",
+    "source": {
+      "expanded_triangles": 13484,
+      "unique_triangles": 1244,
+      "instances": 11,
+      "dependencies": [
+        "textures/micro-base.png",
+        "textures/micro-normal.png",
+        "textures/micro-roughness.png",
+        "textures/micro-transmission.png",
+        "textures/wet_log-base.png",
+        "textures/wet_log-normal.png",
+        "textures/wet_log-roughness.png"
+      ],
+      "sha256": "285b67aa0211eacbc9ec587578c7d74b90b947a3b9d1d7c6b2eb2ee32793c70b"
+    },
+    "near_lod_triangles": [
+      13484
+    ],
+    "whole_lod_triangles": [
+      13484,
+      12000,
+      4000,
+      2000
+    ],
+    "sampled_attachment_gap_m": 0,
+    "alpha_mips": [
+      {
+        "texture": 0,
+        "mips": [
+          {
+            "size": [
+              1254,
+              1254
+            ],
+            "coverage": 0.1753215865530144,
+            "absolute_error": 0.0
+          },
+          {
+            "size": [
+              627,
+              627
+            ],
+            "coverage": 0.1753241302473234,
+            "absolute_error": 2.5436943089929276e-06
+          },
+          {
+            "size": [
+              313,
+              313
+            ],
+            "coverage": 0.17521869162694323,
+            "absolute_error": 0.00010289492607118422
+          },
+          {
+            "size": [
+              156,
+              156
+            ],
+            "coverage": 0.17533694937541092,
+            "absolute_error": 1.5362822396502995e-05
+          },
+          {
+            "size": [
+              78,
+              78
+            ],
+            "coverage": 0.175706771860618,
+            "absolute_error": 0.0003851853076035916
+          },
+          {
+            "size": [
+              39,
+              39
+            ],
+            "coverage": 0.1755424063116371,
+            "absolute_error": 0.00022081975862267567
+          },
+          {
+            "size": [
+              19,
+              19
+            ],
+            "coverage": 0.18005540166204986,
+            "absolute_error": 0.00473381510903545
+          }
+        ]
+      }
+    ],
+    "bounds_min_m": [
+      -0.6039369106292725,
+      -0.5123482942581177,
+      0.0
+    ],
+    "bounds_max_m": [
+      0.5307088494300842,
+      0.5363941192626953,
+      0.778878390789032
+    ]
+  },
+  {
+    "id": "floor_feather_fern_v3",
+    "source": {
+      "expanded_triangles": 13484,
+      "unique_triangles": 1244,
+      "instances": 11,
+      "dependencies": [
+        "textures/micro-base.png",
+        "textures/micro-normal.png",
+        "textures/micro-roughness.png",
+        "textures/micro-transmission.png",
+        "textures/wet_log-base.png",
+        "textures/wet_log-normal.png",
+        "textures/wet_log-roughness.png"
+      ],
+      "sha256": "6e0f01ccaec44da9be28d758c8aeca04f2359dab4fe2fa0a90dbc6cdaffd8c76"
+    },
+    "near_lod_triangles": [
+      13484
+    ],
+    "whole_lod_triangles": [
+      13484,
+      12000,
+      4000,
+      2000
+    ],
+    "sampled_attachment_gap_m": 0,
+    "alpha_mips": [
+      {
+        "texture": 0,
+        "mips": [
+          {
+            "size": [
+              1254,
+              1254
+            ],
+            "coverage": 0.1753215865530144,
+            "absolute_error": 0.0
+          },
+          {
+            "size": [
+              627,
+              627
+            ],
+            "coverage": 0.1753241302473234,
+            "absolute_error": 2.5436943089929276e-06
+          },
+          {
+            "size": [
+              313,
+              313
+            ],
+            "coverage": 0.17521869162694323,
+            "absolute_error": 0.00010289492607118422
+          },
+          {
+            "size": [
+              156,
+              156
+            ],
+            "coverage": 0.17533694937541092,
+            "absolute_error": 1.5362822396502995e-05
+          },
+          {
+            "size": [
+              78,
+              78
+            ],
+            "coverage": 0.175706771860618,
+            "absolute_error": 0.0003851853076035916
+          },
+          {
+            "size": [
+              39,
+              39
+            ],
+            "coverage": 0.1755424063116371,
+            "absolute_error": 0.00022081975862267567
+          },
+          {
+            "size": [
+              19,
+              19
+            ],
+            "coverage": 0.18005540166204986,
+            "absolute_error": 0.00473381510903545
+          }
+        ]
+      }
+    ],
+    "bounds_min_m": [
+      -0.5867838263511658,
+      -0.4528917968273163,
+      0.0
+    ],
+    "bounds_max_m": [
+      0.4691791236400604,
+      0.5611023306846619,
+      0.7947602272033691
     ]
   },
   {
@@ -4248,9 +5525,10 @@
         "textures/hemlock-roughness.png",
         "textures/hemlock_twig-base.png",
         "textures/hemlock_twig-normal.png",
-        "textures/hemlock_twig-roughness.png"
+        "textures/hemlock_twig-roughness.png",
+        "textures/hemlock_twig-transmission.png"
       ],
-      "sha256": "b783859815b7a2744fc160bd121e943ea1c7247b41ab18a91fd8b3c979668557"
+      "sha256": "267274e46b25cc36a93c4fe6b5bd99d9909d13f1fc2ed2c8c5d45e63ef29d36b"
     },
     "near_lod_triangles": [
       1067588,
@@ -4260,9 +5538,9 @@
       42168
     ],
     "whole_lod_triangles": [
-      60000,
-      20000,
-      5999,
+      36000,
+      12000,
+      3999,
       3999
     ],
     "sampled_attachment_gap_m": 9.22013327908644e-07,
@@ -4330,14 +5608,14 @@
       }
     ],
     "bounds_min_m": [
-      -7.109843730926514,
-      -8.944231033325195,
+      -7.109838485717773,
+      -8.944178581237793,
       -0.00045669195242226124
     ],
     "bounds_max_m": [
-      9.8228759765625,
-      7.6053314208984375,
-      23.458433151245117
+      9.822853088378906,
+      7.605288028717041,
+      23.458740234375
     ]
   },
   {
@@ -4352,9 +5630,10 @@
         "textures/hemlock-roughness.png",
         "textures/spruce_twig-base.png",
         "textures/spruce_twig-normal.png",
-        "textures/spruce_twig-roughness.png"
+        "textures/spruce_twig-roughness.png",
+        "textures/spruce_twig-transmission.png"
       ],
-      "sha256": "aae9b437aa8797fd4882e237fc18bc9569285cac57657e24e7d4cf13de3163c3"
+      "sha256": "f85826388dcebce31965a0f2d76699df8c0b42ba98470e2fe3c9ce6177a4d8a2"
     },
     "near_lod_triangles": [
       1000272,
@@ -4365,9 +5644,9 @@
       24247
     ],
     "whole_lod_triangles": [
-      59999,
-      19999,
-      5999,
+      35999,
+      11999,
+      4000,
       1999
     ],
     "sampled_attachment_gap_m": 0.01246639510155878,
@@ -4435,13 +5714,13 @@
       }
     ],
     "bounds_min_m": [
-      -4.372505187988281,
-      -4.467733860015869,
+      -4.372453689575195,
+      -4.467573165893555,
       0.0
     ],
     "bounds_max_m": [
-      4.552977561950684,
-      4.687050819396973,
+      4.55294132232666,
+      4.686995983123779,
       32.0
     ]
   },
@@ -4455,11 +5734,12 @@
         "textures/fir_twig-base.png",
         "textures/fir_twig-normal.png",
         "textures/fir_twig-roughness.png",
+        "textures/fir_twig-transmission.png",
         "textures/hemlock-base.png",
         "textures/hemlock-normal.png",
         "textures/hemlock-roughness.png"
       ],
-      "sha256": "093c6491316052955886ff0ab70120657c715d3dbe85290968e73631ae35ae86"
+      "sha256": "1cca34c41c2cfde4fd7a9c310b0840285b23729084898b4091847f56ad876a1d"
     },
     "near_lod_triangles": [
       1110936,
@@ -4470,9 +5750,9 @@
       22051
     ],
     "whole_lod_triangles": [
-      60000,
-      20000,
-      5999,
+      36000,
+      12000,
+      3999,
       3999
     ],
     "sampled_attachment_gap_m": 0.011816288063238175,
@@ -4540,14 +5820,14 @@
       }
     ],
     "bounds_min_m": [
-      -4.149385929107666,
-      -4.3197407722473145,
+      -4.149319171905518,
+      -4.319701194763184,
       0.0
     ],
     "bounds_max_m": [
-      4.5653395652771,
-      4.017889022827148,
-      24.01032066345215
+      4.565278053283691,
+      4.017792701721191,
+      24.010482788085938
     ]
   },
   {
@@ -4562,9 +5842,10 @@
         "textures/cypress-roughness.png",
         "textures/scale_fern-base.png",
         "textures/scale_fern-normal.png",
-        "textures/scale_fern-roughness.png"
+        "textures/scale_fern-roughness.png",
+        "textures/scale_fern-transmission.png"
       ],
-      "sha256": "fea49754e2b9c99c27959c8f28b75aa771146346b5c54c701e451431bde52ab2"
+      "sha256": "9204e7f10b5c4663a93a24dc97a1bd4d04d64691d9075a2089256d63bf356197"
     },
     "near_lod_triangles": [
       906444,
@@ -4574,9 +5855,9 @@
       46803
     ],
     "whole_lod_triangles": [
-      59999,
-      19999,
-      6000,
+      35999,
+      11999,
+      3999,
       2000
     ],
     "sampled_attachment_gap_m": 1.644691565161338e-06,
@@ -4666,9 +5947,10 @@
         "textures/cypress-roughness.png",
         "textures/scale_fern-base.png",
         "textures/scale_fern-normal.png",
-        "textures/scale_fern-roughness.png"
+        "textures/scale_fern-roughness.png",
+        "textures/scale_fern-transmission.png"
       ],
-      "sha256": "44212fc02dab163e8223e15a6d62e64cff8652076d7f593c4b5ed3f90739bdef"
+      "sha256": "e19ae73fbfd190aee83f858ee6809bfea29b37e3d36cdd667370035f40da1c2a"
     },
     "near_lod_triangles": [
       624844,
@@ -4678,9 +5960,9 @@
       32715
     ],
     "whole_lod_triangles": [
-      59999,
-      19999,
-      5999,
+      35999,
+      11999,
+      3999,
       2000
     ],
     "sampled_attachment_gap_m": 1.4669382153442712e-06,
@@ -4770,9 +6052,10 @@
         "textures/cypress-roughness.png",
         "textures/scale_fern-base.png",
         "textures/scale_fern-normal.png",
-        "textures/scale_fern-roughness.png"
+        "textures/scale_fern-roughness.png",
+        "textures/scale_fern-transmission.png"
       ],
-      "sha256": "3facf501e7914ed7a5408fa456ceabe0e231b7fccafd442b053cc61c5e37a187"
+      "sha256": "e575077ccb9b06067355a053b6b383d72f48688d5e84a4da60a227e3a83f4140"
     },
     "near_lod_triangles": [
       683752,
@@ -4783,9 +6066,9 @@
       12598
     ],
     "whole_lod_triangles": [
-      60000,
-      20000,
-      5999,
+      36000,
+      12000,
+      4000,
       1999
     ],
     "sampled_attachment_gap_m": 1.4324965231793385e-06,
@@ -4875,9 +6158,10 @@
         "textures/hemlock-roughness.png",
         "textures/needles-base.png",
         "textures/needles-normal.png",
-        "textures/needles-roughness.png"
+        "textures/needles-roughness.png",
+        "textures/needles-transmission.png"
       ],
-      "sha256": "ebaaf69f024beaedb1f91b93ce99d92e9df50feee9d5aafc3afba314dc7a08fc"
+      "sha256": "c2eb94918a7de7724b30bebc59bfc90354a1f8954f4e918c69f36c6573b5cdb5"
     },
     "near_lod_triangles": [
       832846,
@@ -4887,9 +6171,9 @@
       44698
     ],
     "whole_lod_triangles": [
-      60000,
-      20000,
-      6000,
+      36000,
+      12000,
+      3999,
       3999
     ],
     "sampled_attachment_gap_m": 0.011351076688662864,
@@ -4957,13 +6241,13 @@
       }
     ],
     "bounds_min_m": [
-      -5.733806133270264,
-      -5.892308712005615,
+      -5.733532428741455,
+      -5.892152786254883,
       -0.00011586662731133401
     ],
     "bounds_max_m": [
-      5.841818332672119,
-      5.969801425933838,
+      5.841848850250244,
+      5.969779014587402,
       23.000423431396484
     ]
   },
@@ -4979,9 +6263,10 @@
         "textures/hemlock-roughness.png",
         "textures/needles-base.png",
         "textures/needles-normal.png",
-        "textures/needles-roughness.png"
+        "textures/needles-roughness.png",
+        "textures/needles-transmission.png"
       ],
-      "sha256": "b78b6424463c1cc0d87438a4b3564fb55d8bbdfe64c132bbd7ae5e27316b54c0"
+      "sha256": "1406ecefe25ea5105f36707d9c768a64f7e06d7ca7a9651bc3743da2b38573e7"
     },
     "near_lod_triangles": [
       1237784,
@@ -4991,9 +6276,9 @@
       45290
     ],
     "whole_lod_triangles": [
-      60000,
-      20000,
-      5999,
+      36000,
+      12000,
+      4000,
       1999
     ],
     "sampled_attachment_gap_m": 0.012189834039022074,
@@ -5061,14 +6346,14 @@
       }
     ],
     "bounds_min_m": [
-      -5.569787502288818,
-      -5.569985866546631,
+      -5.569778919219971,
+      -5.5697832107543945,
       0.0
     ],
     "bounds_max_m": [
-      5.917229652404785,
-      5.743999481201172,
-      25.190467834472656
+      5.917219638824463,
+      5.743783950805664,
+      25.19084930419922
     ]
   },
   {
@@ -5083,9 +6368,10 @@
         "textures/hemlock-roughness.png",
         "textures/juniper_twig-base.png",
         "textures/juniper_twig-normal.png",
-        "textures/juniper_twig-roughness.png"
+        "textures/juniper_twig-roughness.png",
+        "textures/juniper_twig-transmission.png"
       ],
-      "sha256": "8aae3bf72bb369253c8e5fe400a1d049d6ae48fabe9dca8786781550554a3568"
+      "sha256": "f844f44af370954acf13e00bf5612f1c614e591d047c04dd9cc3fb6291a3c7f6"
     },
     "near_lod_triangles": [
       326344,
@@ -5093,9 +6379,9 @@
       84562
     ],
     "whole_lod_triangles": [
-      59999,
-      19999,
-      6000,
+      35999,
+      11999,
+      4000,
       2000
     ],
     "sampled_attachment_gap_m": 6.133635643834623e-08,
@@ -5163,41 +6449,43 @@
       }
     ],
     "bounds_min_m": [
-      -2.2457480430603027,
-      -2.0814805030822754,
+      -2.245645046234131,
+      -2.08150577545166,
       -0.07319860905408859
     ],
     "bounds_max_m": [
-      2.1369969844818115,
-      2.404513120651245,
-      1.5071008205413818
+      2.136967658996582,
+      2.4044747352600098,
+      1.5071420669555664
     ]
   },
   {
     "id": "taiwan_rhododendron_01",
     "source": {
-      "expanded_triangles": 59360,
-      "unique_triangles": 3960,
+      "expanded_triangles": 76040,
+      "unique_triangles": 4020,
       "instances": 278,
       "dependencies": [
+        "textures/broad-back.png",
         "textures/broad-base.png",
         "textures/broad-normal.png",
         "textures/broad-roughness.png",
-        "textures/hemlock-base.png",
-        "textures/hemlock-normal.png",
-        "textures/hemlock-roughness.png"
+        "textures/broad-transmission.png",
+        "textures/broad_bark_2-base.png",
+        "textures/broad_bark_2-normal.png",
+        "textures/broad_bark_2-roughness.png"
       ],
-      "sha256": "33c107e41f2f5592e8b865326d9a390041e63f797d0d9ed20cd1a79b4becb2f5"
+      "sha256": "27abcd6c8d2f92a4ca16b932c58dfd4847f57cb4ef2d70f66088954cf61febc5"
     },
     "near_lod_triangles": [
-      59360,
-      29680,
-      26728
+      76040,
+      38020,
+      33652
     ],
     "whole_lod_triangles": [
-      10048,
-      10048,
-      6000,
+      35042,
+      12000,
+      4000,
       2000
     ],
     "sampled_attachment_gap_m": 7.451581751638514e-08,
@@ -5210,7 +6498,7 @@
               1254,
               1254
             ],
-            "coverage": 0.2566244159041943,
+            "coverage": 0.25662759552208053,
             "absolute_error": 0.0
           },
           {
@@ -5218,24 +6506,24 @@
               627,
               627
             ],
-            "coverage": 0.25668164902614665,
-            "absolute_error": 5.723312195232699e-05
+            "coverage": 0.25666893055460166,
+            "absolute_error": 4.1335032521128134e-05
           },
           {
             "size": [
               313,
               313
             ],
-            "coverage": 0.2567036511549572,
-            "absolute_error": 7.923525076286575e-05
+            "coverage": 0.2566934438444814,
+            "absolute_error": 6.584832240086325e-05
           },
           {
             "size": [
               156,
               156
             ],
-            "coverage": 0.25653353057199213,
-            "absolute_error": 9.088533220219519e-05
+            "coverage": 0.2567389875082183,
+            "absolute_error": 0.00011139198613774326
           },
           {
             "size": [
@@ -5243,7 +6531,7 @@
               78
             ],
             "coverage": 0.25657462195923736,
-            "absolute_error": 4.979394495696621e-05
+            "absolute_error": 5.297356284317267e-05
           },
           {
             "size": [
@@ -5251,7 +6539,7 @@
               39
             ],
             "coverage": 0.2564102564102564,
-            "absolute_error": 0.00021415949393793765
+            "absolute_error": 0.00021733911182414412
           },
           {
             "size": [
@@ -5259,49 +6547,51 @@
               19
             ],
             "coverage": 0.25761772853185594,
-            "absolute_error": 0.0009933126276616133
+            "absolute_error": 0.0009901330097754069
           }
         ]
       }
     ],
     "bounds_min_m": [
-      -1.197529911994934,
-      -1.390998363494873,
-      -0.09791058301925659
+      -1.1962910890579224,
+      -1.3896729946136475,
+      -0.10623782873153687
     ],
     "bounds_max_m": [
-      1.8139114379882812,
-      1.2310140132904053,
-      1.6433594226837158
+      1.81535005569458,
+      1.2306742668151855,
+      1.6474199295043945
     ]
   },
   {
     "id": "taiwan_banyan_01",
     "source": {
-      "expanded_triangles": 737500,
-      "unique_triangles": 42008,
+      "expanded_triangles": 761084,
+      "unique_triangles": 42016,
       "instances": 2948,
       "dependencies": [
+        "textures/broad-back.png",
         "textures/broad-base.png",
         "textures/broad-normal.png",
         "textures/broad-roughness.png",
-        "textures/hemlock-base.png",
-        "textures/hemlock-normal.png",
-        "textures/hemlock-roughness.png"
+        "textures/broad-transmission.png",
+        "textures/broad_bark_2-base.png",
+        "textures/broad_bark_2-normal.png",
+        "textures/broad_bark_2-roughness.png"
       ],
-      "sha256": "883cd6849dba43e25c99f470da982f49f3933493597ebb569f0a03c4cbaca814"
+      "sha256": "16bd3ee99a6b6eb3c05fd9859eb6488b2db90690a3413bfd2f584c229874b4b0"
     },
     "near_lod_triangles": [
-      737500,
-      368750,
-      146909,
-      59354,
+      761084,
+      380542,
+      152805,
+      62302,
       31268
     ],
     "whole_lod_triangles": [
-      60000,
-      20000,
-      6000,
+      36000,
+      12000,
+      3999,
       1999
     ],
     "sampled_attachment_gap_m": 5.225280261811349e-07,
@@ -5314,7 +6604,7 @@
               1254,
               1254
             ],
-            "coverage": 0.2566244159041943,
+            "coverage": 0.25662759552208053,
             "absolute_error": 0.0
           },
           {
@@ -5322,24 +6612,24 @@
               627,
               627
             ],
-            "coverage": 0.25668164902614665,
-            "absolute_error": 5.723312195232699e-05
+            "coverage": 0.25666893055460166,
+            "absolute_error": 4.1335032521128134e-05
           },
           {
             "size": [
               313,
               313
             ],
-            "coverage": 0.2567036511549572,
-            "absolute_error": 7.923525076286575e-05
+            "coverage": 0.2566934438444814,
+            "absolute_error": 6.584832240086325e-05
           },
           {
             "size": [
               156,
               156
             ],
-            "coverage": 0.25653353057199213,
-            "absolute_error": 9.088533220219519e-05
+            "coverage": 0.2567389875082183,
+            "absolute_error": 0.00011139198613774326
           },
           {
             "size": [
@@ -5347,7 +6637,7 @@
               78
             ],
             "coverage": 0.25657462195923736,
-            "absolute_error": 4.979394495696621e-05
+            "absolute_error": 5.297356284317267e-05
           },
           {
             "size": [
@@ -5355,7 +6645,7 @@
               39
             ],
             "coverage": 0.2564102564102564,
-            "absolute_error": 0.00021415949393793765
+            "absolute_error": 0.00021733911182414412
           },
           {
             "size": [
@@ -5363,49 +6653,51 @@
               19
             ],
             "coverage": 0.25761772853185594,
-            "absolute_error": 0.0009933126276616133
+            "absolute_error": 0.0009901330097754069
           }
         ]
       }
     ],
     "bounds_min_m": [
-      -10.22224235534668,
-      -10.010588645935059,
+      -10.172727584838867,
+      -9.995000839233398,
       -0.00989516917616129
     ],
     "bounds_max_m": [
-      10.319025993347168,
-      8.407151222229004,
-      16.91796875
+      10.277844429016113,
+      8.378055572509766,
+      16.900781631469727
     ]
   },
   {
     "id": "taiwan_trema_01",
     "source": {
-      "expanded_triangles": 425308,
-      "unique_triangles": 25760,
+      "expanded_triangles": 438860,
+      "unique_triangles": 25768,
       "instances": 1694,
       "dependencies": [
+        "textures/broad-back.png",
         "textures/broad-base.png",
         "textures/broad-normal.png",
         "textures/broad-roughness.png",
-        "textures/hemlock-base.png",
-        "textures/hemlock-normal.png",
-        "textures/hemlock-roughness.png"
+        "textures/broad-transmission.png",
+        "textures/broad_bark_2-base.png",
+        "textures/broad_bark_2-normal.png",
+        "textures/broad_bark_2-roughness.png"
       ],
-      "sha256": "e4737561538d4e59f38e3e14356811f46cc8ce486c572faf8577a32bdbf8de0e"
+      "sha256": "25fa90521c48bac9b2861c6ed447a9529b4de4f6485d2e1ee6190d92d00694fb"
     },
     "near_lod_triangles": [
-      425308,
-      212653,
-      81335,
-      34228,
-      28886
+      438860,
+      219429,
+      88111,
+      35922,
+      30580
     ],
     "whole_lod_triangles": [
-      60000,
-      20000,
-      5999,
+      36000,
+      12000,
+      3999,
       2000
     ],
     "sampled_attachment_gap_m": 4.860447475607543e-07,
@@ -5418,7 +6710,7 @@
               1254,
               1254
             ],
-            "coverage": 0.2566244159041943,
+            "coverage": 0.25662759552208053,
             "absolute_error": 0.0
           },
           {
@@ -5426,24 +6718,24 @@
               627,
               627
             ],
-            "coverage": 0.25668164902614665,
-            "absolute_error": 5.723312195232699e-05
+            "coverage": 0.25666893055460166,
+            "absolute_error": 4.1335032521128134e-05
           },
           {
             "size": [
               313,
               313
             ],
-            "coverage": 0.2567036511549572,
-            "absolute_error": 7.923525076286575e-05
+            "coverage": 0.2566934438444814,
+            "absolute_error": 6.584832240086325e-05
           },
           {
             "size": [
               156,
               156
             ],
-            "coverage": 0.25653353057199213,
-            "absolute_error": 9.088533220219519e-05
+            "coverage": 0.2567389875082183,
+            "absolute_error": 0.00011139198613774326
           },
           {
             "size": [
@@ -5451,7 +6743,7 @@
               78
             ],
             "coverage": 0.25657462195923736,
-            "absolute_error": 4.979394495696621e-05
+            "absolute_error": 5.297356284317267e-05
           },
           {
             "size": [
@@ -5459,7 +6751,7 @@
               39
             ],
             "coverage": 0.2564102564102564,
-            "absolute_error": 0.00021415949393793765
+            "absolute_error": 0.00021733911182414412
           },
           {
             "size": [
@@ -5467,42 +6759,44 @@
               19
             ],
             "coverage": 0.25761772853185594,
-            "absolute_error": 0.0009933126276616133
+            "absolute_error": 0.0009901330097754069
           }
         ]
       }
     ],
     "bounds_min_m": [
-      -4.359017848968506,
-      -5.304174423217773,
+      -4.342080593109131,
+      -5.264102458953857,
       0.0
     ],
     "bounds_max_m": [
-      4.882754325866699,
-      4.4777021408081055,
-      12.742690086364746
+      4.831268787384033,
+      4.43214225769043,
+      12.731878280639648
     ]
   },
   {
     "id": "taiwan_arrow_bamboo_01",
     "source": {
-      "expanded_triangles": 61952,
-      "unique_triangles": 9324,
+      "expanded_triangles": 63744,
+      "unique_triangles": 9332,
       "instances": 224,
       "dependencies": [
+        "textures/broad-back.png",
         "textures/broad-base.png",
         "textures/broad-normal.png",
         "textures/broad-roughness.png",
+        "textures/broad-transmission.png",
         "textures/hemlock-base.png",
         "textures/hemlock-normal.png",
         "textures/hemlock-roughness.png"
       ],
-      "sha256": "f571b311afa8325f681515bc81b78d1f5fb9d24e793a5d10cc2d634f7db587c0"
+      "sha256": "046d13589c2937c35d58bc19cdb7534fefb14ac0a9803f4d2414b441e15e6c5d"
     },
     "near_lod_triangles": [
-      61952,
-      30634,
-      11887,
+      63744,
+      31530,
+      12335,
       11439
     ],
     "whole_lod_triangles": [
@@ -5521,7 +6815,7 @@
               1254,
               1254
             ],
-            "coverage": 0.2566244159041943,
+            "coverage": 0.25662759552208053,
             "absolute_error": 0.0
           },
           {
@@ -5529,24 +6823,24 @@
               627,
               627
             ],
-            "coverage": 0.25668164902614665,
-            "absolute_error": 5.723312195232699e-05
+            "coverage": 0.25666893055460166,
+            "absolute_error": 4.1335032521128134e-05
           },
           {
             "size": [
               313,
               313
             ],
-            "coverage": 0.2567036511549572,
-            "absolute_error": 7.923525076286575e-05
+            "coverage": 0.2566934438444814,
+            "absolute_error": 6.584832240086325e-05
           },
           {
             "size": [
               156,
               156
             ],
-            "coverage": 0.25653353057199213,
-            "absolute_error": 9.088533220219519e-05
+            "coverage": 0.2567389875082183,
+            "absolute_error": 0.00011139198613774326
           },
           {
             "size": [
@@ -5554,7 +6848,7 @@
               78
             ],
             "coverage": 0.25657462195923736,
-            "absolute_error": 4.979394495696621e-05
+            "absolute_error": 5.297356284317267e-05
           },
           {
             "size": [
@@ -5562,7 +6856,7 @@
               39
             ],
             "coverage": 0.2564102564102564,
-            "absolute_error": 0.00021415949393793765
+            "absolute_error": 0.00021733911182414412
           },
           {
             "size": [
@@ -5570,46 +6864,47 @@
               19
             ],
             "coverage": 0.25761772853185594,
-            "absolute_error": 0.0009933126276616133
+            "absolute_error": 0.0009901330097754069
           }
         ]
       }
     ],
     "bounds_min_m": [
-      -1.0461578369140625,
-      -1.0462539196014404,
+      -1.0019598007202148,
+      -1.0106970071792603,
       -0.0011968527687713504
     ],
     "bounds_max_m": [
-      1.0275565385818481,
-      1.039426326751709,
+      0.9820547103881836,
+      0.9908741116523743,
       2.620683193206787
     ]
   },
   {
     "id": "lowland_shell_ginger",
     "source": {
-      "expanded_triangles": 580,
-      "unique_triangles": 112,
+      "expanded_triangles": 740,
+      "unique_triangles": 116,
       "instances": 40,
       "dependencies": [
         "textures/ginger_leaf-base.png",
         "textures/ginger_leaf-normal.png",
         "textures/ginger_leaf-roughness.png",
+        "textures/ginger_leaf-transmission.png",
         "textures/wet_log-base.png",
         "textures/wet_log-normal.png",
         "textures/wet_log-roughness.png"
       ],
-      "sha256": "9c5d7a3b296b390cf9845ec1b0311771f838054e92b545ed1ce522aa4b571c7c"
+      "sha256": "90a7ce9570f5950207eae012a9ba6d9d46a0d175e0e25e8710dafe45fc892ed7"
     },
     "near_lod_triangles": [
-      580
+      740
     ],
     "whole_lod_triangles": [
-      180,
-      180,
-      180,
-      180
+      420,
+      420,
+      420,
+      420
     ],
     "sampled_attachment_gap_m": 0.008738933523207204,
     "alpha_mips": [
@@ -5676,40 +6971,41 @@
       }
     ],
     "bounds_min_m": [
-      -0.3956165313720703,
-      -0.39635464549064636,
+      -0.3953489065170288,
+      -0.39592546224594116,
       -0.0005921765696257353
     ],
     "bounds_max_m": [
-      0.46590912342071533,
-      0.4671570360660553,
+      0.46560215950012207,
+      0.46689504384994507,
       1.858846664428711
     ]
   },
   {
     "id": "lowland_climbing_vine",
     "source": {
-      "expanded_triangles": 770,
-      "unique_triangles": 482,
+      "expanded_triangles": 870,
+      "unique_triangles": 486,
       "instances": 25,
       "dependencies": [
         "textures/understory-base.png",
         "textures/understory-normal.png",
         "textures/understory-roughness.png",
+        "textures/understory-transmission.png",
         "textures/wet_log-base.png",
         "textures/wet_log-normal.png",
         "textures/wet_log-roughness.png"
       ],
-      "sha256": "364b3ab129048acdd768a92b32eeb3830e0720cd87bb132e942a658f3e388890"
+      "sha256": "96a2524c6b538ef1fd343881abbf1b03ddec351497fe528b45c83a05ff772ea3"
     },
     "near_lod_triangles": [
-      770
+      870
     ],
     "whole_lod_triangles": [
-      520,
-      520,
-      520,
-      446
+      670,
+      670,
+      670,
+      596
     ],
     "sampled_attachment_gap_m": 0.0048523958660879885,
     "alpha_mips": [

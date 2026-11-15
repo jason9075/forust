@@ -7,22 +7,39 @@ Normals are approximate vein relief, not measured photogrammetry.
 import json
 from pathlib import Path
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image
 from scipy.ndimage import distance_transform_edt, label, find_objects
 from prepare_tree_bark import linear, srgb
+from scipy.ndimage import gaussian_filter
 
 ROOT = Path('assets/foliage')
 
 
 def pbr(name, rgb, alpha=None):
     lum = linear(rgb) @ np.array([.2126,.7152,.0722])
-    height = np.asarray(Image.fromarray(np.uint8(np.clip(lum*600,0,255))).filter(ImageFilter.GaussianBlur(.7)),dtype=float)/255
-    dy,dx = np.gradient(height)
-    normal = np.stack([-dx*1.8,dy*1.8,np.ones_like(dx)],axis=-1)
+    if alpha is not None:
+        # Native vein contrast becomes physical relief. The old derivative of
+        # 8-bit luminance produced almost exactly (128,128,255) everywhere.
+        fine=gaussian_filter(lum, .8)-gaussian_filter(lum, 5.)
+        valid=alpha>230
+        scale=max(float(np.percentile(np.abs(fine[valid]),95)),1e-5)
+        height=gaussian_filter(np.clip(fine/scale,-2,2),.65)
+        dy,dx=np.gradient(height)
+        # ~0.1 mm vein relief on a 0.12 m / 595 texel leaf.
+        nx=np.clip(-dx*.65,-.8,.8);ny=np.clip(dy*.65,-.8,.8)
+        normal=np.stack([nx,ny,np.ones_like(dx)],axis=-1)
+        rough=np.clip(.43-.06*height+.045*np.sin(lum*170),.30,.62)
+        # Thicker central/secondary veins transmit less; save the original map
+        # in USD. Current runtime contract can only carry its scalar average.
+        transmission=np.clip(.36-.12*np.maximum(height,0),.12,.43)
+        Image.fromarray(np.uint8(transmission*255)).save(ROOT/(name+'-transmission.png'))
+    else:
+        height=gaussian_filter(lum,.7)
+        dy,dx=np.gradient(height)
+        normal=np.stack([-dx*55,dy*55,np.ones_like(dx)],axis=-1)
+        rough=np.clip(.94-height*.3,.78,.96)
     normal /= np.linalg.norm(normal,axis=-1,keepdims=True)
-    # USD OpenGL +Y. Source image rows run down, tangent UV runs up.
     Image.fromarray(np.uint8(np.rint((normal*.5+.5)*255))).save(ROOT/(name+'-normal.png'))
-    rough = np.clip(.68-lum*.5,.48,.75) if alpha is not None else np.clip(.91-height*.12,.73,.94)
     Image.fromarray(np.uint8(rough*255)).save(ROOT/(name+'-roughness.png'))
     pixels = np.uint8(np.rint(np.clip(rgb,0,1)*255))
     if alpha is not None: pixels = np.dstack([pixels,alpha])
@@ -81,6 +98,18 @@ def main():
         rgb[pad]=rgb[tuple(near[:,pad])]
         rgb[a==0]=np.where(pad[a==0,None],rgb[a==0],0)
         if name in ['scale_fern','micro']: rgb*=np.array([.78,.76,.83])
+        if name=='broad':
+            # Evergreen laurel/oak blades are dark and leathery. Calibrate in
+            # linear light; retain native vein contrast rather than painting
+            # over it or changing runtime exposure to hide pale foliage.
+            colour=linear(rgb)*np.array([.55,.62,.65])
+            lum=colour@np.array([.2126,.7152,.0722])
+            contrast=np.clip(1+.7*(lum/np.maximum(gaussian_filter(lum,8),1e-5)-1),.6,1.4)
+            colour*=contrast[:,:,None]
+            rgb=srgb(np.clip(colour,0,1))
+            back=colour*np.array([1.25,1.38,1.6])
+            back=np.uint8(np.rint(np.clip(srgb(back),0,1)*255))
+            Image.fromarray(np.dstack([back,a])).save(ROOT/'broad-back.png')
         pbr(name,rgb,a)
         report['units'][name]=boxes
     image=Image.open(ROOT/'source/bark.png').convert('RGB')
@@ -113,6 +142,27 @@ def main():
         Image.fromarray(encoded).save(base)
         decoded=linear(encoded.astype(float)/255)
         report['bark'][name]={'linear_channel_range':[float(decoded.min()),float(decoded.max())],'mean_linear_rgb':decoded.mean(axis=(0,1)).tolist(),'tile_m':[1,1]}
+    # Restore the wet, moss-bearing T8 broadleaf source rather than reusing
+    # grey hemlock bark for every laurel and oak. No enlargement of the source.
+    wet=Image.open('assets/trees/textures/revision/bark_wet_generated.png').convert('RGB')
+    wet=linear(np.asarray(wet,dtype=float)/255)
+    for i,tint in enumerate([(1.30,.91,.62),(1.14,.98,.68),(1.20,.94,.73)],1):
+        colour=wet*np.array(tint)
+        colour*=.085/float((colour@np.array([.2126,.7152,.0722])).mean())
+        # The 0.08–0.2 target is the average albedo range; dark fissures and moss
+        # retain their measured variation instead of lifting all channels to grey.
+        colour=np.clip(colour,.018,.20)
+        for _ in range(6):
+            colour=np.clip(colour*(.085/float((colour@np.array([.2126,.7152,.0722])).mean())),.018,.20)
+        for axis in [0,1]:
+            for k in range(32):
+                a=[slice(None)]*3;b=a.copy();a[axis]=k;b[axis]=-k-1
+                delta=(colour[tuple(b)]-colour[tuple(a)])*.5*(1-k/32)**2
+                colour[tuple(a)]+=delta;colour[tuple(b)]-=delta
+        name='broad_bark_'+str(i)
+        pbr(name,srgb(colour))
+        decoded=linear(np.asarray(Image.open(ROOT/(name+'-base.png')),dtype=float)/255)
+        report['bark'][name]={'linear_channel_range':[float(decoded.min()),float(decoded.max())], 'mean_linear_rgb':decoded.mean(axis=(0,1)).tolist(),'tile_m':[1,1]}
     (ROOT/'quality.json').write_text(json.dumps(report,indent=2)+'\n')
     print(json.dumps(report,indent=2))
 

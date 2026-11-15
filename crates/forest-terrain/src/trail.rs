@@ -7,6 +7,9 @@ pub const BED_HALF_WIDTH: f32 = 0.65;
 pub const SHOULDER_WIDTH: f32 = 0.75;
 /// Maximum designed rise/run (about 10 degrees); routing aims below this.
 pub const MAX_GRADE: f32 = 0.18;
+/// Maximum vertical excavation or embankment relative to the original surface.
+pub const MAX_EARTHWORK: f32 = 1.5;
+const PREFERRED_CROSS_SLOPE: f32 = 0.577_350_26; // tan(30 degrees)
 
 /// Polyline in Z-up metres. Heights are the designed roadbed elevations.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -102,6 +105,7 @@ fn route(t: &Terrain, seed: u32) -> Trail {
         let tangent = local_gradient.perp().normalize();
         dir = tangent * tangent.dot(dir).signum();
     }
+    let allow_steep = gradient(t, center, 2.0).length() > PREFERRED_CROSS_SLOPE;
     let step = 2.0_f32.min(t.extent_m() / 64.0);
     let length = 420.0_f32.min(t.extent_m() * 0.25);
     let start = center.extend(t.height_at(center.x, center.y)).to_array();
@@ -153,7 +157,17 @@ fn route(t: &Terrain, seed: u32) -> Trail {
                 }
                 let ahead = q + v * 8.0;
                 let future_grade = (t.height_at(ahead.x, ahead.y) - z) / 8.0;
-                let cost = 0.06 * (angle - wander).powi(2)
+                let cross = gradient(t, q, 2.0).dot(v.perp()).abs();
+                let ahead_cross = gradient(t, ahead, 2.0).dot(v.perp()).abs();
+                if !allow_steep && cross > PREFERRED_CROSS_SLOPE {
+                    continue;
+                }
+                // Prefer gentler traverses. An unavoidable steep reach remains
+                // banked by the earthwork cap, rather than excavating a wall.
+                let bank_cost = (cross - PREFERRED_CROSS_SLOPE).max(0.0).powi(2)
+                    + (ahead_cross - PREFERRED_CROSS_SLOPE).max(0.0).powi(2);
+                let cost = 20.0 * bank_cost
+                    + 0.06 * (angle - wander).powi(2)
                     + 6.0 * (grade - 0.04).powi(2)
                     + 2.0 * future_grade.powi(2)
                     + 0.8 * (raw - z).powi(2);
@@ -179,11 +193,32 @@ pub(crate) fn carve(t: &mut Terrain, seed: u32) -> (Trail, Vec<f32>) {
     let n = t.size as usize;
     let cell = t.meters_per_texel;
     let mut path_mask = vec![0.0; n * n];
-    // A bilinear heightfield cannot represent a sub-texel flat bench. Extend
-    // the grading footprint to include its supporting vertices; the material
-    // mask stays 1.3 m wide. At <= 0.25 m sampling this overhead is small.
+    // Flatten exactly the vertices supporting cells touched by the physical
+    // tread, not a uniform SQRT_2-cell-radius disc around the route. On the
+    // 2 m grid this removes unnecessary rows of earthworks while retaining
+    // bilinear support under the mask. Fine grids retain the 0.75 m shoulder.
     let support = BED_HALF_WIDTH + std::f32::consts::SQRT_2 * cell;
     let radius = support + SHOULDER_WIDTH;
+    let mut bed_vertices = std::collections::BTreeSet::new();
+    for pair in trail.points.windows(2) {
+        let a = Vec2::new(pair[0][0], pair[0][1]);
+        let b = Vec2::new(pair[1][0], pair[1][1]);
+        let side = (b - a).normalize().perp();
+        let steps = (a.distance(b) / (cell * 0.125)).ceil().max(1.0) as usize;
+        for k in 0..=steps {
+            for offset in [-BED_HALF_WIDTH, 0.0, BED_HALF_WIDTH] {
+                let p = a.lerp(b, k as f32 / steps as f32) + side * offset;
+                let x = (p.x / cell).floor().clamp(0.0, (n - 2) as f32) as usize;
+                let y = (p.y / cell).floor().clamp(0.0, (n - 2) as f32) as usize;
+                bed_vertices.extend([
+                    y * n + x,
+                    y * n + x + 1,
+                    (y + 1) * n + x,
+                    (y + 1) * n + x + 1,
+                ]);
+            }
+        }
+    }
     // Rasterize only segment bounds, keeping work proportional to trail length,
     // rather than querying every terrain texel against every segment.
     let mut affected = std::collections::BTreeSet::new();
@@ -207,13 +242,25 @@ pub(crate) fn carve(t: &mut Terrain, seed: u32) -> (Trail, Vec<f32>) {
         let Some((d, z)) = trail.nearest(p) else {
             continue;
         };
-        let blend = 1.0 - smooth(support, radius, d);
-        t.heights[i] += (z - t.heights[i]) * blend;
+        let on_bed = bed_vertices.contains(&i);
+        let blend = if on_bed {
+            1.0
+        } else {
+            1.0 - smooth(BED_HALF_WIDTH, BED_HALF_WIDTH + SHOULDER_WIDTH, d)
+        };
+        // Leave the unresolved remainder as crossfall on unavoidable steep
+        // terrain. Never force a horizontal bench through metres of hillside.
+        let delta = (z - t.heights[i]).clamp(-MAX_EARTHWORK, MAX_EARTHWORK);
+        t.heights[i] += delta * blend;
         let mask = trail.mask_at(p);
         path_mask[i] = mask;
         // Trees have clearance at the edge; herbs and ferns survive on the
         // shoulder, outside the compacted bed. Do not label the trail as rock.
-        let tree_keep = smooth(support, radius, d);
+        let tree_keep = if on_bed {
+            0.0
+        } else {
+            smooth(BED_HALF_WIDTH, BED_HALF_WIDTH + SHOULDER_WIDTH, d)
+        };
         let understory_keep = smooth(BED_HALF_WIDTH, BED_HALF_WIDTH + 0.35, d);
         for (k, keep) in [tree_keep, understory_keep, understory_keep]
             .into_iter()
@@ -267,6 +314,64 @@ mod tests {
         });
         t.scatter_masks.fill([230, 160, 140, 0]);
         t
+    }
+
+    #[test]
+    fn default_route_earthworks_audit() {
+        let mut terrain = crate::generate_ungraded(&TerrainParams::default());
+        let raw = terrain.heights.clone();
+        let (trail, _) = carve(&mut terrain, TerrainParams::default().seed);
+        let maximum = raw
+            .iter()
+            .zip(&terrain.heights)
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0_f32, f32::max);
+        let mut cross_max = 0.0_f32;
+        let mut steep = 0;
+        for pair in trail.points.windows(2) {
+            let a = Vec2::new(pair[0][0], pair[0][1]);
+            let b = Vec2::new(pair[1][0], pair[1][1]);
+            let p = a.lerp(b, 0.5);
+            let v = (b - a).normalize().perp();
+            let h = |p: Vec2| {
+                crate::sample(
+                    &raw,
+                    terrain.size as usize,
+                    p.x / terrain.meters_per_texel,
+                    p.y / terrain.meters_per_texel,
+                )
+            };
+            let cross = (h(p + v) - h(p - v)).abs() * 0.5;
+            cross_max = cross_max.max(cross);
+            steep += usize::from(cross > PREFERRED_CROSS_SLOPE);
+        }
+        println!(
+            "default earthwork max={maximum}, cross max={} degrees, steep={steep}/{}",
+            cross_max.atan().to_degrees(),
+            trail.points.len()
+        );
+        assert!(maximum <= MAX_EARTHWORK + 0.0001);
+        assert!(cross_max.atan().to_degrees() < 32.0);
+        assert!(steep * 10 < trail.points.len());
+    }
+
+    #[test]
+    fn earthworks_never_cut_or_fill_more_than_one_and_a_half_metres() {
+        for slope in [0.55, 0.73, 1.2] {
+            let mut t = hillside(2.0, 256);
+            for (i, h) in t.heights.iter_mut().enumerate() {
+                *h = 20.0 + slope * (i % 256) as f32 * 2.0;
+            }
+            let old = t.heights.clone();
+            let (trail, _) = carve(&mut t, 42);
+            assert!(trail.points.len() > 20, "steep terrain must retain a route");
+            let maximum = old
+                .iter()
+                .zip(&t.heights)
+                .map(|(a, b)| (a - b).abs())
+                .fold(0.0_f32, f32::max);
+            assert!(maximum <= 1.5001, "slope {slope}: earthworks {maximum} m");
+        }
     }
 
     #[test]

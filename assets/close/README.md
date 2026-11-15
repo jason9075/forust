@@ -1,88 +1,86 @@
-# T11 active asset revision
+# T12 active asset repair
 
-The 56-entry `assets/forest.toml` selects 54 rebuilt packages here (52 living plants and two deadwood assets), plus the unchanged litter and moss-rock assets. All sources are Z-up metres; living foliage uses PointInstancer prototypes. Baked files and previews remain outside git.
+The 68-entry `assets/forest.toml` selects 66 self-contained USDZ packages here (64 living plants and two deadwood assets), plus the unchanged litter and moss-rock sources. All geometry is Z-up metres, with PointInstancer prototypes. `baked/` and scene captures remain outside git.
 
-Material sources, exact imagegen prompts, native texel measurements and PBR calibration are in [../foliage/README.md](../foliage/README.md). All 54 USDZ packages reproduce byte-for-byte in an independent output directory; hashes are in `reproducibility.json`.
+T11 replaced the original Fern sources with shallow procedural fronds and replaced money plants and the herb slot with tall compound branchlets. The latter were the most obvious horizontal "tabletops" in the integrated view. T12 restores a rising/drooping rachis and bilateral pinnae, with six fern forms and three independently seeded whole-plant variants per form. Each trio shares the previous total selection weight. Money plants are low creeping herbs, and the herb slot is a low feather fern.
 
-Broad leaves use their actual opaque-unit UV bounds and botanical aspect ratios, not a second multiplication by atlas gutters. Petioles and twig tubes connect to scaffolds; curved primary branches provide the actual attachment path. A robust transported tube frame handles Y-aligned twigs. The validation samples up to 96 foliage roots per plant, accepting roots embedded inside wood and rejecting floating roots.
+Broadleaf blades have longitudinal camber and a transverse fold. Four bent patches survive authored whole-LOD metadata; close geometry retains attached petioles and twig tubes. Broadleaf bark uses three brown variants of the saved T8 wet/moss source, with mean linear luminance 0.085. A channel or dark crack may fall below 0.08: the albedo target is the mean, not a grey floor on every channel.
 
-Mature cypress/hinoki have thick straight boles, irregular spreading terminal lobes and dry leaders. Hemlock has a broad layered crown, fir a spire, and two-needle pine an irregular open crown with spiralling fascicles. Arrow bamboo is a 32-culm 1–3 m clump with drooping leaves. Fern forms include once-pinnate sword fronds, narrow feather fronds, broad triangular fronds and low creeping forms. Lowland shell ginger and a supported climbing vine are added.
+Native originals remain under `../foliage/source/`. The processed broadleaf albedo is calibrated in linear light, vein normal relief is resolved, and roughness is mapped. Transmission and a paler underside are packaged in USD. The existing baked material scalar now respects authored transmission; spatial transmission and underside sampling still need renderer wiring (STATUS T12). No runtime buffer or fasset layout changed.
 
-The baker accepts optional `forest:wholeLodTriangleTargets` (four descending positive budgets, <=60000). Defaults remain 60000/20000/6000/2000. Dense arrow bamboo uses 8000/2500/768/512; hemlock, fir, two-needle pine and giant bamboo use a 4k minimum target where the old 2k level loses multi-view coverage. Runtime format and four-level contract are unchanged. Coupled-axis calibration keeps the original 10% per-view acceptance threshold.
+`tools/audit_close_texels.py` checks the smallest singular value of the actual quantized LOD0 UV Jacobian, including prototype scaling and a conservative 1.25 runtime scale. Close broadleaf and fern surfaces must reach 3100 texel/m. Constant-UV twig tubes are excluded. `tools/validate_close_foliage.py` checks attachment gaps, expanded counts and decoded BC7 mip coverage. Reports below describe the final bake, not the previous T11 files.
 
-`tools/preview_foliage.py` reads actual baked quantized geometry and BC7 alpha. Its orthographic 0.462 m field equals the central field of a 60-degree camera at 0.4 m; these are material/geometry inspection crops, not claims about the renderer camera. Full PBR scene captures use the existing app binary under `out/t11-a/`.
+`reproducibility.json` verifies all 66 packages against an independent generation directory. Source/PBR derivation and exact native atlas measurements are documented in [../foliage/README.md](../foliage/README.md). The general baker defaults remain unchanged. These T12 packages use 36000/12000/4000/2000 whole-LOD targets to meet the existing 256 MiB runtime-library regression test; 4k minima for the necessary conifers/giant bamboo and the arrow-bamboo 8000/2500/768/512 override remain. Close source geometry and the original 10% per-view coverage threshold are retained. Asset previews assist diagnosis; acceptance uses the full forest scene in `out/t12/`, with pinned T11-C camera comparisons as well as the new route's presets.
 
 ## Expanded triangle counts
 
-Near columns count all prototype transforms; unique source triangles are separate. Whole columns are the four runtime whole-plant levels. Repeated counts denote repeated geometry, not four distinct levels. Full bounds, SHA256, dependencies, attachment checks and decoded BC7 mip coverage are in `lod-budgets.json`.
+Near columns count every prototype transform. Repeated counts mean repeated geometry, not distinct detail. Full bounds, hashes, attachment and mip results are in `lod-budgets.json`.
 
 | Asset | Unique source | Near LODs (expanded) | Whole LODs |
 |---|---:|---|---|
-| areca_palm_01 | 1028 | 4528 | 1168 / 1168 / 1168 / 1030 |
-| areca_palm_02 | 1028 | 4528 | 1168 / 1168 / 1168 / 1028 |
+| areca_palm_01 | 1188 | 5808 | 3088 / 3088 / 3088 / 2000 |
+| areca_palm_02 | 1188 | 5808 | 3088 / 3088 / 3088 / 2000 |
 | fern_01 | 196 | 1780 | 1780 / 1780 / 1780 / 1780 |
-| fern_04 | 892 | 8740 | 8740 / 8740 / 6000 / 2000 |
-| fern_05 | 828 | 8908 | 8908 / 8908 / 6000 / 2000 |
+| fern_01_v2 | 196 | 1780 | 1780 / 1780 / 1780 / 1780 |
+| fern_01_v3 | 196 | 1780 | 1780 / 1780 / 1780 / 1780 |
+| fern_04 | 1084 | 10660 | 10660 / 10660 / 4000 / 2000 |
+| fern_04_v2 | 1084 | 10660 | 10660 / 10660 / 4000 / 2000 |
+| fern_04_v3 | 1084 | 10660 | 10660 / 10660 / 4000 / 2000 |
+| fern_05 | 1004 | 10844 | 10844 / 10844 / 4000 / 2000 |
+| fern_05_v2 | 1004 | 10844 | 10844 / 10844 / 4000 / 2000 |
+| fern_05_v3 | 1004 | 10844 | 10844 / 10844 / 4000 / 2000 |
 | fern_06 | 180 | 2420 | 2420 / 2420 / 2420 / 2000 |
-| taro_05 | 516 | 612 | 522 / 522 / 522 / 404 |
-| beech_fern_05 | 700 | 8860 | 8860 / 8860 / 6000 / 2000 |
-| money_04 | 620 | 2744 | 744 / 744 / 744 / 744 |
-| money_05 | 620 | 2744 | 744 / 744 / 744 / 744 |
+| fern_06_v2 | 180 | 2420 | 2420 / 2420 / 2420 / 2000 |
+| fern_06_v3 | 180 | 2420 | 2420 / 2420 / 2420 / 2000 |
+| taro_05 | 520 | 648 | 576 / 576 / 576 / 458 |
+| beech_fern_05 | 844 | 10732 | 10732 / 10732 / 4000 / 2000 |
+| beech_fern_05_v2 | 844 | 10732 | 10732 / 10732 / 4000 / 2000 |
+| beech_fern_05_v3 | 844 | 10732 | 10732 / 10732 / 4000 / 2000 |
+| money_04 | 356 | 484 | 412 / 412 / 412 / 412 |
+| money_05 | 356 | 484 | 412 / 412 / 412 / 412 |
 | old_branch_01 | 18276 | 18276 / 9138 / 3654 / 1798 |  |
-| generated_herb_card | 620 | 2744 | 744 / 744 / 744 / 744 |
-| taiwan_bamboo_grove_a | 21576 | 200700 / 100350 / 39928 / 15830 | 28750 / 20000 / 6000 / 3999 |
-| taiwan_bamboo_grove_c | 21576 | 200700 / 100349 / 39947 / 15812 | 28732 / 20000 / 5999 / 4000 |
-| taiwan_competitive_01 | 92672 | 911592 / 455256 / 180076 / 73104 / 23132 / 15662 | 60000 / 20000 / 6000 / 2000 |
-| taiwan_competitive_02 | 94596 | 920516 / 459606 / 181776 / 73804 / 23280 / 15778 | 60000 / 20000 / 5999 / 2000 |
-| taiwan_competitive_03 | 94596 | 920516 / 459640 / 181902 / 73742 / 23290 / 15778 | 60000 / 20000 / 6000 / 2000 |
-| taiwan_dominant_01 | 122400 | 1209416 / 604224 / 239294 / 97250 / 30668 / 15576 | 60000 / 20000 / 6000 / 2000 |
-| taiwan_dominant_02 | 124324 | 1218340 / 608912 / 241256 / 97762 / 30840 / 15670 | 60000 / 20000 / 5999 / 1999 |
-| taiwan_dominant_03 | 124504 | 1218520 / 608990 / 241212 / 97928 / 30852 / 15630 | 60000 / 20000 / 6000 / 2000 |
-| taiwan_subcanopy_01 | 83936 | 823560 / 411358 / 163800 / 66122 / 20892 / 17462 | 60000 / 20000 / 6000 / 2000 |
-| taiwan_subcanopy_02 | 85860 | 832484 / 415812 / 165134 / 66918 / 21070 / 14250 | 60000 / 20000 / 6000 / 2000 |
-| taiwan_subcanopy_03 | 85860 | 832484 / 415870 / 165436 / 66772 / 21066 / 14450 | 60000 / 20000 / 5999 / 1999 |
-| taiwan_suppressed_01 | 17504 | 90664 / 45150 / 17744 / 9234 | 12978 / 12978 / 6000 / 2000 |
-| taiwan_suppressed_02 | 17504 | 90664 / 45330 / 17870 / 9220 | 12964 / 12964 / 6000 / 2000 |
-| taiwan_suppressed_03 | 17504 | 90664 / 45320 / 17838 / 9076 | 12820 / 12820 / 6000 / 2000 |
-| taiwan_shade_tree_01 | 38520 | 285848 / 142338 / 56332 / 22976 / 13310 | 39560 / 20000 / 6000 / 2000 |
-| taiwan_shade_tree_02 | 38520 | 285848 / 141894 / 56466 / 22976 / 12712 | 38962 / 20000 / 6000 / 2000 |
-| taiwan_shade_tree_03 | 38520 | 285848 / 142388 / 56230 / 22448 / 12906 | 39156 / 20000 / 6000 / 2000 |
-| taiwan_sapling_01 | 12568 | 61656 / 30818 / 12278 / 8638 | 9268 / 9268 / 5999 / 2000 |
-| taiwan_sapling_02 | 12568 | 61656 / 30778 / 12104 / 8466 | 9096 / 9096 / 6000 / 1999 |
-| taiwan_sapling_03 | 12568 | 61656 / 30828 / 12286 / 8660 | 9290 / 9290 / 6000 / 1999 |
-| taiwan_tree_fern_01 | 6064 | 36064 / 17782 / 10584 | 22333 / 19999 / 5999 / 1999 |
-| taiwan_tree_fern_02 | 6748 | 36748 / 18104 / 9698 | 22346 / 20000 / 6000 / 1999 |
+| generated_herb_card | 920 | 5440 | 5440 / 5440 / 4000 / 2000 |
+| taiwan_bamboo_grove_a | 21584 | 206780 / 103390 / 41448 / 16586 | 36000 / 12000 / 4000 / 4000 |
+| taiwan_bamboo_grove_c | 21584 | 206780 / 103389 / 41467 / 16570 | 36000 / 12000 / 3999 / 3999 |
+| taiwan_competitive_01 | 92688 | 939368 / 469144 / 187020 / 76576 / 23132 / 15662 | 36000 / 12000 / 4000 / 2000 |
+| taiwan_competitive_02 | 94836 | 950084 / 474430 / 189064 / 77364 / 23280 / 15776 | 36000 / 12000 / 3999 / 2000 |
+| taiwan_competitive_03 | 94836 | 950084 / 474464 / 189190 / 77302 / 23290 / 15774 | 36000 / 12000 / 4000 / 1999 |
+| taiwan_dominant_01 | 122416 | 1246280 / 622656 / 248510 / 101858 / 30668 / 15576 | 36000 / 12000 / 4000 / 2000 |
+| taiwan_dominant_02 | 124564 | 1256996 / 628280 / 250816 / 102458 / 30840 / 15714 | 36000 / 12000 / 3999 / 1999 |
+| taiwan_dominant_03 | 124744 | 1257176 / 628358 / 250772 / 102624 / 30852 / 15674 | 36000 / 12000 / 4000 / 2000 |
+| taiwan_subcanopy_01 | 83952 | 848648 / 423902 / 170072 / 69258 / 20892 / 17462 | 36000 / 12000 / 4000 / 2000 |
+| taiwan_subcanopy_02 | 86100 | 859364 / 429292 / 171750 / 70142 / 21070 / 17586 | 36000 / 12000 / 4000 / 2000 |
+| taiwan_subcanopy_03 | 86100 | 859364 / 429350 / 172052 / 69996 / 21066 / 17580 | 36000 / 12000 / 3999 / 1999 |
+| taiwan_suppressed_01 | 17520 | 93160 / 46398 / 18368 / 9544 | 36000 / 12000 / 4000 / 2000 |
+| taiwan_suppressed_02 | 17520 | 93160 / 46578 / 18494 / 9530 | 36000 / 12000 / 4000 / 2000 |
+| taiwan_suppressed_03 | 17520 | 93160 / 46568 / 18462 / 9352 | 36000 / 12000 / 3999 / 2000 |
+| taiwan_shade_tree_01 | 38536 | 294248 / 146538 / 58432 / 24026 / 13310 | 36000 / 12000 / 4000 / 2000 |
+| taiwan_shade_tree_02 | 38536 | 294248 / 146094 / 58566 / 24026 / 12712 | 36000 / 12000 / 4000 / 2000 |
+| taiwan_shade_tree_03 | 38536 | 294248 / 146588 / 58330 / 23498 / 12906 | 36000 / 12000 / 4000 / 2000 |
+| taiwan_sapling_01 | 12584 | 63336 / 31658 / 12698 / 8846 | 25226 / 12000 / 3999 / 2000 |
+| taiwan_sapling_02 | 12584 | 63336 / 31618 / 12524 / 8676 | 25056 / 12000 / 4000 / 1999 |
+| taiwan_sapling_03 | 12584 | 63336 / 31668 / 12706 / 8868 | 25248 / 12000 / 3999 / 2000 |
+| taiwan_tree_fern_01 | 6288 | 43008 / 21409 / 11701 | 29216 / 12000 / 3999 / 2000 |
+| taiwan_tree_fern_02 | 6972 | 43692 / 21731 / 10728 | 29235 / 11999 / 4000 / 1999 |
 | fallen_log_01 | 6002 | 6002 / 2999 / 1797 |  |
-| taro_02 | 516 | 612 | 522 / 522 / 522 / 401 |
-| elderberry_03 | 836 | 4376 | 1176 / 1176 / 1176 / 970 |
-| floor_seedling | 620 | 2744 | 744 / 744 / 744 / 744 |
-| floor_feather_fern | 1020 | 11020 | 11020 / 11020 / 6000 / 2000 |
-| taiwan_hemlock_01 | 42608 | 1067588 / 533434 / 211810 / 84132 / 42168 | 60000 / 20000 / 5999 / 3999 |
-| taiwan_spruce_01 | 73632 | 1000272 / 499391 / 197810 / 78772 / 24291 / 24247 | 59999 / 19999 / 5999 / 1999 |
-| taiwan_fir_01 | 81336 | 1110936 / 554062 / 219457 / 87546 / 26977 / 22051 | 60000 / 20000 / 5999 / 3999 |
-| taiwan_red_cypress_01 | 34104 | 906444 / 453222 / 181255 / 72973 / 46803 | 59999 / 19999 / 6000 / 2000 |
-| taiwan_hinoki_01 | 33904 | 624844 / 312417 / 124920 / 50432 / 32715 | 59999 / 19999 / 5999 / 2000 |
-| taiwan_taiwania_01 | 89752 | 683752 / 341387 / 136288 / 52985 / 18442 / 12598 | 60000 / 20000 / 5999 / 1999 |
-| taiwan_pine_two_01 | 33346 | 832846 / 416064 / 166326 / 67010 / 44698 | 60000 / 20000 / 6000 / 3999 |
-| taiwan_pine_five_01 | 48784 | 1237784 / 618320 / 247420 / 99602 / 45290 | 60000 / 20000 / 5999 / 1999 |
-| taiwan_juniper_01 | 6904 | 326344 / 163171 / 84562 | 59999 / 19999 / 6000 / 2000 |
-| taiwan_rhododendron_01 | 3960 | 59360 / 29680 / 26728 | 10048 / 10048 / 6000 / 2000 |
-| taiwan_banyan_01 | 42008 | 737500 / 368750 / 146909 / 59354 / 31268 | 60000 / 20000 / 6000 / 1999 |
-| taiwan_trema_01 | 25760 | 425308 / 212653 / 81335 / 34228 / 28886 | 60000 / 20000 / 5999 / 2000 |
-| taiwan_arrow_bamboo_01 | 9324 | 61952 / 30634 / 11887 / 11439 | 7999 / 2500 / 768 / 512 |
-| lowland_shell_ginger | 112 | 580 | 180 / 180 / 180 / 180 |
-| lowland_climbing_vine | 482 | 770 | 520 / 520 / 520 / 446 |
-
-## Rebuild and inspect
-
-```sh
-tools/capped -- python3 tools/prepare_close_foliage.py
-tools/capped -- python3 tools/gen_t11_assets.py
-python3 tools/tune_t11_habitats.py
-tools/capped -- cargo run --release -p forest-bake -- bake --manifest assets/forest.toml --out baked
-tools/capped -- python3 tools/validate_close_foliage.py
-tools/capped -- python3 tools/preview_manifest.py --manifest assets/forest.toml --out out/t11-a/manifest
-tools/capped -- python3 tools/preview_foliage.py baked/taiwan_hemlock_01.fasset --out out/t11-a/hemlock
-```
-
-For an independent reproduction, copy the manifest to a scratch directory and pass both `--out` and `--manifest` to the generator. Sources must finish generating before baking starts. The original local library supplies only the two retained deadwood meshes; dependencies are repackaged with the revised bark and moss materials.
+| taro_02 | 520 | 648 | 576 / 576 / 576 / 455 |
+| elderberry_03 | 844 | 4504 | 2392 / 2392 / 2392 / 2000 |
+| floor_seedling | 628 | 2824 | 1504 / 1504 / 1504 / 1504 |
+| floor_feather_fern | 1244 | 13484 | 13484 / 12000 / 4000 / 2000 |
+| floor_feather_fern_v2 | 1244 | 13484 | 13484 / 12000 / 4000 / 2000 |
+| floor_feather_fern_v3 | 1244 | 13484 | 13484 / 12000 / 4000 / 2000 |
+| taiwan_hemlock_01 | 42608 | 1067588 / 533434 / 211810 / 84132 / 42168 | 36000 / 12000 / 3999 / 3999 |
+| taiwan_spruce_01 | 73632 | 1000272 / 499391 / 197810 / 78772 / 24291 / 24247 | 35999 / 11999 / 4000 / 1999 |
+| taiwan_fir_01 | 81336 | 1110936 / 554062 / 219457 / 87546 / 26977 / 22051 | 36000 / 12000 / 3999 / 3999 |
+| taiwan_red_cypress_01 | 34104 | 906444 / 453222 / 181255 / 72973 / 46803 | 35999 / 11999 / 3999 / 2000 |
+| taiwan_hinoki_01 | 33904 | 624844 / 312417 / 124920 / 50432 / 32715 | 35999 / 11999 / 3999 / 2000 |
+| taiwan_taiwania_01 | 89752 | 683752 / 341387 / 136288 / 52985 / 18442 / 12598 | 36000 / 12000 / 4000 / 1999 |
+| taiwan_pine_two_01 | 33346 | 832846 / 416064 / 166326 / 67010 / 44698 | 36000 / 12000 / 3999 / 3999 |
+| taiwan_pine_five_01 | 48784 | 1237784 / 618320 / 247420 / 99602 / 45290 | 36000 / 12000 / 4000 / 1999 |
+| taiwan_juniper_01 | 6904 | 326344 / 163171 / 84562 | 35999 / 11999 / 4000 / 2000 |
+| taiwan_rhododendron_01 | 4020 | 76040 / 38020 / 33652 | 35042 / 12000 / 4000 / 2000 |
+| taiwan_banyan_01 | 42016 | 761084 / 380542 / 152805 / 62302 / 31268 | 36000 / 12000 / 3999 / 1999 |
+| taiwan_trema_01 | 25768 | 438860 / 219429 / 88111 / 35922 / 30580 | 36000 / 12000 / 3999 / 2000 |
+| taiwan_arrow_bamboo_01 | 9332 | 63744 / 31530 / 12335 / 11439 | 7999 / 2500 / 768 / 512 |
+| lowland_shell_ginger | 116 | 740 | 420 / 420 / 420 / 420 |
+| lowland_climbing_vine | 486 | 870 | 670 / 670 / 670 / 596 |

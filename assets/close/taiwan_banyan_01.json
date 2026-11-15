@@ -4,8 +4,8 @@
   "seed": 10741,
   "height_m": 18.0,
   "dbh_m": 1.25,
-  "expanded_triangles": 737500,
-  "unique_triangles": 42008,
+  "expanded_triangles": 761084,
+  "unique_triangles": 42016,
   "instances": 2948,
-  "sha256": "883cd6849dba43e25c99f470da982f49f3933493597ebb569f0a03c4cbaca814"
+  "sha256": "16bd3ee99a6b6eb3c05fd9859eb6488b2db90690a3413bfd2f584c229874b4b0"
 }

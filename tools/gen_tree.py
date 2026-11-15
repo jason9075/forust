@@ -213,12 +213,18 @@ def material(stage, name, maps, colour, roughness, leaf=False):
         tex.CreateInput('bias', Sdf.ValueTypeNames.Float4).Set(Gf.Vec4f(-1, -1, -1, 0))
         surface.CreateInput('normal', Sdf.ValueTypeNames.Normal3f).ConnectToSource(tex.ConnectableAPI(), 'rgb')
     if maps.get('roughness'):
+        # Runtime's established ORM convention uses 0.8 as neutral multiplier.
+        # USD's connected map replaces the authored scalar; it is not .43*.43.
+        surface.GetInput('roughness').Set(.8)
         tex = texture(stage, base, 'Roughness', maps['roughness'], 'raw')
         surface.GetInput('roughness').ConnectToSource(tex.ConnectableAPI(), 'r')
     if leaf:
         surface.CreateInput('opacityThreshold', Sdf.ValueTypeNames.Float).Set(.5)
+        surface.CreateInput('forest:subsurfaceWeight', Sdf.ValueTypeNames.Float).Set(.32 if maps.get('transmission') else .65)
         # Standard USD retains these maps; current baker's leaf flag supplies
         # its existing subsurface factor, rather than claiming to read a new ABI.
+        if maps.get('back_color'):
+            surface.CreateInput('forest:backColor', Sdf.ValueTypeNames.Asset).Set(Sdf.AssetPath(maps['back_color']))
         if maps.get('transmission'):
             surface.CreateInput('forest:transmission', Sdf.ValueTypeNames.Asset).Set(Sdf.AssetPath(maps['transmission']))
     mat.CreateSurfaceOutput().ConnectToSource(surface.ConnectableAPI(), 'surface')
@@ -360,6 +366,8 @@ def generate(family, variant, seed, out, config):
     stage.SetDefaultPrim(root.GetPrim())
     UsdGeom.SetStageUpAxis(stage, 'Z')
     UsdGeom.SetStageMetersPerUnit(stage, 1)
+    if config.get('whole_targets'):
+        root.GetPrim().CreateAttribute('forest:wholeLodTriangleTargets',Sdf.ValueTypeNames.IntArray).Set(config['whole_targets'])
     bark_maps = config['bark'][(variant-1) % len(config['bark'])]
     if family == 'tree_fern':
         bark_maps = config.get('fern_bark', bark_maps)

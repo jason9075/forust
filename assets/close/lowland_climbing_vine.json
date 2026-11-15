@@ -1,7 +1,7 @@
 {
   "id": "lowland_climbing_vine",
-  "unique_triangles": 482,
-  "expanded_triangles": 770,
+  "unique_triangles": 486,
+  "expanded_triangles": 870,
   "instances": 25,
-  "sha256": "364b3ab129048acdd768a92b32eeb3830e0720cd87bb132e942a658f3e388890"
+  "sha256": "96a2524c6b538ef1fd343881abbf1b03ddec351497fe528b45c83a05ff772ea3"
 }

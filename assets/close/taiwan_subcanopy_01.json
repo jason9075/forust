@@ -10,12 +10,12 @@
   "crown_radius_m": 3.4354182653133174,
   "leaf_instances": 3136,
   "prototypes": 2,
-  "unique_triangles": 83936,
-  "expanded_triangles": 823560,
+  "unique_triangles": 83952,
+  "expanded_triangles": 848648,
   "epiphytic_fronds": 0,
   "lean_m": 0.21389504051009853,
   "crown_depth_m": 4.753223122446634,
   "card_width_m": 0.55,
   "placeholder": false,
-  "sha256": "4b7529c8faad77e42404c522c006fe6e6fef716b0ed51238f64df4333c6e92db"
+  "sha256": "d5bb97aaa2caa7a375303244f9e999a2677bfe32b3f4d7e47b92be8c9beedf39"
 }

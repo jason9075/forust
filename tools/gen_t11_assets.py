@@ -28,6 +28,8 @@ DEADWOOD_SOURCES={'old_branch_01':'vegetation/dead_wood/SM_OldTreeBranch_01.usdz
 
 def finish(stage,name):
     root=stage.GetDefaultPrim()
+    if not root.GetAttribute('forest:wholeLodTriangleTargets'):
+        root.CreateAttribute('forest:wholeLodTriangleTargets',Sdf.ValueTypeNames.IntArray).Set([36000,12000,4000,2000])
     root.CreateAttribute('forest:foliageRevision',Sdf.ValueTypeNames.String).Set('T11 connected native-resolution leaves')
     UsdGeom.SetStageUpAxis(stage,'Z');UsdGeom.SetStageMetersPerUnit(stage,1)
     meshes={p.GetPath():sum(n-2 for n in UsdGeom.Mesh(p).GetFaceVertexCountsAttr().Get()) for p in stage.Traverse() if p.IsA(UsdGeom.Mesh)}
@@ -53,6 +55,10 @@ def plant(name):
     rng=random.Random(sum(ord(c)*(i+1) for i,c in enumerate(name)))
     stage=Usd.Stage.CreateInMemory();root=UsdGeom.Xform.Define(stage,'/Tree');stage.SetDefaultPrim(root.GetPrim())
     body=gt.Geometry();pos=[];rot=[];scales=[]
+    base_name=re.sub(r'_v[23]$','',name)
+    variant=int(name[-1]) if re.search(r'_v[23]$',name) else 1
+    money=base_name.startswith('money_')
+    herb=base_name=='generated_herb_card'
     fern='fern' in name
     palm='palm' in name
     bamboo='bamboo_grove' in name
@@ -68,8 +74,8 @@ def plant(name):
             'fern_06':(.45,14,15,'once'),
             'beech_fern_05':(.55,9,13,'triangular'),
             'floor_feather_fern':(.55,14,11,'feather'),
-        }[name]
-        proto=cf.frond(length=length,pairs=pairs,style=style)
+        }[base_name]
+        proto=cf.frond(length=length,pairs=pairs,style=style,variant=variant-1)
         root.GetPrim().CreateAttribute('forest:frondForm',Sdf.ValueTypeNames.String).Set(style)
     elif palm:
         atlas='understory';cell=3;proto=gt.Geometry()
@@ -83,6 +89,10 @@ def plant(name):
         atlas='taro_leaf' if taro else 'ginger_leaf';cell=0
         proto=cf.single(cell,.58 if taro else .38, .85 if taro else .32,bend=.08,atlas=atlas)
         count=9 if taro else 26
+    elif herb:
+        atlas='micro';cell=0;proto=cf.frond(length=.30,pairs=10,style='feather',variant=1);count=6
+    elif money:
+        atlas='understory';cell=2;proto=cf.single(2,.065,.78,bend=.18,atlas=atlas);count=9
     elif vine:
         atlas='understory';cell=2;proto=cf.single(2,.14,.8,atlas='understory');count=25
     elif bamboo:
@@ -111,7 +121,11 @@ def plant(name):
                         body.tube([end,tip],[.003,.001],4);add(tip,math.degrees(theta)+q*80)
     elif fern:
         body.tube([[0,0,0],[0,0,.14]],[.018,.012],6)
-        for i in range(count):add([0,0,.14],i*360/count, rng.uniform(.8,1.16),rng.uniform(-10,20))
+        root.GetPrim().CreateAttribute('forest:plantVariant',Sdf.ValueTypeNames.Int).Set(variant)
+        for i in range(count):
+            yaw=i*137.507764+rng.uniform(-16,16)
+            pitch=rng.uniform(12,38) if i<count-2 else rng.uniform(48,65)
+            add([0,0,.14],yaw,rng.uniform(.78,1.12),pitch)
     elif palm:
         for i in range(count):
             a=i*2.39996;rootp=np.array([.07*math.cos(a),.07*math.sin(a),0]);end=rootp+[0,0,rng.uniform(1.4,2.5)]
@@ -126,6 +140,20 @@ def plant(name):
             body.tube([base,end],[.012,.005],6)
             for j in range(3,11):
                 p=base+(end-base)*j/11;add(p,math.degrees(a)+(180 if j%2 else 0),rng.uniform(.8,1.05),20)
+    elif herb:
+        body.tube([[0,0,0],[0,0,.055]],[.007,.004],5)
+        for i in range(count):
+            add([0,0,.055],i*137.507764+rng.uniform(-25,25),rng.uniform(.75,1.1),rng.uniform(16,38))
+    elif money:
+        # Rooted low creeping herb, not a half-metre stem with a horizontal
+        # compound branchlet on top (the T11 "tabletops" in the ground view).
+        body.tube([[0,0,0],[.025,.01,.018]],[.006,.004],5)
+        for i in range(count):
+            yaw=i*137.507764+rng.uniform(-30,30);a=math.radians(yaw)
+            r=rng.uniform(.035,.15)
+            p=np.array([r*math.cos(a),r*math.sin(a),rng.uniform(.045,.13)])
+            gt.branch(body,[.025,.01,.018],p,.0017,rng,sides=4)
+            add(p,yaw-90,rng.uniform(.75,1.15),rng.uniform(18,58))
     elif vine:
         # Leaves are rooted to an actual winding climber supported by a snag.
         points=[(.06*math.cos(t*9),.06*math.sin(t*9),t*1.7) for t in np.linspace(0,1,45)]

@@ -1,158 +1,171 @@
 [
   {
     "id": "areca_palm_01",
-    "unique_triangles": 1028,
-    "expanded_triangles": 4528,
+    "unique_triangles": 1188,
+    "expanded_triangles": 5808,
     "instances": 8,
-    "sha256": "a0264d81b5d6820b7e133137cdb29db1b36a9f04b93a171ff7a7b9cec23ae516"
+    "sha256": "fb6023a05684cce4295d625ea5ee57ae26516dad3eea2e99934450263ebb2e0f"
   },
   {
     "id": "areca_palm_02",
-    "unique_triangles": 1028,
-    "expanded_triangles": 4528,
+    "unique_triangles": 1188,
+    "expanded_triangles": 5808,
     "instances": 8,
-    "sha256": "c210c3aa3e4b3e566489af33f0254deb6d78ccb6dccfe6ff54efdd0915d03d5a"
-  },
-  {
-    "id": "beech_fern_05",
-    "unique_triangles": 700,
-    "expanded_triangles": 8860,
-    "instances": 13,
-    "sha256": "8009634966435a14c01d4bba272fcb4cbd1a50b1c6821fa2841a6cf079b8cd9c"
-  },
-  {
-    "id": "elderberry_03",
-    "unique_triangles": 836,
-    "expanded_triangles": 4376,
-    "instances": 16,
-    "sha256": "8c82d08cf843bf9217f8e4c8970706d64b899c09587df7ba552de433ad4cfafc"
-  },
-  {
-    "id": "fallen_log_01",
-    "unique_triangles": 6002,
-    "expanded_triangles": 6002,
-    "instances": 0,
-    "sha256": "b7c61c8ee6322beb5f1a466c6441fdd95b2d4da25a200c6eab2693944196ca0b"
+    "sha256": "9e7dc5b75b0b7fa2de3efbe8176ee2706b2d5e21d3fa767ec7cf031d48981751"
   },
   {
     "id": "fern_01",
     "unique_triangles": 196,
     "expanded_triangles": 1780,
     "instances": 10,
-    "sha256": "5569fbd29a62ef1f96a35276214a1e1c3ddea5736ea6d1122316c414d1717ca6"
+    "sha256": "e450c4684f7537f698f5286adfe0c2124f2781b11cf87ac511f494a7c4194730"
+  },
+  {
+    "id": "fern_01_v2",
+    "unique_triangles": 196,
+    "expanded_triangles": 1780,
+    "instances": 10,
+    "sha256": "f93e1a61c96e9c9f8bdef1bcb3b5c7415a08517c299fb0016f9f22aabbabd984"
+  },
+  {
+    "id": "fern_01_v3",
+    "unique_triangles": 196,
+    "expanded_triangles": 1780,
+    "instances": 10,
+    "sha256": "0691159f6df40f79681b3b7eb8cac4929b02f8b3f00635a35516a0ec595c48d9"
   },
   {
     "id": "fern_04",
-    "unique_triangles": 892,
-    "expanded_triangles": 8740,
+    "unique_triangles": 1084,
+    "expanded_triangles": 10660,
     "instances": 10,
-    "sha256": "063ba5739d13f8e4019e4693c47d7d3d1462934cb0deeca677230470d10ba8ac"
+    "sha256": "531c86298f55b29a988b17fb911bcd0ed16c512e21c6a4f3edb66229afea915c"
+  },
+  {
+    "id": "fern_04_v2",
+    "unique_triangles": 1084,
+    "expanded_triangles": 10660,
+    "instances": 10,
+    "sha256": "f950ab78312e8d71604bb5cee12aa4f457119abb996e7c4de8c04ef38209ba7e"
+  },
+  {
+    "id": "fern_04_v3",
+    "unique_triangles": 1084,
+    "expanded_triangles": 10660,
+    "instances": 10,
+    "sha256": "a38d15065a0fefff0f03ffd40537284737485c7472eb7d937b91dc915da2ecc8"
   },
   {
     "id": "fern_05",
-    "unique_triangles": 828,
-    "expanded_triangles": 8908,
+    "unique_triangles": 1004,
+    "expanded_triangles": 10844,
     "instances": 11,
-    "sha256": "2f7e408dc38ca324095bc7d87eabb5a7ff434e78e46aa01aa2c2ee1a65298284"
+    "sha256": "57750d2ca5c872d6f2d023a325fe226e1739037eb2afc814246082a4c50a2497"
+  },
+  {
+    "id": "fern_05_v2",
+    "unique_triangles": 1004,
+    "expanded_triangles": 10844,
+    "instances": 11,
+    "sha256": "c457f9ce66345f6acc361de2e3cf05e7a845e3ddf3bfe7191bfbe39dddb1b1cf"
+  },
+  {
+    "id": "fern_05_v3",
+    "unique_triangles": 1004,
+    "expanded_triangles": 10844,
+    "instances": 11,
+    "sha256": "962995a0c78c5dccb7a27e4c5b44125d5ba044dee134ae28fc8f2a735610a695"
   },
   {
     "id": "fern_06",
     "unique_triangles": 180,
     "expanded_triangles": 2420,
     "instances": 15,
-    "sha256": "51a244349fe19dbd9f3bfc7cb5dd063f5dd3f9b4592a478658dba9d21538b931"
+    "sha256": "105ed896790aad20eb77afd181b3bc772dc45a54ff0090e66f8c27b35a13fcb6"
   },
   {
-    "id": "floor_feather_fern",
-    "unique_triangles": 1020,
-    "expanded_triangles": 11020,
-    "instances": 11,
-    "sha256": "b1260632a15d55e3a66ce27ae9b3cafde181abe1bdf0209d34cb33d1f98e0516"
+    "id": "fern_06_v2",
+    "unique_triangles": 180,
+    "expanded_triangles": 2420,
+    "instances": 15,
+    "sha256": "d9b11b8563d6e67d70841dbde7b757db841fe31c3377338259cfa011220bd7c0"
   },
   {
-    "id": "floor_seedling",
-    "unique_triangles": 620,
-    "expanded_triangles": 2744,
-    "instances": 10,
-    "sha256": "24ebbacadc731fac904f6a78f2af2dbad6c48ddd4839c23300a57216674dcfac"
+    "id": "fern_06_v3",
+    "unique_triangles": 180,
+    "expanded_triangles": 2420,
+    "instances": 15,
+    "sha256": "3b4fda899840ab937c0199d0e2572f00cfa6d512a23cb102459aebfaa64fad1a"
   },
   {
-    "id": "generated_herb_card",
-    "unique_triangles": 620,
-    "expanded_triangles": 2744,
-    "instances": 10,
-    "sha256": "ae5187ceddcaa0e0dcee72a24c06af9c8f47b9c8cff027fc5ca6e1d75c6607e9"
+    "id": "taro_05",
+    "unique_triangles": 520,
+    "expanded_triangles": 648,
+    "instances": 9,
+    "sha256": "cade84b678fff8377b1d53394745d79c46c6fcde2281d667e9bbbd8924bce8c6"
   },
   {
-    "id": "lowland_climbing_vine",
-    "unique_triangles": 482,
-    "expanded_triangles": 770,
-    "instances": 25,
-    "sha256": "364b3ab129048acdd768a92b32eeb3830e0720cd87bb132e942a658f3e388890"
+    "id": "beech_fern_05",
+    "unique_triangles": 844,
+    "expanded_triangles": 10732,
+    "instances": 13,
+    "sha256": "0207e47e0d58f388ba68e508766ef29fcc83521fa5f54f56cda05fb9756bde9e"
   },
   {
-    "id": "lowland_shell_ginger",
-    "unique_triangles": 112,
-    "expanded_triangles": 580,
-    "instances": 40,
-    "sha256": "9c5d7a3b296b390cf9845ec1b0311771f838054e92b545ed1ce522aa4b571c7c"
+    "id": "beech_fern_05_v2",
+    "unique_triangles": 844,
+    "expanded_triangles": 10732,
+    "instances": 13,
+    "sha256": "f34bd1710c32e948cdf4b54bb708ba1d4358a40e5484cc8a17cb844b788d0400"
+  },
+  {
+    "id": "beech_fern_05_v3",
+    "unique_triangles": 844,
+    "expanded_triangles": 10732,
+    "instances": 13,
+    "sha256": "720b3dd8eefbcb78fedbe6508a05ecd1a1751339de0ce4c367845d4bf53b7dc0"
   },
   {
     "id": "money_04",
-    "unique_triangles": 620,
-    "expanded_triangles": 2744,
-    "instances": 10,
-    "sha256": "68098153a1e4fb293861a82b3222df57854b06078ed86d31ee945cbeb36c43ba"
+    "unique_triangles": 356,
+    "expanded_triangles": 484,
+    "instances": 9,
+    "sha256": "40d2c302c552e8b31f89502a9cfb3ed26c5ef15bbcc433334738a06edd945a78"
   },
   {
     "id": "money_05",
-    "unique_triangles": 620,
-    "expanded_triangles": 2744,
-    "instances": 10,
-    "sha256": "315fcfc72b8bb9481ddab0c022fd1f7392e3f14e67341ddfed8a1978298b3411"
+    "unique_triangles": 356,
+    "expanded_triangles": 484,
+    "instances": 9,
+    "sha256": "bc9bea4acd6580458ecd8db37dbe71aa1edfec2e15bb523572cbd1c15e93eac2"
   },
   {
     "id": "old_branch_01",
     "unique_triangles": 18276,
     "expanded_triangles": 18276,
     "instances": 0,
-    "sha256": "df9be4485b05e0c2dbe34b1ed6c547b8a91a85729559faf742eff2c6f13d8688"
+    "sha256": "1fb36905221ba0d0d84f22490d4ba16858e94da6e84c0d543112197a13811d33"
   },
   {
-    "id": "taiwan_arrow_bamboo_01",
-    "family": "arrow_bamboo",
-    "seed": 10887,
-    "height_m": 2.3,
-    "dbh_m": 0.018,
-    "expanded_triangles": 61952,
-    "unique_triangles": 9324,
-    "instances": 224,
-    "sha256": "f571b311afa8325f681515bc81b78d1f5fb9d24e793a5d10cc2d634f7db587c0"
+    "id": "generated_herb_card",
+    "unique_triangles": 920,
+    "expanded_triangles": 5440,
+    "instances": 6,
+    "sha256": "22f223b20ad19d02fc83d97f3f5316de6896fdf15df63ed5af5ced35c3551d03"
   },
   {
     "id": "taiwan_bamboo_grove_a",
-    "unique_triangles": 21576,
-    "expanded_triangles": 200700,
+    "unique_triangles": 21584,
+    "expanded_triangles": 206780,
     "instances": 760,
-    "sha256": "28d2f6d044f70b8ebdb909b05c9c1f92d702149b90bbb7832f28facab68ae08e"
+    "sha256": "ca1dff5945f55c5f4424687536368e3f0c1b91b88bca8010073e1c6a8f95be94"
   },
   {
     "id": "taiwan_bamboo_grove_c",
-    "unique_triangles": 21576,
-    "expanded_triangles": 200700,
+    "unique_triangles": 21584,
+    "expanded_triangles": 206780,
     "instances": 760,
-    "sha256": "e5fe2528a7ed3a2be9dbc653ea4ebd7c8016d0338da9deee7c69127453213b5e"
-  },
-  {
-    "id": "taiwan_banyan_01",
-    "family": "banyan",
-    "seed": 10741,
-    "height_m": 18.0,
-    "dbh_m": 1.25,
-    "expanded_triangles": 737500,
-    "unique_triangles": 42008,
-    "instances": 2948,
-    "sha256": "883cd6849dba43e25c99f470da982f49f3933493597ebb569f0a03c4cbaca814"
+    "sha256": "071c8887f97f6cadf27d48a5cce0f3453ad049975927ca9a19cb9e65c2cfc601"
   },
   {
     "id": "taiwan_competitive_01",
@@ -166,14 +179,14 @@
     "crown_radius_m": 3.1965040768133637,
     "leaf_instances": 3472,
     "prototypes": 2,
-    "unique_triangles": 92672,
-    "expanded_triangles": 911592,
+    "unique_triangles": 92688,
+    "expanded_triangles": 939368,
     "epiphytic_fronds": 0,
     "lean_m": 0.32061944659780406,
     "crown_depth_m": 6.028741730898878,
     "card_width_m": 0.58,
     "placeholder": false,
-    "sha256": "a74ea6e2948e374dd0a532b49b18d2ef7e97491f84b35bead7f25907cd756168"
+    "sha256": "28f6a871829cd7b0868d5d92e35797a2f809d5ed0fe39a415df22b27445475a8"
   },
   {
     "id": "taiwan_competitive_02",
@@ -187,14 +200,14 @@
     "crown_radius_m": 3.645441206344822,
     "leaf_instances": 3480,
     "prototypes": 3,
-    "unique_triangles": 94596,
-    "expanded_triangles": 920516,
+    "unique_triangles": 94836,
+    "expanded_triangles": 950084,
     "epiphytic_fronds": 8,
     "lean_m": 1.074944650668099,
     "crown_depth_m": 6.615044004111378,
     "card_width_m": 0.58,
     "placeholder": false,
-    "sha256": "9ab9a055be5e4c52abc3349ffb3e04372acedc510940fe946fb987403b25e434"
+    "sha256": "3ab7941fc6bbafb98a5f76297fd0c5e88f6bd701019c4cb3c8e605a1b68e4b63"
   },
   {
     "id": "taiwan_competitive_03",
@@ -208,14 +221,14 @@
     "crown_radius_m": 4.017995831269582,
     "leaf_instances": 3480,
     "prototypes": 3,
-    "unique_triangles": 94596,
-    "expanded_triangles": 920516,
+    "unique_triangles": 94836,
+    "expanded_triangles": 950084,
     "epiphytic_fronds": 8,
     "lean_m": 1.7785717093353428,
     "crown_depth_m": 7.082095494185979,
     "card_width_m": 0.58,
     "placeholder": false,
-    "sha256": "7053794bef57241eb45286fb23869c4f080b6c9188550c5d865627ca5c5a48dc"
+    "sha256": "e9c1638a0bdcad58f57010ee0460b4be823c812db5b3ff5ed4439b0c939d789a"
   },
   {
     "id": "taiwan_dominant_01",
@@ -229,14 +242,14 @@
     "crown_radius_m": 4.405339786753666,
     "leaf_instances": 4608,
     "prototypes": 2,
-    "unique_triangles": 122400,
-    "expanded_triangles": 1209416,
+    "unique_triangles": 122416,
+    "expanded_triangles": 1246280,
     "epiphytic_fronds": 0,
     "lean_m": 0.3182296543585378,
     "crown_depth_m": 7.071770096856397,
     "card_width_m": 0.6,
     "placeholder": false,
-    "sha256": "4e851ae8e7520e9d58ac7cfcb044266e9cb3f30617a0564cc6175f13b3880e0f"
+    "sha256": "6dbee69f6ec14178546a15061897dce9d69b61219799426c9a457c01d55ac87f"
   },
   {
     "id": "taiwan_dominant_02",
@@ -250,14 +263,14 @@
     "crown_radius_m": 4.976402517809076,
     "leaf_instances": 4616,
     "prototypes": 3,
-    "unique_triangles": 124324,
-    "expanded_triangles": 1218340,
+    "unique_triangles": 124564,
+    "expanded_triangles": 1256996,
     "epiphytic_fronds": 8,
     "lean_m": 1.0734955071290473,
     "crown_depth_m": 7.807240051847618,
     "card_width_m": 0.6,
     "placeholder": false,
-    "sha256": "414e5f3d7b1d47696249e68160980bffe5d9345b1be70047d48e6bf551181031"
+    "sha256": "b3a91508ce6f25b18771760d5ed272debaafd0ac03ba53cbba40db097735b1d4"
   },
   {
     "id": "taiwan_dominant_03",
@@ -271,239 +284,14 @@
     "crown_radius_m": 5.324577282043069,
     "leaf_instances": 4616,
     "prototypes": 3,
-    "unique_triangles": 124504,
-    "expanded_triangles": 1218520,
+    "unique_triangles": 124744,
+    "expanded_triangles": 1257176,
     "epiphytic_fronds": 8,
     "lean_m": 1.7739292779801124,
     "crown_depth_m": 8.347902484612293,
     "card_width_m": 0.6,
     "placeholder": false,
-    "sha256": "12eb3212dd7099480d041479ddf7f62a80f4e28936e982464199b5bf97285a86"
-  },
-  {
-    "id": "taiwan_fir_01",
-    "family": "fir",
-    "seed": 10157,
-    "height_m": 24.0,
-    "dbh_m": 0.65,
-    "expanded_triangles": 1110936,
-    "unique_triangles": 81336,
-    "instances": 1561,
-    "sha256": "093c6491316052955886ff0ab70120657c715d3dbe85290968e73631ae35ae86"
-  },
-  {
-    "id": "taiwan_hemlock_01",
-    "family": "hemlock",
-    "seed": 10011,
-    "height_m": 24.0,
-    "dbh_m": 0.85,
-    "expanded_triangles": 1067588,
-    "unique_triangles": 42608,
-    "instances": 1554,
-    "sha256": "b783859815b7a2744fc160bd121e943ea1c7247b41ab18a91fd8b3c979668557"
-  },
-  {
-    "id": "taiwan_hinoki_01",
-    "family": "hinoki",
-    "seed": 10303,
-    "height_m": 42.0,
-    "dbh_m": 3.7,
-    "expanded_triangles": 624844,
-    "unique_triangles": 33904,
-    "instances": 1408,
-    "sha256": "44212fc02dab163e8223e15a6d62e64cff8652076d7f593c4b5ed3f90739bdef"
-  },
-  {
-    "id": "taiwan_juniper_01",
-    "family": "juniper",
-    "seed": 10595,
-    "height_m": 1.35,
-    "dbh_m": 0.16,
-    "expanded_triangles": 326344,
-    "unique_triangles": 6904,
-    "instances": 485,
-    "sha256": "8aae3bf72bb369253c8e5fe400a1d049d6ae48fabe9dca8786781550554a3568"
-  },
-  {
-    "id": "taiwan_pine_five_01",
-    "family": "pine_five",
-    "seed": 10522,
-    "height_m": 25.0,
-    "dbh_m": 0.68,
-    "expanded_triangles": 1237784,
-    "unique_triangles": 48784,
-    "instances": 1451,
-    "sha256": "b78b6424463c1cc0d87438a4b3564fb55d8bbdfe64c132bbd7ae5e27316b54c0"
-  },
-  {
-    "id": "taiwan_pine_two_01",
-    "family": "pine_two",
-    "seed": 10449,
-    "height_m": 23.0,
-    "dbh_m": 0.62,
-    "expanded_triangles": 832846,
-    "unique_triangles": 33346,
-    "instances": 976,
-    "sha256": "ebaaf69f024beaedb1f91b93ce99d92e9df50feee9d5aafc3afba314dc7a08fc"
-  },
-  {
-    "id": "taiwan_red_cypress_01",
-    "family": "red_cypress",
-    "seed": 10230,
-    "height_m": 38.0,
-    "dbh_m": 3.1,
-    "expanded_triangles": 906444,
-    "unique_triangles": 34104,
-    "instances": 1408,
-    "sha256": "fea49754e2b9c99c27959c8f28b75aa771146346b5c54c701e451431bde52ab2"
-  },
-  {
-    "id": "taiwan_rhododendron_01",
-    "family": "rhododendron",
-    "seed": 10668,
-    "height_m": 1.6,
-    "dbh_m": 0.055,
-    "expanded_triangles": 59360,
-    "unique_triangles": 3960,
-    "instances": 278,
-    "sha256": "33c107e41f2f5592e8b865326d9a390041e63f797d0d9ed20cd1a79b4becb2f5"
-  },
-  {
-    "id": "taiwan_sapling_01",
-    "family": "sapling",
-    "variant": 1,
-    "seed": 8729,
-    "height_m": 2.00404280569462,
-    "dbh_m": 0.014,
-    "clear_bole_m": 0.3206468489111392,
-    "clear_bole_fraction": 0.16,
-    "crown_radius_m": 0.7647183759112439,
-    "leaf_instances": 210,
-    "prototypes": 2,
-    "unique_triangles": 12568,
-    "expanded_triangles": 61656,
-    "epiphytic_fronds": 0,
-    "lean_m": 0.03607277050250315,
-    "crown_depth_m": 1.6852178138795666,
-    "card_width_m": 0.4,
-    "placeholder": false,
-    "sha256": "21dc37ed88b63ead4ca05c290f094b4cdc1b6a91c1576dcba8e3a59f93f75937"
-  },
-  {
-    "id": "taiwan_sapling_02",
-    "family": "sapling",
-    "variant": 2,
-    "seed": 8730,
-    "height_m": 2.20777299202735,
-    "dbh_m": 0.023,
-    "clear_bole_m": 0.353243678724376,
-    "clear_bole_fraction": 0.16,
-    "crown_radius_m": 0.8468450314498869,
-    "leaf_instances": 210,
-    "prototypes": 2,
-    "unique_triangles": 12568,
-    "expanded_triangles": 61656,
-    "epiphytic_fronds": 0,
-    "lean_m": 0.12142751456150425,
-    "crown_depth_m": 1.8565363796593621,
-    "card_width_m": 0.4,
-    "placeholder": false,
-    "sha256": "5659a3a683f47eced57b175e9da0289dbcc9707718a906d3f8e5ef3ef4be9fcd"
-  },
-  {
-    "id": "taiwan_sapling_03",
-    "family": "sapling",
-    "variant": 3,
-    "seed": 8731,
-    "height_m": 2.371723021799179,
-    "dbh_m": 0.035,
-    "clear_bole_m": 0.3794756834878687,
-    "clear_bole_fraction": 0.16,
-    "crown_radius_m": 0.9460705810927129,
-    "leaf_instances": 210,
-    "prototypes": 2,
-    "unique_triangles": 12568,
-    "expanded_triangles": 61656,
-    "epiphytic_fronds": 0,
-    "lean_m": 0.20159645685293023,
-    "crown_depth_m": 1.9944034501493095,
-    "card_width_m": 0.4,
-    "placeholder": false,
-    "sha256": "3c2674fd975b5392dd6944c5eda43ab0867ecb78a4f64e1904a0ea721d82a3cd"
-  },
-  {
-    "id": "taiwan_shade_tree_01",
-    "family": "shade_tree",
-    "variant": 1,
-    "seed": 8629,
-    "height_m": 4.26994864268657,
-    "dbh_m": 0.04,
-    "clear_bole_m": 1.0,
-    "clear_bole_fraction": 0.23419485424321618,
-    "crown_radius_m": 1.753462649231098,
-    "leaf_instances": 1050,
-    "prototypes": 2,
-    "unique_triangles": 38520,
-    "expanded_triangles": 285848,
-    "epiphytic_fronds": 0,
-    "lean_m": 0.07685907556835825,
-    "crown_depth_m": 3.361448931476662,
-    "card_width_m": 0.5,
-    "placeholder": false,
-    "sha256": "bf31637b9c1d8230e331fcf1f69fd217cf9eaa7a74cdc643c16577badcc940c2"
-  },
-  {
-    "id": "taiwan_shade_tree_02",
-    "family": "shade_tree",
-    "variant": 2,
-    "seed": 8630,
-    "height_m": 4.700288817737002,
-    "dbh_m": 0.065,
-    "clear_bole_m": 1.0,
-    "clear_bole_fraction": 0.21275288365821302,
-    "crown_radius_m": 1.9926068270050132,
-    "leaf_instances": 1050,
-    "prototypes": 2,
-    "unique_triangles": 38520,
-    "expanded_triangles": 285848,
-    "epiphytic_fronds": 0,
-    "lean_m": 0.25851588497553507,
-    "crown_depth_m": 3.7002273671546613,
-    "card_width_m": 0.5,
-    "placeholder": false,
-    "sha256": "be6246c14939b0efa1e1ae588a1d7f4767deb85a0be0f7b80497766dfb0a9216"
-  },
-  {
-    "id": "taiwan_shade_tree_03",
-    "family": "shade_tree",
-    "variant": 3,
-    "seed": 8631,
-    "height_m": 5.07466728731868,
-    "dbh_m": 0.095,
-    "clear_bole_m": 1.0,
-    "clear_bole_fraction": 0.19705725388124382,
-    "crown_radius_m": 2.198434530279788,
-    "leaf_instances": 1050,
-    "prototypes": 2,
-    "unique_triangles": 38520,
-    "expanded_triangles": 285848,
-    "epiphytic_fronds": 0,
-    "lean_m": 0.4313467194220878,
-    "crown_depth_m": 3.9949508432083225,
-    "card_width_m": 0.5,
-    "placeholder": false,
-    "sha256": "f4b77786c17a7965171be0f1c67b3f86bbbf4719c4465d208a13ebfaf1aa8419"
-  },
-  {
-    "id": "taiwan_spruce_01",
-    "family": "spruce",
-    "seed": 10084,
-    "height_m": 32.0,
-    "dbh_m": 0.75,
-    "expanded_triangles": 1000272,
-    "unique_triangles": 73632,
-    "instances": 1405,
-    "sha256": "aae9b437aa8797fd4882e237fc18bc9569285cac57657e24e7d4cf13de3163c3"
+    "sha256": "e914bd02456de83711741ced5cffcea2fcab0ab52738bf70464b1781acda46e0"
   },
   {
     "id": "taiwan_subcanopy_01",
@@ -517,14 +305,14 @@
     "crown_radius_m": 3.4354182653133174,
     "leaf_instances": 3136,
     "prototypes": 2,
-    "unique_triangles": 83936,
-    "expanded_triangles": 823560,
+    "unique_triangles": 83952,
+    "expanded_triangles": 848648,
     "epiphytic_fronds": 0,
     "lean_m": 0.21389504051009853,
     "crown_depth_m": 4.753223122446634,
     "card_width_m": 0.55,
     "placeholder": false,
-    "sha256": "4b7529c8faad77e42404c522c006fe6e6fef716b0ed51238f64df4333c6e92db"
+    "sha256": "d5bb97aaa2caa7a375303244f9e999a2677bfe32b3f4d7e47b92be8c9beedf39"
   },
   {
     "id": "taiwan_subcanopy_02",
@@ -538,14 +326,14 @@
     "crown_radius_m": 3.7829439356883463,
     "leaf_instances": 3144,
     "prototypes": 3,
-    "unique_triangles": 85860,
-    "expanded_triangles": 832484,
+    "unique_triangles": 86100,
+    "expanded_triangles": 859364,
     "epiphytic_fronds": 8,
     "lean_m": 0.7126935750351778,
     "crown_depth_m": 5.183226000255839,
     "card_width_m": 0.55,
     "placeholder": false,
-    "sha256": "3f37e71abb8c33f65efe51d01cacb9914a1e97ed812371c3da8ecfee4d79d6b8"
+    "sha256": "436b6b6110c93334a431f7419f6b66855b95d9317d11d3e9c879af533a1bf05e"
   },
   {
     "id": "taiwan_subcanopy_03",
@@ -559,14 +347,14 @@
     "crown_radius_m": 4.1881939160236445,
     "leaf_instances": 3144,
     "prototypes": 3,
-    "unique_triangles": 85860,
-    "expanded_triangles": 832484,
+    "unique_triangles": 86100,
+    "expanded_triangles": 859364,
     "epiphytic_fronds": 8,
     "lean_m": 1.1878547672961621,
     "crown_depth_m": 5.5899047872760566,
     "card_width_m": 0.55,
     "placeholder": false,
-    "sha256": "eb1852fd9ab3667f8107dc9a7571ce593617edfd8dd3a405d57501bb50d6240a"
+    "sha256": "0a6fa56442caaf770e951d09285f0bc25bfa9e8ef574654dff5982ca480b5db3"
   },
   {
     "id": "taiwan_suppressed_01",
@@ -580,14 +368,14 @@
     "crown_radius_m": 1.3131162383501014,
     "leaf_instances": 312,
     "prototypes": 2,
-    "unique_triangles": 17504,
-    "expanded_triangles": 90664,
+    "unique_triangles": 17520,
+    "expanded_triangles": 93160,
     "epiphytic_fronds": 0,
     "lean_m": 0.17327448952384863,
     "crown_depth_m": 3.208786843034235,
     "card_width_m": 0.5,
     "placeholder": false,
-    "sha256": "3f1b7d7ccf7fa3a2d4fc03cbe5332679de486238a315cf808e85343789e50280"
+    "sha256": "9fc22e8025358bb61a1e0dd4b3d1602df34f4f4aa767ec65b82efe5215b66615"
   },
   {
     "id": "taiwan_suppressed_02",
@@ -601,14 +389,14 @@
     "crown_radius_m": 1.5035171543196757,
     "leaf_instances": 312,
     "prototypes": 2,
-    "unique_triangles": 17504,
-    "expanded_triangles": 90664,
+    "unique_triangles": 17520,
+    "expanded_triangles": 93160,
     "epiphytic_fronds": 0,
     "lean_m": 0.5769587762702111,
     "crown_depth_m": 3.4967198561830974,
     "card_width_m": 0.5,
     "placeholder": false,
-    "sha256": "764c79a5a3c127778ac35d24ca4c10ecdf97db0e10529911d6ef411295acfaa3"
+    "sha256": "b5c9e16b23450ca6bdb61771894be71792714015c32a58305bb2450672a349d8"
   },
   {
     "id": "taiwan_suppressed_03",
@@ -622,25 +410,140 @@
     "crown_radius_m": 1.6745081941275166,
     "leaf_instances": 312,
     "prototypes": 2,
-    "unique_triangles": 17504,
-    "expanded_triangles": 90664,
+    "unique_triangles": 17520,
+    "expanded_triangles": 93160,
     "epiphytic_fronds": 0,
     "lean_m": 0.9548794240914363,
     "crown_depth_m": 3.744625192515436,
     "card_width_m": 0.5,
     "placeholder": false,
-    "sha256": "9782d6e76564907b849a88b1ac1b1f171e8cdb27f42f781af3c899e2d09cf6c6"
+    "sha256": "008bd2af4caa70f4c83d27ad3c5ee6729e8415b7781b7fa8757275b7581e27de"
   },
   {
-    "id": "taiwan_taiwania_01",
-    "family": "taiwania",
-    "seed": 10376,
-    "height_m": 40.0,
-    "dbh_m": 1.8,
-    "expanded_triangles": 683752,
-    "unique_triangles": 89752,
-    "instances": 2701,
-    "sha256": "3facf501e7914ed7a5408fa456ceabe0e231b7fccafd442b053cc61c5e37a187"
+    "id": "taiwan_shade_tree_01",
+    "family": "shade_tree",
+    "variant": 1,
+    "seed": 8629,
+    "height_m": 4.26994864268657,
+    "dbh_m": 0.04,
+    "clear_bole_m": 1.0,
+    "clear_bole_fraction": 0.23419485424321618,
+    "crown_radius_m": 1.753462649231098,
+    "leaf_instances": 1050,
+    "prototypes": 2,
+    "unique_triangles": 38536,
+    "expanded_triangles": 294248,
+    "epiphytic_fronds": 0,
+    "lean_m": 0.07685907556835825,
+    "crown_depth_m": 3.361448931476662,
+    "card_width_m": 0.5,
+    "placeholder": false,
+    "sha256": "bf8471a1d28dc8d9796c900a00187a27086b4212d3f240184e31ed684c657acc"
+  },
+  {
+    "id": "taiwan_shade_tree_02",
+    "family": "shade_tree",
+    "variant": 2,
+    "seed": 8630,
+    "height_m": 4.700288817737002,
+    "dbh_m": 0.065,
+    "clear_bole_m": 1.0,
+    "clear_bole_fraction": 0.21275288365821302,
+    "crown_radius_m": 1.9926068270050132,
+    "leaf_instances": 1050,
+    "prototypes": 2,
+    "unique_triangles": 38536,
+    "expanded_triangles": 294248,
+    "epiphytic_fronds": 0,
+    "lean_m": 0.25851588497553507,
+    "crown_depth_m": 3.7002273671546613,
+    "card_width_m": 0.5,
+    "placeholder": false,
+    "sha256": "293b593aea69bb6c02efb09d6490c5af618eb95a6f4ea09e01fc920944811414"
+  },
+  {
+    "id": "taiwan_shade_tree_03",
+    "family": "shade_tree",
+    "variant": 3,
+    "seed": 8631,
+    "height_m": 5.07466728731868,
+    "dbh_m": 0.095,
+    "clear_bole_m": 1.0,
+    "clear_bole_fraction": 0.19705725388124382,
+    "crown_radius_m": 2.198434530279788,
+    "leaf_instances": 1050,
+    "prototypes": 2,
+    "unique_triangles": 38536,
+    "expanded_triangles": 294248,
+    "epiphytic_fronds": 0,
+    "lean_m": 0.4313467194220878,
+    "crown_depth_m": 3.9949508432083225,
+    "card_width_m": 0.5,
+    "placeholder": false,
+    "sha256": "d8c433a0173c446e55c170740497defd49d3c9ef8758c852ecbc030672216e2e"
+  },
+  {
+    "id": "taiwan_sapling_01",
+    "family": "sapling",
+    "variant": 1,
+    "seed": 8729,
+    "height_m": 2.00404280569462,
+    "dbh_m": 0.014,
+    "clear_bole_m": 0.3206468489111392,
+    "clear_bole_fraction": 0.16,
+    "crown_radius_m": 0.7647183759112439,
+    "leaf_instances": 210,
+    "prototypes": 2,
+    "unique_triangles": 12584,
+    "expanded_triangles": 63336,
+    "epiphytic_fronds": 0,
+    "lean_m": 0.03607277050250315,
+    "crown_depth_m": 1.6852178138795666,
+    "card_width_m": 0.4,
+    "placeholder": false,
+    "sha256": "7edb051fdeda3992a875586cd9665a15388c54bad9926613c054ad3a28efe58b"
+  },
+  {
+    "id": "taiwan_sapling_02",
+    "family": "sapling",
+    "variant": 2,
+    "seed": 8730,
+    "height_m": 2.20777299202735,
+    "dbh_m": 0.023,
+    "clear_bole_m": 0.353243678724376,
+    "clear_bole_fraction": 0.16,
+    "crown_radius_m": 0.8468450314498869,
+    "leaf_instances": 210,
+    "prototypes": 2,
+    "unique_triangles": 12584,
+    "expanded_triangles": 63336,
+    "epiphytic_fronds": 0,
+    "lean_m": 0.12142751456150425,
+    "crown_depth_m": 1.8565363796593621,
+    "card_width_m": 0.4,
+    "placeholder": false,
+    "sha256": "f49b926f5b21719214ae87737093f9dec90c4ff3616fa4693171d5a7e4f418d3"
+  },
+  {
+    "id": "taiwan_sapling_03",
+    "family": "sapling",
+    "variant": 3,
+    "seed": 8731,
+    "height_m": 2.371723021799179,
+    "dbh_m": 0.035,
+    "clear_bole_m": 0.3794756834878687,
+    "clear_bole_fraction": 0.16,
+    "crown_radius_m": 0.9460705810927129,
+    "leaf_instances": 210,
+    "prototypes": 2,
+    "unique_triangles": 12584,
+    "expanded_triangles": 63336,
+    "epiphytic_fronds": 0,
+    "lean_m": 0.20159645685293023,
+    "crown_depth_m": 1.9944034501493095,
+    "card_width_m": 0.4,
+    "placeholder": false,
+    "sha256": "7bb2ed32bc8349cdee294e31d3554cc2dea0d7b7ef259111d4c80c2108a8a56f"
   },
   {
     "id": "taiwan_tree_fern_01",
@@ -654,14 +557,14 @@
     "crown_radius_m": 2.7,
     "leaf_instances": 31,
     "prototypes": 1,
-    "unique_triangles": 6064,
-    "expanded_triangles": 36064,
+    "unique_triangles": 6288,
+    "expanded_triangles": 43008,
     "epiphytic_fronds": 0,
     "lean_m": 0.0,
     "crown_depth_m": null,
     "card_width_m": null,
     "placeholder": false,
-    "sha256": "cdd416d601a64fecd7a7b4d2a9df533186ba2b4cca04c8c7e4c1697057db484e"
+    "sha256": "b87ed813da14690c377a5d270478847e46242e1ab23436678d3175db6fb90321"
   },
   {
     "id": "taiwan_tree_fern_02",
@@ -675,14 +578,184 @@
     "crown_radius_m": 2.7,
     "leaf_instances": 31,
     "prototypes": 1,
-    "unique_triangles": 6748,
-    "expanded_triangles": 36748,
+    "unique_triangles": 6972,
+    "expanded_triangles": 43692,
     "epiphytic_fronds": 0,
     "lean_m": 0.0,
     "crown_depth_m": null,
     "card_width_m": null,
     "placeholder": false,
-    "sha256": "7af95421c9d2c0b331c206a5f5379f952a0eb955fb73c4ad786d6739c8310558"
+    "sha256": "013f7d1caba2f3c7506c6dfdb547ada70fde545a40a5c693de908f6d420b60ec"
+  },
+  {
+    "id": "fallen_log_01",
+    "unique_triangles": 6002,
+    "expanded_triangles": 6002,
+    "instances": 0,
+    "sha256": "e6911f7ac8dddd522dc9a125c7f6a34c6f66b569ec04a0512f424c0f4c817a10"
+  },
+  {
+    "id": "taro_02",
+    "unique_triangles": 520,
+    "expanded_triangles": 648,
+    "instances": 9,
+    "sha256": "f1c894de1e42d929badcf5b0f82ee124be0a4b1b106c78632eb080f33aa068a0"
+  },
+  {
+    "id": "elderberry_03",
+    "unique_triangles": 844,
+    "expanded_triangles": 4504,
+    "instances": 16,
+    "sha256": "9b4d3e14c4e109230e1eb20257b35b5118bf9e943feb8577a8044e03a0ae6ca3"
+  },
+  {
+    "id": "floor_seedling",
+    "unique_triangles": 628,
+    "expanded_triangles": 2824,
+    "instances": 10,
+    "sha256": "06e4a8e8622ded2a4a9b40e918957cddba740689e22af20970542d9624fde309"
+  },
+  {
+    "id": "floor_feather_fern",
+    "unique_triangles": 1244,
+    "expanded_triangles": 13484,
+    "instances": 11,
+    "sha256": "d69c7d5f632e9768a5fe314b1ed66e8c055541bb83759045f9d671a526ce501c"
+  },
+  {
+    "id": "floor_feather_fern_v2",
+    "unique_triangles": 1244,
+    "expanded_triangles": 13484,
+    "instances": 11,
+    "sha256": "285b67aa0211eacbc9ec587578c7d74b90b947a3b9d1d7c6b2eb2ee32793c70b"
+  },
+  {
+    "id": "floor_feather_fern_v3",
+    "unique_triangles": 1244,
+    "expanded_triangles": 13484,
+    "instances": 11,
+    "sha256": "6e0f01ccaec44da9be28d758c8aeca04f2359dab4fe2fa0a90dbc6cdaffd8c76"
+  },
+  {
+    "id": "taiwan_hemlock_01",
+    "family": "hemlock",
+    "seed": 10011,
+    "height_m": 24.0,
+    "dbh_m": 0.85,
+    "expanded_triangles": 1067588,
+    "unique_triangles": 42608,
+    "instances": 1554,
+    "sha256": "267274e46b25cc36a93c4fe6b5bd99d9909d13f1fc2ed2c8c5d45e63ef29d36b"
+  },
+  {
+    "id": "taiwan_spruce_01",
+    "family": "spruce",
+    "seed": 10084,
+    "height_m": 32.0,
+    "dbh_m": 0.75,
+    "expanded_triangles": 1000272,
+    "unique_triangles": 73632,
+    "instances": 1405,
+    "sha256": "f85826388dcebce31965a0f2d76699df8c0b42ba98470e2fe3c9ce6177a4d8a2"
+  },
+  {
+    "id": "taiwan_fir_01",
+    "family": "fir",
+    "seed": 10157,
+    "height_m": 24.0,
+    "dbh_m": 0.65,
+    "expanded_triangles": 1110936,
+    "unique_triangles": 81336,
+    "instances": 1561,
+    "sha256": "1cca34c41c2cfde4fd7a9c310b0840285b23729084898b4091847f56ad876a1d"
+  },
+  {
+    "id": "taiwan_red_cypress_01",
+    "family": "red_cypress",
+    "seed": 10230,
+    "height_m": 38.0,
+    "dbh_m": 3.1,
+    "expanded_triangles": 906444,
+    "unique_triangles": 34104,
+    "instances": 1408,
+    "sha256": "9204e7f10b5c4663a93a24dc97a1bd4d04d64691d9075a2089256d63bf356197"
+  },
+  {
+    "id": "taiwan_hinoki_01",
+    "family": "hinoki",
+    "seed": 10303,
+    "height_m": 42.0,
+    "dbh_m": 3.7,
+    "expanded_triangles": 624844,
+    "unique_triangles": 33904,
+    "instances": 1408,
+    "sha256": "e19ae73fbfd190aee83f858ee6809bfea29b37e3d36cdd667370035f40da1c2a"
+  },
+  {
+    "id": "taiwan_taiwania_01",
+    "family": "taiwania",
+    "seed": 10376,
+    "height_m": 40.0,
+    "dbh_m": 1.8,
+    "expanded_triangles": 683752,
+    "unique_triangles": 89752,
+    "instances": 2701,
+    "sha256": "e575077ccb9b06067355a053b6b383d72f48688d5e84a4da60a227e3a83f4140"
+  },
+  {
+    "id": "taiwan_pine_two_01",
+    "family": "pine_two",
+    "seed": 10449,
+    "height_m": 23.0,
+    "dbh_m": 0.62,
+    "expanded_triangles": 832846,
+    "unique_triangles": 33346,
+    "instances": 976,
+    "sha256": "c2eb94918a7de7724b30bebc59bfc90354a1f8954f4e918c69f36c6573b5cdb5"
+  },
+  {
+    "id": "taiwan_pine_five_01",
+    "family": "pine_five",
+    "seed": 10522,
+    "height_m": 25.0,
+    "dbh_m": 0.68,
+    "expanded_triangles": 1237784,
+    "unique_triangles": 48784,
+    "instances": 1451,
+    "sha256": "1406ecefe25ea5105f36707d9c768a64f7e06d7ca7a9651bc3743da2b38573e7"
+  },
+  {
+    "id": "taiwan_juniper_01",
+    "family": "juniper",
+    "seed": 10595,
+    "height_m": 1.35,
+    "dbh_m": 0.16,
+    "expanded_triangles": 326344,
+    "unique_triangles": 6904,
+    "instances": 485,
+    "sha256": "f844f44af370954acf13e00bf5612f1c614e591d047c04dd9cc3fb6291a3c7f6"
+  },
+  {
+    "id": "taiwan_rhododendron_01",
+    "family": "rhododendron",
+    "seed": 10668,
+    "height_m": 1.6,
+    "dbh_m": 0.055,
+    "expanded_triangles": 76040,
+    "unique_triangles": 4020,
+    "instances": 278,
+    "sha256": "27abcd6c8d2f92a4ca16b932c58dfd4847f57cb4ef2d70f66088954cf61febc5"
+  },
+  {
+    "id": "taiwan_banyan_01",
+    "family": "banyan",
+    "seed": 10741,
+    "height_m": 18.0,
+    "dbh_m": 1.25,
+    "expanded_triangles": 761084,
+    "unique_triangles": 42016,
+    "instances": 2948,
+    "sha256": "16bd3ee99a6b6eb3c05fd9859eb6488b2db90690a3413bfd2f584c229874b4b0"
   },
   {
     "id": "taiwan_trema_01",
@@ -690,23 +763,34 @@
     "seed": 10814,
     "height_m": 13.0,
     "dbh_m": 0.32,
-    "expanded_triangles": 425308,
-    "unique_triangles": 25760,
+    "expanded_triangles": 438860,
+    "unique_triangles": 25768,
     "instances": 1694,
-    "sha256": "e4737561538d4e59f38e3e14356811f46cc8ce486c572faf8577a32bdbf8de0e"
+    "sha256": "25fa90521c48bac9b2861c6ed447a9529b4de4f6485d2e1ee6190d92d00694fb"
   },
   {
-    "id": "taro_02",
-    "unique_triangles": 516,
-    "expanded_triangles": 612,
-    "instances": 9,
-    "sha256": "a9d0b4e526330789a4f8bb3582f67cb8649e89459ae457202375a34a00b97bc2"
+    "id": "taiwan_arrow_bamboo_01",
+    "family": "arrow_bamboo",
+    "seed": 10887,
+    "height_m": 2.3,
+    "dbh_m": 0.018,
+    "expanded_triangles": 63744,
+    "unique_triangles": 9332,
+    "instances": 224,
+    "sha256": "046d13589c2937c35d58bc19cdb7534fefb14ac0a9803f4d2414b441e15e6c5d"
   },
   {
-    "id": "taro_05",
-    "unique_triangles": 516,
-    "expanded_triangles": 612,
-    "instances": 9,
-    "sha256": "c909a98c8e901b85352c8f98a02ae1b75c50f38ad05a758c8484a9e970fe2de1"
+    "id": "lowland_shell_ginger",
+    "unique_triangles": 116,
+    "expanded_triangles": 740,
+    "instances": 40,
+    "sha256": "90a7ce9570f5950207eae012a9ba6d9d46a0d175e0e25e8710dafe45fc892ed7"
+  },
+  {
+    "id": "lowland_climbing_vine",
+    "unique_triangles": 486,
+    "expanded_triangles": 870,
+    "instances": 25,
+    "sha256": "96a2524c6b538ef1fd343881abbf1b03ddec351497fe528b45c83a05ff772ea3"
   }
 ]

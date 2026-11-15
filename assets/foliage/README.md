@@ -1,4 +1,4 @@
-# T11 close foliage materials
+# Close foliage materials (T12 repair)
 
 Sources are twelve **built-in image_gen** outputs; exact prompts and unmodified
 originals are in `prompts.json`, `needle-prompts.json`, `large-leaf-prompts.json`
@@ -39,19 +39,25 @@ so alpha testing cannot erase the supporting wood. Ferns have a curved rachis,
 side rachillae and separately mapped pinnules rather than a full-frond cutout.
 
 Normal and roughness maps are reproducible **approximations** derived from
-albedo vein relief, not photometric measurements. Normals use OpenGL +Y.
+albedo vein relief, not photometric measurements. Normals use OpenGL +Y. T12 derives multiscale vein relief before taking its gradient; the old 8-bit luminance derivative was almost flat. Waxy roughness is 0.30–0.62; the connected USD input uses the existing runtime neutral factor 0.8, avoiding a second roughness multiplier. Unmodified albedo originals are retained, with no enlargement. The processed broadleaf atlas is calibrated darker in linear light and preserves local vein contrast. `broad-back.png` is a lighter underside, packaged as `forest:backColor`; it awaits renderer sampling. All leaf atlases now also carry a vein-dependent transmission image and authored `forest:subsurfaceWeight = 0.32`. The baker carries that scalar through the existing material record; spatial transmission and a separate pale underside still need renderer support (see STATUS T12).
 RGB padding extends below transparent edges. Baker filtering uses linear
 premultiplied RGB and coverage-preserving alpha on an unscaled mip chain.
 The last few texels of any mip have unavoidable discrete coverage quantization.
 
-Bark: red-brown vertical-fissured cypress, grey-brown hemlock and dark wet log
+T12 broadleaf bark restores the saved T8 wet, moss-bearing source, with three brown colour variants and mean linear luminance 0.085. Dark cracks and low blue reflectance retain their natural variation; the 0.08–0.2 target is a mean albedo range, not a lower bound on every dark texel/channel. Actual decoded statistics are in `quality.json`.
+
+Conifer bark: red-brown vertical-fissured cypress, grey-brown hemlock and dark wet log
 variants derive from the saved bark original. Every linear RGB channel is
 bounded to 0.05–0.2; `quality.json` records actual values. Maps cover 1×1 m.
 Fallen logs retain their source shape and have a separate irregular moss subset.
 
+Ferns have six forms with three independently seeded whole-plant variants each; total manifest weights are divided by three. The rachis rises before drooping, with alternating pinna torsion. Money plants are low creeping herbs with small pitched blades, not horizontal compound branchlets on tall stalks. The grass/herb slot contains low feather ferns. Broadleaf blades retain four bent patches in authored whole LOD metadata instead of flattening the entire leaf to one rectangle.
+
+`tools/audit_close_texels.py` measures the smallest singular value of actual baked UV Jacobians, includes prototype transforms and a conservative 1.25 runtime scale, and asserts at least 3100 texel/m for ferns and close broadleaf trees. This is a surface metric, not atlas dimensions divided by an assumed card size.
+
 Reproduce through `tools/capped -- python3 tools/prepare_close_foliage.py`, then
 `tools/capped -- python3 tools/gen_t11_assets.py` and
-`python3 tools/tune_t11_habitats.py`. Generate before baking; do not mutate
+the current committed manifest (its T12 fern weights are already split between variants). Generate before baking; do not mutate
 sources while a bake is running. The generated sources live in `assets/close/`.
 
 Botanical shape references: the project's `~/Pictures/taiwan_mountain/`, the
