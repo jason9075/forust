@@ -1296,3 +1296,23 @@ workspace `cargo fmt --all --check`、`cargo clippy --workspace --all-targets --
 本輪前三項commit為d686ca1／0dfe098／a07b286；第四項連同路緣回歸修正獨立提交。每大步查ai-usage，交付前本帳號Session約54%、週15%，高於5%／8%停止線。
 
 `tools/capped -- tools/discord-post` 已送十張最終並排／參考照片／三帶／雲與動態worst-pair圖及數據，HTTP **200**。五條並排MP4以ffprobe逐一確認完整幀數，包含999→1000正確順序。
+
+## T15 退件修正（Codex Jason，2026-11-16；進行中）
+
+擁有renderer/app與僅樹皮項目所需assets/baked。開工Session49%、週14%，每大步查ai-usage，低於5%／8%即停止。用原12GB tools/capped、DISPLAY=:1。既存互動forest-app PID546953占GPU；初次cloud-*量測受到競爭，已作廢重測。正式benchmark以SIGSTOP暫停該互動視窗，try/finally量完SIGCONT恢復，沒有關視窗。原始資料在out/t15/，地形沿用T13-C cache、同預設相機。
+
+### 1. 多尺度雲場（已完成並提交）
+
+移除T14固定cell內五個球冠：以2／9／27起始頻率的多尺度Perlin天氣場控制大型雲層、不同大小的雲團與碎雲；覆蓋約43%。排序只決定覆蓋門檻，雲頂用原始連續場與獨立厚度場，沒有重塑成等大的球。原RGBA雲場的alpha承載平滑覆蓋密度；280m寬邊緣過渡、較細侵蝕、透明薄絮與灰色底部保留自陰影。遠處逐漸取較粗雲頂mip，峰值被濾成薄層，並與藍色天空混合。沿用display-grid與歷史重投影；無新資料結構／契約。
+
+已看過同鏡位cloud-compare.jpg，固定陣列改為連綿大片與散雲混合。cloud_field覆蓋／平鋪測試通過；天空120幀、雲mask與全上半天空檢查均0失敗，raw在cloud-dynamic/。
+
+| 視角 | T14本輪重測 ms | 雲修正 ms |
+|---|---:|---:|
+| ground | 14.260 | 14.114 |
+| ground-300 | 11.499 | 11.695 |
+| ground-2900 | 13.183 | 13.090 |
+| mid | 12.773 | 12.643 |
+| aerial | 9.759 | 9.627 |
+
+雲像素最大相鄰MAE 0.0199/255，門檻0.30；上半天空平均／最大0.0158/0.0201。

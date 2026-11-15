@@ -3,7 +3,7 @@
 //! - R：雲頂高度場（相對雲底的比例 0..1；0 = 無雲）。雲底是平的，雲頂是一團團鼓起的圓頂。
 //! - G：花椰菜狀的細節（反相 Worley fbm），侵蝕雲的側面與邊緣。
 //! - B：較細的絮狀細節。
-//! - A：保留（255）。
+//! - A：柔和的天氣覆蓋／邊緣密度。
 //!
 //! 貼圖在世界中的週期是 [`FIELD_TILE_M`]；G / B 以較小的週期重複取樣。
 
@@ -15,7 +15,7 @@ pub const FIELD_SIZE: u32 = 1024;
 #[cfg_attr(not(test), allow(dead_code))]
 pub const FIELD_TILE_M: f32 = 32_000.0;
 /// 有雲的面積比例（高度場 > 0）。
-pub const COVERAGE: f32 = 0.27;
+pub const COVERAGE: f32 = 0.43;
 
 fn hash(x: i32, y: i32, seed: u32) -> u32 {
     let mut h = (x as u32)
@@ -92,51 +92,6 @@ fn equalize(values: &mut [f32]) {
     }
 }
 
-// Overlapping spherical caps with periodic feature centres. Ranking is used only
-// to choose the footprint radius; it never reshapes the height of a round peak.
-fn caps(u: f32, v: f32, cutoff: f32) -> (f32, f32) {
-    let x = u * 16.0;
-    let y = v * 16.0;
-    let (ix, iy) = (x.floor() as i32, y.floor() as i32);
-    let (mut nearest, mut top) = (f32::MAX, 0.0f32);
-    for oy in -1..=1 {
-        for ox in -1..=1 {
-            let (cx, cy) = (ix + ox, iy + oy);
-            let (wx, wy) = (cx.rem_euclid(16), cy.rem_euclid(16));
-            let weather = 0.5 + perlin(wx as f32 / 4.0, wy as f32 / 4.0, 4, 901) * 0.4;
-            if hash01(wx, wy, 903) > 0.25 + weather * 0.5 {
-                continue;
-            }
-            let px = cx as f32 + 0.15 + 0.7 * hash01(wx, wy, 905);
-            let py = cy as f32 + 0.15 + 0.7 * hash01(wx, wy, 907);
-            // A broad low body and four intersecting taller caps form a pile,
-            // instead of one isolated hemispherical mushroom per weather cell.
-            for child in 0..5u32 {
-                let seed = 919 + child * 31;
-                let (qx, qy, radius, height) = if child == 0 {
-                    (
-                        px,
-                        py,
-                        0.45 + 0.18 * hash01(wx, wy, 909),
-                        0.34 + 0.20 * hash01(wx, wy, 911),
-                    )
-                } else {
-                    (
-                        px + (hash01(wx, wy, seed) - 0.5) * 0.65,
-                        py + (hash01(wx, wy, seed + 2) - 0.5) * 0.65,
-                        0.23 + 0.17 * hash01(wx, wy, seed + 4),
-                        0.60 + 0.40 * hash01(wx, wy, seed + 6),
-                    )
-                };
-                let d = ((x - qx).powi(2) + (y - qy).powi(2)) / (radius * radius);
-                nearest = nearest.min(d);
-                top = top.max((1.0 - d / cutoff.max(1e-5)).max(0.0).sqrt() * height);
-            }
-        }
-    }
-    (nearest, top)
-}
-
 /// 產生 `size`² 的 RGBA8 雲場（row-major）。
 pub fn cloud_field(size: u32) -> Vec<[u8; 4]> {
     let n = size as usize;
@@ -150,10 +105,17 @@ pub fn cloud_field(size: u32) -> Vec<[u8; 4]> {
             })
             .collect()
     };
-    let mut distances = map(&|u, v| caps(u, v, 1.0).0);
-    distances.par_sort_unstable_by(f32::total_cmp);
-    let cutoff = distances[(distances.len() as f32 * COVERAGE) as usize];
-    drop(distances);
+    // Weather spans 2–16 km; finer fields break it into irregular banks and
+    // scattered fragments. No feature-cell centres or fixed number of puffs.
+    let cover = map(&|u, v| {
+        fbm(u, v, 2, 3, 901, perlin) * 0.55
+            + fbm(u, v, 9, 4, 117, perlin) * 0.33
+            + fbm(u, v, 27, 3, 119, perlin) * 0.12
+    });
+    let mut sorted = cover.clone();
+    sorted.par_sort_unstable_by(f32::total_cmp);
+    let threshold = sorted[(sorted.len() as f32 * (1.0 - COVERAGE)) as usize];
+    drop(sorted);
     let mut detail = map(&|u, v| 1.0 - fbm(u, v, 6, 4, 47, worley));
     equalize(&mut detail);
     let mut wisps = map(&|u, v| fbm(u, v, 12, 4, 71, perlin));
@@ -162,13 +124,14 @@ pub fn cloud_field(size: u32) -> Vec<[u8; 4]> {
         .into_par_iter()
         .map(|i| {
             let (u, v) = coord(i);
-            // Unranked squared-distance billows keep rounded local peaks and add
-            // small cauliflower lobes instead of an entirely smooth plaster dome.
-            let billow = 1.0 - worley(u * 100.0, v * 100.0, 100, 117);
-            let fine = 1.0 - worley(u * 200.0, v * 200.0, 200, 119);
-            let h = caps(u, v, cutoff).1 * (0.78 + 0.17 * billow + 0.05 * fine);
+            let d = (cover[i] - threshold).max(0.0);
+            let dome = (d / 0.22).clamp(0.0, 1.0).sqrt();
+            let depth = (0.5 + perlin(u * 3.0, v * 3.0, 3, 701)).clamp(0.0, 1.0);
+            let h = dome * (0.28 + 0.72 * depth);
+            let opacity = (d / 0.055).clamp(0.0, 1.0);
+            let opacity = opacity * opacity * (3.0 - 2.0 * opacity);
             let q = |x: f32| (x.clamp(0.0, 1.0) * 255.0).round() as u8;
-            [q(h), q(detail[i]), q(wisps[i]), 255]
+            [q(h), q(detail[i]), q(wisps[i]), q(opacity)]
         })
         .collect()
 }

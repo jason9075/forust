@@ -32,14 +32,16 @@ fn cloud_density(xy: vec2<f32>, z: f32, lod: f32) -> f32 {
         return 0.0;
     }
     let uv = cloud_uv(xy);
-    let warp = textureSampleLevel(cloud_field,linear_repeat,uv*6.0+vec2<f32>(z,-z*0.7)*0.0002,lod+2.6).gb-0.5;
-    let top = textureSampleLevel(cloud_field,linear_repeat,uv+warp*(90.0/CLOUD_TILE),lod).r*CLOUD_DEPTH;
+    let far_filter=2.5*smoothstep(12000.0,50000.0,distance(xy,frame.camera_pos.xy));
+    let warp=textureSampleLevel(cloud_field,linear_repeat,uv*6.0+vec2<f32>(z,-z*0.7)*0.0002,lod+2.6).gb-0.5;
+    let weather=textureSampleLevel(cloud_field,linear_repeat,uv+warp*(160.0/CLOUD_TILE),lod+far_filter);
+    let top=weather.r*CLOUD_DEPTH;
     if top<=z {return 0.0;}
-    let detail=textureSampleLevel(cloud_field,linear_repeat,uv*13.0+vec2<f32>(z,-z)*0.0004,lod+3.7).gb;
-    let edge=min((top-z)/180.0,1.0);
-    let soft=smoothstep(0.0,0.85,edge-(1.0-detail.x)*0.55-(1.0-detail.y)*0.30);
-    let base=smoothstep(0.0,55.0+70.0*detail.y,z);
-    return soft*base;
+    let detail=textureSampleLevel(cloud_field,linear_repeat,uv*25.0+vec2<f32>(z,-z)*0.0007,lod+3.1).gb;
+    let edge=min((top-z)/280.0,1.0);
+    let soft=smoothstep(0.0,0.85,edge-(1.0-detail.x)*0.40-(1.0-detail.y)*0.20);
+    let base=smoothstep(0.0,35.0+65.0*detail.y,z);
+    return soft*base*weather.a;
 }
 
 fn cloud_hg(c: f32, g: f32) -> f32 {
