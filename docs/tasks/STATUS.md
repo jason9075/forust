@@ -1332,3 +1332,36 @@ workspace `cargo fmt --all --check`、`cargo clippy --workspace --all-targets --
 | ground-2900 | 13.090 | 13.196 |
 | mid | 12.643 | 12.654 |
 | aerial | 9.627 | 9.677 |
+
+
+### 3. ground 效能（未完成；沒有交付無效的優化）
+
+目前原生1440p ground **14.181 ms**，仍高於本項13 ms目標，低於14.4 ms硬上限；T15不能標為全部完成。主要成本是veg:phase1 **6.903 ms**、shadow:veg **1.665 ms**、veg:voxel1 **1.881 ms**，主視角約1092萬三角形。加密後多個蕨類各提交60–81萬三角形，最低whole-tree LOD仍有約2000三角形；不是只靠縮短視距就能不傷畫面地解決。本輪沒有削減已驗收林下密度，也沒有越權重做蕨資產。
+
+三個隔離試驗已量測且全部撤回，最後source與release binary只含第1／2項：
+
+| 試驗 | ground ms | 結論 |
+|---|---:|---|
+| 林下alpha-tested depth prepass | 15.187 | depth新增2.223 ms，主pass只省約1.031 ms，總體更慢 |
+| 每instance共用風係數快取 | 14.135 | 收益不足以達標，不增加常駐buffer／接線負擔 |
+| GPU依bucket近深度排序 | 14.863 | 粗bucket排序增加成本，未改善實例內overdraw |
+
+原始depth*／wind*／order* JSON與logs保留out/t15。後續應先分析林下小三角形與同bucket實例的深度分布、voxel overdraw；完整visibility buffer／deferred texturing涉及既有支柱的實作推進，需要另提具體架構／成本證據，這輪沒有私自更換渲染路徑。未承諾任何尚未實測的方案可達13 ms。
+
+### 最終驗證、產物與交接
+
+最後重新以正式release binary驗證：workspace `cargo fmt --all --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace -j2 -- --test-threads=1`，**112 tests全部通過**，正式資產／GPU測試未略過；logs為fmt-final.log／clippy-final.log／tests-final.log。五條完整動態路徑與handoff無TAA參考皆通過，資料在out/t15/dynamic/：
+
+| 路徑 | 幀數 | 相鄰MAE平均／最大 RGB8 | 提交數突降事件 | 失敗 |
+|---|---:|---:|---:|---:|
+| walk | 1200 | 1.4991 / 2.3690 | 0 | 0 |
+| fern | 360 | 0.4787 / 1.1171 | 0 | 0 |
+| tree | 360 | 0.4781 / 1.5995 | 0 | 0 |
+| sky | 120 | 0.0158 / 0.0201 | 0 | 0 |
+| handoff | 1200 | 1.0340 / 2.0568 | 0 | 0 |
+
+天空cloud-only MAE最大0.0199/255 <0.30；handoff與無TAA最大差異2.1115/255 <12。門檻沿用tests/temporal_suite.py；統計提交數不等於唯一物件ID，通過不代表證明每片葉片零pop。
+
+最終native影像／timestamp為out/t15/ground(-300/-2900)、mid、aerial.png/json（由bark-final-*複製）；*-compare.jpg左T14右T15，references.jpg並排009.jpg／topimg01.jpg／in_forest.JPG。已自行看過正式對照：雲團大小／連片不再規則排列，樹幹更暗且裂紋保留；近處大雲仍保有高度場近似的限制。六張並排及數據已用tools/capped -- tools/discord-post送出，HTTP **200**。
+
+已提交：第1項 **88153f6**、第2項 **6581341**。最後ai-usage本帳號Session **7%**、週 **8%**，接近使用者5%／8%停止線；本次先交接已驗證的兩項，第3項明確保留未完成，不把回退試驗宣稱為優化成果。沒有改forest-asset契約、terrain、bake或tools；共用OVERNIGHT.md既存改動未動／未stage。
