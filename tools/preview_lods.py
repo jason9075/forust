@@ -175,6 +175,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('asset',type=Path); parser.add_argument('--out',type=Path,required=True)
     parser.add_argument('--size',type=int,default=640)
+    parser.add_argument('--endpoints',action='store_true',help='Show textured LOD0 and the coarsest runtime LOD side by side')
     args = parser.parse_args()
     if not 32 <= args.size <= 4096: raise ValueError('size must be 32..4096')
     asset = AssetPreview(args.asset,args.out.parent,args.size)
@@ -182,6 +183,8 @@ def main():
     maximum = max(l[4] for l in asset.lods)
     modes = [('LOD0',0,None),('near mid',maximum//2,None),('near lowest',maximum,None)]
     modes += [(f'whole {i}',0,i) for i in range(asset.whole_count)]
+    if args.endpoints:
+        modes = [modes[0], modes[-1]]
     panels=[]; report=[]; reference=None
     for label,level,whole in modes:
         panel,mask,faces = asset.draw(level,whole)

@@ -69,3 +69,78 @@ T5 / T6 的畫面工作已在 master，但驗收未過，原因見上面的效�
 - **傳圖**：`tools/discord-post "說明" 圖檔...`；webhook 在未追蹤的 `.env`。
 - **額度規則（使用者指定）**：每完成一個子項先跑 `ai-usage`。任一帳號 Session (5h) 剩餘 < 5% 就停，停之前把工作樹整理到可建置、測試通過，並更新本檔。
 - **Commit 規則**：各 agent 只 add 自己擁有的目錄，commit 訊息用英文祈使句。
+
+## T7 植被選集定案／Fable 接線（2026-11-15，A2–5）
+
+- **15 筆已定案且全量烘焙完成**；含另一資產端交付的 2 筆 generated cards（實際 BC7 / alpha 預覽已逐張看過）。逐筆原因見 `docs/asset-audit.md` 的 T7 區段，圖在 `out/t7-assets/`。
+- **成熟闊葉主冠層缺貨**：原 8 筆 hero 全部未過粗 LOD 目視（尖片／星形，黑赤楊 B/D 最大葉片三角邊 3.83/7.99 m），已移除。禁止繼續把枇杷／柳放大。最接近的三個幹形候選是 Hornbeam C、Silver Birch A、EuropeanHornbeam Forest 05，皆未通過整體品質；竹只能作局部竹叢。此 manifest 是林床選集，不能宣稱已解決閉合闊葉林冠。
+- 棕櫚 01/02 從 tree 改 understory，原生只有 1.42/2.51 m；不要放大補樹。舊檔留在 `baked/` 供比較，runtime **只按 manifest 載入**，不可掃描整個 baked 目錄。
+
+密度是各自**成片區內**建議株 / m²，各群落遮罩不應遍地相加。原生縮放 0.85–1.15（低地被 0.8–1.25），不靠擴大葉片補密度。現 runtime 將 density 當相對權重，另有 layer target / capacity 與 shrub / leaf_litter 倍率；Fable 須重配，不能照搬舊 0.8 / 1.8 層密度。
+
+| 資產 ID | 散佈層 | 建議密度 株/m² | 成群傾向／環境 |
+| --- | --- | ---: | --- |
+| `giant_bamboo_a` | tree | 0.0003 | 強群聚，竹叢半徑 8–18 m，少數谷地／林緣；全域平均如此低，竹叢內可達 0.15–0.3。 |
+| `giant_bamboo_c` | tree | 0.0002 | 同 A 竹叢，混合變體；原生 17.14 m，不作主闊葉冠。 |
+| `areca_palm_01` | understory | 0.015 | 弱群聚，2–5 株、半徑 2–4 m，潮濕林緣點綴。 |
+| `areca_palm_02` | understory | 0.01 | 同 01，小型羽狀棕櫚，原生 2.51 m。 |
+| `fern_01` | understory | 0.15 | 中群聚半徑 2–5 m，陰濕坡面，帶少量褐老葉，次要變體。 |
+| `fern_04` | understory | 0.25 | 強群聚半徑 2–6 m，展葉相互重疊。 |
+| `fern_05` | understory | 0.35 | 大型主角，強群聚半徑 3–8 m，原生冠寬約 2 m，小徑兩側主體。 |
+| `fern_06` | understory | 0.25 | 低展葉，強群聚半徑 2–6 m，和 04/05 交錯。 |
+| `taro_05` | understory | 0.12 | 強群聚，3–8 株、半徑 2–4 m，僅濕凹處；不堵滿相機前方。 |
+| `beech_fern_05` | groundcover | 2.0 | 低蕨毯，半徑 1–4 m，原生高 0.217 m；停用舊 1.6–2.6 倍放大。 |
+| `money_04` | groundcover | 4.0 | 匍匐闊葉毯，半徑 1–3 m；高 0.11 m、寬 0.38 m。 |
+| `money_05` | groundcover | 4.0 | 與 04 混合連片，半徑 1–3 m；高 0.10 m、寬 0.24 m。 |
+| `old_branch_01` | groundcover | 0.04 | 稀疏獨立或 2–3 根小群，近倒木／路旁；不套高密度地被規則。 |
+| `generated_litter_card` | groundcover (`leaf_litter`) | 1.8 | 中強群聚 0.65，半徑 1.2 m，0.48 m 寬、約 1 cm 起伏；紅褐落葉／細枝，陰濕落葉縫隙與路緣；別再乘舊 leaf_litter 的 5 倍權重。 |
+| `generated_herb_card` | groundcover | 2.5 | 強群聚 0.85，半徑 2 m，0.4 m 寬、約 6 cm 起伏，填低矮綠葉空隙；小徑壓低密度。 |
+
+- 蕨片區可佔小徑外近地 60–80%，低蕨／闊葉草填空隙。B 軌固定路徑後量測「30 m 內除小徑外覆蓋 ≥70%」，不能由 manifest 密度宣稱已過。
+- 庫內野薑黃枯、樹苗粗 LOD 星片、苔為直立淡黃卡、落葉為綠黃圓點，都未採用。苔先由 ground 材質表現；紅褐落葉／低矮草本已由 generated cards 補齊。卡片只適合貼地、隨機 Z 轉向與貼坡，不可拉成直立灌木。
+
+### T7 A2–5 驗證與目前的渲染阻礙
+
+- `tools/capped 16 -- target/release/forest-bake bake --manifest assets/forest.toml --out baked`：15 筆全量完成；`out/t7-assets/full-bake-final.log`（首輪 13 筆在 `full-bake.log`）。`forest-bake inspect` 逐筆 `.fasset` 與 `voxelize` sidecar hash / 非空檢查記錄在 `out/t7-assets/inspect.log`。`inspect` CLI 目前只讀 `.fasset` / `.fground`，不把 `.fvox` 誤當 `.fasset` 檢查。
+- 資產端 `cargo fmt --check -p forest-bake -p forest-asset`、`tools/capped 12 -- cargo clippy -p forest-bake -p forest-asset --all-targets -- -D warnings`、`tools/capped 12 -- cargo test -p forest-bake -p forest-asset` 通過（12 + 11 tests）。Python 預覽腳本 `py_compile` 通過。
+- 舊 release 執行檔、同 ground preset / 2560×1440 / 120 幀的換 manifest 前數據：GPU frame **15.091 ms**（`out/t7-assets/ground-before.{png,json}`）。換選集後截圖未成功：`Queue::write_texture` 要讀 4,188,160 bytes，但來源只有 1,048,576 bytes，見 `out/t7-assets/ground-assets-after.log`；疑似植被 texture array 上傳對不同源貼圖大小的假設，請 Fable 修渲染端並重跑。不能把未成功的後測當成效能改善。
+- 資產圖完成不等於整體 T7 畫面驗收完成；待渲染端接上新密度／小徑、處理上述上傳問題，generated cards 已合併。A2–5 不改 renderer。
+
+### T7 generated 卡片可用（2026-11-15）
+
+`assets/ground-cards.toml` 可單獨 bake，來源根目錄 `assets/ground/cards`。`generated_litter_card`（寬 0.48 m、厚 8 mm、建議 1.8/m²）與 `generated_herb_card`（寬 0.40 m、高 5.5 cm、建議 2.5/m²）均為 32 三角形的貼地起伏網格 + 真 alpha PNG，USDZ 自足。kind 分別 `leaf_litter` / `groundcover`，layer 均 `groundcover`；附成群半徑 / 傾向欄位供散佈參考。已烘至 `baked/generated_{litter,herb}_card.fasset`，inspect 與三向 coverage 通過（與 LOD0 差 0%）。**注意 litter 很薄，請避免 groundcover 的 2 cm sink 把它埋掉；需貼合坡面而非直立，也不要放大。** 原始圖 / USDA / USDZ 均在 repo。請資產整合端把來源改成對應 library_root 的可解析路徑後合併；此 agent 不改 forest.toml。
+
+### T7 ground 烘焙已可接線（2026-11-15）
+
+`baked/ground.fground` **已產生**：67,109,264 bytes（64.0006 MiB），4×3×12 個 BC subresources，2048²→1²；上述 API 已實作，`crates/forest-asset/README.md` 有逐位元組格式。四種最終材質已做第二輪 imagegen 接縫／大特徵修正並目視 3×3（`out/t7-ground/*-3x3.jpg`）。PNG 原檔／完整 PBR maps／USD 在 `assets/ground/`。生成服務實際輸出 1254²，明確升採樣到 2048²；height 是亮度推導的近似 relief，非掃描高度。材質的遠處重複感仍須 B 軌 stochastic tiling 接手；資產預覽不能代替整體 ground 效能／覆蓋率驗收。
+
+### T7 A2–5 最終同條件對照（2026-11-15）
+
+- Fable 更新後的 release 已成功截圖，先前 texture upload 失敗已不再阻擋。為避免編譯覆寫，固定執行檔 `out/t7-assets/forest-app-bench`，同 ground preset、2560×1440、120 幀（24 warm-up + 96 averaged）、`--freeze-time`、同預設開關，僅切換 `--manifest out/t7-assets/original.toml` / `assets/forest.toml`。RTX 3080 Ti / Vulkan。
+- 原 30 筆移除 24 筆、保留 6 筆、新增 9 筆，正式 **15 筆**；fasset 總大小 **923.08 → 241.08 MiB**。所有 15 筆 inspect 通過；4 筆 tree-kind sidecar hash / 非空檢查通過（含改放 understory 的棕櫚，runtime 不必載它們的 voxel）。
+- GPU frame **16.2410 → 13.7619 ms**（-15.3%）；這只證明此 ground 固定路徑沒有變慢，**不代表畫面等價**：喬木被淘汰後只剩竹，失去目標闊葉冠層。原始 json / png 為 `out/t7-assets/same-path-{before,after}.*`；參考照片／前／後並排為 `reference-before-after.jpg`，已用看圖工具目視且透過 discord-post 傳送。
+- 目視自評：巨大尖片、紅花、乾草束、黃枯野薑已移除；落葉與地被更合理，但竹變成全域主樹、天空太開、細直闊葉幹缺貨，地被仍有空隙；≥70% 覆蓋率未經像素量測，不宣稱整體 T7 驗收通過。Fable 要注意 tree 層的 species 權重會正規化，小竹密度即使設 0.0003/0.0002 也可能被鋪成整片竹林；應配套只在少數竹叢遮罩生成，不得當主樹替代。
+
+| GPU pass (ms) | 原選集 | 新選集 |
+| --- | ---: | ---: |
+| `atmosphere-luts` | 0.0470 | 0.0467 |
+| `veg:cull` | 0.1602 | 0.1195 |
+| `shadow:terrain` | 0.2749 | 0.2724 |
+| `shadow:veg` | 3.0290 | 1.9829 |
+| `opaque:clear` | 0.0340 | 0.0339 |
+| `terrain:depth` | 0.0466 | 0.0463 |
+| `veg:phase1` | 10.3620 | 8.8088 |
+| `veg:hiz` | 0.0518 | 0.0530 |
+| `veg:cull2` | 0.0834 | 0.0798 |
+| `veg:phase2` | 0.1197 | 0.0724 |
+| `terrain` | 0.5575 | 0.7074 |
+| `gi:prep` | 0.1153 | 0.1122 |
+| `gi:trace` | 0.3309 | 0.3137 |
+| `gi:temporal` | 0.0836 | 0.0800 |
+| `gi:resolve` | 0.2186 | 0.2226 |
+| `sky+atmosphere` | 0.2049 | 0.2856 |
+| `taa` | 0.2206 | 0.2187 |
+| `auto-exposure` | 0.0087 | 0.0086 |
+| `tonemap` | 0.0572 | 0.0579 |
+
+執行檔 SHA256：`f4d4e0eccc8eb3015687f1c0690d8bfc6c26fabfe89038b756393fe7fd452325`。

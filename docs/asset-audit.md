@@ -79,3 +79,121 @@ Black Alder 與 Hornbeam 的原型面數很高；點雲看起來合適不代表�
 ```sh
 tools/capped 8 -- python3 tools/audit_assets.py
 ```
+
+## T7 逐筆貼圖目視複核（2026-11-15；取代上面的推薦選集）
+
+已先用看圖工具看 `in_forest.JPG`、`out/wrap/ground.jpg` 與三張山景照片。
+舊的點雲與平均色只能用來篩選，不能作視覺驗收。這輪把原 manifest 每筆都由
+`tools/preview_lods.py --endpoints` 光柵化實際 BC7 base color / alpha，LOD0 與
+runtime 最粗 LOD 並排，逐筆目視。**每筆圖**為 `out/t7-assets/<id>.jpg`；
+四張索引表 `contact-01.jpg`～`contact-04.jpg`。JSON 保留原生高度、像素覆蓋及粗 LOD 葉片邊長。
+不以覆蓋率相近等同於形狀合格；以下淘汰判斷以圖為準。
+
+### 原選集全部 30 筆
+
+| ID | 判定與原因 |
+| --- | --- |
+| `japanese_medlar_a` | 移除：原生僅 4.87 m；最粗葉片成尖刺，放大後更明顯，不再當主冠層。 |
+| `japanese_medlar_c` | 移除：原生僅 2.43 m；低矮分枝與大星狀葉卡，不適合作成熟樹或近景幼樹。 |
+| `goat_willow_b` | 移除：多幹灌叢、枝下高低；粗 LOD 三角尖刺。 |
+| `goat_willow_c` | 移除：灌叢尺度，粗 LOD 碎裂尖葉卡；不再放大。 |
+| `black_alder_b` | 移除：LOD0 帶綠葉，粗 LOD 成巨大扁三角葉卡。 |
+| `black_alder_d` | 移除：LOD0 帶綠葉，粗 LOD 成巨大星形，最大葉片三角邊 7.99 m。 |
+| `hornbeam_a` | 移除：粗 LOD 一大片尖角葉卡；不以密集樹冠掩飾。 |
+| `hornbeam_c` | 移除：細直幹與枝下高最接近目標，但粗 LOD 碎片尖葉，未通過。 |
+| `beech_sapling_a` | 移除：粗 LOD 大葉卡、分裂三角形，輪廓不像小葉樹苗。 |
+| `giant_bamboo_a` | 保留：直竹幹、窄葉片的竹叢輪廓可辨；局部使用，不代替闊葉冠層。 |
+| `giant_bamboo_c` | 保留：與 A 混合竹叢；長葉卡仍限制近看品質，不放大。 |
+| `areca_palm_01` | 保留並改為 understory：僅 1.42 m，羽葉輪廓完整，不當喬木。 |
+| `areca_palm_02` | 保留並改為 understory：2.51 m 羽葉棕櫚，只少量點綴。 |
+| `bilberry_a` | 移除：粗 LOD 葉片碎裂、果實顯眼；低灌木也不採用。 |
+| `bilberry_b` | 移除：粗 LOD 細碎三角葉卡、果實與稀疏枝條。 |
+| `elderberry_08` | 移除：紅果／花點及粗 LOD 角葉搶眼，和濃綠林下不搭。 |
+| `elderberry_09` | 移除：紅果團尤其顯眼、葉片粗化，不採用。 |
+| `fern_01` | 保留：原生 1.03 m、細羽葉完整；有局部褐色老葉，降低比重。 |
+| `silver_lady_fern_01` | 移除：整株偏黃褐，不用調色硬救。 |
+| `grass_tall_00a` | 移除：稀疏暗色乾草束，正是原畫面的孤立深色草簇。 |
+| `grass_tall_01a` | 移除：稀疏暗色高草束，不適合濕潤閉合林床。 |
+| `taro_03` | 移除：有顯眼黃色垂葉；改用葉片健康的 taro_05。 |
+| `taro_05` | 保留：原生 1.33 m，綠色大葉完整；濕地小群，不放大到遮滿鏡頭。 |
+| `jungle_ginger_01` | 移除：根部與下半部大量枯黃葉，疏長莖，非健康濃綠群落。 |
+| `jungle_ginger_07` | 移除：大量下垂枯黃葉，原畫面黃綠直線感明顯。 |
+| `english_ivy_01` | 移除：薄片且偏白斑葉，缺附著面；一般散佈會懸空。 |
+| `ivy_10` | 移除：垂直附著藤片，需要宿主幹／岩面，不能一般貼地散佈；粗 LOD 碎葉。 |
+| `dead_tree_00a` | 移除：枯立木本身完整，但 11 m 冬季枝冠不屬本次林床選集；不混入 groundcover。 |
+| `large_fallen_tree_01` | 移除：掃描帶土裙邊，灰白板狀倒木；改用較小、獨立的褐色枯枝。 |
+| `mossy_forest_roots_01` | 移除：扁圓土餅、看不出清楚根系；散佈會出現圓盤邊緣。 |
+
+### 新增候選複核
+
+第一輪 13 筆：`out/t7-assets/candidates/<id>.jpg`；第二輪 11 筆：
+`out/t7-assets/candidates2/<id>.jpg`（白樺另見 `out/t7-assets/silver_birch_a.jpg`）；
+枯枝：`out/t7-assets/branches/old_branch_01.jpg`。均為含貼圖 LOD0／最粗 LOD，非點雲。
+
+| 候選 | 判定與原因 |
+| --- | --- |
+| `fern_04`, `fern_05`, `fern_06` | 採用：0.66–0.91 m 高、1.59–2.02 m 寬；細羽葉、深綠主體，適合重疊成片；少量自然褐色老葉。 |
+| `beech_fern_05` | 採用：0.217 m 高、0.49 m 寬，鮮綠且羽片清晰；原生尺度鋪低層，不再放大 2.6 倍。 |
+| `money_04`, `money_05` | 採用：0.11 / 0.10 m 高、約 0.38 / 0.24 m 寬的匍匐綠葉草本，無搶眼花朵，粗 LOD 無大尖角。MoneyPlant 僅作外觀暫代，未宣稱台灣原生物種。 |
+| `old_branch_01` | 採用：0.97×0.25×0.21 m 褐色獨立枯枝，粗 LOD 保形；少量散佈。 |
+| `fern_02` | 淘汰：褐色乾枯葉占比太高，輪廓疏。 |
+| `silver_lady_fern_02`, `silver_lady_fern_03` | 淘汰：黃褐老葉多；03 幾乎只剩稀薄乾葉。 |
+| `groundcover_01`, `groundcover_06` | 淘汰：蓮座狀且帶顯眼褐色爛葉，不像照片的濃綠林下。 |
+| `clover_02` | 淘汰：淺黃白花點突出、植株稀疏，像草坪而非森林。 |
+| `arrowhead_01` | 淘汰：白脈斑葉太醒目，觀葉盆栽感強。 |
+| `moss_01` | 淘汰：直立 0.16 m 淡黃枝狀卡片，不是貼地苔毯；苔由 ground 材質表現。 |
+| `dead_leaves_01`, `dead_leaves_12` | 淘汰：散落綠黃圓葉，重現「浮萍綠點」毛病，不能當紅褐濕落葉。等待另一資產端的 generated litter cards。 |
+| `scatter_02_i` | 淘汰：淡白尤加利葉三角卡，顏色與形狀都不搭。 |
+| `ginger_06`, `ginger_08`, `ginger_09` | 淘汰：大量枯黃垂葉；08 上部雖綠，下部仍太黃。庫中沒有通過本輪的健康野薑。 |
+| `taro_07` | 淘汰：整株枯黃破葉。 |
+| `lily_03` | 淘汰：葉尖褐斑／枯黃顯眼，使用健康綠色 money variants。 |
+| `wood_anemone_a` | 淘汰：白花主體明顯、溫帶林地花卉感，非本次無花濃綠地被。 |
+
+### 細高直幹：最接近的三個，皆未入正式選集
+
+沒有找到同時符合細直幹、高枝下高、綠色帶葉與合格粗 LOD 的成熟闊葉喬木；
+因此本輪**不補造假喬木**。`Tree_Giant_Bamboo` 可提供竹幹層，不可補成闊葉森林。
+樹幹與樹冠分開縮放也不能修復粗 LOD 葉卡；沒有對 USD 做此失真處理。
+
+| 候選 | 接近處 | 尚缺之處／不採用原因 |
+| --- | --- | --- |
+| `Tree_Hornbeam_01_C` | 14.38 m，單直幹、下部較乾淨；原 manifest 中枝下高最接近。 | 粗 LOD 巨大碎裂葉卡（最大三角邊 3.55 m），溫帶落葉種；不可僅憑幹形保留。 |
+| `Tree_Silver_Birch_01_A` | 原生 15.65 m，細直單幹與疏透樹冠。 | 白樺樹皮、柱狀溫帶林相，非照片斑駁深色闊葉幹；另烘焙並目視確認。 |
+| `SM_EuropeanHornbeam_Forest_05` | 12.88 m，單幹、下段少枝，幹冠比例接近林內樹。 | 貼圖褐灰冬季色、無有效 cutout，粗 LOD 又呈三角片；正式淘汰。 |
+
+另看 `tree_black_poplar_a/b` 與 `hornbeam_forest_01/02` 的貼圖圖：黑楊柱狀、
+26–33 m 太高且粗 LOD 尖片；Forest 01/02 同為褐灰冬季卡片，不列前三。
+
+### 散佈契約
+
+正式逐筆散佈層、密度、成群半徑與原生尺度限制同步寫在 `docs/tasks/STATUS.md`。
+密度是「成片區內」的建議株 / m²，各物種不同群落遮罩不能直接全相加鋪滿整座山。
+renderer 現有 `density_per_m2` 實際作 species 權重，另有 layer target / capacity；
+若僅換 manifest，不能保證 70% 像素覆蓋率。這項視覺驗收由 B 軌的散佈與小徑接線完成。
+
+### Generated cards 最終補齊（15 筆正式選集）
+
+另一資產端交付 `assets/ground-cards.toml` 的兩張圖，先看 RGBA 原圖，再以 USD→baker→BC7
+實際光柵化逐張目視：`out/t7-assets/cards/generated_{litter,herb}_card.jpg`。
+紅褐落葉有細枝、破孔與自然枯葉色，無綠色浮萍點；小草本為低矮完整綠葉、夾小蕨，
+無紅花或巨大尖角。兩者皆 32 三角形，LOD0 就是最粗 LOD，alpha 剪裁輪廓乾淨；
+原圖邊緣的彩色低 alpha 雜點未在 cutoff 後的實際 BC7 預覽形成顯眼邊框。
+採用 `generated_litter_card`（0.48 m 寬）與 `generated_herb_card`（0.4 m 寬），
+散佈層、成片密度及群聚係數已寫在 STATUS。卡片幾何是微起伏貼地網格，不能當直立植物。
+
+正式 manifest 的外部 `library_root` 不變，本地卡片 source 用
+`../../rust-forest/assets/ground/cards/*.usdz`（相對於 `~/projects/game_assets/unreal-usd`）
+連回本 repo；原檔和 USDZ 由 ground 資產端管理。本輪不改它的 package 腳本。
+
+### 最終驗證／效能
+
+15 筆 `forest-bake inspect` 全過、4 筆 tree-kind `.fvox` 經 voxelize 驗證 hash 與非空；
+12 + 11 個資產／baker 測試、fmt、clippy -D warnings 全過。新選集 fasset
+241.08 MiB（舊 923.08 MiB）。同執行檔／ground 路徑／1440p／120 幀／固定時間，
+GPU 16.2410→13.7619 ms。逐 pass 表與可重跑命令見 STATUS，圖已送 Discord。
+
+已目視 `reference-before-after.jpg`：地面落葉與低層植被改善，但刪除不合格喬木後成了
+竹林，並沒有補出照片的常綠闊葉森林；這是本輪最明顯的剩餘缺陷。竹只能局部成叢，
+renderer 需避免 tree layer 正規化把稀疏竹權重鋪滿所有樹位。沒有合格資產時，
+仍不把不合格的巨葉卡喬木補回 manifest。地被 ≥70% 與整體 T7 四項毛病均非第一眼
+破綻的驗收尚未成立；本段記錄是 A2–5 資產交付，不等於 B 軌畫面驗收。
