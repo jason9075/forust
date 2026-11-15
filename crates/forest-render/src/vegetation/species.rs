@@ -145,8 +145,8 @@ fn rule(a: &VegAsset) -> SpeciesGpu {
         }
         ("fern", id) => {
             // 林下的主角：成片蓋滿林床，各變體的片區交錯。實測冠幅約 1 m，
-            // 片區倍率 2.55、層上限 3 株 / m²，保留低蕨叢並控制 alpha overdraw。
-            s.weight *= 2.55;
+            // 片區倍率 3.2、層上限 3 株 / m²，保留低蕨叢並控制 alpha overdraw。
+            s.weight *= 3.2;
             s.shade = 0.6;
             s.clump_scale = if id.ends_with("05") { 11.0 } else { 8.0 };
             s.scale_min = 0.85;
@@ -162,8 +162,10 @@ fn rule(a: &VegAsset) -> SpeciesGpu {
         ("groundcover", id) if id.starts_with("taro") => {
             // 姑婆芋：只在濕凹處 3–8 株成群。
             s.shade = 0.6;
-            s.moist_lo = 0.6;
-            s.clump_scale = 6.0;
+            s.moist_lo = 0.45;
+            s.weight *= 2.3;
+            s.elev_hi = 2200.0;
+            s.clump_scale = 4.0;
             s.scale_min = 0.85;
             s.scale_max = 1.15;
         }
@@ -192,6 +194,22 @@ fn rule(a: &VegAsset) -> SpeciesGpu {
             s.scale_max = 1.15;
         }
         _ => {}
+    }
+    // Low juvenile stems and broadleaf shrubs fill gaps between fern clumps.
+    // Their size is fixed at scatter time, never scaled by camera proximity.
+    if a.id.starts_with("taiwan_sapling") || a.kind == "shrub" && s.elev_hi < 2700.0 {
+        s.scale_min = 0.65 / a.height().max(0.1);
+        s.scale_max = 1.8 / a.height().max(0.1);
+        s.mid_layer = 0.0;
+        s.weight *= 2.4;
+        s.clump_scale = 4.5;
+        s.shade = 0.35;
+    }
+    if a.id == "floor_seedling" {
+        s.weight *= 2.5;
+        s.clump_scale = 3.5;
+        s.scale_min = 0.75;
+        s.scale_max = 1.3;
     }
     // Alpine and subalpine shrubs / arrow bamboo: open-ground plants forming
     // metres-wide mats and thickets, not shade-loving forest-floor herbs.

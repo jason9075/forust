@@ -171,7 +171,7 @@ fn eval_site(layer: u32, tx: u32, ty: u32, origin: vec2<f32>, c: u32) -> Site {
     if layer == LAYER_TREE {
         layer_mask *= smoothstep(1.2, 2.2, trail_d);
     } else {
-        layer_mask *= smoothstep(0.6, 1.05, trail_d);
+        layer_mask *= smoothstep(0.48, 0.82, trail_d);
     }
     // 河床不長，但溪溝兩岸的植被要壓到水邊（邊界用噪聲打散）：樹冠蓋住窄溪，蕨長到石縫。
     let bank = aux.y + (value_noise(p / 5.0, 977u) - 0.5) * 0.22;
@@ -206,10 +206,14 @@ fn eval_site(layer: u32, tx: u32, ty: u32, origin: vec2<f32>, c: u32) -> Site {
     // 不能讓樹種少的帶變稀）；總權重趨近零（所有樹種都在範圍外）時才淡出。沒有樹種就不生成，
     // 不退回低地預設樹。
     let suitability_tree = min(total / max(max_w * 0.35, 1e-6), 1.0);
-    var prob = info.target_density * layer_mask * suitability_tree * cell_area;
+    // Correlated wet/gap patches coexist with per-species clumps: not a uniform lawn.
+    let community = value_noise(p / 7.0, 571u);
+    var prob = info.target_density * layer_mask * suitability_tree * cell_area
+        * (0.65 + 0.7 * value_noise(p / 19.0, 811u));
     if layer != LAYER_TREE {
         // 林下 / 地被：manifest 密度就是「成片區內」的株 / m²，各物種的片區相加，層密度只是上限。
-        prob = min(total, info.target_density) * layer_mask * cell_area;
+        let patch_density = 0.75 + 1.1 * community * (0.65 + 0.35 * aux.x);
+        prob = min(total * patch_density, info.target_density) * layer_mask * cell_area;
     }
     let h2 = hash_u32(h ^ 0x51ed27u);
     if hash_f(h2) >= prob {
