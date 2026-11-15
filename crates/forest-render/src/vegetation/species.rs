@@ -234,6 +234,26 @@ fn rule(a: &VegAsset) -> SpeciesGpu {
         s.scale_min = 0.8;
         s.scale_max = 1.25;
     }
+    if a.id.contains("arrow_bamboo") {
+        s.weight *= 3.5;
+        s.mid_layer = -1.0; // tall herbaceous bamboo, kept low along the trail
+        s.shade = 0.35;
+        s.clump_scale = 8.0;
+    }
+    if a.id.contains("bamboo_grove") {
+        s.weight *= 12.0;
+        s.clump_scale = 25.0;
+    }
+    if a.id == "lowland_shell_ginger" {
+        s.weight *= 3.5;
+        s.shade = 0.5;
+        s.clump_scale = 4.0;
+        s.scale_min = 0.7 / a.height().max(0.1);
+        s.scale_max = 1.7 / a.height().max(0.1);
+    }
+    if a.kind == "leaf_litter" {
+        s.elev_hi = s.elev_hi.min(2550.0);
+    }
     // The manifest's habitat data overrides the per-kind defaults.
     if let Some([lo, hi]) = a.moisture_preference {
         (s.moist_lo, s.moist_hi) = (lo, hi);

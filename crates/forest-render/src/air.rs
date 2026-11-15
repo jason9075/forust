@@ -28,7 +28,7 @@ impl Default for AirSettings {
     fn default() -> Self {
         Self {
             enabled: true,
-            extinction: 0.0034,
+            extinction: 0.0044,
             scale_height: 16.0,
             reach: 160.0,
             outside_belt: 0.18,

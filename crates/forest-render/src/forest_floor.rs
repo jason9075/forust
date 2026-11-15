@@ -45,6 +45,16 @@ impl ForestFloor {
             });
         }
         entries.push(wgpu::BindGroupLayoutEntry {
+            binding: 6,
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            ty: wgpu::BindingType::Texture {
+                sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                view_dimension: wgpu::TextureViewDimension::D2Array,
+                multisampled: false,
+            },
+            count: None,
+        });
+        entries.push(wgpu::BindGroupLayoutEntry {
             binding: 5,
             visibility: wgpu::ShaderStages::FRAGMENT,
             ty: wgpu::BindingType::Texture {
@@ -221,6 +231,42 @@ impl ForestFloor {
             write_level(gpu, &overlay_texture, 0, level as u32, bytes, size, 1, size);
         }
         let overlay_view = overlay_texture.create_view(&Default::default());
+        // Three renderer-local maps in one array: sRGB bytes, normal, AO/roughness/height.
+        // Sampled as UNORM; only the colour layer is decoded in WGSL.
+        let needle = floor_gen::needle_litter();
+        let needle_texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("conifer-litter"),
+            size: wgpu::Extent3d {
+                width: floor_gen::SIZE as u32,
+                height: floor_gen::SIZE as u32,
+                depth_or_array_layers: 3,
+            },
+            mip_level_count: needle.base.len() as u32,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        for (layer, maps) in [&needle.base, &needle.normal, &needle.arhm]
+            .iter()
+            .enumerate()
+        {
+            for (level, bytes) in maps.iter().enumerate() {
+                let size = (floor_gen::SIZE >> level) as u32;
+                write_level(
+                    gpu,
+                    &needle_texture,
+                    layer as u32,
+                    level as u32,
+                    bytes,
+                    size,
+                    1,
+                    size,
+                );
+            }
+        }
+        let needle_view = array_view(&needle_texture);
         let sampler = gpu.device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("forest-floor-repeat"),
             address_mode_u: wgpu::AddressMode::Repeat,
@@ -254,6 +300,10 @@ impl ForestFloor {
                 wgpu::BindGroupEntry {
                     binding: 4,
                     resource: wgpu::BindingResource::Sampler(&sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 6,
+                    resource: wgpu::BindingResource::TextureView(&needle_view),
                 },
                 wgpu::BindGroupEntry {
                     binding: 5,

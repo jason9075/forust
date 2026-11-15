@@ -460,6 +460,30 @@ pub fn generate(layer: usize) -> LayerMips {
     }
 }
 
+/// Renderer-local conifer litter, 0.7 m per tile; no change to fground format.
+pub fn needle_litter() -> LayerMips {
+    let mut rng = Rng(0x4e45_4544_4c45_5331);
+    let mut c = Canvas::new(soil_base([0.018, 0.012, 0.008], [0.065, 0.041, 0.019], 211));
+    for i in 0..4500 {
+        let value = rng.range(0.5, 1.4);
+        c.leaf(
+            rng.range(0.0, SIZE as f32),
+            rng.range(0.0, SIZE as f32),
+            rng.range(0.0, std::f32::consts::TAU),
+            rng.range(5.0, 17.0),
+            rng.range(0.5, 1.0),
+            [0.12 * value, 0.064 * value, 0.019 * value],
+            rng.range(0.3, 0.7),
+            0.86,
+            i,
+        );
+    }
+    for _ in 0..14 {
+        c.twig(&mut rng);
+    }
+    c.finish(2.0, 0.006)
+}
+
 /// 散落在林床表面的完整落葉（RGBA8 mip chain：sRGB 葉色 + 覆蓋率 alpha），疊在四層材質上：
 /// 烘焙材質的葉片細碎，近看需要幾片看得出形狀的 8–12 cm 闊葉。
 pub fn leaf_overlay() -> Vec<Vec<u8>> {
@@ -565,8 +589,12 @@ mod tests {
     #[test]
     fn layers_are_seamless_and_distinct() {
         let mut means = Vec::new();
-        for layer in 0..LAYERS {
-            let m = generate(layer);
+        for layer in 0..=LAYERS {
+            let m = if layer == LAYERS {
+                needle_litter()
+            } else {
+                generate(layer)
+            };
             assert_eq!(m.base.len(), 10);
             assert_eq!(m.base[0].len(), SIZE * SIZE * 4);
             assert_eq!(m.normal[9].len(), 4);

@@ -34,6 +34,7 @@ struct FloorParams { tile_m: vec4<f32>, controls: vec4<f32>, }
 @group(2) @binding(4) var ground_sampler: sampler;
 // 散落的完整落葉：rgb 葉色、a 覆蓋率。
 @group(2) @binding(5) var leaf_overlay: texture_2d<f32>;
+@group(2) @binding(6) var needle_litter: texture_2d_array<f32>;
 
 const CROWN_CELL: f32 = 12.0;
 
@@ -394,10 +395,10 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
         let soil_m = clamp(smoothstep(0.10, 0.30, slope + patches.x * 0.05) + shoulder
             + smoothstep(0.32, 0.6, -patches.x + macro_n.x * 0.3) * 0.8, 0.0, 1.0);
         // 霧林帶（櫟林到鐵杉雲杉）苔多；陡的切坡與土坡背光潮濕，也長苔。
-        let cloud_belt = smoothstep(1400.0, 1700.0, elev) * (1.0 - smoothstep(3000.0, 3300.0, elev));
+        let cloud_belt = smoothstep(1400.0, 1700.0, elev) * (1.0 - smoothstep(2400.0, 2850.0, elev));
         // 林床的底是濕落葉；苔只在潮濕凹處、陡坡與霧林帶成片，不是整片草皮綠。
         let moss_m = smoothstep(0.40, 0.74, patches.x * 0.8 + (aux.x - 0.5) * 0.6 + detail.x * 0.25 - macro_n.x * 0.25
-            + cloud_belt * 0.10 + smoothstep(0.25, 0.55, slope) * 0.22);
+            + cloud_belt * 0.24 + smoothstep(0.25, 0.55, slope) * 0.22);
         // 草生地的近景地面是草皮（苔層貼圖偏亮綠，當草皮用），不是林下的落葉。
         let turf = clearing * (1.0 - canopy_cover);
         var w = vec4<f32>(0.0);
@@ -481,13 +482,24 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
         let la = textureSampleGrad(leaf_overlay, ground_sampler, ra * fp, ra * fdx, ra * fdy);
         let lb = textureSampleGrad(leaf_overlay, ground_sampler, rb * fp + vec2<f32>(0.37, 0.61), rb * fdx, rb * fdy);
         // 針葉林下是針葉層，沒有闊葉的新落葉。
-        let fresh_cover = (1.0 - 0.6 * moss_part) * (1.0 - 0.35 * trail_part) * (1.0 - 0.85 * conifer);
+        let fresh_cover = (1.0 - 0.6 * moss_part) * (1.0 - 0.35 * trail_part) * (1.0 - conifer);
         let ca = smoothstep(0.35, 0.6, la.a) * fresh_a * fresh_cover;
         let cb = smoothstep(0.35, 0.6, lb.a) * fresh_b * fresh_cover;
         let dull = mix(0.85, 0.55, wet);
         col = mix(col, lb.rgb * dull, cb);
         col = mix(col, la.rgb * dull, ca);
         arh.y = mix(arh.y, 0.62, max(ca, cb));
+        if conifer > 0.01 {
+            let uv = fp / 0.7;
+            let nc = textureSampleGrad(needle_litter, ground_sampler, uv, 0, fdx / 0.7, fdy / 0.7).rgb;
+            let needle_col = select(nc / 12.92, pow((nc + 0.055) / 1.055, vec3<f32>(2.4)), nc > vec3<f32>(0.04045));
+            let needle_nm = textureSampleGrad(needle_litter, ground_sampler, uv, 1, fdx / 0.7, fdy / 0.7).xy * 2.0 - 1.0;
+            let needle_arh = textureSampleGrad(needle_litter, ground_sampler, uv, 2, fdx / 0.7, fdy / 0.7).rgb;
+            let cover = conifer * (1.0 - moss_part) * (1.0 - 0.65 * trail_part);
+            col = mix(col, needle_col * mix(1.0, 0.65, wet) * (0.9 + 0.2 * age), cover);
+            nm = mix(nm, needle_nm, cover);
+            arh = mix(arh, needle_arh, cover);
+        }
         floor_rough = arh.y * mix(1.0, 0.5, wet);
         floor_ao = arh.x;
         floor_nm = nm * floor_params.controls.x;

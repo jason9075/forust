@@ -62,7 +62,7 @@ fn march(@builtin(global_invocation_id) gid: vec3<u32>) {
     let reach = air.fog.z;
     // 霧林帶（櫟林到鐵杉雲杉，~1400–3300 m）最濃，低海拔與高山只剩一點水氣。
     let elev = frame.zone.x + cam.z;
-    let belt = smoothstep(1400.0, 1700.0, elev) * (1.0 - smoothstep(3000.0, 3300.0, elev));
+    let belt = smoothstep(1400.0, 1700.0, elev) * (1.0 - smoothstep(2400.0, 2850.0, elev));
     let sigma0 = air.fog.x * mix(air.fog.w, 1.0, belt);
     let full = vec2<i32>(textureDimensions(depth_full));
     let q = min(px * 2, full - 1);

@@ -16,7 +16,7 @@ struct Species {
     height: f32,
     floor_detail: u32,
     elev_fade: f32,     // 範圍外側的漸變寬度（公尺）
-    mid_layer: f32,     // 1 = 1.8–8 m 的中層木，路旁要疏開
+    mid_layer: f32,     // 1 sparse mid-layer wood; -1 tall herb, low stature at trail edge
     leaf_tint: f32,     // 樹冠亮度倍數：闊葉 1，針葉 ZONE_CONIFER_TINT（墨綠）
 };
 
@@ -236,6 +236,11 @@ fn eval_site(layer: u32, tx: u32, ty: u32, origin: vec2<f32>, c: u32) -> Site {
     let sp = species[chosen];
     let h3 = hash_u32(h2 ^ 0x1234567u);
     var scale = mix(sp.scale_min, sp.scale_max, hash_f(h3));
+    // A permanent low-stature trail margin, not a camera-proximity fade.
+    if layer == LAYER_UNDERSTORY && sp.mid_layer < -0.5 {
+        let margin_scale = min(scale, mix(1.05,1.4,hash_f(h3 ^ 0x391u))/max(sp.height,0.1));
+        scale = mix(margin_scale,scale,smoothstep(3.0,8.0,trail_d));
+    }
     // 林緣的樹較年輕、較矮：高度由林內往空地漸降（靜態的逐棵尺寸，不隨相機變）。
     if layer == LAYER_TREE {
         scale *= mix(0.62, 1.0, smoothstep(0.15, 0.9, edge_cover + (hash_f(h3 ^ 0x2222u) - 0.5) * 0.3));
@@ -383,7 +388,7 @@ fn scatter(@builtin(workgroup_id) wg: vec3<u32>, @builtin(num_workgroups) groups
             // 林下是深綠為主：整體壓暗、去黃，幾公尺的片區之間有深淺，少數新葉較亮。
             let patch_v = value_noise(p / 6.0, 911u);
             let b = (0.62 + 0.22 * patch_v + 0.16 * bright) * select(1.0, 1.25, hash_f(h3 ^ 0x4242u) < 0.06);
-            tint = vec3<f32>(b * (0.72 + 0.12 * (hue - 0.5)), b * 0.94, b * (0.88 - 0.12 * (hue - 0.5)));
+            tint = mix(vec3<f32>(1.0),vec3<f32>(1.18,1.13,0.78),1.0-smoothstep(900.0,1400.0,site.elev)) * vec3<f32>(b * (0.72 + 0.12 * (hue - 0.5)), b * 0.94, b * (0.88 - 0.12 * (hue - 0.5)));
         }
         if sp.floor_detail == 1u { tint = vec3<f32>(0.94,0.90,0.83); }
         if sp.floor_detail == 2u { tint = vec3<f32>(0.9,0.9,0.86); }
