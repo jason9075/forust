@@ -43,7 +43,7 @@ void forest_preview(const float *v, const uint32_t *idx, size_t count,
                 float tu = a*u[0]+b*u[1]+c*u[2]; tu -= floorf(tu);
                 float tv = a*w[0]+b*w[1]+c*w[2]; tv -= floorf(tv);
                 int tx = (int)fminf(tw-1, floorf(tu*tw));
-                int ty = (int)fminf(th-1, floorf(tv*th));
+                int ty = (int)fminf(th-1, floorf((1-tv)*th));
                 const uint8_t *texel = texture + ((size_t)ty*tw+tx)*4;
                 if (texel[3]/255.0f*factor[3] < cutoff) continue;
                 depth[pixel] = d;

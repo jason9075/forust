@@ -9,14 +9,14 @@ import numpy as np
 
 
 class RasterUvTests(unittest.TestCase):
-    def test_v_zero_samples_first_png_row_like_runtime(self):
+    def test_usd_v_up_matches_runtime_cpu_unpack_and_png_rows(self):
         with tempfile.TemporaryDirectory() as directory:
             library = Path(directory) / 'raster.so'
             subprocess.run(['cc', '-shared', '-fPIC', '-O2', str(Path(__file__).with_name('preview_raster.c')), '-lm', '-o', str(library)], check=True)
             render = ctypes.CDLL(str(library)).forest_preview
             ptr = ctypes.c_void_p
             render.argtypes = [ptr,ptr,ctypes.c_size_t,ptr,ctypes.c_size_t,ptr,ctypes.c_int,ptr,ptr,ptr,ctypes.c_int,ctypes.c_int,ptr,ctypes.c_float]
-            points = np.array([[-1,-1,1,.25,.125],[1,-1,1,.25,.125],[0,1,1,.25,.125]], dtype=np.float32)
+            points = np.array([[-1,-1,1,.25,.875],[1,-1,1,.25,.875],[0,1,1,.25,.875]], dtype=np.float32)
             indices = np.array([0,1,2], dtype=np.uint32)
             transforms = np.eye(4,dtype=np.float32)
             camera = np.array([0,0,0,1,0,0,0,1,0,0,0,1,32,38,0,15],dtype=np.float32)
