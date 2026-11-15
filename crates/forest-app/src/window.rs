@@ -30,6 +30,7 @@ struct State {
 struct App<'a> {
     args: &'a Args,
     terrain: forest_terrain::Terrain,
+    trail: forest_render::trail::Trail,
     state: Option<State>,
     camera: Camera,
     keys: HashSet<KeyCode>,
@@ -87,11 +88,12 @@ impl App<'_> {
             format,
             present_mode
         );
-        let mut renderer = Renderer::new(
+        let mut renderer = Renderer::new_with_trail(
             gpu,
             (config.width, config.height),
             &self.terrain,
             crate::settings_from(self.args),
+            self.trail.clone(),
         )?;
         crate::add_vegetation(&mut renderer, self.args)?;
         self.state = Some(State {
@@ -245,7 +247,7 @@ impl ApplicationHandler for App<'_> {
                                 _ => None,
                             };
                             if let Some(p) = preset {
-                                self.camera = p.camera(&self.terrain);
+                                self.camera = p.camera_with_trail(&self.terrain, &self.trail);
                             }
                         }
                         ElementState::Released => {
@@ -293,13 +295,14 @@ impl ApplicationHandler for App<'_> {
 }
 
 pub fn run(args: &Args) -> Result<()> {
-    let terrain = crate::make_terrain(args);
-    let camera = crate::camera_from(args, &terrain);
+    let (terrain, trail) = crate::make_terrain(args);
+    let camera = crate::camera_from(args, &terrain, &trail);
     let el = EventLoop::new()?;
     el.set_control_flow(ControlFlow::Poll);
     let mut app = App {
         args,
         terrain,
+        trail,
         state: None,
         camera,
         keys: HashSet::new(),

@@ -177,8 +177,12 @@ pub fn add_vegetation(renderer: &mut forest_render::Renderer, args: &Args) -> Re
 }
 
 /// preset 相機，套用 `--yaw` / `--pitch` 覆寫。
-pub fn camera_from(args: &Args, terrain: &forest_terrain::Terrain) -> forest_render::Camera {
-    let mut c = args.camera.camera(terrain);
+pub fn camera_from(
+    args: &Args,
+    terrain: &forest_terrain::Terrain,
+    trail: &forest_render::trail::Trail,
+) -> forest_render::Camera {
+    let mut c = args.camera.camera_with_trail(terrain, trail);
     if let Some(y) = args.yaw {
         c.yaw = y.to_radians();
     }
@@ -218,17 +222,17 @@ fn terrain_params(args: &Args) -> forest_terrain::TerrainParams {
     p
 }
 
-pub fn make_terrain(args: &Args) -> forest_terrain::Terrain {
+pub fn make_terrain(args: &Args) -> (forest_terrain::Terrain, forest_render::trail::Trail) {
     let p = terrain_params(args);
     let t0 = std::time::Instant::now();
-    let t = forest_terrain::generate(&p);
+    let (t, trail, _) = forest_terrain::generate_with_trail(&p);
     eprintln!(
         "地形 {}² @ {} m/texel 生成 {:.2} s",
         t.size,
         t.meters_per_texel,
         t0.elapsed().as_secs_f32()
     );
-    t
+    (t, forest_render::trail::Trail::new(trail))
 }
 
 fn main() -> Result<()> {

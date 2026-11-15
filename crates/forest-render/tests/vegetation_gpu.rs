@@ -49,6 +49,24 @@ fn renderer_with_culling(
     main_tiles: bool,
     shadow_tiles: bool,
 ) -> Option<Renderer> {
+    renderer_config(
+        t,
+        hiz,
+        voxels,
+        main_tiles,
+        shadow_tiles,
+        forest_render::trail::Trail::default(),
+    )
+}
+
+fn renderer_config(
+    t: &forest_terrain::Terrain,
+    hiz: bool,
+    voxels: bool,
+    main_tiles: bool,
+    shadow_tiles: bool,
+    trail: forest_render::trail::Trail,
+) -> Option<Renderer> {
     let mut veg = veg_settings(hiz)?;
     veg.voxels = voxels;
     veg.shadow_tile_culling = shadow_tiles;
@@ -60,7 +78,7 @@ fn renderer_with_culling(
         taa: false,
         ..Default::default()
     };
-    let mut r = Renderer::new(gpu, (W, H), t, settings).unwrap();
+    let mut r = Renderer::new_with_trail(gpu, (W, H), t, settings, trail).unwrap();
     r.add_vegetation(veg).unwrap();
     Some(r)
 }
@@ -278,4 +296,32 @@ fn main_tiles_preserve_all_camera_presets() {
             "regional main cull changed visible shading"
         );
     }
+}
+
+#[test]
+fn carved_trail_preserves_prepass_and_tile_culling() {
+    let (t, source, _) = forest_terrain::generate_with_trail(&forest_terrain::TerrainParams {
+        size: 512,
+        meters_per_texel: 2.0,
+        relief_m: 90.0,
+        seed: 1,
+    });
+    let trail = forest_render::trail::Trail::new(source);
+    let camera = CameraPreset::Ground.camera_with_trail(&t, &trail);
+    let Some(mut culled) = renderer_config(&t, true, false, true, true, trail.clone()) else {
+        eprintln!("沒有 GPU 或烘焙資產，略過");
+        return;
+    };
+    let mut reference = renderer_config(&t, false, false, false, false, trail).unwrap();
+    reference.settings.terrain_depth_prepass = false;
+    for _ in 0..3 {
+        render(&mut culled, &camera);
+        render(&mut reference, &camera);
+    }
+    let a = render(&mut culled, &camera);
+    let b = render(&mut reference, &camera);
+    assert!(
+        differing_fraction(&a, &b) < 0.005,
+        "trail/tilted-card culling changed visible shading"
+    );
 }

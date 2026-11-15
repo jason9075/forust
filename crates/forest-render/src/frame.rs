@@ -162,7 +162,12 @@ pub struct Shared {
 }
 
 impl Shared {
-    pub fn new(gpu: &Gpu, transmittance_view: &wgpu::TextureView, shadow_map_size: u32) -> Self {
+    pub fn new(
+        gpu: &Gpu,
+        transmittance_view: &wgpu::TextureView,
+        shadow_map_size: u32,
+        trail_view: &wgpu::TextureView,
+    ) -> Self {
         let device = &gpu.device;
         let uniform = |label, size: usize| {
             device.create_buffer(&wgpu::BufferDescriptor {
@@ -266,6 +271,16 @@ impl Shared {
             label: Some("frame-layout"),
             entries: &[
                 wgpu::BindGroupLayoutEntry {
+                    binding: 10,
+                    visibility: vis_all,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
                     binding: 9,
                     visibility: vis_all,
                     ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
@@ -331,6 +346,10 @@ impl Shared {
             label: Some("frame-bind-group"),
             layout: &frame_layout,
             entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 10,
+                    resource: wgpu::BindingResource::TextureView(trail_view),
+                },
                 wgpu::BindGroupEntry {
                     binding: 9,
                     resource: wgpu::BindingResource::Sampler(&linear_repeat),

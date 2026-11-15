@@ -220,6 +220,7 @@ pub fn f32_to_f16(x: f32) -> u16 {
 
 pub struct TerrainGpu {
     pub trail: crate::trail::Trail,
+    pub trail_view: wgpu::TextureView,
     pub size: u32,
     pub meters_per_texel: f32,
     pub extent: f32,
@@ -247,7 +248,12 @@ pub struct TerrainGpu {
 }
 
 impl TerrainGpu {
-    pub fn new(gpu: &Gpu, t: &forest_terrain::Terrain, maps: &TerrainMaps) -> Self {
+    pub fn new(
+        gpu: &Gpu,
+        t: &forest_terrain::Terrain,
+        maps: &TerrainMaps,
+        trail: crate::trail::Trail,
+    ) -> Self {
         let device = &gpu.device;
         let levels = maps.height_mips.len() as u32;
         let make = |label, format| {
@@ -339,7 +345,8 @@ impl TerrainGpu {
             .iter()
             .fold((f32::MAX, f32::MIN), |(a, b), &h| (a.min(h), b.max(h)));
         Self {
-            trail: crate::trail::Trail::for_terrain(t),
+            trail_view: trail.upload(gpu),
+            trail,
             size: t.size,
             meters_per_texel: t.meters_per_texel,
             extent: t.extent_m(),

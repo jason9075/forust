@@ -11,17 +11,23 @@ use crate::Args;
 const OUTPUT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 
 pub fn run(args: &Args) -> Result<()> {
-    let terrain = crate::make_terrain(args);
+    let (terrain, trail) = crate::make_terrain(args);
     let gpu = Gpu::headless()?;
     let adapter = gpu.adapter_name();
     eprintln!("adapter: {adapter}");
-    let mut renderer = Renderer::new(gpu, args.size, &terrain, crate::settings_from(args))?;
+    let mut renderer = Renderer::new_with_trail(
+        gpu,
+        args.size,
+        &terrain,
+        crate::settings_from(args),
+        trail.clone(),
+    )?;
     crate::add_vegetation(&mut renderer, args)?;
     anyhow::ensure!(
         renderer.timer().enabled(),
         "adapter 不支援 TIMESTAMP_QUERY，無法量測"
     );
-    let camera = crate::camera_from(args, &terrain);
+    let camera = crate::camera_from(args, &terrain, &trail);
     eprintln!(
         "camera {}: pos {:.1?} yaw {:.1}° pitch {:.1}°",
         args.camera.name(),

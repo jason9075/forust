@@ -26,8 +26,9 @@ struct VegInstance {
     scale: f32,
     yaw: f32,
     asset: u32,   // INVALID = 空 slot
-    tint: u32,    // rgba8：色調乘數（128 = 1.0）
+    tint: u32,    // rgb8 色調（128 = 1.0）；高 8 位 = floor-detail category
     rank: f32,    // 0..1 隨機，距離淡出稀疏化用
+    terrain_normal: u32, // octahedral snorm16x2
 };
 
 struct VegMaterial {
@@ -53,7 +54,7 @@ struct VegAsset {
     height: f32,
     crown_radius: f32,
     voxel_bucket: u32,
-    _pad1: f32,
+    terrain_kind: f32, // 0 upright, 1 terrain-aligned plant, 2 rigid floor detail
 };
 
 struct Bucket {
@@ -139,4 +140,13 @@ fn hash_u32(x_in: u32) -> u32 {
 
 fn hash_f(x: u32) -> f32 {
     return f32(hash_u32(x) >> 8u) * (1.0 / 16777216.0);
+}
+
+// Shortest rotation from Z-up to the sampled terrain normal (Rodrigues).
+// Shared by geometry, previous pose, shadows and culling bounds.
+fn terrain_orient(p: vec3<f32>, inst: VegInstance, a: VegAsset) -> vec3<f32> {
+    if a.terrain_kind < 0.5 { return p; }
+    let n = decode_oct(inst.terrain_normal);
+    let v = vec3<f32>(-n.y, n.x, 0.0);
+    return p + cross(v,p) + cross(v,cross(v,p)) / max(1.0+n.z, 0.01);
 }

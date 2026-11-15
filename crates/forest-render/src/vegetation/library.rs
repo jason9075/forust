@@ -773,8 +773,22 @@ mod tests {
                 "{}",
                 a.id
             );
-            // 稀疏化等級三角形遞減。
-            assert!(tris.windows(2).all(|w| w[1] <= w[0]), "{}: {tris:?}", a.id);
+            // Near prototype LODs and whole-tree LODs have different topology
+            // and budgets. Check each family, not the documented T8 boundary
+            // where a complete crown can contain more triangles than N1.
+            let boundary = a.near_lods as usize;
+            if boundary > 0 {
+                assert!(
+                    tris[..boundary].windows(2).all(|w| w[1] <= w[0]),
+                    "{} near: {tris:?}",
+                    a.id
+                );
+            }
+            assert!(
+                tris[boundary..].windows(2).all(|w| w[1] <= w[0]),
+                "{} whole: {tris:?}",
+                a.id
+            );
         }
         assert!(bytes <= planned, "實際 {bytes} > 估算 {planned}");
     }

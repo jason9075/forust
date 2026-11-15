@@ -30,15 +30,31 @@ impl CameraPreset {
     }
 
     pub fn camera(self, t: &forest_terrain::Terrain) -> Camera {
+        self.camera_with_trail(t, &crate::trail::Trail::default())
+    }
+
+    pub fn camera_with_trail(
+        self,
+        t: &forest_terrain::Terrain,
+        trail: &crate::trail::Trail,
+    ) -> Camera {
         let e = t.extent_m();
         let h = |p: Vec2| t.height_at(p.x, p.y);
         let mut cam = Camera::default();
         match self {
             Self::Ground => {
                 // 站在小徑上、沿小徑往林內看（構圖對齊 in_forest.JPG）。
-                let trail = crate::trail::Trail::for_terrain(t);
-                let p = trail.point(0.0);
-                let ahead = trail.point(16.0);
+                let s = trail.camera_distance();
+                let p = if trail.source.points.len() > 1 {
+                    trail.point(s)
+                } else {
+                    ground_spot(t)
+                };
+                let ahead = if trail.source.points.len() > 1 {
+                    trail.point(s + 12.0)
+                } else {
+                    p + Vec2::X * 12.0
+                };
                 cam.position = p.extend(h(p) + 1.6);
                 cam.look_at(ahead.extend(h(ahead) + 1.0));
                 cam.pitch = cam
@@ -125,6 +141,29 @@ pub(crate) fn ground_spot(t: &forest_terrain::Terrain) -> Vec2 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ground_camera_stands_on_carved_polyline_and_looks_along_it() {
+        let (t, source, _) = forest_terrain::generate_with_trail(&forest_terrain::TerrainParams {
+            size: 512,
+            meters_per_texel: 2.0,
+            relief_m: 90.0,
+            seed: 1,
+        });
+        let trail = crate::trail::Trail::new(source);
+        let c = CameraPreset::Ground.camera_with_trail(&t, &trail);
+        let p = c.position.truncate();
+        assert!(trail.source.nearest(p.to_array()).unwrap().0 < 0.001);
+        assert!((c.position.z - t.height_at(p.x, p.y) - 1.6).abs() < 0.001);
+        let ahead = trail.point(trail.camera_distance() + 12.0);
+        assert!(
+            c.forward()
+                .truncate()
+                .normalize()
+                .dot((ahead - p).normalize())
+                > 0.999
+        );
+    }
 
     #[test]
     fn presets_reproducible_and_above_ground() {

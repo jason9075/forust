@@ -110,7 +110,7 @@ fn classify(@builtin(global_invocation_id) id: vec3<u32>) {
         return;
     }
     let pos = instance_pos(inst);
-    let center = pos + rotate_z(a.sphere.xyz, inst.yaw) * inst.scale;
+    let center = pos + terrain_orient(rotate_z(a.sphere.xyz, inst.yaw), inst, a) * inst.scale;
     let radius = a.sphere.w * inst.scale;
     let dist = max(distance(view.camera.xyz, center) - radius, 0.1);
     // Full terrain CSMs cover kilometres; individual leaf casters are near-field.
@@ -120,7 +120,7 @@ fn classify(@builtin(global_invocation_id) id: vec3<u32>) {
     if view.mode==0u && a.layer==LAYER_UNDERSTORY && dist>view.shadow_understory_distance { return; }
 
     // 距離稀疏化（林下與地被）：rank 超過淡出比例就不畫；剛好在邊界的在 VS 內縮小消失。
-    if a.layer == LAYER_UNDERSTORY {
+    if a.layer == LAYER_UNDERSTORY || a.terrain_kind > 1.5 {
         let keep = 1.0 - smoothstep(view.lod.z, view.lod.w, dist);
         if inst.rank >= keep {
             return;

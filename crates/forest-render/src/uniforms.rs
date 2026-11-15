@@ -36,7 +36,7 @@ pub struct FrameUniforms {
     pub clouds: [f32; 4],
     /// xy = UV jitter, z = previous wind time, w = TAA enabled.
     pub taa: [f32; 4],
-    /// 林間小徑：xy = 參考點，zw = 方向（見 `trail.rs`）。
+    /// 林間小徑：xy = 距離圖原點，zw = 範圍（公尺）（見 `trail.rs`）。
     pub trail: [f32; 4],
 }
 

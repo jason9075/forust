@@ -11,6 +11,7 @@
 @group(0) @binding(7) var<uniform> cascade: CascadeIndex;
 @group(0) @binding(8) var cloud_field: texture_2d<f32>;
 @group(0) @binding(9) var linear_repeat: sampler;
+@group(0) @binding(10) var trail_distance_tex: texture_2d<f32>;
 
 fn pre_exposure() -> f32 {
     return frame.exposure.x;
@@ -56,7 +57,7 @@ fn sample_cascade(c: u32, world: vec3<f32>, n: vec3<f32>) -> f32 {
     // 3x3 個硬體雙線性比較樣本 = 平滑 4x4 PCF。
     for (var y = -1; y <= 1; y++) {
         for (var x = -1; x <= 1; x++) {
-            let o = vec2<f32>(f32(x), f32(y)) * texel * 1.5;
+            let o = vec2<f32>(f32(x), f32(y)) * texel * 0.65;
             sum += textureSampleCompareLevel(shadow_map, shadow_sampler, uv + o, i32(c), z);
         }
     }

@@ -57,6 +57,12 @@ fn rule(a: &VegAsset) -> SpeciesGpu {
         alt_hi: 1.3,
         scale_min: 0.9,
         scale_max: 1.2,
+        height: a.height(),
+        floor_detail: match a.kind.as_str() {
+            "dead_wood" | "stump" => 1,
+            "rock" => 2,
+            _ => 0,
+        },
     };
     match (a.kind.as_str(), a.id.as_str()) {
         ("hero", id) if !id.contains("bamboo") && !id.contains("palm") && a.height() < 8.0 => {
@@ -90,8 +96,8 @@ fn rule(a: &VegAsset) -> SpeciesGpu {
         }
         ("fern", id) => {
             // 林下的主角：成片蓋滿林床，各變體的片區交錯。實測冠幅約 1 m，
-            // manifest 的片區密度要乘 3.2（層上限 3 株 / m²）才量到「30 m 內覆蓋 ≥ 70%」。
-            s.weight *= 3.2;
+            // 片區倍率 2.8、層上限 3 株 / m²，保留低蕨叢並控制 alpha overdraw。
+            s.weight *= 2.8;
             s.shade = 0.6;
             s.clump_scale = if id.ends_with("05") { 11.0 } else { 8.0 };
             s.scale_min = 0.85;
@@ -120,9 +126,18 @@ fn rule(a: &VegAsset) -> SpeciesGpu {
             s.scale_min = 0.8;
             s.scale_max = 1.25;
         }
+        ("rock", _) => {
+            s.weight *= 2.0;
+            s.shade = 0.5;
+            s.clump_scale = 4.0;
+            s.slope_max = 1.0;
+            s.scale_min = 0.85;
+            s.scale_max = 1.15;
+        }
         ("dead_wood", _) | ("stump", _) => {
-            s.shade = 0.9;
-            s.clump_scale = 20.0;
+            s.shade = 0.5;
+            s.weight *= 3.0;
+            s.clump_scale = 9.0;
             s.slope_max = 0.6;
             s.scale_min = 0.85;
             s.scale_max = 1.15;

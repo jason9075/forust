@@ -72,6 +72,10 @@ pub fn veg_draw(texture_count: u32) -> String {
 pub fn veg_draw_with_voxels(texture_count: u32, voxel_count: u32) -> String {
     [
         "enable wgpu_binding_array;\nenable draw_index;\n",
+        &format!(
+            "const FLOOR_DETAIL_DEBUG:bool={};\n",
+            std::env::var_os("FOREST_DETAIL_DEBUG").is_some()
+        ),
         FRAME_PRELUDE,
         VEG_COMMON,
         include_str!("shaders/veg_draw.wgsl"),

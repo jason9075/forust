@@ -129,8 +129,25 @@ impl Renderer {
         terrain: &forest_terrain::Terrain,
         settings: RenderSettings,
     ) -> Result<Self> {
+        Self::new_with_trail(gpu, size, terrain, settings, crate::trail::Trail::default())
+    }
+
+    pub fn new_with_trail(
+        gpu: Gpu,
+        size: (u32, u32),
+        terrain: &forest_terrain::Terrain,
+        settings: RenderSettings,
+        trail: crate::trail::Trail,
+    ) -> Result<Self> {
+        let maps = TerrainMaps::build(terrain);
+        let terrain_gpu = Arc::new(TerrainGpu::new(&gpu, terrain, &maps, trail));
         let luts = AtmosphereLuts::new(&gpu);
-        let shared = Shared::new(&gpu, &luts.transmittance_view, settings.shadow.map_size);
+        let shared = Shared::new(
+            &gpu,
+            &luts.transmittance_view,
+            settings.shadow.map_size,
+            &terrain_gpu.trail_view,
+        );
         let targets = Targets::new(&gpu.device, size);
         let timer = GpuTimer::new(&gpu.device, &gpu.queue);
         let atmosphere = Atmosphere::new(&gpu, &shared, &targets, luts);
@@ -138,8 +155,6 @@ impl Renderer {
         let taa = crate::taa::Taa::new(&gpu, &targets);
         let gi = crate::gi::Gi::new(&gpu, &shared, &targets);
         let auto_exposure = crate::exposure::AutoExposure::new(&gpu, &targets);
-        let maps = TerrainMaps::build(terrain);
-        let terrain_gpu = Arc::new(TerrainGpu::new(&gpu, terrain, &maps));
         let terrain_feature = TerrainFeature::new(
             &gpu,
             &shared,

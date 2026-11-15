@@ -102,7 +102,7 @@ fn pose(vid: u32, iid: u32, draw:u32) -> Posed {
     // 距離淡出邊界上的實例縮小消失（避免突然出現 / 消失）。
     var scale = inst.scale;
     let dist = distance(frame.camera_pos.xyz, pos);
-    if a.layer == LAYER_UNDERSTORY {
+    if a.layer == LAYER_UNDERSTORY || a.terrain_kind > 1.5 {
         scale *= clamp((1.0 - smoothstep(dp.fade.x, dp.fade.y, dist) - inst.rank) * 12.0, 0.0, 1.0);
     } else if a.layer == LAYER_GROUND {
         scale *= clamp((1.0 - smoothstep(dp.fade.z, dp.fade.w, dist) - inst.rank) * 12.0, 0.0, 1.0);
@@ -112,15 +112,16 @@ fn pose(vid: u32, iid: u32, draw:u32) -> Posed {
 
     let mat = materials[v.misc & 0xfffu];
     let wr = select(0.0, f32((v.misc >> 16u) & 0x7fu) / 127.0, (mat.flags & MAT_LEAF) != 0u);
-    let p_now = wind_pose(p, n, hrel, h, a.layer, inst, pos, wr, frame.exposure.z);
-    let p_prev = wind_pose(p, n, hrel, h, a.layer, inst, pos, wr, frame.taa.z);
+    var p_now = wind_pose(p, n, hrel, h, a.layer, inst, pos, wr, frame.exposure.z);
+    var p_prev = wind_pose(p, n, hrel, h, a.layer, inst, pos, wr, frame.taa.z);
 
+    if a.terrain_kind > 1.5 { p_now = p; p_prev = p; }
     var o: Posed;
-    o.world = pos + rotate_z(p_now, inst.yaw) * scale;
-    o.world_prev = pos + rotate_z(p_prev, inst.yaw) * scale;
-    o.normal = rotate_z(n, inst.yaw);
+    o.world = pos + terrain_orient(rotate_z(p_now, inst.yaw), inst, a) * scale;
+    o.world_prev = pos + terrain_orient(rotate_z(p_prev, inst.yaw), inst, a) * scale;
+    o.normal = terrain_orient(rotate_z(n, inst.yaw), inst, a);
     let sign = select(1.0, -1.0, (v.misc & 0x1000u) != 0u);
-    o.tangent = vec4<f32>(rotate_z(t, inst.yaw), sign);
+    o.tangent = vec4<f32>(terrain_orient(rotate_z(t, inst.yaw), inst, a), sign);
     o.crown = vec2<f32>(hrel, rrel);
     o.material = v.misc & 0xfffu;
     o.tint = inst.tint;
@@ -179,6 +180,25 @@ fn sample_tex(i: u32, uv: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f32> 
 
 @fragment
 fn fs_shadow_masked(in: ShadowOut) {
+    // Unresolved crown clumping: coherent apertures along each solar ray.
+    // Apply only to canopy leaf casters; trunks/terrain and receiving ferns
+    // still occlude the beam normally. Stable world coordinates avoid shimmer.
+    let caster_mat = materials[in.material];
+    if cascade.index == 0u && in.layer == LAYER_TREE && (caster_mat.flags & MAT_LEAF) != 0u {
+        let l = sun_direction();
+        let solar = (in.world.xy - in.world.z * l.xy / max(l.z, 0.15)) / 2.8;
+        let cell = vec2<i32>(floor(solar));
+        let key = hash_u32(bitcast<u32>(cell.x) ^ hash_u32(bitcast<u32>(cell.y)));
+        let center = vec2<f32>(0.25 + 0.5*hash_f(key), 0.25 + 0.5*hash_f(key ^ 3719u));
+        let radius = 0.075 + 0.055*hash_f(key ^ 739u);
+        let q = (fract(solar)-center) * vec2<f32>(1.0, 1.25);
+        let d0 = q-vec2<f32>(0.045,0.025);
+        let d1 = q+vec2<f32>(0.045,0.0);
+        let d2 = q-vec2<f32>(0.0,-0.05);
+        let opening = min(dot(d0,d0), min(dot(d1,d1),dot(d2,d2)));
+        if hash_f(key ^ 1151u) < 0.55 && opening < radius*radius { discard; }
+    }
+
     if in.layer == LAYER_UNDERSTORY {
         let keep=1.0-smoothstep(dp.shadow_fade.x,dp.shadow_fade.y,distance(frame.camera_pos.xyz,in.world));
         let noise=fract(52.9829189*fract(dot(floor(in.world.xy*16.0),vec2<f32>(0.06711056,0.00583715))));
@@ -344,7 +364,7 @@ fn shade(in: VsOut, front: bool, masked: bool) -> GOut {
         crown_ao = mix(0.22, 1.0, smoothstep(0.05, 1.05, 0.55 * in.crown.x + 0.75 * in.crown.y));
         crown_ao *= mix(0.45, 1.0, smoothstep(0.25, 0.9, in.crown.x));
     } else {
-        crown_ao = mix(0.55, 1.0, in.crown.x);
+        crown_ao = mix(0.72, 1.0, in.crown.x);
     }
 
     let v = normalize(frame.camera_pos.xyz - in.world);
@@ -353,7 +373,11 @@ fn shade(in: VsOut, front: bool, masked: bool) -> GOut {
     let sun = sun_illuminance() * cloud_transmittance(in.world);
     let nl = max(dot(n, l), 0.0);
     var radiance = albedo / PI * (sun * nl * vis);
-    radiance += sun * nl * vis * ggx(n, v, l, rough) * select(0.25, 0.5, leaf);
+    // Shadowed alpha layers have no direct specular term; avoid evaluating
+    // GGX through every hidden leaf layer (the result would be multiplied by 0).
+    if vis > 0.0 && nl > 0.0 {
+        radiance += sun * nl * vis * ggx(n, v, l, rough) * select(0.25, 0.5, leaf);
+    }
     if leaf {
         // 次表面透光：光從葉背進入；正對太陽逆光時更亮（前向散射）。
         let ss = max(mat.subsurface, 0.35);
@@ -362,13 +386,17 @@ fn shade(in: VsOut, front: bool, masked: bool) -> GOut {
         // 透射光：葉肉吸收藍光，偏黃綠。
         let trans_color = albedo * vec3<f32>(1.1, 1.35, 0.45);
         radiance += trans_color / PI * sun * vis * ss * (back * 1.1 + forward * 3.0);
-        radiance += albedo / PI * sky_irradiance(-n) * ss * 0.35 * crown_ao * ao;
+        radiance += albedo / PI * sky_irradiance(-n) * ss * 0.50 * crown_ao * ao;
     }
     var o: GOut;
     o.direct = vec4<f32>(radiance * pre_exposure(), 1.0);
     // 環境光延後到 GI resolve：albedo + 天空可見度（材質 AO × 樹冠遮蔽）。
     o.albedo = vec4<f32>(albedo, ao * crown_ao);
     o.normal = vec4<f32>(encode_normal(n), motion_vector(in.world, in.world_prev));
+    if FLOOR_DETAIL_DEBUG && (in.tint >> 24u) != 0u {
+        o.direct = select(vec4<f32>(0.0,4.0,4.0,1.0), vec4<f32>(4.0,0.2,0.0,1.0), (in.tint >> 24u) == 1u);
+        o.albedo = vec4<f32>(0.0,0.0,0.0,1.0);
+    }
     return o;
 }
 

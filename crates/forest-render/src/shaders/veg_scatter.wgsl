@@ -13,6 +13,8 @@ struct Species {
     alt_hi: f32,
     scale_min: f32,
     scale_max: f32,
+    height: f32,
+    floor_detail: u32,
 };
 
 struct LayerInfo {
@@ -55,6 +57,7 @@ struct TileRequest {
 @group(0) @binding(6) var aux_tex: texture_2d<f32>;
 @group(0) @binding(7) var lin: sampler;
 @group(0) @binding(8) var character_tex: texture_2d<f32>;
+@group(0) @binding(9) var trail_distance_tex: texture_2d<f32>;
 
 var<workgroup> tile_count: atomic<u32>;
 
@@ -129,7 +132,7 @@ fn scatter(@builtin(workgroup_id) wg: vec3<u32>, @builtin(num_workgroups) groups
             layer_mask = max(m.z, layer_mask);
         }
         // 小徑：踩實的路面不長東西，路緣的邊界用噪聲打散；樹離路心至少 ~1.5 m。
-        let trail_d = trail_distance(p, params.trail) + (value_noise(p / 1.7, 4231u) - 0.5) * 0.7;
+        let trail_d = trail_distance(p, params.trail, trail_distance_tex, lin) + (value_noise(p / 1.7, 4231u) - 0.5) * 0.7;
         if req.layer == LAYER_TREE {
             layer_mask *= smoothstep(1.2, 2.2, trail_d);
         } else {
@@ -150,6 +153,13 @@ fn scatter(@builtin(workgroup_id) wg: vec3<u32>, @builtin(num_workgroups) groups
             suit *= mix(1.0 - canopy, canopy, sp.shade * 0.5 + 0.5) * 0.97 + 0.03;
             suit *= 1.0 - smoothstep(sp.slope_max * 0.7, sp.slope_max, slope);
             suit *= band(alt, sp.alt_lo, sp.alt_hi);
+            // Keep low ferns/taro, open the 2–8 m shrub layer for trunk depth.
+            if req.layer == LAYER_UNDERSTORY && sp.height > 1.8 && sp.height < 8.0 {
+                suit *= mix(0.035, 0.30, smoothstep(4.0, 14.0, trail_d));
+            }
+            if sp.floor_detail != 0u {
+                suit *= 1.0 + 5.0 * (1.0-smoothstep(8.0, 16.0, trail_d));
+            }
             let clump = smoothstep(0.25, 0.75, value_noise(p / sp.clump_scale, sp.asset * 131u + 17u));
             total += sp.weight * suit * (clump_floor + (1.0 - clump_floor) * clump);
             max_w = max(max_w, sp.weight);
@@ -178,6 +188,13 @@ fn scatter(@builtin(workgroup_id) wg: vec3<u32>, @builtin(num_workgroups) groups
             suit *= mix(1.0 - canopy, canopy, sp.shade * 0.5 + 0.5) * 0.97 + 0.03;
             suit *= 1.0 - smoothstep(sp.slope_max * 0.7, sp.slope_max, slope);
             suit *= band(alt, sp.alt_lo, sp.alt_hi);
+            // Keep low ferns/taro, open the 2–8 m shrub layer for trunk depth.
+            if req.layer == LAYER_UNDERSTORY && sp.height > 1.8 && sp.height < 8.0 {
+                suit *= mix(0.035, 0.30, smoothstep(4.0, 14.0, trail_d));
+            }
+            if sp.floor_detail != 0u {
+                suit *= 1.0 + 5.0 * (1.0-smoothstep(8.0, 16.0, trail_d));
+            }
             let clump = smoothstep(0.25, 0.75, value_noise(p / sp.clump_scale, sp.asset * 131u + 17u));
             let w = sp.weight * suit * (clump_floor + (1.0 - clump_floor) * clump);
             chosen = info.first_species + s;
@@ -211,6 +228,8 @@ fn scatter(@builtin(workgroup_id) wg: vec3<u32>, @builtin(num_workgroups) groups
             let b = (0.62 + 0.22 * patch_v + 0.16 * bright) * select(1.0, 1.25, hash_f(h3 ^ 0x4242u) < 0.06);
             tint = vec3<f32>(b * (0.72 + 0.12 * (hue - 0.5)), b * 0.94, b * (0.88 - 0.12 * (hue - 0.5)));
         }
+        if sp.floor_detail == 1u { tint = vec3<f32>(0.94,0.90,0.83); }
+        if sp.floor_detail == 2u { tint *= vec3<f32>(0.65,1.0,0.60); }
         let t8 = vec3<u32>(clamp(tint * 128.0, vec3<f32>(0.0), vec3<f32>(255.0)));
         var inst: VegInstance;
         inst.px = p.x;
@@ -219,8 +238,12 @@ fn scatter(@builtin(workgroup_id) wg: vec3<u32>, @builtin(num_workgroups) groups
         inst.scale = scale;
         inst.yaw = hash_f(h3 ^ 0x5555u) * 6.2831853;
         inst.asset = sp.asset;
-        inst.tint = t8.x | (t8.y << 8u) | (t8.z << 16u);
+        inst.tint = t8.x | (t8.y << 8u) | (t8.z << 16u) | (sp.floor_detail << 24u);
         inst.rank = hash_f(h3 ^ 0xf00du);
+        let du = vec2<f32>(1.0/params.texels, 0.0);
+        let dhx = textureSampleLevel(height_tex,lin,uv+du,0.0).r - textureSampleLevel(height_tex,lin,uv-du,0.0).r;
+        let dhy = textureSampleLevel(height_tex,lin,uv+du.yx,0.0).r - textureSampleLevel(height_tex,lin,uv-du.yx,0.0).r;
+        inst.terrain_normal = pack2x16snorm(encode_normal(normalize(vec3<f32>(-dhx, -dhy, 2.0*params.m_per_texel))));
         instances[base + slot] = inst;
     }
 }

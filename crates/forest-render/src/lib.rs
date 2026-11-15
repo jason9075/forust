@@ -21,7 +21,7 @@ pub mod terrain;
 mod textures;
 pub mod timing;
 pub mod tonemap;
-mod trail;
+pub mod trail;
 pub mod uniforms;
 pub mod vegetation;
 

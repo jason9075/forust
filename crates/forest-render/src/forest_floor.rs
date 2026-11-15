@@ -181,14 +181,8 @@ impl ForestFloor {
             layout,
             [&views[0], &views[1], &views[2]],
             Params {
-                // 烘焙貼圖的葉片在 2 m 平鋪下只有 ~4 cm（像木屑）：落葉 / 苔 / 小徑縮成
-                // 1–1.2 m 一鋪，葉片才是闊葉落葉的 8–10 cm。泥土維持原尺度。
-                tile_m: [
-                    h.tile_size_m * 0.5,
-                    h.tile_size_m,
-                    h.tile_size_m * 0.5,
-                    h.tile_size_m * 0.6,
-                ],
+                // USD metadata defines metres per repeat; all four baked layers share it.
+                tile_m: [h.tile_size_m; 4],
                 controls: [1.0, cover_debug(), 0.0, 0.0],
             },
         ))
@@ -234,7 +228,7 @@ impl ForestFloor {
             mag_filter: wgpu::FilterMode::Linear,
             min_filter: wgpu::FilterMode::Linear,
             mipmap_filter: wgpu::MipmapFilterMode::Linear,
-            anisotropy_clamp: 4,
+            anisotropy_clamp: 16,
             ..Default::default()
         });
         gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {

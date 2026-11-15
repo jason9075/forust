@@ -279,15 +279,15 @@ fn shade_terrain(in: VsOut) -> GOut {
     albedo *= 0.8 + 0.4 * clamp(0.5 + detail.x * 0.5 + fine.x * 0.35, 0.0, 1.0);
     // 林下：隔一段距離看，樹冠縫隙裡是林下層的暗綠，不是土色地面（近處才看得到落葉與泥土）。
     // 蕨類 / 地被隨距離變稀時由這裡接手：遠處地面顏色 = 地被的平均色（小徑保留到更遠）。
-    let trail_far = 1.0 - smoothstep(0.7, 1.4, trail_distance(in.world.xy, frame.trail));
+    let trail_far = 1.0 - smoothstep(0.7, 1.4, trail_distance(in.world.xy, frame.trail, trail_distance_tex, linear_clamp));
     let under = canopy_cover * (1.0 - far_canopy)
         * smoothstep(16.0, 70.0, dist + patches.x * 8.0) * (1.0 - trail_far * (1.0 - smoothstep(60.0, 140.0, dist)));
     albedo = mix(albedo, vec3<f32>(0.050, 0.100, 0.022) * mix(vec3<f32>(1.0), stand, 0.5) * (0.85 + 0.3 * clamp(0.5 + patches.x, 0.0, 1.0)), under);
 
     // ---- 林床（近處）：四層材質依遮罩決定權重，再依各層高度圖做 height blend。----
-    let trail_d = trail_distance(in.world.xy, frame.trail) + detail.x * 0.3 + fine.x * 0.12;
+    let trail_d = trail_distance(in.world.xy, frame.trail, trail_distance_tex, linear_clamp) + detail.x * 0.3 + fine.x * 0.12;
     let trail_w = 1.0 - smoothstep(0.55, 1.15, trail_d);
-    let forest_w = smoothstep(0.06, 0.3, masks.x);
+    let forest_w = smoothstep(0.06, 0.3, max(masks.x, masks.y));
     let floor_cover = max(forest_w, trail_w) * (1.0 - far_canopy) * (1.0 - under)
         * (1.0 - smoothstep(70.0, 150.0, dist)) * (1.0 - rock_w) * (1.0 - bed_w);
     var floor_nm = vec2<f32>(0.0);
@@ -332,34 +332,20 @@ fn shade_terrain(in: VsOut) -> GOut {
         col /= total;
         nm /= total;
         arh /= total;
-        // 表面散落的完整落葉（看得出葉形的 8–12 cm 闊葉），成堆的疏密隨斑塊變化；苔與泥上較少。
-        let moss_w = clamp(max(score[2] - top, 0.0) / total, 0.0, 1.0);
-        let ouv = vec2<f32>(in.world.x * 0.8 - in.world.y * 0.6, in.world.x * 0.6 + in.world.y * 0.8) / 1.7;
-        let odx = vec2<f32>(wdx.x * 0.8 - wdx.y * 0.6, wdx.x * 0.6 + wdx.y * 0.8) / 1.7;
-        let ody = vec2<f32>(wdy.x * 0.8 - wdy.y * 0.6, wdy.x * 0.6 + wdy.y * 0.8) / 1.7;
-        let ok = k + 3.5;
-        let oi = floor(ok);
-        let ofr = ok - oi;
-        var leaf = textureSampleGrad(leaf_overlay, ground_sampler, ouv + sin(vec2<f32>(5.0, 11.0) * oi) * 2.3, odx, ody);
-        if ofr > 0.8 {
-            leaf = mix(leaf, textureSampleGrad(leaf_overlay, ground_sampler, ouv + sin(vec2<f32>(5.0, 11.0) * (oi + 1.0)) * 2.3, odx, ody),
-                (ofr - 0.8) * 5.0);
-        }
-        let leaf_fall = clamp(0.6 + patches.x * 0.9 + detail.x * 0.5, 0.0, 1.0) * (1.0 - 0.7 * moss_w);
-        arh.y = mix(arh.y, 0.6, leaf.a * leaf_fall);
+        // Baked T9-A leaves already carry the complete leaf silhouettes.
         // 宏觀色彩變化（幾公尺到幾十公尺的斑塊：偏紅褐 ↔ 偏暗褐）與濕度造成的深淺。
         let warm = clamp(0.5 + macro_n.x * 1.1 + patches.x * 0.5, 0.0, 1.0);
-        col *= mix(vec3<f32>(0.50, 0.57, 0.64), vec3<f32>(0.86, 0.86, 0.84), warm);
-        // 濕落葉在漫射光下是偏粉的灰褐，不是磚紅：往亮度收掉四成彩度（苔不收）。
+        col *= mix(vec3<f32>(0.94, 0.99, 0.80), vec3<f32>(1.08, 1.08, 0.82), warm);
+        // Small ageing/desaturation variation; retain the baked brown leaf colour.
         let moss_part = clamp(max(score[2] - top, 0.0) / total, 0.0, 1.0);
-        col = mix(col, vec3<f32>(luminance(col)) * vec3<f32>(1.12, 0.98, 0.86), 0.42 * (1.0 - moss_part));
+        col = mix(col, vec3<f32>(luminance(col)) * vec3<f32>(1.12, 0.98, 0.86), 0.12 * (1.0 - moss_part));
         // 每片斑塊的明暗（葉堆新舊不同）。
         col *= 0.8 + 0.4 * clamp(0.5 + detail.x * 0.9 + fine.x * 0.3, 0.0, 1.0);
         // 苔：壓暗、往墨綠收（貼圖本身接近草皮的亮綠）。
-        col = mix(col, col * vec3<f32>(0.55, 0.62, 0.7), clamp(max(score[2] - top, 0.0) / total, 0.0, 1.0));
+        col = mix(col, col * vec3<f32>(0.85, 0.92, 0.90), clamp(max(score[2] - top, 0.0) / total, 0.0, 1.0));
         let wet = clamp(aux.x * 1.1 - 0.15 + patches.x * 0.35, 0.0, 1.0);
-        col *= mix(1.0, 0.62, wet);
-        col = mix(col, leaf.rgb * mix(0.85, 0.6, wet) * (0.8 + 0.4 * warm), leaf.a * leaf_fall);
+        // Baked albedo already represents wet leaves: only residual wetness variation.
+        col *= mix(1.0, 0.90, wet);
         floor_rough = arh.y * mix(1.0, 0.6, wet);
         floor_ao = arh.x;
         floor_nm = nm * floor_params.controls.x;
@@ -396,9 +382,14 @@ fn shade_terrain(in: VsOut) -> GOut {
     // 樹下：天空被樹冠遮住（直射光的遮蔽由 CSM 提供）。
     let crown_ao = mix(1.0, mix(0.35, 1.15, crown.x), crown_fade);
     let canopy_ao = crown_ao * mix(1.0, 0.6, smoothstep(0.2, 0.9, masks.x)) * (1.0 - 0.5 * far_canopy) * (1.0 - 0.3 * under);
-    let ao = clamp(cavity, 0.0, 1.0) * micro_ao * canopy_ao
-        * mix(1.0, floor_ao, floor_cover);
-    let radiance = albedo / PI * sun_e + sun_e * spec * (mix(0.3, 1.0, rock_w) + bed_w * 1.5) * (1.0 - far_canopy) * (1.0 - smoothstep(250.0, 1200.0, dist));
+    // Material AO replaces micro AO on textured floor; avoid multiplying two
+    // estimates of the same leaf crevices. SSAO remains in GI resolve.
+    let surface_ao = mix(micro_ao, max(floor_ao, 0.72), floor_cover);
+    let ao = max(clamp(cavity, 0.0, 1.0) * surface_ao * canopy_ao, floor_cover * 0.58);
+    let filtered_sky = sky_irradiance(vec3<f32>(0.0,0.0,1.0)) * vec3<f32>(0.10,0.18,0.025) * floor_cover;
+    // Canopy-filtered diffuse transmission complements the open-sky SH term
+    // in GI resolve. It preserves shaded brown leaves without raising exposure.
+    let radiance = albedo / PI * (sun_e + filtered_sky) + sun_e * spec * (mix(0.3, 1.0, rock_w) + bed_w * 1.5) * (1.0 - far_canopy) * (1.0 - smoothstep(250.0, 1200.0, dist));
     var o: GOut;
     o.direct = vec4<f32>(radiance * pre_exposure(), 1.0);
     o.albedo = vec4<f32>(albedo, ao);

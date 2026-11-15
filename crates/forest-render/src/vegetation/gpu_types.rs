@@ -15,6 +15,8 @@ pub struct VegInstanceGpu {
     pub asset: u32,
     pub tint: u32,
     pub rank: f32,
+    /// Octahedral snorm16x2, matching vertex normals.
+    pub terrain_normal: u32,
 }
 
 #[repr(C)]
@@ -29,7 +31,7 @@ pub struct VegAssetGpu {
     pub height: f32,
     pub crown_radius: f32,
     pub voxel_bucket: u32,
-    pub _pad: f32,
+    pub terrain_kind: f32,
 }
 
 #[repr(C)]
@@ -112,6 +114,9 @@ pub struct SpeciesGpu {
     pub alt_hi: f32,
     pub scale_min: f32,
     pub scale_max: f32,
+    pub height: f32,
+    /// 0 vegetation, 1 fallen wood, 2 moss rock.
+    pub floor_detail: u32,
 }
 
 #[repr(C)]
@@ -194,6 +199,7 @@ mod tests {
                 offset_of!(VegInstanceGpu, asset),
                 offset_of!(VegInstanceGpu, tint),
                 offset_of!(VegInstanceGpu, rank),
+                offset_of!(VegInstanceGpu, terrain_normal),
             ],
         );
         check::<VegMaterialGpu>(
@@ -215,6 +221,7 @@ mod tests {
                 offset_of!(VegAssetGpu, bucket_base),
                 offset_of!(VegAssetGpu, height),
                 offset_of!(VegAssetGpu, crown_radius),
+                offset_of!(VegAssetGpu, terrain_kind),
             ],
         );
         check::<BucketGpu>(&common, "Bucket", &[offset_of!(BucketGpu, masked_count)]);
@@ -258,6 +265,8 @@ mod tests {
                 offset_of!(SpeciesGpu, weight),
                 offset_of!(SpeciesGpu, shade),
                 offset_of!(SpeciesGpu, scale_max),
+                offset_of!(SpeciesGpu, height),
+                offset_of!(SpeciesGpu, floor_detail),
             ],
         );
         check::<LayerInfoGpu>(

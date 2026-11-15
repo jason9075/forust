@@ -27,7 +27,7 @@ use crate::uniforms::SHADOW_CASCADES;
 /// 剔除 pass：0 主 phase1、1 主 phase2、2..5 cascade。
 pub const PASSES: usize = 2 + SHADOW_CASCADES;
 /// 植被只投影到前兩層 cascade（到 ~240 m），更遠的樹不必進 shadow pass。
-const TREE_SHADOW_DISTANCE: f32 = 220.0;
+const TREE_SHADOW_DISTANCE: f32 = 140.0;
 const UNDERSTORY_RADIUS: i32 = 4;
 const GROUND_RADIUS: i32 = 2;
 
@@ -67,7 +67,7 @@ impl Default for VegetationSettings {
             main_tile_culling: true,
             lod_budget_px: 96.0,
             shadow_lod_scale: 8.0,
-            understory_fade: (26.0, 60.0),
+            understory_fade: (20.0, 48.0),
             understory_shadow_distance: 22.0,
             ground_fade: (12.0, 26.0),
             tree_max_distance: 2600.0,
@@ -268,7 +268,13 @@ impl VegetationFeature {
                 } else {
                     INVALID
                 },
-                _pad: 0.0,
+                terrain_kind: if matches!(a.kind.as_str(), "rock" | "dead_wood" | "stump") {
+                    2.0
+                } else if a.layer != Layer::Tree && a.height() < 1.8 {
+                    1.0
+                } else {
+                    0.0
+                },
             });
             for l in lods {
                 let first_part = parts.len() as u32;
@@ -465,6 +471,7 @@ impl VegetationFeature {
                 asset: INVALID,
                 tint: 0,
                 rank: 0.0,
+                terrain_normal: 0,
             };
             let chunk = vec![empty; 65536];
             let mut off = 0u64;
@@ -529,6 +536,7 @@ impl VegetationFeature {
             label: Some("veg-scatter"),
             layout: &scatter_pipeline.get_bind_group_layout(0),
             entries: &[
+                bge(9, wgpu::BindingResource::TextureView(&terrain.trail_view)),
                 bge(0, scatter_params_buffer.as_entire_binding()),
                 bge(1, request_buffer.as_entire_binding()),
                 bge(2, species_buffer.as_entire_binding()),

@@ -630,3 +630,77 @@ RTX 3080 Ti / Vulkan、2560×1440、120幀（24 warm-up / 96平均）、固定�
 - 全量逐種預覽 `out/t9-a/manifest/`；六新增大圖 `out/t9-a/additions/`；3×3 與 BC 圖 `out/t9-a/ground/`。`scene-comparison.jpg` 已與 `in_forest.JPG` 並排目視，`canopy-comparison.jpg` 已看過：林下葉形與層次增加，林內光仍較照片暗、地面小徑仍偏黑，不能由資產交付宣稱整體 T7 畫面通過。
 - 倒木／苔石在固定 ground preset 的主 pass 提交量為0；隔離預覽驗收通過，不代表目前場景擺放已驗收。`kind=rock` 目前走 runtime 預設規則，Fable 可補潮濕度、坡度與罕見散佈規則。建議密度仍是片區值，runtime 的 layer target / kind 倍率決定實際數量；不要全域相加或放大模型。
 - 十張最終資產／貼圖／前後預覽已透過 `tools/discord-post` 傳送（HTTP 200）。每個大步驟前均跑 ai-usage，結尾本帳號 codex-alice 5h Session 約88%，未觸及5%停止線。
+
+
+## T9-C renderer 步道接線與林內畫面（2026-11-15）
+
+完成 T9-B renderer 接線；只改 `crates/forest-render/`、`crates/forest-app/` 與本段，未改 assets／baker／terrain。先讀 T9 Fable、T9-A、T9-B 與參考照，最後圖片為 `out/t9c/{ground,mid,aerial}.png`。
+
+- **步道**：app 改用 `generate_with_trail()`，將同一份 centreline 傳給 renderer、headless／window 與 1/2/3 preset。舊 `Trail::offset`／正弦 `trail_distance` 已移除。有限 polyline 烘為局部 **0.25 m R16Float 距離圖**（一次 CPU 生成，GPU 單次線性取樣），地表與 compute scatter 共用；無每像素數百段遍歷。ground 站在弧長中點、看向前 12 m，不再於雕刻後重算 ground_spot；實際渲染已上傳 T9-B 刻高與幾何 normals。新增 `Renderer::new_with_trail`，既有 constructor 保留空路線 fallback。
+- **落葉亮度與尺度**：四層全依 fground metadata 的 **2 m／repeat**，移除舊 0.5／0.6 倍 UV 覆寫，anisotropy 4→16。已烘為濕落葉的 albedo 不再乘 0.5–0.86 的暗色校正與 0.62 濕度倍數；剩餘濕度僅到 0.90。材質 AO 取代重複的 micro AO，林床有 0.58 的天空可見度下限，SSAO／接觸陰影保留；加低強度葉片濾光的漫射補光與濕褐色校準。刪除與 T9-A 重複的舊散葉 overlay 取樣，保留原貼圖中的葉形。林床覆蓋也讀 shrub mask，避免 roadbed 排樹後整片變成舊程序化青綠色地面。**未用曝光補償掩蓋問題**。
+- **中層與林床物件**：按實際資產高度，1.8–8 m 中層在距路心 4 m 內權重約 3.5%，到 14 m 外漸回 30%；低蕨／姑婆芋／成熟高幹不套此壓低。目視可辨認至少八根分離直幹，`trunks-annotated.jpg` 標出八根供複核。為倒木／苔石補 rule、適性與路緣偏好（仍由 GPU 撒佈、無 CPU 逐物件擺放），剛體物件使用較遠的林下淡出，不套草的 12–26 m 淡出。`floor-props.jpg` 的正常圖＋ID debug 證明右路緣倒木與轉彎處苔石通過實際深度測試，不只引用 draw count。`FOREST_DETAIL_DEBUG=1` 只供此驗證，預設 shader 編譯掉。
+- **光斑**：近層 canopy leaf shadow caster 使用沿太陽射線一致的世界座標孔隙，粗葉簇形成不規則開孔；樹幹／地形仍正常遮光。這是未解析樹冠團簇的**程序化投影近似**，不是改圖疊亮斑。PCF 足跡縮小保留光斑邊緣，蕨葉天空透射補亮。
+- **貼坡**：GPU scatter 從實際高度圖取坡面法線、以 oct snorm16x2 存入 instance。低於 1.8 m 的林下植物與倒木／石頭旋轉至坡面；樹幹保持直立。現在／上一幀位置、normal、tangent、shadow 與 cull sphere 共用同一轉換；倒木／石頭不再受風彎曲。`VegInstance` 32→36 bytes、`Species` 48→56 bytes，Rust／WGSL 逐欄同步並通過 naga layout tests；`.fasset`／USD／fground ABI 不變。
+
+### GPU timestamp 與預設預算
+
+RTX 3080 Ti／Vulkan、2560×1440、120 幀（24 warm-up、96 平均）、固定時間、同一組 41 筆已烘資產、預設開關。`gpu_frame_ms` 用第一個 pass 到最後一個 pass 的完整區間，沒有用 pass 加總取代。
+
+ground preset 是本任務要求更換的相機。原使用者鏡位本輪重跑為 12.60 ms，不能直接當同鏡位改善證據。因此另從 **fd14618** 在獨立暫存 checkout 只換相機 fixture，保留全部舊 renderer／設定／scatter，測到 **同新鏡位 before**；fixture `before-camera-fixture.patch`、三份固定 binary 與 SHA256 在 `out/t9c/`，暫存 checkout 已移除。兩端 ground 均 pos [3927.7,4701.7,249.8]、yaw 1.8°／pitch -1.5°；mid／aerial 沒換相機。
+
+| 視角（同相機） | before GPU ms | after GPU ms | 上限 |
+|---|---:|---:|---:|
+| ground | 13.344 | 13.301 | 14.4 |
+| mid | 9.830 | 9.187 | 15.3 |
+| aerial | 4.793 | 4.959 | 10.3 |
+
+ground 獨立重跑 **13.367 ms**，也在 14.4 ms 內。中途貼坡版 14.54 ms，以及補光重測約 15 ms 都未驗收；最後壓回：instance normal 改 packed 4 bytes、遮蔽葉片跳過必為 0 的 GGX、蕨倍率 3.2→2.8、林下淡出 26–60→20–48 m、逐葉樹陰影最遠距離 220→**140 m**（近景保留）。遠景仍由既有 voxel／地形表徵接手，不宣稱縮短陰影完全沒有遠景取捨。
+
+每步 ground timestamp（同新鏡位；原始逐 pass 為 `stepN-ground.json`）：
+
+| 步驟 | 前→後 GPU ms |
+|---|---:|
+| 1 polyline／相機接線 | 同鏡位舊版 13.344 → 12.902 |
+| 2 林床亮度／遮罩 | 12.902 → 13.111 |
+| 3 中層／倒木苔石 | 13.111 → 13.903 |
+| 4 光斑、UV metadata 修正、葉片透射 | 13.903 → 14.257 |
+| 5 貼坡（未收斂版本） | 14.257 → 14.539，退件 |
+| packed normal／去重／成本與暖色收斂 | 14.539 → 最終 13.301 |
+
+三視角全部 pass（ms；完整各步資料另在 `gpu-passes.csv`）：
+
+| Pass | ground 前 | ground 後 | mid 前 | mid 後 | aerial 前 | aerial 後 |
+|---|---:|---:|---:|---:|---:|---:|
+| `atmosphere-luts` | 0.048 | 0.047 | 0.046 | 0.046 | 0.046 | 0.046 |
+| `veg:cull` | 0.164 | 0.169 | 0.178 | 0.184 | 0.172 | 0.179 |
+| `shadow:terrain` | 0.276 | 0.277 | 0.273 | 0.275 | 0.141 | 0.142 |
+| `shadow:veg` | 2.780 | 1.868 | 1.695 | 0.676 | 0.004 | 0.004 |
+| `opaque:clear` | 0.035 | 0.034 | 0.034 | 0.034 | 0.034 | 0.034 |
+| `terrain:depth` | 0.045 | 0.045 | 0.058 | 0.057 | 0.043 | 0.044 |
+| `veg:phase1` | 6.029 | 6.168 | 0.025 | 0.026 | 0.002 | 0.002 |
+| `veg:hiz` | 0.106 | 0.112 | 0.103 | 0.104 | 0.100 | 0.101 |
+| `veg:voxel1` | 1.442 | 1.668 | 5.535 | 5.663 | 1.932 | 1.914 |
+| `veg:voxel-resolve1` | 0.030 | 0.037 | 0.082 | 0.082 | 0.050 | 0.051 |
+| `veg:cull2` | 0.104 | 0.116 | 0.103 | 0.110 | 0.110 | 0.115 |
+| `veg:phase2` | 0.016 | 0.005 | 0.003 | 0.003 | 0.002 | 0.002 |
+| `veg:voxel2` | 0.033 | 0.035 | 0.018 | 0.018 | 0.017 | 0.017 |
+| `veg:voxel-resolve2` | 0.022 | 0.022 | 0.021 | 0.021 | 0.021 | 0.021 |
+| `terrain` | 0.333 | 0.824 | 0.247 | 0.249 | 0.688 | 0.690 |
+| `gi:prep` | 0.130 | 0.123 | 0.071 | 0.075 | 0.074 | 0.097 |
+| `gi:trace` | 0.370 | 0.369 | 0.153 | 0.153 | 0.034 | 0.033 |
+| `gi:temporal` | 0.084 | 0.084 | 0.055 | 0.054 | 0.059 | 0.058 |
+| `gi:resolve` | 0.229 | 0.231 | 0.155 | 0.155 | 0.150 | 0.150 |
+| `sky+atmosphere` | 0.176 | 0.173 | 0.440 | 0.441 | 0.576 | 0.576 |
+| `taa` | 0.253 | 0.225 | 0.205 | 0.227 | 0.207 | 0.227 |
+| `auto-exposure` | 0.009 | 0.009 | 0.009 | 0.009 | 0.009 | 0.009 |
+| `tonemap` | 0.058 | 0.058 | 0.055 | 0.055 | 0.055 | 0.055 |
+
+### 驗證、證據與限制
+
+`DISPLAY=:1`、所有執行皆 `tools/capped`，workspace **fmt --all --check、clippy --workspace --all-targets -- -D warnings、cargo test --workspace -- --test-threads=1 全通過（85 tests）**。測試明確指定目前 `baked/` 與 41 筆正式 manifest，包含六項實際 GPU 測試；新增 carved trail + tilted cards 在 prepass／tile culling／Hi-Z 關閉參考下的畫面一致性，以及相機站路床／沿切線看。舊 memory test 錯把 N1→whole transition 也要求面數遞減，與 T8 已記錄契約矛盾；改成各 family 內檢查遞減，保留實際面數／記憶體／plan 對照檢查。log：`tests.log`／`clippy.log`。
+
+最後三視角已目視；`ground-comparison.jpg` 是**同新鏡位前後**，`ground-preset-comparison.jpg` 保留原使用者鏡位比較並明標鏡位改變。另有 `reference-ground.jpg`、`canopy-comparison.jpg`、八幹標註與倒木／苔石正常／ID 對照；看得到平路床、落葉褐色、樹幹縱深與照到蕨的光斑。
+
+限制：T9-B 的 2 m 高度圖支撐平床仍比 1.3 m 踩實區寬（約 6.96 m），本次接上真實刻高，沒有假稱精確窄路床幾何已解決。光斑仍是近場程序化 crown-gap 近似；遠影 140 m 後較少。現有 `forest.fproxy` 對目前選集 hash 過期，執行檔明確 fallback；未改／重烘資產來掩蓋，三視角量測包含該預設行為。遠處 voxel 球狀輪廓與 proxy 交接仍屬 Fable 交接的既有問題。
+
+`ai-usage` 每大步檢查，本帳號最後約 58% Session，未觸及 5% 停止線。已用 `tools/discord-post` 傳送七張 ground 同鏡位／原 preset 對照、完整 ground、參考照、八幹、倒木苔石與 mid／aerial 對照及數據，HTTP 200。
