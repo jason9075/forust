@@ -176,6 +176,8 @@ def main():
     parser.add_argument('asset',type=Path); parser.add_argument('--out',type=Path,required=True)
     parser.add_argument('--size',type=int,default=640)
     parser.add_argument('--endpoints',action='store_true',help='Show textured LOD0 and the coarsest runtime LOD side by side')
+    parser.add_argument('--tree-review',action='store_true',help='LOD0, middle whole-tree LOD and coarsest whole-tree LOD')
+    parser.add_argument('--views',nargs='+',choices=['oblique','side','top','below'],default=['oblique'])
     args = parser.parse_args()
     if not 32 <= args.size <= 4096: raise ValueError('size must be 32..4096')
     asset = AssetPreview(args.asset,args.out.parent,args.size)
@@ -185,10 +187,19 @@ def main():
     modes += [(f'whole {i}',0,i) for i in range(asset.whole_count)]
     if args.endpoints:
         modes = [modes[0], modes[-1]]
-    panels=[]; report=[]; reference=None
-    for label,level,whole in modes:
-        panel,mask,faces = asset.draw(level,whole)
-        covered=int(mask.sum()); reference=reference or covered
+    if args.tree_review:
+        modes = [('LOD0',0,None)] + ([(f'whole {asset.whole_count//2}',0,asset.whole_count//2),
+                                      (f'whole {asset.whole_count-1}',0,asset.whole_count-1)]
+                                     if asset.whole_count else [('middle',maximum//2,None),('coarsest',maximum,None)])
+    directions = {'oblique':DIRECTIONS[0], 'side':(.7,-.7,.025),
+                  'top':(.00001,-.00001,1), 'below':(.7,-.7,-.65)}
+    jobs = [(view,label,level,whole) for view in args.views for label,level,whole in modes]
+    panels=[]; report=[]; references={}
+    for view,label,level,whole in jobs:
+        panel,mask,faces = asset.draw(level,whole,directions[view])
+        reference=references.get(view)
+        label=view+' '+label
+        covered=int(mask.sum()); reference=reference or max(covered,1); references[view]=reference
         item={'label':label,'expanded_triangles':faces,'covered_pixels':covered,'relative_difference':covered/reference-1}
         item['native_height_m'] = height
         if whole is not None:
@@ -203,7 +214,7 @@ def main():
         draw=ImageDraw.Draw(panel); draw.rectangle((0,0,args.size,24),fill=(8,13,12))
         draw.text((8,6),f'{label} | {faces:,} tri | {covered:,} px ({covered/reference-1:+.1%})',fill=(238,236,215))
         panels.append(panel)
-    columns=min(4,len(panels)); rows=math.ceil(len(panels)/columns)
+    columns=min(4,len(modes)); rows=math.ceil(len(panels)/columns)
     output=Image.new('RGB',(args.size*columns,args.size*rows),(20,31,27))
     for i,panel in enumerate(panels): output.paste(panel,((i%columns)*args.size,(i//columns)*args.size))
     output.save(args.out); args.out.with_suffix('.json').write_text(json.dumps(report,indent=2)+'\n')

@@ -1,35 +1,14 @@
 schema = 1
 library_root = "~/projects/game_assets/unreal-usd"
 
-# T7: visually audited textured LOD0 + coarsest LOD, native Z-up metres.
-# Density = recommended instances/m2 INSIDE occupied patches, not global cover.
-# Current renderer normalizes these as species weights; see STATUS.md for layer
-# budgets, clustering, and scale limits. No accepted mature broadleaf tree exists
-# in this catalog: do not enlarge shrubs to restore the missing canopy.
-# Generated litter/herb cards passed the same baked BC7/alpha visual audit.
-# Local card sources are relative to the external library_root above.
+# T8: native-scale rounded evergreen canopy, 3 forms x 3 deterministic variants.
+# Sources are OpenUSD, Z-up metres. Scale 0.85-1.2; no enlarged shrub stand-ins.
+# Bamboo sources contain five nearby stalks: a rare species choice is a local
+# grove, not a uniform bamboo forest. Tree-layer density is a runtime weight;
+# understory/groundcover density is instances/m2 inside occupied patches.
+# Source paths for repo-local generated assets resolve against library_root.
+# See docs/tasks/STATUS.md for heights, clear bole, density and grouping.
 
-# Strong groups, radius 8-18 m; valley edges only.
-[[assets]]
-id = "giant_bamboo_a"
-name = "Tree_Giant_Bamboo_01_A"
-source = "vegetation/trees/Tree_Giant_Bamboo_01_A.usdz"
-kind = "hero"
-layer = "tree"
-density_per_m2 = 0.0003
-catalog_faces = 30762
-
-# Same groups as bamboo A; never a broadleaf canopy substitute.
-[[assets]]
-id = "giant_bamboo_c"
-name = "Tree_Giant_Bamboo_01_C"
-source = "vegetation/trees/Tree_Giant_Bamboo_01_C.usdz"
-kind = "hero"
-layer = "tree"
-density_per_m2 = 0.0002
-catalog_faces = 33583
-
-# Sparse groups of 2-5, radius 2-4 m.
 [[assets]]
 id = "areca_palm_01"
 name = "SM_ArecaPalm_01"
@@ -39,7 +18,6 @@ layer = "understory"
 density_per_m2 = 0.015
 catalog_faces = 2539
 
-# Sparse groups of 2-5, radius 2-4 m.
 [[assets]]
 id = "areca_palm_02"
 name = "SM_ArecaPalm_02"
@@ -49,7 +27,6 @@ layer = "understory"
 density_per_m2 = 0.01
 catalog_faces = 2685
 
-# Moderate groups, radius 2-5 m; shaded banks.
 [[assets]]
 id = "fern_01"
 name = "SM_Fern_01"
@@ -59,7 +36,6 @@ layer = "understory"
 density_per_m2 = 0.15
 catalog_faces = 1714
 
-# Strong overlapping groups, radius 2-6 m.
 [[assets]]
 id = "fern_04"
 name = "SM_Fern_04"
@@ -69,7 +45,6 @@ layer = "understory"
 density_per_m2 = 0.25
 catalog_faces = 1459
 
-# Dominant large fern; strong groups, radius 3-8 m.
 [[assets]]
 id = "fern_05"
 name = "SM_Fern_05"
@@ -79,7 +54,6 @@ layer = "understory"
 density_per_m2 = 0.35
 catalog_faces = 2056
 
-# Low spreading fern; strong groups, radius 2-6 m.
 [[assets]]
 id = "fern_06"
 name = "SM_Fern_06"
@@ -89,7 +63,6 @@ layer = "understory"
 density_per_m2 = 0.25
 catalog_faces = 678
 
-# Wet hollows only; groups of 3-8, radius 2-4 m.
 [[assets]]
 id = "taro_05"
 name = "SM_Taro_05"
@@ -99,7 +72,6 @@ layer = "understory"
 density_per_m2 = 0.12
 catalog_faces = 1830
 
-# Low fern carpet; overlapping groups, radius 1-4 m.
 [[assets]]
 id = "beech_fern_05"
 name = "SM_BeechFern_05"
@@ -109,7 +81,6 @@ layer = "groundcover"
 density_per_m2 = 2.0
 catalog_faces = 3757
 
-# Creeping broadleaf herb; groups radius 1-3 m, native scale.
 [[assets]]
 id = "money_04"
 name = "SM_MoneyPlant_04"
@@ -119,7 +90,6 @@ layer = "groundcover"
 density_per_m2 = 4.0
 catalog_faces = 3035
 
-# Mix with money_04; native scale, no enlarged leaf cards.
 [[assets]]
 id = "money_05"
 name = "SM_MoneyPlant_05"
@@ -129,7 +99,6 @@ layer = "groundcover"
 density_per_m2 = 4.0
 catalog_faces = 1721
 
-# Sparse independent pieces or groups of 2-3 near logs.
 [[assets]]
 id = "old_branch_01"
 name = "SM_OldTreeBranch_01"
@@ -139,7 +108,6 @@ layer = "groundcover"
 density_per_m2 = 0.04
 catalog_faces = 18276
 
-# Generated ground-hugging alpha patch; native scale, random Z rotation.
 [[assets]]
 id = "generated_litter_card"
 name = "Generated wet broadleaf litter"
@@ -149,7 +117,6 @@ layer = "groundcover"
 density_per_m2 = 1.8
 catalog_faces = 32
 
-# Generated ground-hugging alpha patch; native scale, random Z rotation.
 [[assets]]
 id = "generated_herb_card"
 name = "Generated low broadleaf herb and fern patch"
@@ -158,3 +125,120 @@ kind = "groundcover"
 layer = "groundcover"
 density_per_m2 = 2.5
 catalog_faces = 32
+
+[[assets]]
+id = "taiwan_bamboo_grove_a"
+name = "taiwan_bamboo_grove_a"
+source = "../../rust-forest/assets/trees/taiwan_bamboo_grove_a.usdz"
+kind = "hero"
+layer = "tree"
+density_per_m2 = 0.0001
+catalog_faces = 153810
+
+[[assets]]
+id = "taiwan_bamboo_grove_c"
+name = "taiwan_bamboo_grove_c"
+source = "../../rust-forest/assets/trees/taiwan_bamboo_grove_c.usdz"
+kind = "hero"
+layer = "tree"
+density_per_m2 = 8e-05
+catalog_faces = 167915
+
+[[assets]]
+id = "taiwan_competitive_01"
+name = "taiwan_competitive_01"
+source = "../../rust-forest/assets/trees/taiwan_competitive_01.usdz"
+kind = "hero"
+layer = "tree"
+density_per_m2 = 0.004
+catalog_faces = 43583
+
+[[assets]]
+id = "taiwan_competitive_02"
+name = "taiwan_competitive_02"
+source = "../../rust-forest/assets/trees/taiwan_competitive_02.usdz"
+kind = "hero"
+layer = "tree"
+density_per_m2 = 0.004
+catalog_faces = 43583
+
+[[assets]]
+id = "taiwan_competitive_03"
+name = "taiwan_competitive_03"
+source = "../../rust-forest/assets/trees/taiwan_competitive_03.usdz"
+kind = "hero"
+layer = "tree"
+density_per_m2 = 0.004
+catalog_faces = 43583
+
+[[assets]]
+id = "taiwan_dominant_01"
+name = "taiwan_dominant_01"
+source = "../../rust-forest/assets/trees/taiwan_dominant_01.usdz"
+kind = "hero"
+layer = "tree"
+density_per_m2 = 0.007
+catalog_faces = 51935
+
+[[assets]]
+id = "taiwan_dominant_02"
+name = "taiwan_dominant_02"
+source = "../../rust-forest/assets/trees/taiwan_dominant_02.usdz"
+kind = "hero"
+layer = "tree"
+density_per_m2 = 0.007
+catalog_faces = 51935
+
+[[assets]]
+id = "taiwan_dominant_03"
+name = "taiwan_dominant_03"
+source = "../../rust-forest/assets/trees/taiwan_dominant_03.usdz"
+kind = "hero"
+layer = "tree"
+density_per_m2 = 0.007
+catalog_faces = 51935
+
+[[assets]]
+id = "taiwan_subcanopy_01"
+name = "taiwan_subcanopy_01"
+source = "../../rust-forest/assets/trees/taiwan_subcanopy_01.usdz"
+kind = "hero"
+layer = "tree"
+density_per_m2 = 0.003
+catalog_faces = 44127
+
+[[assets]]
+id = "taiwan_subcanopy_02"
+name = "taiwan_subcanopy_02"
+source = "../../rust-forest/assets/trees/taiwan_subcanopy_02.usdz"
+kind = "hero"
+layer = "tree"
+density_per_m2 = 0.003
+catalog_faces = 44127
+
+[[assets]]
+id = "taiwan_subcanopy_03"
+name = "taiwan_subcanopy_03"
+source = "../../rust-forest/assets/trees/taiwan_subcanopy_03.usdz"
+kind = "hero"
+layer = "tree"
+density_per_m2 = 0.003
+catalog_faces = 44127
+
+[[assets]]
+id = "taiwan_tree_fern_01"
+name = "taiwan_tree_fern_01"
+source = "../../rust-forest/assets/trees/taiwan_tree_fern_01.usdz"
+kind = "medium_tree"
+layer = "understory"
+density_per_m2 = 0.006
+catalog_faces = 26952
+
+[[assets]]
+id = "taiwan_tree_fern_02"
+name = "taiwan_tree_fern_02"
+source = "../../rust-forest/assets/trees/taiwan_tree_fern_02.usdz"
+kind = "medium_tree"
+layer = "understory"
+density_per_m2 = 0.006
+catalog_faces = 27636

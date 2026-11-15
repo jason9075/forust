@@ -258,3 +258,12 @@ Renderer 接線（之後）：`--voxels` 讀 `.fvox` 做 GPU 剔除 + 半解析�
 - 兩種樹皮修接縫後目視 2×3；葉片在白／暗綠／洋紅背景目視。相同 alpha、alpha-tested 白邊像素 0、最低透明邊距 33／27／115 px；線性 RGB 與單位法線驗證通過。UV 格子、16 px inset、實際 attachment UV、色彩空間與 normal 方向在 `atlas.json`／README／STATUS。
 - A 自行產生並逐一查看 11 棵正式樹與 2 個新增竹叢的 side／top／below × 三級 LOD，共 117 格（`out/t8-textures/review/`），並比對 USDZ 內貼圖 hash。逐棵觀察與最假的三點在 STATUS：竹叢粗 LOD 巨型綠／粉褐紙片（不合格）、樹蕨輪轂式冠心、優勢木外圈葉球／硬叉與粗化質感。首輪巨大單片三角葉與舊樹蕨錐形莖已由 B 改善；回饋以最新版圖為準。
 - 預覽與回饋已用 `tools/discord-post` 傳送（HTTP 200）。A 不改生成器、baker、renderer 或主 manifest；GPU 效能與整體林冠驗收由相應工作軌記錄。height／normal／roughness／mask／transmission 是生成外觀的近似推導，非實測材質。
+
+
+## 2026-11-15 — T8 B 程序化喬木與資產驗收
+
+- `tools/gen_tree.py`：固定種子遞迴 pipe 分枝／曲線掃掠、重疊橢球圓團冠、三張微彎交叉葉簇 PointInstancer；3 樹型 × 3 變體、2 樹蕨、2 五竿局部竹叢。自足可重現 USDZ、Z-up 公尺、幹基原點；不改 A 原貼圖。九喬木 13.19–20.56 m、15–32 cm 胸徑、55–66% 枝下高，樹蕨莖 3.31／4.14 m。
+- 離線整棵 LOD 保留完整四邊形 UV／成對覆蓋校準，枝幹按材質簡化且預留葉冠預算。複合竹叢有界最低預算與 1 m 舊葉補償上限。runtime ABI 與 renderer 未改；baker 必要修改已各自立即 commit。
+- 11 個生成樹型全部三視角 × 三 LOD 目視；九喬木最粗各 2k 仍為連續綠冠。樹蕨最粗 538／576 面，竹叢約 20k。最終樹圖 `out/t8/review-release/`、竹圖 `out/t8/groves-final/`、場景對照 `out/t8/scene-comparison.jpg`。粗卡可擴面，未聲稱每個粗階三角邊 ≤0.6 m 或 runtime 連續 LOD 已完成。
+- 正式 manifest 26 筆全量 bake／inspect 通過；13 套 USDZ 的原生尺寸、DBH、實例、展開面數、貼圖 hash、ZIP 對齊與 deterministic 測試通過，15 voxel sidecar 通過。fmt／clippy -D warnings／24 Rust tests／9 Python tests 通過。逐筆高度／散佈層／密度／群聚及 0.85–1.2 縮放交接 STATUS。
+- 相同 snapshot 執行檔、RTX 3080 Ti／Vulkan、1440p／120 幀／固定時間：T7→T8 預設 ground 14.821→44.021、mid 15.842→77.097、aerial 10.650→32.341 ms；雙方 voxel+proxy 為 12.086→21.573／6.968→18.561／5.317→6.383 ms。新闊葉冠的幾何／alpha overdraw 顯著退步，植被與陰影 pass 待 Fable 收斂；未更動尚未驗收的遠階預設開關，未將資產通過當整體效能通過。每 pass 原始 json 與可重跑條件在 STATUS。

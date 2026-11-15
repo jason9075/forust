@@ -1,4 +1,4 @@
-# 現況交接（2026-11-14 收工）
+# 現況交接（2026-11-15 T8 資產交付）
 
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
 
@@ -10,17 +10,17 @@
 - **天空與遠景**：積雲與雲影已有，遠山呈藍色層次。
 - **還不像照片的地方**：
   - 2.5 km 外的樹冠沒有幾何輪廓。
-  - 近中景喬木是放大的灌木型資產，葉片卡呈尖刺狀。
+  - T8 已換成九棵原生尺度闊葉喬木；資產驗收與最新效能見本檔末節。
 
-RTX 3080 Ti、1440p、120 幀（`out/wrap/`）：
+RTX 3080 Ti、1440p、120 幀（T8 最終 `out/t8/after-*.json`，完整前後比較見末節）：
 
 | 視角 | 預設參數 | `--voxels --proxy` | 預算 |
 |---|---:|---:|---:|
-| ground | 15.15 ms | 10.98 ms | 10.5 |
-| mid | 23.94 ms | 11.84 ms | 11 |
-| aerial | 15.05 ms | 6.27 ms | 6 |
+| ground | 44.02 ms | 21.57 ms | 10.5 |
+| mid | 77.10 ms | 18.56 ms | 11 |
+| aerial | 32.34 ms | 6.38 ms | 6 |
 
-預設參數下，瓶頸是植被主 pass（mid 1 億個三角形）。voxel / proxy 是解法，但兩者尚未驗收，所以預設關閉。開啟後三個視角都還超出預算 0.3–0.8 ms。
+預設瓶頸是植被主 pass；T8 換上完整闊葉冠後明顯退步。voxel / proxy 可降低成本，但尚未驗收且仍超出預算，所以預設保持關閉；資產交付完成，renderer 效能仍須收斂。
 
 ## Milestone 完成度
 
@@ -40,9 +40,8 @@ T5 / T6 的畫面工作已在 master，但驗收未過，原因見上面的效�
 
 ## 已知問題
 
-- **喬木資產**：沒有符合條件的 10–20 m 帶葉圓冠闊葉喬木。
-  - 現行 manifest 把枇杷 / 柳等 2–7 m 的植株放大 3–5 倍充當喬木。
-  - `assets/forest-next.toml`（黑赤楊 / 鵝耳櫪原生尺度）是實驗候選，不是預設：粗 LOD 的葉片卡邊長約 3–5 m，未通過 0.6 m 的上限。
+- **喬木資產**：T8 新選集已定案、全量重烘；九棵原生尺度闊葉、兩樹蕨、兩局部竹叢。舊 forest-next 未採用。
+- **T8 效能退步**：預設 ground 44.02 / mid 77.10 / aerial 32.34 ms，植被主 pass 為瓶頸；需 renderer 收斂，詳末節。
 - **voxel sidecar（`.fvox` v1）**：沒有貼圖導出的葉色與 alpha 覆蓋率。
 - **proxy 雜湊**：renderer 複製了 baker 私有的 proxy 雜湊算法，需要 `forest-asset` 提供公開的 helper。
 - **TAA 動態驗證**：最終資產上的 60 幀靜止 / 移動差分驗證還沒重跑。
@@ -50,7 +49,7 @@ T5 / T6 的畫面工作已在 master，但驗收未過，原因見上面的效�
 
 ## 下次開工的建議順序
 
-1. **定案喬木資產**（資產端）：選出原生尺度的成熟樹冠，換掉放大 3–5 倍的灌木。要先解決葉片卡過大的問題：改覆蓋率補償策略，或讓原型直接交接給 voxel。之後再重建效能基準。
+1. **以 T8 最終資產收斂效能**（渲染端）：資產已定案、全烘與三視角基準已記錄；先處理 veg:phase1／陰影成本及粗階交接，勿沿用舊選集的 13–16 ms 結論。
 2. **`.fvox` v2**（資產端）：烘進貼圖導出的線性葉色與 alpha 覆蓋率，並提供公開的 proxy recipe / hash helper。
 3. **voxel / proxy 收斂**（渲染端）：
    - proxy 網格改用獨立的螢幕尺度，2.5 km 外仍保有 12 m 樹冠輪廓。
@@ -180,6 +179,10 @@ A1／generated cards 收尾：fmt／clippy `-D warnings`／23 tests 通過；`pr
   2. 竹若依資產端建議改成局部竹叢，需要先有可當主冠層的喬木資產。
   3. 落葉 / 草本卡片只繞 Z 旋轉、不貼坡，陡處會浮起幾公分。
 
+## T8 B 產生器接線（進行中）
+
+`tools/gen_tree.py` 已有純色暫代版：3 類×3 變體、2 樹蕨；廣義圓柱幹枝、重疊橢球冠、每棵 1,400–1,700 個葉簇 PointInstancer（8 原型，微彎交叉卡片），目前原生約 0.6–0.7 M 展開三角形。先烘單棵驗粗 LOD，再接 A 貼圖。A 的 2×2 葉簇配置已讀，會直接按交付檔名讀取 textures；不要求 A 修改貼圖 JSON schema。正常輸出 `assets/trees/*.usdz`，暫代品僅放 `out/t8/prototype/`，不會進正式 manifest。
+
 T8 A 給產生器的方向提醒：PNG 的枝根在**格底**，所以幾何「枝根→枝尖」若參數 t 從 0→1，取樣 V 應由格子的 vmax→vmin（`mix(vmax,vmin,t)`）；baker 不會幫忙翻 V。樹蕨尤其要確認根部取圖底、葉尖取圖頂，避免把尖端接到樹幹。接 basecolor texture 後 diffuseColor factor 請用 **(1,1,1)**（包括樹皮／fern）；貼圖已是實際 albedo，再乘原暫代色會把它壓到近黑。A 已交付 `atlas.json`，不需 B 等待額外 config schema。
 
 ### T8 A 貼圖已交付（2026-11-15）
@@ -193,6 +196,14 @@ T8 驗證交接：A 的 Python py_compile／貼圖 validator 通過，`cargo fmt
 ### T8 A 模型封包驗證
 
 已確認正式 11 棵（competitive / dominant / subcanopy 各 01–03、tree_fern 01–02）均為 Z-up / 公尺，並逐檔串流比對封包 PNG SHA256：全部使用本次最新貼圖，無 stale texture（`out/t8-textures/usdz-audit.json`）。初輪粗 LOD 巨大單片三角葉、舊樹蕨錐形莖已由 B 修正，逐棵最新版目視與仍需修正的三點見下方。
+
+### T8 B 正式選集接線（全量重烘／逐張驗收中）
+
+- `tools/gen_tree.py` 已生成 9 棵喬木（competitive / dominant / subcanopy 各 3）與 2 棵樹蕨；來源在 `assets/trees/taiwan_*.usdz`，已併入 `assets/forest.toml`，保留 T7 林床選集，總共 26 筆。**樹蕨 kind=medium_tree、layer=understory**，避免舊 hero<8m 規則把它放大成喬木。
+- 另把原本兩個竹變體包成 5 根相鄰竹幹的本地竹叢 `taiwan_bamboo_grove_a/c`，取代原單根竹；tree 權重 0.0001 / 0.00008，闊葉喬木總權重 0.042。這樣不需要 renderer 改程式，少數被抽到的竹已是一小叢，竹不再當主冠層。
+- 喬木統一原生縮放 0.85–1.2，競爭木高約 20 m、枝下高 66%；優勢木約 19 m、枝下高 55%、冠幅約 10–11 m；中層約 13 m、枝下高 57%。每變體 tree 權重 competitive 0.004、dominant 0.007、subcanopy 0.003；三家族各有 3 個變體。樹蕨莖高 3.31 / 4.14 m、每變體林下片區密度 0.006/m²、建議縮放 0.85–1.15。
+- Baker 已修整棵 LOD：帶 `forest:leafCardPoints` / `forest:leafCardUVs` 的 USD，保留完整四邊形與 atlas UV，再作有界的空間取樣；不再把單片細分三角形放大成碎紙。LOD 格式／runtime API 不變，舊 USD 沒此 metadata 仍走原路。樹冠至少保留約 80% 的低階面數，避免枝幹吃完 2k 預算。
+- UV 更正：WGSL 雖直接取樣，但 `vegetation/v2.rs::unpack` 與舊 library CPU loader 都先做 `1-v`；預覽必須同樣翻轉。先前 B 只看 WGSL 的錯改已撤回。新 USD 將 A 的 top-left atlas 配置轉成標準 st V 向上；PNG 原圖不改，法線 Y 由 B 在 `assets/trees/derived/` 轉換，並有不對稱紅／藍取樣測試。
 
 ### T8 A 全套模型目視複核（13 個封包，2026-11-15）
 
@@ -222,10 +233,87 @@ A 自行產出並逐張看完 `out/t8-textures/review/taiwan_*.jpg`：每個封�
 
 A 的貼圖與這輪逐棵預覽協作已完成。初版巨大單片三角葉、舊樹蕨錐形莖已由 B 改善，以上用新版圖判斷。貼圖 commit `53f7cae`；Python py_compile／asset validator、scoped fmt／clippy `-D warnings`／最新 **24 tests（12+12）** 通過。代表預覽與竹叢不合格證據已用 `tools/discord-post` 傳送（HTTP 200）。A 沒有修改主 manifest；整體 T8 仍需模型／渲染端續作上述缺陷與場景驗收。
 
-### T8 B 依第二輪目視修整（進行中，以本段為準）
+### T8 B 依第二輪目視修整（歷史輪次，最終以末節為準）
 
 - 已讀 A 的 99 格複核：優勢木橢球重疊加大、團心向內收，主枝沿更廣的高度展開；競爭木／中層木密度不加碼。
 - 樹蕨加 9 片短而上舉的幼羽葉、5 根新生捲芽與螺旋狀老葉柄痕，成年羽葉的俯仰／長寬也打散；使用灰樹皮來源導出的暖褐色 albedo，避免平塗柱。總共 31 羽葉實例。
 - 新 USD 改用標準 V 向上，因 renderer CPU `v2.rs:unpack` 明確有 `1-v`；`derived/*_normal.png` 僅做 Y 反轉，`fern_stem_basecolor.png` 是既有 bark_smooth 的暖褐色轉換，不改 A 原貼圖。先前預覽直接 V 的結論不正確，已修回，會重新出正式預覽。
 - 首輪樹形的實際 ground GPU **43.849 ms**，明顯退步，正在降低幾何成本並重測；細分網格降至 8×8、保留原生卡片曲率與 >0.3M 展開面數，不靠額外細分堆面數。
 - 竹叢跨材質錯誤已修：幹枝按材質分組簡化。上一輪 26 筆已全烘成功；這輪只因 UV／模型調整再烘，非格式驗證仍失敗。
+
+T8 B 第三輪補充：`out/t8/review-delivery/` 是已修 UV、管徑與冠心的 13 筆預覽；9 喬木已縮至約 0.56–0.68M LOD0，樹蕨約 0.70M。該輪 validator 已通過 26 `.fasset` / 13 USDZ / 15 voxel sidecar。竹叢在 2k 下仍有巨片，**未採用該粗 LOD 結果**：五根竹不共用單根 2k 預算，現透過 USD `forest:wholeLodMinimumTriangles=20000` 保留至少 20k（喬木仍約 2k），上限 60k、有預算傳遞回歸測試。正在重烘，正式最終預覽為 `out/t8/review-release/`；不要沿用 2k 竹叢判完成。新生捲芽是莖而非葉，已改 bark 類型，避免覆蓋率校準把小莖當葉面放大。
+
+## T8 B 最終資產交付（2026-11-15，以本節覆蓋前述中間輪次）
+
+T7 資產驗收已由使用者通過。T8 B 產生器與資產驗收完成：3 樹型 × 3 種子、2 樹蕨及 2 局部竹叢，共 13 個自足 USDZ；正式 manifest 26 筆已全量重烘。A 貼圖保持原檔，B 的 normal Y 與暖褐樹蕨莖衍生圖在 `assets/trees/derived/`。不改 renderer。
+
+### 給 Fable 的尺寸與散佈表
+
+原生高度是烘焙 bounds 的完整高度（含冠）；樹蕨莖高另為 3.31／4.14 m。所有新資產建議縮放 **0.85–1.2**；樹蕨目前 medium_tree 分支實際 0.85–1.15。九棵喬木都高於 8 m，不會觸發舊 hero 灌木放大規則。密度單位株／m²，是群落內建議值；現有 renderer 把它當 species 權重，不能當實際生成株數。竹只占 tree 權重約 0.43%，每次生成已是 5 竿局部叢；後續仍宜以竹斑遮罩限制。
+
+| ID | 原生總高 m | 散佈層 | 建議密度 | 成群傾向 |
+| --- | ---: | --- | ---: | --- |
+| `taiwan_bamboo_grove_a` | 14.35 | tree | 0.0001 | 強局部群聚，每資產 5 竿；只在半徑 8–20 m 竹斑 |
+| `taiwan_bamboo_grove_c` | 17.14 | tree | 8e-05 | 強局部群聚，每資產 5 竿；只在半徑 8–20 m 竹斑 |
+| `taiwan_competitive_01` | 20.54 | tree | 0.004 | 弱群聚，半徑 8–15 m，混入連續主冠層 |
+| `taiwan_competitive_02` | 20.44 | tree | 0.004 | 弱群聚，半徑 8–15 m，混入連續主冠層 |
+| `taiwan_competitive_03` | 20.56 | tree | 0.004 | 弱群聚，半徑 8–15 m，混入連續主冠層 |
+| `taiwan_dominant_01` | 19.23 | tree | 0.007 | 中度群聚，半徑 15–30 m，主冠層骨架 |
+| `taiwan_dominant_02` | 19.16 | tree | 0.007 | 中度群聚，半徑 15–30 m，主冠層骨架 |
+| `taiwan_dominant_03` | 19.31 | tree | 0.007 | 中度群聚，半徑 15–30 m，主冠層骨架 |
+| `taiwan_subcanopy_01` | 13.51 | tree | 0.003 | 中度群聚，半徑 5–12 m，填冠間空隙 |
+| `taiwan_subcanopy_02` | 13.19 | tree | 0.003 | 中度群聚，半徑 5–12 m，填冠間空隙 |
+| `taiwan_subcanopy_03` | 13.40 | tree | 0.003 | 中度群聚，半徑 5–12 m，填冠間空隙 |
+| `taiwan_tree_fern_01` | 4.87 | understory | 0.006 | 強群聚，半徑 3–8 m，濕谷／林隙邊 |
+| `taiwan_tree_fern_02` | 5.56 | understory | 0.006 | 強群聚，半徑 3–8 m，濕谷／林隙邊 |
+
+其餘 13 筆地被／林下資產沿用 T7 已驗收的逐筆散佈表。主冠層九筆密度總和 0.042，勿再把舊被淘汰的灌木補回 tree。
+
+### 最終目視與格式驗證
+
+- `out/t8/review-release/taiwan_*.jpg`：11 個生成樹型的側／俯／仰三視圖 × LOD0／中階／最粗；已逐型目視。細高幹、50–70% 枝下高、重疊多團冠；九棵最粗各 2,000 面仍為綠冠。較粗階葉簇質感變粗，沒有先前被淘汰的裸三角碎紙。
+- 第二輪 dominant 孤立外圈團塊／硬叉已收斂：橢球重疊加大、主枝管徑由父幹分配、承托枝高度打散。樹蕨新增 9 幼羽葉／5 捲芽／螺旋葉柄痕、31 羽葉姿態打散、暖褐紋理莖；最粗 538／576 面。
+- `out/t8/groves-final/taiwan_bamboo_grove_{a,c}.jpg` 才是正式竹叢預覽。五竿複合資產採約 20k 最粗（19,938／19,953 面），USD 最低預算欄位上限 60k；舊庫竹葉覆蓋率補償加 **1 m 邊長上限**，量化後最大約 1.00022 m。已目視修掉 2k／未限幅輪次的巨大葉片。前述 `review-delivery`、`review-release` 的竹圖是中間結果，不沿用。
+- 原生闊葉卡片 0.5 m、每簇三張交叉微彎卡。整棵粗階保留完整小枝 UV，覆蓋率擴面可讓卡片幾何超過 0.6 m；未宣稱每個粗階三角邊都 ≤0.6 m。每張貼圖仍含 8–20 片小葉。runtime 離散 LOD 與 voxel 交接不在本次資產程式變更內。
+- `out/t8/validation.json`：26 `.fasset` inspect、13 USDZ 的 SHA／貼圖逐檔 hash／64-byte 對齊／Z-up 公尺／PointInstancer／胸徑與展開面數、15 voxel sidecar hash／非空全部通過。新樹展開 0.569–0.699M 面；竹沿用原資產，不套新闊葉 1.5M 上限。
+- `cargo fmt --check -p forest-asset -p forest-bake`、capped clippy `--all-targets -- -D warnings`、capped Rust **24 tests**、capped Python **9 tests** 通過。證據 `out/t8/{rust-tests-final,python-tests,validation,bake-final}.log`。
+
+### 同條件場景與效能（有退步，未達 renderer 預算）
+
+已目視 `out/t8/scene-comparison.jpg` 及 after ground／mid／aerial：全域竹林已換成細高闊葉幹與多團樹冠，地被保留。mid 尚有均勻球冠與規律林隙感；遠處仍受既有 proxy／幾何交接限制。這些場景證據不能當 M4／M5／M6 過關。
+
+固定 `out/t8/forest-app-bench`（SHA256 `a1c00854ebfe41bb20e12e5e9b22061e5d96d0f66ab6cb4e66793e1fa5a90e8d`），RTX 3080 Ti / Vulkan，2560×1440、120 幀（24 warm-up + 96 平均）、固定時間、同 ground／mid／aerial preset；僅換 `out/t8/t7-accepted.toml` 與正式 manifest。`before/after-*.json` 為預設，`before/after-reps-*.json` 為兩邊都加 `--voxels --proxy`。
+
+| 視角 GPU ms | T7 預設 | T8 預設 | T7 voxel+proxy | T8 voxel+proxy |
+| --- | ---: | ---: | ---: | ---: |
+| ground | 14.821 | 44.021 | 12.086 | 21.573 |
+| mid | 15.842 | 77.097 | 6.968 | 18.561 |
+| aerial | 10.650 | 32.341 | 5.317 | 6.383 |
+
+**效能退步仍須處理**：新完整闊葉冠比 T7 稀疏竹林增加幾何／alpha overdraw。降源卡細分至 8×8 後仍超標；不以減掉合格主冠層掩飾。預設瓶頸是 veg:phase1，ground／mid shadow:veg 也增加。未擅自開啟尚未驗收的 voxel／proxy；請 Fable 以本組最終資產做 LOD 選取／cluster、陰影與遠階交接收斂。下面保留每 pass 數據，資產交付完成不代表效能退步已解決。
+
+| GPU pass ms | ground 前 | ground 後 | mid 前 | mid 後 | aerial 前 | aerial 後 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `atmosphere-luts` | 0.0469 | 0.0466 | 0.0470 | 0.0462 | 0.0466 | 0.0460 |
+| `veg:cull` | 0.1383 | 0.1483 | 0.1429 | 0.1488 | 0.1330 | 0.1385 |
+| `shadow:terrain` | 0.2735 | 0.2738 | 0.2769 | 0.2744 | 0.1429 | 0.1425 |
+| `shadow:veg` | 2.2217 | 5.5036 | 1.3655 | 4.6945 | 0.0042 | 0.0041 |
+| `opaque:clear` | 0.0343 | 0.0346 | 0.0344 | 0.0342 | 0.0342 | 0.0337 |
+| `terrain:depth` | 0.0469 | 0.0466 | 0.0595 | 0.0600 | 0.0434 | 0.0430 |
+| `veg:phase1` | 9.2754 | 34.5794 | 10.8021 | 69.1132 | 7.3829 | 29.2393 |
+| `veg:hiz` | 0.0536 | 0.0563 | 0.0525 | 0.0568 | 0.0512 | 0.0561 |
+| `veg:cull2` | 0.0884 | 0.0926 | 0.0861 | 0.0909 | 0.0896 | 0.0941 |
+| `veg:phase2` | 0.0571 | 0.8020 | 0.0599 | 0.1334 | 0.0076 | 0.0162 |
+| `terrain` | 0.5745 | 0.4433 | 0.9230 | 0.6020 | 0.9542 | 0.8994 |
+| `gi:prep` | 0.1130 | 0.1284 | 0.0967 | 0.1347 | 0.0790 | 0.0795 |
+| `gi:trace` | 0.4131 | 0.3454 | 0.1842 | 0.2526 | 0.0331 | 0.0331 |
+| `gi:temporal` | 0.0796 | 0.0865 | 0.0710 | 0.0711 | 0.0618 | 0.0620 |
+| `gi:resolve` | 0.2266 | 0.2337 | 0.1990 | 0.1956 | 0.1517 | 0.1510 |
+| `sky+atmosphere` | 0.2881 | 0.2167 | 0.3953 | 0.3909 | 0.5838 | 0.5794 |
+| `taa` | 0.2243 | 0.2519 | 0.2433 | 0.2260 | 0.2234 | 0.2305 |
+| `auto-exposure` | 0.0095 | 0.0086 | 0.0088 | 0.0103 | 0.0087 | 0.0086 |
+| `tonemap` | 0.0591 | 0.0580 | 0.0566 | 0.0566 | 0.0554 | 0.0552 |
+
+另跑固定時間 60 幀 mid 移動路徑（橫移 3 m／前進 0.5 m），目視 0／29／30／58／59 幀：`out/t8/motion-check.jpg`。相鄰取樣沒有明顯整冠消失／巨片閃現；這是短路徑抽樣，不能代替涵蓋所有 LOD 距離的連續切換驗證，亦未將 coverage 數值當作無 popping 證明。
+
+正式 13 筆三視角 LOD 預覽及場景／移動抽樣對照已透過 `tools/discord-post` 傳送，兩批均 HTTP 200。`ai-usage` 本帳號 Session 尚 33%，未觸及停止門檻。

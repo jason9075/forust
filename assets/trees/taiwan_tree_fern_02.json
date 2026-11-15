@@ -1,0 +1,17 @@
+{
+  "id": "taiwan_tree_fern_02",
+  "family": "tree_fern",
+  "variant": 2,
+  "seed": 8430,
+  "height_m": 4.136415248418866,
+  "dbh_m": 0.25,
+  "clear_bole_m": 4.136415248418866,
+  "clear_bole_fraction": 1.0,
+  "crown_radius_m": 2.7,
+  "leaf_instances": 31,
+  "prototypes": 1,
+  "unique_triangles": 27636,
+  "expanded_triangles": 699156,
+  "placeholder": false,
+  "sha256": "2e7c5c4230351f927c740de9419c354298941d3b7137f59cab41cb99a498ff49"
+}

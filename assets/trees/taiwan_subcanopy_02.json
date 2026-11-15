@@ -1,0 +1,17 @@
+{
+  "id": "taiwan_subcanopy_02",
+  "family": "subcanopy",
+  "variant": 2,
+  "seed": 8330,
+  "height_m": 12.697808002046708,
+  "dbh_m": 0.14821571259772576,
+  "clear_bole_m": 7.237750561166623,
+  "clear_bole_fraction": 0.57,
+  "crown_radius_m": 3.4286102771960545,
+  "leaf_instances": 2912,
+  "prototypes": 8,
+  "unique_triangles": 44127,
+  "expanded_triangles": 575049,
+  "placeholder": false,
+  "sha256": "cc53db2ef243dea56c474804b464c21b2245ca40fc08773f07eeeba65a359166"
+}

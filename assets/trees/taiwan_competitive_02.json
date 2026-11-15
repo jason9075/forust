@@ -1,0 +1,17 @@
+{
+  "id": "taiwan_competitive_02",
+  "family": "competitive",
+  "variant": 2,
+  "seed": 8130,
+  "height_m": 20.19816064655145,
+  "dbh_m": 0.19654065907852486,
+  "clear_bole_m": 13.330786026723958,
+  "clear_bole_fraction": 0.66,
+  "crown_radius_m": 3.1118332467875645,
+  "leaf_instances": 2880,
+  "prototypes": 8,
+  "unique_triangles": 43583,
+  "expanded_triangles": 571448,
+  "placeholder": false,
+  "sha256": "ba152f9df75c7ddbd638a8e1056d01fe57ef992180cb8bbbe801a97500c1e45e"
+}

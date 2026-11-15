@@ -1,0 +1,17 @@
+{
+  "id": "taiwan_dominant_02",
+  "family": "dominant",
+  "variant": 2,
+  "seed": 8230,
+  "height_m": 19.104817077126974,
+  "dbh_m": 0.3130620617502466,
+  "clear_bole_m": 10.507649392419836,
+  "clear_bole_fraction": 0.55,
+  "crown_radius_m": 5.233352455429124,
+  "leaf_instances": 3456,
+  "prototypes": 8,
+  "unique_triangles": 51935,
+  "expanded_triangles": 681695,
+  "placeholder": false,
+  "sha256": "f86682749e20a776d337747bdc71afbb5641f2f9b7be1248c609d774886a3343"
+}

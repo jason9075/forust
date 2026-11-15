@@ -1,4 +1,4 @@
-"""Keep CPU coverage validation in the same UV convention as wgpu."""
+"""Match the USD UV conversion performed by the runtime CPU loader."""
 import ctypes
 from pathlib import Path
 import subprocess
