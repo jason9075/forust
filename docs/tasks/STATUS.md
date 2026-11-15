@@ -154,3 +154,28 @@ T5 / T6 的畫面工作已在 master，但驗收未過，原因見上面的效�
 執行檔 SHA256：`f4d4e0eccc8eb3015687f1c0690d8bfc6c26fabfe89038b756393fe7fd452325`。
 
 A1／generated cards 收尾：fmt／clippy `-D warnings`／23 tests 通過；`preview_ground.py` 全部 144 BC subresources 解碼與 AO／metallic 檢查通過。`out/t7-ground/reference-comparison.jpg`、`pbr-maps.jpg` 與兩張卡片烘焙預覽已用 `tools/discord-post` 傳送（HTTP 200）。未動渲染路徑，沒有獨立 GPU 前後比較；B 軌仍須完成整體畫面／效能驗收。`ai-usage` Session 仍 >90%。
+
+## T8 A 貼圖配置（2026-11-15，生成中；產生器可先照此接線）
+
+來源都在 `assets/trees/textures/`，預定檔名如下；完成後會將本段改為已交付。
+
+- 樹皮：`bark_smooth_{basecolor,height,normal,roughness}.png`、`bark_mossy_{basecolor,height,normal,roughness}.png`，以及 `bark_moss_lichen_mask.png`（R=苔蘚、G=地衣、B=兩者聯集）。2048²，平鋪尺度 U=0.5 m 樹幹周向、V=1 m 沿幹長向。無 alpha；basecolor sRGB，其餘 raw。normal OpenGL +Y（對應 v 增加方向），height 白高黑低，完整 decode range 0.008 m。
+- 葉簇：`leaves_mature_{basecolor,normal,transmission}.png` 與 `leaves_young_{basecolor,normal,transmission}.png`，2048² RGBA；basecolor / transmission 是 sRGB，normal raw，三張同 alpha。**2×2，各格 1024²，4 個簇**；圖像行從上往下，沿用目前 baker / runtime 直接取樣 UV（v 增加向下，不自行翻 V）。格子依 row-major：0=左上 U[0,.5]V[0,.5]、1=右上 U[.5,1]V[0,.5]、2=左下 U[0,.5]V[.5,1]、3=右下 U[.5,1]V[.5,1]。兩套同配置，簇內容不同，**不要跨兩套混 normal／alpha**。每簇枝根在格底中心，葉尖朝格頂；卡片沿枝長 0.5–0.6 m、寬 0.4–0.5 m，不要把整張 4 簇圖集映到單卡。每格內留白供 mip 隔離，精確 inset 完稿後補。
+- 樹蕨：`fern_frond_{basecolor,normal,transmission}.png`，2048² RGBA，一整張一片完整羽葉，無格子；枝根在圖底中心 (u≈.5,v≈.95)，葉尖朝圖頂 (v≈.05)。建議卡片全 UV 映射，原生長 2 m、寬 1.3 m；可沿主軸彎曲。
+- 葉材質以 `leaf` / `foliage` 命名，`UsdPreviewSurface` diffuseColor→basecolor rgb、opacity→同圖 a、opacityThreshold=.5、normal→normal rgb（texture scale=2、bias=-1）、doubleSided=true。transmission 圖先交付給未來 backlight shading，現 baker 不讀該額外通道；勿當 emission。
+
+## T7 B 軌（渲染端，Fable）現況與接線（2026-11-15）
+
+已在 master（`crates/forest-render/`）；量測與截圖在 `out/t7/`（`final.{png,json}`、`ref-before-after.jpg`）。
+
+- **林床材質**：`forest_floor.rs` 讀 `baked/ground.fground`（三個四層 BC 陣列直接從 mmap 上傳），檔案不存在或無 BC 時用 `floor_gen.rs` 的程序化四層備援（同通道佈局）。`terrain.wgsl` 以低頻索引的隨機位移取樣（交界依高度混合，無平鋪格線）、四層 height blend（小徑 / 泥 / 苔 / 落葉）、宏觀色彩與濕度變化，再疊一層程序化的完整落葉（看得出葉形的 8–12 cm 葉片）。舊的 `dead_leaves_01` 圓點圖案已移除，renderer 不再讀它。
+  - **給資產端**：烘焙貼圖的葉片在 2 m 平鋪下只有約 4 cm，近看像木屑；渲染端把落葉 / 苔 / 小徑縮成 1.0 / 1.0 / 1.2 m 一鋪（泥維持 2 m），並在著色器收掉四成彩度、壓暗苔。若重生貼圖，請讓單片葉子 8–12 cm、苔偏墨綠，屆時把 `forest_floor.rs` 的 `tile_m` 倍率與 `terrain.wgsl` 的修正拿掉。
+- **小徑**：`trail.rs` 的解析曲線（通過 ground 點、沿等高線蜿蜒，兩側各 420 m），`common_types.wgsl::trail_distance` 是同一個函式；地形著色、GPU 散佈（路面不長、樹離路心 ≥ 1.2 m）與 ground 相機 preset（站在路上沿路看）共用。參數在 `FrameUniforms.trail` / `ScatterParams.trail`。地形幾何沒有挖出路面（地形屬資產端）。
+- **散佈密度語意**：林下 / 地被層把 manifest `density_per_m2` 當**成片區內的株 / m²**（各物種片區相加，層設定只是上限：林下 3.0、地被 7.5）；tree 層仍是「權重正規化後鋪滿樹遮罩」。`species.rs` 的倍率：蕨 ×6、低蕨 / 匍匐草本 ×1.5（實測蕨冠幅約 1 m，照 manifest 原值覆蓋率只有約 45%）。縮放一律原生 0.8–1.25。
+- **覆蓋率量測**：`FOREST_COVER_DEBUG=1` 把 30 m 內、小徑外的地面塗成洋紅；有 / 無 `--no-veg` 各截一張比洋紅像素數。ground preset 量得 **80.3%**（門檻 70%）。
+- **樹皮 / 林下**：樹幹加程序化苔與地衣、提亮近黑的樹皮並放寬樹幹的天空遮蔽；林下植被色調改深綠、片區間有深淺；遠處地面由地被平均色接手（16–70 m）。
+- **效能**（RTX 3080 Ti、2560×1440、120 幀、預設參數，ground）：改動前（舊選集）15.50 ms → 現在 **14.41 ms**。同一份新選集下 HEAD 渲染器是 10.46 ms：多出的 3.9 ms 是蓋滿林床的蕨與地被（`veg:phase1` 6.29 → 9.22、`shadow:veg` 1.49 → 2.21、`terrain` 0.16 → 0.56）。mid 15.27 ms、aerial 10.25 ms（選集縮小所致，不是渲染端優化）。
+- **需要使用者拍板 / 未解**：
+  1. 新選集沒有闊葉喬木，tree 層只剩竹；渲染端目前仍讓竹鋪滿樹遮罩（否則林內沒有任何樹幹），所以 ground 是開闊的竹林、天空太開，mid / aerial 是稀疏竹林而不是閉合闊葉樹冠。這是資產缺口，T7 的「細高直幹 + 林冠遮蔽的漫射光」未達成。
+  2. 竹若依資產端建議改成局部竹叢，需要先有可當主冠層的喬木資產。
+  3. 落葉 / 草本卡片只繞 Z 旋轉、不貼坡，陡處會浮起幾公分。
