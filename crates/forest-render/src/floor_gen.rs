@@ -465,7 +465,49 @@ pub fn generate(layer: usize) -> LayerMips {
 pub fn leaf_overlay() -> Vec<Vec<u8>> {
     let mut rng = Rng(0x51ed_270b_9f3c_a1d7);
     let mut c = Canvas::new(|_, _| ([0.0; 3], -1.0, 0.7));
-    c.leaves(&mut rng, 380, (11.0, 20.0), (0.4, 0.9), 0.95);
+    // 剛落下還沒腐爛的葉：黃、橘、淡綠、淺褐，夾幾根枯枝。各片保有自己的顏色，
+    // 著色器以低頻遮罩決定哪裡成群出現（terrain.wgsl 的 fresh_a / fresh_b）。
+    const FRESH: [([f32; 3], f32); 6] = [
+        ([0.400, 0.260, 0.030], 0.28),
+        ([0.380, 0.130, 0.025], 0.26),
+        ([0.170, 0.210, 0.035], 0.10),
+        ([0.260, 0.150, 0.060], 0.18),
+        ([0.230, 0.060, 0.025], 0.12),
+        ([0.430, 0.330, 0.060], 0.06),
+    ];
+    for n in 0..330u32 {
+        if n % 24 == 7 {
+            c.twig(&mut rng);
+        }
+        let mut pick = rng.next();
+        let mut col = FRESH[0].0;
+        for (f, w) in FRESH {
+            col = f;
+            if pick < w {
+                break;
+            }
+            pick -= w;
+        }
+        let v = rng.range(0.7, 1.15);
+        let col = [
+            col[0] * v * rng.range(0.9, 1.1),
+            col[1] * v,
+            col[2] * v * rng.range(0.85, 1.15),
+        ];
+        let a = rng.range(11.0, 20.0);
+        let b = a * rng.range(0.34, 0.5);
+        c.leaf(
+            rng.range(0.0, SIZE as f32),
+            rng.range(0.0, SIZE as f32),
+            rng.range(0.0, std::f32::consts::TAU),
+            a,
+            b,
+            col,
+            0.4 + 0.5 * n as f32 / 330.0,
+            0.6,
+            n * 31 + 5,
+        );
+    }
     let mut data: Vec<[f32; 4]> = c
         .color
         .iter()

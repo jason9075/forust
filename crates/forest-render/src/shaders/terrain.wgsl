@@ -376,10 +376,14 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     albedo = mix(albedo, under_col * (0.85 + 0.3 * clamp(0.5 + patches.x, 0.0, 1.0)), under);
 
     // ---- 林床（近處）：四層材質依遮罩決定權重，再依各層高度圖做 height blend。----
-    let trail_d = trail_distance(in.world.xy, frame.trail, trail_distance_tex, linear_clamp) + detail.x * 0.3 + fine.x * 0.12;
-    let trail_w = 1.0 - smoothstep(0.55, 1.15, trail_d);
+    // 步道與林床的交界不是一條線：邊界被幾公尺、幾十公分兩種尺度的噪聲推進推出，
+    // 落葉與地被從兩側蓋進來（再由下面的 height blend 沿葉片輪廓收邊）。
+    let trail_d = trail_distance(in.world.xy, frame.trail, trail_distance_tex, linear_clamp)
+        + patches.x * 0.85 + detail.x * 0.45 + fine.x * 0.15;
+    let trail_w = 1.0 - smoothstep(0.30, 1.20, trail_d);
     let forest_w = smoothstep(0.06, 0.3, max(masks.x, masks.y));
-    let floor_cover = max(forest_w, trail_w) * (1.0 - far_canopy) * (1.0 - under)
+    // 路肩在植被遮罩被步道清掉的範圍內仍是林床，不退回草地色。
+    let floor_cover = max(forest_w, 1.0 - smoothstep(2.5, 4.5, trail_d)) * (1.0 - far_canopy) * (1.0 - under)
         * (1.0 - smoothstep(70.0, 150.0, dist)) * (1.0 - rock_w) * (1.0 - bed_w) * (1.0 - scree_w);
     var floor_nm = vec2<f32>(0.0);
     var floor_rough = 0.9;
@@ -391,15 +395,18 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
             + smoothstep(0.32, 0.6, -patches.x + macro_n.x * 0.3) * 0.8, 0.0, 1.0);
         // 霧林帶（櫟林到鐵杉雲杉）苔多；陡的切坡與土坡背光潮濕，也長苔。
         let cloud_belt = smoothstep(1400.0, 1700.0, elev) * (1.0 - smoothstep(3000.0, 3300.0, elev));
-        let moss_m = smoothstep(0.05, 0.45, patches.x * 0.8 + (aux.x - 0.5) * 0.9 + detail.x * 0.25 - macro_n.x * 0.2
-            + cloud_belt * 0.04 + smoothstep(0.25, 0.55, slope) * 0.22);
+        // 林床的底是濕落葉；苔只在潮濕凹處、陡坡與霧林帶成片，不是整片草皮綠。
+        let moss_m = smoothstep(0.40, 0.74, patches.x * 0.8 + (aux.x - 0.5) * 0.6 + detail.x * 0.25 - macro_n.x * 0.25
+            + cloud_belt * 0.10 + smoothstep(0.25, 0.55, slope) * 0.22);
         // 草生地的近景地面是草皮（苔層貼圖偏亮綠，當草皮用），不是林下的落葉。
         let turf = clearing * (1.0 - canopy_cover);
         var w = vec4<f32>(0.0);
         // 小徑上也有成堆沒被踩碎的落葉與露出的泥，不是一條均勻的色帶。
-        w[3] = trail_w * (1.0 - 0.75 * smoothstep(0.05, 0.4, patches.x * 0.7 + detail.x * 0.5));
+        // 越靠路緣落葉堆得越多，路心也有成片沒被踩碎的落葉。
+        let trail_litter = smoothstep(-0.20, 0.30, detail.x * 0.7 - patches.x * 0.5 + fine.x * 0.3 + (trail_d - 0.45) * 0.6);
+        w[3] = trail_w * (1.0 - 0.88 * trail_litter);
         w[1] = (1.0 - w[3]) * soil_m * (1.0 - 0.8 * turf);
-        w[2] = (1.0 - w[3] - w[1]) * max(moss_m, turf);
+        w[2] = (1.0 - w[3] - w[1]) * max(moss_m, turf) * smoothstep(0.9, 2.6, trail_d);
         w[0] = max(1.0 - w[1] - w[2] - w[3], 0.0);
         let k = (noised(in.world.xy / 4.3 + vec2<f32>(17.0, 3.0)).x * 0.5 + 0.5) * 8.0
             + noised(in.world.xy / 1.3).x * 0.35;
@@ -452,13 +459,35 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
         // 每片斑塊的明暗（葉堆新舊不同）。
         col *= 0.8 + 0.4 * clamp(0.5 + detail.x * 0.9 + fine.x * 0.3, 0.0, 1.0);
         // 苔：壓暗、往墨綠收（貼圖本身接近草皮的亮綠）。
-        col = mix(col, col * mix(vec3<f32>(0.85, 0.92, 0.90), vec3<f32>(1.25, 1.18, 0.80), turf), clamp(max(score[2] - top, 0.0) / total, 0.0, 1.0));
-        let wet = clamp(aux.x * 1.1 - 0.15 + patches.x * 0.35, 0.0, 1.0);
-        // Baked albedo already represents wet leaves: only residual wetness variation.
-        col *= mix(1.0, 0.90, wet);
+        col = mix(col, col * mix(vec3<f32>(0.46, 0.52, 0.34), vec3<f32>(1.25, 1.18, 0.80), turf), moss_part);
+        // 踩實的路面是濕的深褐土，不是橘色木屑。
+        let trail_part = clamp(max(score[3] - top, 0.0) / total, 0.0, 1.0);
+        col = mix(col, vec3<f32>(luminance(col)) * vec3<f32>(1.05, 0.70, 0.45), 0.80 * trail_part);
+        // 濕度：十幾公尺的積水凹處與幾公尺的斑塊，濕處顏色深、表面亮。
+        let wet = clamp(aux.x * 0.9 - 0.25 + patches.x * 0.55 - macro_n.x * 0.6 + trail_part * 0.15, 0.0, 1.0);
+        col *= mix(1.08, 0.58, wet);
+        // 低頻色塊：老葉堆（暗、偏灰褐）與新落葉區（亮、偏暖）幾公尺到幾十公尺交錯。
+        let age = noised(in.world.xy / 11.0 + vec2<f32>(40.3, 7.9)).x * 0.6 + macro_n.x * 0.8;
+        let litter_part = clamp(max(score[0] - top, 0.0) / total, 0.0, 1.0);
+        col *= mix(vec3<f32>(1.0), mix(vec3<f32>(0.74, 0.72, 0.72), vec3<f32>(1.22, 1.10, 0.86), smoothstep(-0.45, 0.45, age)), litter_part);
         // 各帶的林床色：霧林偏苔綠、針葉林是暗的針葉層。
-        col *= mix(vec3<f32>(1.0), zone_ground_tint(elev), 0.55 * (1.0 - trail_w));
-        floor_rough = arh.y * mix(1.0, 0.6, wet);
+        col *= mix(vec3<f32>(1.0), zone_ground_tint(elev), 0.35 * (1.0 - trail_w));
+        // 剛落下的葉：黃、橘、淡綠的完整葉片與枯枝（輪廓在貼圖裡，不是方格染色），
+        // 兩層不同旋轉 / 尺度，成群出現在某些樹下。遠處由 mip 收斂成淡淡的暖色。
+        let fresh_a = smoothstep(0.04, 0.34, age + noised(in.world.xy / 3.1 + vec2<f32>(9.0, 71.0)).x * 0.45);
+        let fresh_b = smoothstep(0.10, 0.42, noised(in.world.xy / 5.3 + vec2<f32>(63.0, 21.0)).x * 0.7 - age * 0.4);
+        let ra = mat2x2<f32>(0.5647, 0.4235, -0.4235, 0.5647);
+        let rb = mat2x2<f32>(-0.2826, 0.4578, -0.4578, -0.2826);
+        let la = textureSampleGrad(leaf_overlay, ground_sampler, ra * fp, ra * fdx, ra * fdy);
+        let lb = textureSampleGrad(leaf_overlay, ground_sampler, rb * fp + vec2<f32>(0.37, 0.61), rb * fdx, rb * fdy);
+        let fresh_cover = (1.0 - 0.6 * moss_part) * (1.0 - 0.35 * trail_part);
+        let ca = smoothstep(0.35, 0.6, la.a) * fresh_a * fresh_cover;
+        let cb = smoothstep(0.35, 0.6, lb.a) * fresh_b * fresh_cover;
+        let dull = mix(0.85, 0.55, wet);
+        col = mix(col, lb.rgb * dull, cb);
+        col = mix(col, la.rgb * dull, ca);
+        arh.y = mix(arh.y, 0.62, max(ca, cb));
+        floor_rough = arh.y * mix(1.0, 0.5, wet);
         floor_ao = arh.x;
         floor_nm = nm * floor_params.controls.x;
         albedo = mix(albedo, col, floor_cover);
