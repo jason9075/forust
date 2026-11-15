@@ -1,7 +1,9 @@
 schema = 1
 library_root = "~/projects/game_assets/unreal-usd"
 
-# T8 revision: 9 canopy trees, 9 suppressed/shade/sapling forms, 2 tree ferns.
+# T11 revision: native-resolution connected foliage, revised conifer habits,
+# dense arrow bamboo and distinct lowland ginger/vines. Materials and prompts:
+# assets/foliage/; source/LOD reports: assets/close/.
 # Sources are OpenUSD, Z-up metres. Scale 0.85-1.2; no enlarged shrub stand-ins.
 # Bamboo sources contain five nearby stalks: a rare species choice is a local
 # grove, not a uniform bamboo forest. Tree-layer density is a runtime weight;
@@ -13,107 +15,107 @@ library_root = "~/projects/game_assets/unreal-usd"
 [[assets]]
 id = "areca_palm_01"
 name = "SM_ArecaPalm_01"
-source = "vegetation/trees/SM_ArecaPalm_01.usdz"
+source = "../../rust-forest/assets/close/areca_palm_01.usdz"
 kind = "medium_tree"
 layer = "understory"
 density_per_m2 = 0.015
-catalog_faces = 2539
+catalog_faces = 1028
 elevation = [0, 1200]
-elevation_fade_m = 125.0
-moisture_preference = [0.35, 1.0]
+elevation_fade_m = 180.0
+moisture_preference = [0.4, 1.0]
 
 [[assets]]
 id = "areca_palm_02"
 name = "SM_ArecaPalm_02"
-source = "vegetation/trees/SM_ArecaPalm_02.usdz"
+source = "../../rust-forest/assets/close/areca_palm_02.usdz"
 kind = "medium_tree"
 layer = "understory"
 density_per_m2 = 0.01
-catalog_faces = 2685
+catalog_faces = 1028
 elevation = [0, 1200]
-elevation_fade_m = 125.0
-moisture_preference = [0.35, 1.0]
+elevation_fade_m = 180.0
+moisture_preference = [0.4, 1.0]
 
 [[assets]]
 id = "fern_01"
 name = "SM_Fern_01"
-source = "vegetation/ferns/SM_Fern_01.usdz"
+source = "../../rust-forest/assets/close/fern_01.usdz"
 kind = "fern"
 layer = "understory"
-density_per_m2 = 0.15
-catalog_faces = 1714
-elevation = [200, 2800]
-elevation_fade_m = 125.0
-moisture_preference = [0.5, 1.0]
+density_per_m2 = 0.22
+catalog_faces = 196
+elevation = [0, 1250]
+elevation_fade_m = 180.0
+moisture_preference = [0.45, 1.0]
 
 [[assets]]
 id = "fern_04"
 name = "SM_Fern_04"
-source = "vegetation/ferns/SM_Fern_04.usdz"
+source = "../../rust-forest/assets/close/fern_04.usdz"
 kind = "fern"
 layer = "understory"
-density_per_m2 = 0.25
-catalog_faces = 1459
-elevation = [200, 2800]
-elevation_fade_m = 125.0
-moisture_preference = [0.5, 1.0]
+density_per_m2 = 0.28
+catalog_faces = 892
+elevation = [1000, 2800]
+elevation_fade_m = 220.0
+moisture_preference = [0.6, 1.0]
 
 [[assets]]
 id = "fern_05"
 name = "SM_Fern_05"
-source = "vegetation/ferns/SM_Fern_05.usdz"
+source = "../../rust-forest/assets/close/fern_05.usdz"
 kind = "fern"
 layer = "understory"
-density_per_m2 = 0.35
-catalog_faces = 2056
-elevation = [200, 2800]
-elevation_fade_m = 125.0
-moisture_preference = [0.5, 1.0]
+density_per_m2 = 0.32
+catalog_faces = 828
+elevation = [1200, 2800]
+elevation_fade_m = 220.0
+moisture_preference = [0.6, 1.0]
 
 [[assets]]
 id = "fern_06"
 name = "SM_Fern_06"
-source = "vegetation/ferns/SM_Fern_06.usdz"
+source = "../../rust-forest/assets/close/fern_06.usdz"
 kind = "fern"
 layer = "understory"
-density_per_m2 = 0.25
-catalog_faces = 678
-elevation = [200, 2800]
-elevation_fade_m = 125.0
-moisture_preference = [0.5, 1.0]
+density_per_m2 = 0.24
+catalog_faces = 180
+elevation = [0, 1450]
+elevation_fade_m = 180.0
+moisture_preference = [0.45, 1.0]
 
 [[assets]]
 id = "taro_05"
 name = "SM_Taro_05"
-source = "vegetation/flowers_groundcover/SM_Taro_05.usdz"
+source = "../../rust-forest/assets/close/taro_05.usdz"
 kind = "groundcover"
 layer = "understory"
-density_per_m2 = 0.12
-catalog_faces = 1830
-elevation = [0, 1800]
-elevation_fade_m = 125.0
-moisture_preference = [0.6, 1.0]
+density_per_m2 = 0.18
+catalog_faces = 516
+elevation = [0, 1300]
+elevation_fade_m = 180.0
+moisture_preference = [0.55, 1.0]
 
 [[assets]]
 id = "beech_fern_05"
 name = "SM_BeechFern_05"
-source = "vegetation/ferns/SM_BeechFern_05.usdz"
+source = "../../rust-forest/assets/close/beech_fern_05.usdz"
 kind = "fern"
 layer = "groundcover"
-density_per_m2 = 2.0
-catalog_faces = 3757
-elevation = [200, 2800]
-elevation_fade_m = 125.0
-moisture_preference = [0.5, 1.0]
+density_per_m2 = 0.18
+catalog_faces = 700
+elevation = [900, 2800]
+elevation_fade_m = 200.0
+moisture_preference = [0.6, 1.0]
 
 [[assets]]
 id = "money_04"
 name = "SM_MoneyPlant_04"
-source = "vegetation/flowers_groundcover/SM_MoneyPlant_04.usdz"
+source = "../../rust-forest/assets/close/money_04.usdz"
 kind = "groundcover"
 layer = "groundcover"
 density_per_m2 = 4.0
-catalog_faces = 3035
+catalog_faces = 620
 elevation = [0, 2200]
 elevation_fade_m = 125.0
 moisture_preference = [0.35, 1.0]
@@ -121,11 +123,11 @@ moisture_preference = [0.35, 1.0]
 [[assets]]
 id = "money_05"
 name = "SM_MoneyPlant_05"
-source = "vegetation/flowers_groundcover/SM_MoneyPlant_05.usdz"
+source = "../../rust-forest/assets/close/money_05.usdz"
 kind = "groundcover"
 layer = "groundcover"
 density_per_m2 = 4.0
-catalog_faces = 1721
+catalog_faces = 620
 elevation = [0, 2200]
 elevation_fade_m = 125.0
 moisture_preference = [0.35, 1.0]
@@ -133,7 +135,7 @@ moisture_preference = [0.35, 1.0]
 [[assets]]
 id = "old_branch_01"
 name = "SM_OldTreeBranch_01"
-source = "vegetation/dead_wood/SM_OldTreeBranch_01.usdz"
+source = "../../rust-forest/assets/close/old_branch_01.usdz"
 kind = "dead_wood"
 layer = "groundcover"
 density_per_m2 = 0.04
@@ -157,11 +159,11 @@ moisture_preference = [0.2, 0.95]
 [[assets]]
 id = "generated_herb_card"
 name = "Generated low broadleaf herb and fern patch"
-source = "../../rust-forest/assets/ground/cards/herb_card.usdz"
+source = "../../rust-forest/assets/close/generated_herb_card.usdz"
 kind = "groundcover"
 layer = "groundcover"
 density_per_m2 = 2.5
-catalog_faces = 32
+catalog_faces = 620
 elevation = [0, 2200]
 elevation_fade_m = 125.0
 moisture_preference = [0.35, 1.0]
@@ -170,143 +172,143 @@ moisture_preference = [0.35, 1.0]
 [[assets]]
 id = "taiwan_bamboo_grove_a"
 name = "taiwan_bamboo_grove_a"
-source = "../../rust-forest/assets/trees/taiwan_bamboo_grove_a.usdz"
+source = "../../rust-forest/assets/close/taiwan_bamboo_grove_a.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 0.0001
-catalog_faces = 153810
-elevation = [0, 1600]
-elevation_fade_m = 125.0
-moisture_preference = [0.3, 0.95]
+catalog_faces = 21576
+elevation = [0, 1450]
+elevation_fade_m = 180.0
+moisture_preference = [0.35, 0.9]
 
 [[assets]]
 id = "taiwan_bamboo_grove_c"
 name = "taiwan_bamboo_grove_c"
-source = "../../rust-forest/assets/trees/taiwan_bamboo_grove_c.usdz"
+source = "../../rust-forest/assets/close/taiwan_bamboo_grove_c.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 8e-05
-catalog_faces = 167915
-elevation = [0, 1600]
-elevation_fade_m = 125.0
-moisture_preference = [0.3, 0.95]
+catalog_faces = 21576
+elevation = [0, 1450]
+elevation_fade_m = 180.0
+moisture_preference = [0.35, 0.9]
 
 [[assets]]
 id = "taiwan_competitive_01"
 name = "taiwan_competitive_01"
-source = "../../rust-forest/assets/trees/taiwan_competitive_01.usdz"
+source = "../../rust-forest/assets/close/taiwan_competitive_01.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 0.004
-catalog_faces = 51427
-elevation = [500, 2500]
-elevation_fade_m = 125.0
-moisture_preference = [0.3, 0.95]
+catalog_faces = 92672
+elevation = [450, 2450]
+elevation_fade_m = 175.0
+moisture_preference = [0.3, 1.0]
 
 [[assets]]
 id = "taiwan_competitive_02"
 name = "taiwan_competitive_02"
-source = "../../rust-forest/assets/trees/taiwan_competitive_02.usdz"
+source = "../../rust-forest/assets/close/taiwan_competitive_02.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 0.004
-catalog_faces = 52735
-elevation = [500, 2500]
-elevation_fade_m = 125.0
-moisture_preference = [0.3, 0.95]
+catalog_faces = 94596
+elevation = [450, 2450]
+elevation_fade_m = 175.0
+moisture_preference = [0.3, 1.0]
 
 [[assets]]
 id = "taiwan_competitive_03"
 name = "taiwan_competitive_03"
-source = "../../rust-forest/assets/trees/taiwan_competitive_03.usdz"
+source = "../../rust-forest/assets/close/taiwan_competitive_03.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 0.004
-catalog_faces = 52735
-elevation = [500, 2500]
-elevation_fade_m = 125.0
-moisture_preference = [0.3, 0.95]
+catalog_faces = 94596
+elevation = [450, 2450]
+elevation_fade_m = 175.0
+moisture_preference = [0.3, 1.0]
 
 [[assets]]
 id = "taiwan_dominant_01"
 name = "taiwan_dominant_01"
-source = "../../rust-forest/assets/trees/taiwan_dominant_01.usdz"
+source = "../../rust-forest/assets/close/taiwan_dominant_01.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 0.007
-catalog_faces = 67523
-elevation = [500, 2500]
-elevation_fade_m = 125.0
-moisture_preference = [0.3, 0.95]
+catalog_faces = 122400
+elevation = [450, 2450]
+elevation_fade_m = 175.0
+moisture_preference = [0.3, 1.0]
 
 [[assets]]
 id = "taiwan_dominant_02"
 name = "taiwan_dominant_02"
-source = "../../rust-forest/assets/trees/taiwan_dominant_02.usdz"
+source = "../../rust-forest/assets/close/taiwan_dominant_02.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 0.007
-catalog_faces = 68831
-elevation = [500, 2500]
-elevation_fade_m = 125.0
-moisture_preference = [0.3, 0.95]
+catalog_faces = 124324
+elevation = [450, 2450]
+elevation_fade_m = 175.0
+moisture_preference = [0.3, 1.0]
 
 [[assets]]
 id = "taiwan_dominant_03"
 name = "taiwan_dominant_03"
-source = "../../rust-forest/assets/trees/taiwan_dominant_03.usdz"
+source = "../../rust-forest/assets/close/taiwan_dominant_03.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 0.007
-catalog_faces = 69011
-elevation = [500, 2500]
-elevation_fade_m = 125.0
-moisture_preference = [0.3, 0.95]
+catalog_faces = 124504
+elevation = [450, 2450]
+elevation_fade_m = 175.0
+moisture_preference = [0.3, 1.0]
 
 [[assets]]
 id = "taiwan_subcanopy_01"
 name = "taiwan_subcanopy_01"
-source = "../../rust-forest/assets/trees/taiwan_subcanopy_01.usdz"
+source = "../../rust-forest/assets/close/taiwan_subcanopy_01.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 0.003
-catalog_faces = 46723
-elevation = [500, 2500]
-elevation_fade_m = 125.0
-moisture_preference = [0.3, 0.95]
+catalog_faces = 83936
+elevation = [450, 2450]
+elevation_fade_m = 175.0
+moisture_preference = [0.3, 1.0]
 
 [[assets]]
 id = "taiwan_subcanopy_02"
 name = "taiwan_subcanopy_02"
-source = "../../rust-forest/assets/trees/taiwan_subcanopy_02.usdz"
+source = "../../rust-forest/assets/close/taiwan_subcanopy_02.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 0.003
-catalog_faces = 48031
-elevation = [500, 2500]
-elevation_fade_m = 125.0
-moisture_preference = [0.3, 0.95]
+catalog_faces = 85860
+elevation = [450, 2450]
+elevation_fade_m = 175.0
+moisture_preference = [0.3, 1.0]
 
 [[assets]]
 id = "taiwan_subcanopy_03"
 name = "taiwan_subcanopy_03"
-source = "../../rust-forest/assets/trees/taiwan_subcanopy_03.usdz"
+source = "../../rust-forest/assets/close/taiwan_subcanopy_03.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 0.003
-catalog_faces = 48031
-elevation = [500, 2500]
-elevation_fade_m = 125.0
-moisture_preference = [0.3, 0.95]
+catalog_faces = 85860
+elevation = [450, 2450]
+elevation_fade_m = 175.0
+moisture_preference = [0.3, 1.0]
 
 [[assets]]
 id = "taiwan_suppressed_01"
 name = "taiwan_suppressed_01"
-source = "../../rust-forest/assets/trees/taiwan_suppressed_01.usdz"
+source = "../../rust-forest/assets/close/taiwan_suppressed_01.usdz"
 kind = "medium_tree"
 layer = "understory"
 density_per_m2 = 0.008
-catalog_faces = 14179
+catalog_faces = 17504
 elevation = [500, 2500]
 elevation_fade_m = 125.0
 moisture_preference = [0.3, 0.95]
@@ -314,11 +316,11 @@ moisture_preference = [0.3, 0.95]
 [[assets]]
 id = "taiwan_suppressed_02"
 name = "taiwan_suppressed_02"
-source = "../../rust-forest/assets/trees/taiwan_suppressed_02.usdz"
+source = "../../rust-forest/assets/close/taiwan_suppressed_02.usdz"
 kind = "medium_tree"
 layer = "understory"
 density_per_m2 = 0.008
-catalog_faces = 14179
+catalog_faces = 17504
 elevation = [500, 2500]
 elevation_fade_m = 125.0
 moisture_preference = [0.3, 0.95]
@@ -326,11 +328,11 @@ moisture_preference = [0.3, 0.95]
 [[assets]]
 id = "taiwan_suppressed_03"
 name = "taiwan_suppressed_03"
-source = "../../rust-forest/assets/trees/taiwan_suppressed_03.usdz"
+source = "../../rust-forest/assets/close/taiwan_suppressed_03.usdz"
 kind = "medium_tree"
 layer = "understory"
 density_per_m2 = 0.008
-catalog_faces = 14179
+catalog_faces = 17504
 elevation = [500, 2500]
 elevation_fade_m = 125.0
 moisture_preference = [0.3, 0.95]
@@ -338,11 +340,11 @@ moisture_preference = [0.3, 0.95]
 [[assets]]
 id = "taiwan_shade_tree_01"
 name = "taiwan_shade_tree_01"
-source = "../../rust-forest/assets/trees/taiwan_shade_tree_01.usdz"
+source = "../../rust-forest/assets/close/taiwan_shade_tree_01.usdz"
 kind = "medium_tree"
 layer = "understory"
 density_per_m2 = 0.05
-catalog_faces = 26339
+catalog_faces = 38520
 elevation = [500, 2500]
 elevation_fade_m = 125.0
 moisture_preference = [0.3, 0.95]
@@ -350,11 +352,11 @@ moisture_preference = [0.3, 0.95]
 [[assets]]
 id = "taiwan_shade_tree_02"
 name = "taiwan_shade_tree_02"
-source = "../../rust-forest/assets/trees/taiwan_shade_tree_02.usdz"
+source = "../../rust-forest/assets/close/taiwan_shade_tree_02.usdz"
 kind = "medium_tree"
 layer = "understory"
 density_per_m2 = 0.05
-catalog_faces = 26339
+catalog_faces = 38520
 elevation = [500, 2500]
 elevation_fade_m = 125.0
 moisture_preference = [0.3, 0.95]
@@ -362,11 +364,11 @@ moisture_preference = [0.3, 0.95]
 [[assets]]
 id = "taiwan_shade_tree_03"
 name = "taiwan_shade_tree_03"
-source = "../../rust-forest/assets/trees/taiwan_shade_tree_03.usdz"
+source = "../../rust-forest/assets/close/taiwan_shade_tree_03.usdz"
 kind = "medium_tree"
 layer = "understory"
 density_per_m2 = 0.05
-catalog_faces = 26339
+catalog_faces = 38520
 elevation = [500, 2500]
 elevation_fade_m = 125.0
 moisture_preference = [0.3, 0.95]
@@ -374,11 +376,11 @@ moisture_preference = [0.3, 0.95]
 [[assets]]
 id = "taiwan_sapling_01"
 name = "taiwan_sapling_01"
-source = "../../rust-forest/assets/trees/taiwan_sapling_01.usdz"
+source = "../../rust-forest/assets/close/taiwan_sapling_01.usdz"
 kind = "medium_tree"
 layer = "understory"
 density_per_m2 = 0.035
-catalog_faces = 10467
+catalog_faces = 12568
 elevation = [500, 2500]
 elevation_fade_m = 125.0
 moisture_preference = [0.3, 0.95]
@@ -386,11 +388,11 @@ moisture_preference = [0.3, 0.95]
 [[assets]]
 id = "taiwan_sapling_02"
 name = "taiwan_sapling_02"
-source = "../../rust-forest/assets/trees/taiwan_sapling_02.usdz"
+source = "../../rust-forest/assets/close/taiwan_sapling_02.usdz"
 kind = "medium_tree"
 layer = "understory"
 density_per_m2 = 0.035
-catalog_faces = 10467
+catalog_faces = 12568
 elevation = [500, 2500]
 elevation_fade_m = 125.0
 moisture_preference = [0.3, 0.95]
@@ -398,11 +400,11 @@ moisture_preference = [0.3, 0.95]
 [[assets]]
 id = "taiwan_sapling_03"
 name = "taiwan_sapling_03"
-source = "../../rust-forest/assets/trees/taiwan_sapling_03.usdz"
+source = "../../rust-forest/assets/close/taiwan_sapling_03.usdz"
 kind = "medium_tree"
 layer = "understory"
 density_per_m2 = 0.035
-catalog_faces = 10467
+catalog_faces = 12568
 elevation = [500, 2500]
 elevation_fade_m = 125.0
 moisture_preference = [0.3, 0.95]
@@ -410,25 +412,25 @@ moisture_preference = [0.3, 0.95]
 [[assets]]
 id = "taiwan_tree_fern_01"
 name = "taiwan_tree_fern_01"
-source = "../../rust-forest/assets/trees/taiwan_tree_fern_01.usdz"
+source = "../../rust-forest/assets/close/taiwan_tree_fern_01.usdz"
 kind = "medium_tree"
 layer = "understory"
 density_per_m2 = 0.006
-catalog_faces = 10869
-elevation = [300, 2200]
-elevation_fade_m = 125.0
+catalog_faces = 6064
+elevation = [0, 1450]
+elevation_fade_m = 180.0
 moisture_preference = [0.55, 1.0]
 
 [[assets]]
 id = "taiwan_tree_fern_02"
 name = "taiwan_tree_fern_02"
-source = "../../rust-forest/assets/trees/taiwan_tree_fern_02.usdz"
+source = "../../rust-forest/assets/close/taiwan_tree_fern_02.usdz"
 kind = "medium_tree"
 layer = "understory"
 density_per_m2 = 0.006
-catalog_faces = 11553
-elevation = [300, 2200]
-elevation_fade_m = 125.0
+catalog_faces = 6748
+elevation = [0, 1450]
+elevation_fade_m = 180.0
 moisture_preference = [0.55, 1.0]
 
 # T9-A: native-scale wet forest-floor forms. Patch-local densities, not global sums.
@@ -438,7 +440,7 @@ moisture_preference = [0.55, 1.0]
 [[assets]]
 id = "fallen_log_01"
 name = "SM_Log_S_01"
-source = "vegetation/dead_wood/SM_Log_S_01.usdz"
+source = "../../rust-forest/assets/close/fallen_log_01.usdz"
 kind = "dead_wood"
 layer = "groundcover"
 density_per_m2 = 0.003
@@ -451,24 +453,24 @@ moisture_preference = [0.15, 1.0]
 [[assets]]
 id = "taro_02"
 name = "SM_Taro_02"
-source = "vegetation/flowers_groundcover/SM_Taro_02.usdz"
+source = "../../rust-forest/assets/close/taro_02.usdz"
 kind = "groundcover"
 layer = "understory"
-density_per_m2 = 0.1
-catalog_faces = 1128
-elevation = [0, 1800]
-elevation_fade_m = 125.0
-moisture_preference = [0.6, 1.0]
+density_per_m2 = 0.18
+catalog_faces = 516
+elevation = [0, 1300]
+elevation_fade_m = 180.0
+moisture_preference = [0.55, 1.0]
 
 
 [[assets]]
 id = "elderberry_03"
 name = "SM_Elderberry_03"
-source = "vegetation/shrubs/SM_Elderberry_03.usdz"
+source = "../../rust-forest/assets/close/elderberry_03.usdz"
 kind = "shrub"
 layer = "understory"
 density_per_m2 = 0.12
-catalog_faces = 19617
+catalog_faces = 836
 elevation = [500, 2400]
 elevation_fade_m = 125.0
 moisture_preference = [0.35, 0.9]
@@ -480,11 +482,11 @@ moisture_preference = [0.35, 0.9]
 [[assets]]
 id = "floor_seedling"
 name = "floor_seedling"
-source = "../../rust-forest/assets/forest-floor/floor_seedling.usdz"
+source = "../../rust-forest/assets/close/floor_seedling.usdz"
 kind = "groundcover"
 layer = "understory"
 density_per_m2 = 0.25
-catalog_faces = 613
+catalog_faces = 620
 elevation = [500, 2500]
 elevation_fade_m = 125.0
 moisture_preference = [0.3, 0.95]
@@ -493,14 +495,14 @@ moisture_preference = [0.3, 0.95]
 [[assets]]
 id = "floor_feather_fern"
 name = "floor_feather_fern"
-source = "../../rust-forest/assets/forest-floor/floor_feather_fern.usdz"
+source = "../../rust-forest/assets/close/floor_feather_fern.usdz"
 kind = "fern"
 layer = "understory"
-density_per_m2 = 0.18
-catalog_faces = 221
-elevation = [200, 2800]
-elevation_fade_m = 125.0
-moisture_preference = [0.5, 1.0]
+density_per_m2 = 0.3
+catalog_faces = 1020
+elevation = [1200, 2800]
+elevation_fade_m = 220.0
+moisture_preference = [0.65, 1.0]
 
 
 [[assets]]
@@ -509,117 +511,117 @@ name = "floor_moss_rock"
 source = "../../rust-forest/assets/forest-floor/floor_moss_rock.usdz"
 kind = "rock"
 layer = "groundcover"
-density_per_m2 = 0.015
+density_per_m2 = 0.1
 catalog_faces = 1224
-elevation = [0, 4200]
-elevation_fade_m = 125.0
-moisture_preference = [0.6, 1.0]
+elevation = [1200, 4000]
+elevation_fade_m = 220.0
+moisture_preference = [0.65, 1.0]
 
 # T10: generated native-scale belt representatives; smooth habitat metadata.
 [[assets]]
 id = "taiwan_hemlock_01"
 name = "taiwan_hemlock_01"
-source = "../../rust-forest/assets/zones/taiwan_hemlock_01.usdz"
+source = "../../rust-forest/assets/close/taiwan_hemlock_01.usdz"
 kind = "hero"
 layer = "tree"
-density_per_m2 = 0.004
-catalog_faces = 23793
-elevation = [2400, 3100]
-elevation_fade_m = 125.0
+density_per_m2 = 0.024
+catalog_faces = 42608
+elevation = [2550, 3150]
+elevation_fade_m = 100.0
 moisture_preference = [0.35, 0.95]
 
 [[assets]]
 id = "taiwan_spruce_01"
 name = "taiwan_spruce_01"
-source = "../../rust-forest/assets/zones/taiwan_spruce_01.usdz"
+source = "../../rust-forest/assets/close/taiwan_spruce_01.usdz"
 kind = "hero"
 layer = "tree"
-density_per_m2 = 0.004
-catalog_faces = 57516
-elevation = [2500, 3100]
+density_per_m2 = 0.018
+catalog_faces = 73632
+elevation = [2600, 3100]
 elevation_fade_m = 125.0
 moisture_preference = [0.45, 1.0]
 
 [[assets]]
 id = "taiwan_fir_01"
 name = "taiwan_fir_01"
-source = "../../rust-forest/assets/zones/taiwan_fir_01.usdz"
+source = "../../rust-forest/assets/close/taiwan_fir_01.usdz"
 kind = "hero"
 layer = "tree"
-density_per_m2 = 0.004
-catalog_faces = 63516
+density_per_m2 = 0.025
+catalog_faces = 81336
 elevation = [3100, 3600]
-elevation_fade_m = 125.0
+elevation_fade_m = 150.0
 moisture_preference = [0.2, 0.85]
 
 [[assets]]
 id = "taiwan_red_cypress_01"
 name = "taiwan_red_cypress_01"
-source = "../../rust-forest/assets/zones/taiwan_red_cypress_01.usdz"
+source = "../../rust-forest/assets/close/taiwan_red_cypress_01.usdz"
 kind = "hero"
 layer = "tree"
-density_per_m2 = 0.0008
-catalog_faces = 40122
-elevation = [1500, 2500]
-elevation_fade_m = 125.0
-moisture_preference = [0.55, 1.0]
+density_per_m2 = 0.00012
+catalog_faces = 34104
+elevation = [1500, 2450]
+elevation_fade_m = 150.0
+moisture_preference = [0.6, 1.0]
 
 [[assets]]
 id = "taiwan_hinoki_01"
 name = "taiwan_hinoki_01"
-source = "../../rust-forest/assets/zones/taiwan_hinoki_01.usdz"
+source = "../../rust-forest/assets/close/taiwan_hinoki_01.usdz"
 kind = "hero"
 layer = "tree"
-density_per_m2 = 0.0006
-catalog_faces = 43356
-elevation = [1500, 2500]
-elevation_fade_m = 125.0
-moisture_preference = [0.55, 1.0]
+density_per_m2 = 8e-05
+catalog_faces = 33904
+elevation = [1500, 2450]
+elevation_fade_m = 150.0
+moisture_preference = [0.6, 1.0]
 
 [[assets]]
 id = "taiwan_taiwania_01"
 name = "taiwan_taiwania_01"
-source = "../../rust-forest/assets/zones/taiwan_taiwania_01.usdz"
+source = "../../rust-forest/assets/close/taiwan_taiwania_01.usdz"
 kind = "hero"
 layer = "tree"
-density_per_m2 = 0.001
-catalog_faces = 58578
-elevation = [1500, 2600]
-elevation_fade_m = 125.0
-moisture_preference = [0.45, 1.0]
+density_per_m2 = 0.0001
+catalog_faces = 89752
+elevation = [1600, 2500]
+elevation_fade_m = 150.0
+moisture_preference = [0.55, 1.0]
 
 [[assets]]
 id = "taiwan_pine_two_01"
 name = "taiwan_pine_two_01"
-source = "../../rust-forest/assets/zones/taiwan_pine_two_01.usdz"
+source = "../../rust-forest/assets/close/taiwan_pine_two_01.usdz"
 kind = "hero"
 layer = "tree"
-density_per_m2 = 0.004
-catalog_faces = 30282
-elevation = [900, 2900]
-elevation_fade_m = 125.0
-moisture_preference = [0.05, 0.55]
+density_per_m2 = 0.00015
+catalog_faces = 33346
+elevation = [900, 3000]
+elevation_fade_m = 175.0
+moisture_preference = [0.02, 0.45]
 
 [[assets]]
 id = "taiwan_pine_five_01"
 name = "taiwan_pine_five_01"
-source = "../../rust-forest/assets/zones/taiwan_pine_five_01.usdz"
+source = "../../rust-forest/assets/close/taiwan_pine_five_01.usdz"
 kind = "hero"
 layer = "tree"
-density_per_m2 = 0.002
-catalog_faces = 44838
-elevation = [2300, 3100]
-elevation_fade_m = 125.0
+density_per_m2 = 0.007
+catalog_faces = 48784
+elevation = [2530, 3150]
+elevation_fade_m = 100.0
 moisture_preference = [0.15, 0.7]
 
 [[assets]]
 id = "taiwan_juniper_01"
 name = "taiwan_juniper_01"
-source = "../../rust-forest/assets/zones/taiwan_juniper_01.usdz"
+source = "../../rust-forest/assets/close/taiwan_juniper_01.usdz"
 kind = "groundcover"
 layer = "understory"
 density_per_m2 = 0.18
-catalog_faces = 513
+catalog_faces = 6904
 elevation = [3500, 4300]
 elevation_fade_m = 125.0
 moisture_preference = [0.05, 0.65]
@@ -627,11 +629,11 @@ moisture_preference = [0.05, 0.65]
 [[assets]]
 id = "taiwan_rhododendron_01"
 name = "taiwan_rhododendron_01"
-source = "../../rust-forest/assets/zones/taiwan_rhododendron_01.usdz"
+source = "../../rust-forest/assets/close/taiwan_rhododendron_01.usdz"
 kind = "groundcover"
 layer = "understory"
 density_per_m2 = 0.25
-catalog_faces = 567
+catalog_faces = 3960
 elevation = [2900, 4100]
 elevation_fade_m = 125.0
 moisture_preference = [0.25, 0.85]
@@ -639,35 +641,59 @@ moisture_preference = [0.25, 0.85]
 [[assets]]
 id = "taiwan_banyan_01"
 name = "taiwan_banyan_01"
-source = "../../rust-forest/assets/zones/taiwan_banyan_01.usdz"
+source = "../../rust-forest/assets/close/taiwan_banyan_01.usdz"
 kind = "hero"
 layer = "tree"
-density_per_m2 = 0.004
-catalog_faces = 6534
-elevation = [0, 650]
-elevation_fade_m = 125.0
+density_per_m2 = 0.025
+catalog_faces = 42008
+elevation = [0, 850]
+elevation_fade_m = 180.0
 moisture_preference = [0.35, 1.0]
 
 [[assets]]
 id = "taiwan_trema_01"
 name = "taiwan_trema_01"
-source = "../../rust-forest/assets/zones/taiwan_trema_01.usdz"
+source = "../../rust-forest/assets/close/taiwan_trema_01.usdz"
 kind = "hero"
 layer = "tree"
-density_per_m2 = 0.004
-catalog_faces = 5343
+density_per_m2 = 0.035
+catalog_faces = 25760
 elevation = [0, 1600]
-elevation_fade_m = 125.0
+elevation_fade_m = 180.0
 moisture_preference = [0.15, 0.8]
 
 [[assets]]
 id = "taiwan_arrow_bamboo_01"
 name = "taiwan_arrow_bamboo_01"
-source = "../../rust-forest/assets/zones/taiwan_arrow_bamboo_01.usdz"
+source = "../../rust-forest/assets/close/taiwan_arrow_bamboo_01.usdz"
 kind = "groundcover"
 layer = "understory"
-density_per_m2 = 1.2
-catalog_faces = 2580
-elevation = [2300, 3800]
-elevation_fade_m = 125.0
+density_per_m2 = 0.9
+catalog_faces = 9324
+elevation = [2400, 3800]
+elevation_fade_m = 175.0
 moisture_preference = [0.15, 0.85]
+
+[[assets]]
+id = "lowland_shell_ginger"
+name = "lowland_shell_ginger"
+source = "../../rust-forest/assets/close/lowland_shell_ginger.usdz"
+kind = "groundcover"
+layer = "understory"
+density_per_m2 = 0.18
+catalog_faces = 112
+elevation = [0, 1300]
+elevation_fade_m = 180.0
+moisture_preference = [0.45, 1.0]
+
+[[assets]]
+id = "lowland_climbing_vine"
+name = "lowland_climbing_vine"
+source = "../../rust-forest/assets/close/lowland_climbing_vine.usdz"
+kind = "groundcover"
+layer = "understory"
+density_per_m2 = 0.04
+catalog_faces = 482
+elevation = [0, 1300]
+elevation_fade_m = 180.0
+moisture_preference = [0.45, 1.0]

@@ -1,0 +1,947 @@
+[
+  {
+    "id": "areca_palm_01",
+    "before": {
+      "elevation": [
+        0,
+        1200
+      ],
+      "density_per_m2": 0.015,
+      "moisture_preference": [
+        0.4,
+        1.0
+      ],
+      "elevation_fade_m": 180.0
+    },
+    "after": {
+      "elevation": [
+        0,
+        1200
+      ],
+      "density_per_m2": 0.015,
+      "moisture_preference": [
+        0.4,
+        1.0
+      ],
+      "elevation_fade_m": 180.0
+    }
+  },
+  {
+    "id": "areca_palm_02",
+    "before": {
+      "elevation": [
+        0,
+        1200
+      ],
+      "density_per_m2": 0.01,
+      "moisture_preference": [
+        0.4,
+        1.0
+      ],
+      "elevation_fade_m": 180.0
+    },
+    "after": {
+      "elevation": [
+        0,
+        1200
+      ],
+      "density_per_m2": 0.01,
+      "moisture_preference": [
+        0.4,
+        1.0
+      ],
+      "elevation_fade_m": 180.0
+    }
+  },
+  {
+    "id": "fern_01",
+    "before": {
+      "elevation": [
+        0,
+        1250
+      ],
+      "density_per_m2": 0.22,
+      "moisture_preference": [
+        0.45,
+        1.0
+      ],
+      "elevation_fade_m": 180.0
+    },
+    "after": {
+      "elevation": [
+        0,
+        1250
+      ],
+      "density_per_m2": 0.22,
+      "moisture_preference": [
+        0.45,
+        1.0
+      ],
+      "elevation_fade_m": 180.0
+    }
+  },
+  {
+    "id": "fern_04",
+    "before": {
+      "elevation": [
+        1000,
+        2800
+      ],
+      "density_per_m2": 0.28,
+      "moisture_preference": [
+        0.6,
+        1.0
+      ],
+      "elevation_fade_m": 220.0
+    },
+    "after": {
+      "elevation": [
+        1000,
+        2800
+      ],
+      "density_per_m2": 0.28,
+      "moisture_preference": [
+        0.6,
+        1.0
+      ],
+      "elevation_fade_m": 220.0
+    }
+  },
+  {
+    "id": "fern_05",
+    "before": {
+      "elevation": [
+        1200,
+        2800
+      ],
+      "density_per_m2": 0.32,
+      "moisture_preference": [
+        0.6,
+        1.0
+      ],
+      "elevation_fade_m": 220.0
+    },
+    "after": {
+      "elevation": [
+        1200,
+        2800
+      ],
+      "density_per_m2": 0.32,
+      "moisture_preference": [
+        0.6,
+        1.0
+      ],
+      "elevation_fade_m": 220.0
+    }
+  },
+  {
+    "id": "fern_06",
+    "before": {
+      "elevation": [
+        0,
+        1450
+      ],
+      "density_per_m2": 0.24,
+      "moisture_preference": [
+        0.45,
+        1.0
+      ],
+      "elevation_fade_m": 180.0
+    },
+    "after": {
+      "elevation": [
+        0,
+        1450
+      ],
+      "density_per_m2": 0.24,
+      "moisture_preference": [
+        0.45,
+        1.0
+      ],
+      "elevation_fade_m": 180.0
+    }
+  },
+  {
+    "id": "taro_05",
+    "before": {
+      "elevation": [
+        0,
+        1300
+      ],
+      "density_per_m2": 0.18,
+      "moisture_preference": [
+        0.55,
+        1.0
+      ],
+      "elevation_fade_m": 180.0
+    },
+    "after": {
+      "elevation": [
+        0,
+        1300
+      ],
+      "density_per_m2": 0.18,
+      "moisture_preference": [
+        0.55,
+        1.0
+      ],
+      "elevation_fade_m": 180.0
+    }
+  },
+  {
+    "id": "beech_fern_05",
+    "before": {
+      "elevation": [
+        900,
+        2800
+      ],
+      "density_per_m2": 0.18,
+      "moisture_preference": [
+        0.6,
+        1.0
+      ],
+      "elevation_fade_m": 200.0
+    },
+    "after": {
+      "elevation": [
+        900,
+        2800
+      ],
+      "density_per_m2": 0.18,
+      "moisture_preference": [
+        0.6,
+        1.0
+      ],
+      "elevation_fade_m": 200.0
+    }
+  },
+  {
+    "id": "taiwan_bamboo_grove_a",
+    "before": {
+      "elevation": [
+        0,
+        1450
+      ],
+      "density_per_m2": 0.0001,
+      "moisture_preference": [
+        0.35,
+        0.9
+      ],
+      "elevation_fade_m": 180.0
+    },
+    "after": {
+      "elevation": [
+        0,
+        1450
+      ],
+      "density_per_m2": 0.0001,
+      "moisture_preference": [
+        0.35,
+        0.9
+      ],
+      "elevation_fade_m": 180.0
+    }
+  },
+  {
+    "id": "taiwan_bamboo_grove_c",
+    "before": {
+      "elevation": [
+        0,
+        1450
+      ],
+      "density_per_m2": 8e-05,
+      "moisture_preference": [
+        0.35,
+        0.9
+      ],
+      "elevation_fade_m": 180.0
+    },
+    "after": {
+      "elevation": [
+        0,
+        1450
+      ],
+      "density_per_m2": 8e-05,
+      "moisture_preference": [
+        0.35,
+        0.9
+      ],
+      "elevation_fade_m": 180.0
+    }
+  },
+  {
+    "id": "taiwan_competitive_01",
+    "before": {
+      "elevation": [
+        450,
+        2450
+      ],
+      "density_per_m2": 0.004,
+      "moisture_preference": [
+        0.3,
+        1.0
+      ],
+      "elevation_fade_m": 175.0
+    },
+    "after": {
+      "elevation": [
+        450,
+        2450
+      ],
+      "density_per_m2": 0.004,
+      "moisture_preference": [
+        0.3,
+        1.0
+      ],
+      "elevation_fade_m": 175.0
+    }
+  },
+  {
+    "id": "taiwan_competitive_02",
+    "before": {
+      "elevation": [
+        450,
+        2450
+      ],
+      "density_per_m2": 0.004,
+      "moisture_preference": [
+        0.3,
+        1.0
+      ],
+      "elevation_fade_m": 175.0
+    },
+    "after": {
+      "elevation": [
+        450,
+        2450
+      ],
+      "density_per_m2": 0.004,
+      "moisture_preference": [
+        0.3,
+        1.0
+      ],
+      "elevation_fade_m": 175.0
+    }
+  },
+  {
+    "id": "taiwan_competitive_03",
+    "before": {
+      "elevation": [
+        450,
+        2450
+      ],
+      "density_per_m2": 0.004,
+      "moisture_preference": [
+        0.3,
+        1.0
+      ],
+      "elevation_fade_m": 175.0
+    },
+    "after": {
+      "elevation": [
+        450,
+        2450
+      ],
+      "density_per_m2": 0.004,
+      "moisture_preference": [
+        0.3,
+        1.0
+      ],
+      "elevation_fade_m": 175.0
+    }
+  },
+  {
+    "id": "taiwan_dominant_01",
+    "before": {
+      "elevation": [
+        450,
+        2450
+      ],
+      "density_per_m2": 0.007,
+      "moisture_preference": [
+        0.3,
+        1.0
+      ],
+      "elevation_fade_m": 175.0
+    },
+    "after": {
+      "elevation": [
+        450,
+        2450
+      ],
+      "density_per_m2": 0.007,
+      "moisture_preference": [
+        0.3,
+        1.0
+      ],
+      "elevation_fade_m": 175.0
+    }
+  },
+  {
+    "id": "taiwan_dominant_02",
+    "before": {
+      "elevation": [
+        450,
+        2450
+      ],
+      "density_per_m2": 0.007,
+      "moisture_preference": [
+        0.3,
+        1.0
+      ],
+      "elevation_fade_m": 175.0
+    },
+    "after": {
+      "elevation": [
+        450,
+        2450
+      ],
+      "density_per_m2": 0.007,
+      "moisture_preference": [
+        0.3,
+        1.0
+      ],
+      "elevation_fade_m": 175.0
+    }
+  },
+  {
+    "id": "taiwan_dominant_03",
+    "before": {
+      "elevation": [
+        450,
+        2450
+      ],
+      "density_per_m2": 0.007,
+      "moisture_preference": [
+        0.3,
+        1.0
+      ],
+      "elevation_fade_m": 175.0
+    },
+    "after": {
+      "elevation": [
+        450,
+        2450
+      ],
+      "density_per_m2": 0.007,
+      "moisture_preference": [
+        0.3,
+        1.0
+      ],
+      "elevation_fade_m": 175.0
+    }
+  },
+  {
+    "id": "taiwan_subcanopy_01",
+    "before": {
+      "elevation": [
+        450,
+        2450
+      ],
+      "density_per_m2": 0.003,
+      "moisture_preference": [
+        0.3,
+        1.0
+      ],
+      "elevation_fade_m": 175.0
+    },
+    "after": {
+      "elevation": [
+        450,
+        2450
+      ],
+      "density_per_m2": 0.003,
+      "moisture_preference": [
+        0.3,
+        1.0
+      ],
+      "elevation_fade_m": 175.0
+    }
+  },
+  {
+    "id": "taiwan_subcanopy_02",
+    "before": {
+      "elevation": [
+        450,
+        2450
+      ],
+      "density_per_m2": 0.003,
+      "moisture_preference": [
+        0.3,
+        1.0
+      ],
+      "elevation_fade_m": 175.0
+    },
+    "after": {
+      "elevation": [
+        450,
+        2450
+      ],
+      "density_per_m2": 0.003,
+      "moisture_preference": [
+        0.3,
+        1.0
+      ],
+      "elevation_fade_m": 175.0
+    }
+  },
+  {
+    "id": "taiwan_subcanopy_03",
+    "before": {
+      "elevation": [
+        450,
+        2450
+      ],
+      "density_per_m2": 0.003,
+      "moisture_preference": [
+        0.3,
+        1.0
+      ],
+      "elevation_fade_m": 175.0
+    },
+    "after": {
+      "elevation": [
+        450,
+        2450
+      ],
+      "density_per_m2": 0.003,
+      "moisture_preference": [
+        0.3,
+        1.0
+      ],
+      "elevation_fade_m": 175.0
+    }
+  },
+  {
+    "id": "taiwan_tree_fern_01",
+    "before": {
+      "elevation": [
+        0,
+        1450
+      ],
+      "density_per_m2": 0.006,
+      "moisture_preference": [
+        0.55,
+        1.0
+      ],
+      "elevation_fade_m": 180.0
+    },
+    "after": {
+      "elevation": [
+        0,
+        1450
+      ],
+      "density_per_m2": 0.006,
+      "moisture_preference": [
+        0.55,
+        1.0
+      ],
+      "elevation_fade_m": 180.0
+    }
+  },
+  {
+    "id": "taiwan_tree_fern_02",
+    "before": {
+      "elevation": [
+        0,
+        1450
+      ],
+      "density_per_m2": 0.006,
+      "moisture_preference": [
+        0.55,
+        1.0
+      ],
+      "elevation_fade_m": 180.0
+    },
+    "after": {
+      "elevation": [
+        0,
+        1450
+      ],
+      "density_per_m2": 0.006,
+      "moisture_preference": [
+        0.55,
+        1.0
+      ],
+      "elevation_fade_m": 180.0
+    }
+  },
+  {
+    "id": "taro_02",
+    "before": {
+      "elevation": [
+        0,
+        1300
+      ],
+      "density_per_m2": 0.18,
+      "moisture_preference": [
+        0.55,
+        1.0
+      ],
+      "elevation_fade_m": 180.0
+    },
+    "after": {
+      "elevation": [
+        0,
+        1300
+      ],
+      "density_per_m2": 0.18,
+      "moisture_preference": [
+        0.55,
+        1.0
+      ],
+      "elevation_fade_m": 180.0
+    }
+  },
+  {
+    "id": "floor_feather_fern",
+    "before": {
+      "elevation": [
+        1200,
+        2800
+      ],
+      "density_per_m2": 0.3,
+      "moisture_preference": [
+        0.65,
+        1.0
+      ],
+      "elevation_fade_m": 220.0
+    },
+    "after": {
+      "elevation": [
+        1200,
+        2800
+      ],
+      "density_per_m2": 0.3,
+      "moisture_preference": [
+        0.65,
+        1.0
+      ],
+      "elevation_fade_m": 220.0
+    }
+  },
+  {
+    "id": "floor_moss_rock",
+    "before": {
+      "elevation": [
+        1200,
+        4000
+      ],
+      "density_per_m2": 0.1,
+      "moisture_preference": [
+        0.65,
+        1.0
+      ],
+      "elevation_fade_m": 220.0
+    },
+    "after": {
+      "elevation": [
+        1200,
+        4000
+      ],
+      "density_per_m2": 0.1,
+      "moisture_preference": [
+        0.65,
+        1.0
+      ],
+      "elevation_fade_m": 220.0
+    }
+  },
+  {
+    "id": "taiwan_hemlock_01",
+    "before": {
+      "elevation": [
+        2550,
+        3150
+      ],
+      "density_per_m2": 0.024,
+      "moisture_preference": [
+        0.35,
+        0.95
+      ],
+      "elevation_fade_m": 100.0
+    },
+    "after": {
+      "elevation": [
+        2550,
+        3150
+      ],
+      "density_per_m2": 0.024,
+      "moisture_preference": [
+        0.35,
+        0.95
+      ],
+      "elevation_fade_m": 100.0
+    }
+  },
+  {
+    "id": "taiwan_spruce_01",
+    "before": {
+      "elevation": [
+        2600,
+        3100
+      ],
+      "density_per_m2": 0.018,
+      "moisture_preference": [
+        0.45,
+        1.0
+      ],
+      "elevation_fade_m": 125.0
+    },
+    "after": {
+      "elevation": [
+        2600,
+        3100
+      ],
+      "density_per_m2": 0.018,
+      "moisture_preference": [
+        0.45,
+        1.0
+      ],
+      "elevation_fade_m": 125.0
+    }
+  },
+  {
+    "id": "taiwan_fir_01",
+    "before": {
+      "elevation": [
+        3100,
+        3600
+      ],
+      "density_per_m2": 0.025,
+      "moisture_preference": [
+        0.2,
+        0.85
+      ],
+      "elevation_fade_m": 150.0
+    },
+    "after": {
+      "elevation": [
+        3100,
+        3600
+      ],
+      "density_per_m2": 0.025,
+      "moisture_preference": [
+        0.2,
+        0.85
+      ],
+      "elevation_fade_m": 150.0
+    }
+  },
+  {
+    "id": "taiwan_red_cypress_01",
+    "before": {
+      "elevation": [
+        1500,
+        2450
+      ],
+      "density_per_m2": 0.00012,
+      "moisture_preference": [
+        0.6,
+        1.0
+      ],
+      "elevation_fade_m": 150.0
+    },
+    "after": {
+      "elevation": [
+        1500,
+        2450
+      ],
+      "density_per_m2": 0.00012,
+      "moisture_preference": [
+        0.6,
+        1.0
+      ],
+      "elevation_fade_m": 150.0
+    }
+  },
+  {
+    "id": "taiwan_hinoki_01",
+    "before": {
+      "elevation": [
+        1500,
+        2450
+      ],
+      "density_per_m2": 8e-05,
+      "moisture_preference": [
+        0.6,
+        1.0
+      ],
+      "elevation_fade_m": 150.0
+    },
+    "after": {
+      "elevation": [
+        1500,
+        2450
+      ],
+      "density_per_m2": 8e-05,
+      "moisture_preference": [
+        0.6,
+        1.0
+      ],
+      "elevation_fade_m": 150.0
+    }
+  },
+  {
+    "id": "taiwan_taiwania_01",
+    "before": {
+      "elevation": [
+        1600,
+        2500
+      ],
+      "density_per_m2": 0.0001,
+      "moisture_preference": [
+        0.55,
+        1.0
+      ],
+      "elevation_fade_m": 150.0
+    },
+    "after": {
+      "elevation": [
+        1600,
+        2500
+      ],
+      "density_per_m2": 0.0001,
+      "moisture_preference": [
+        0.55,
+        1.0
+      ],
+      "elevation_fade_m": 150.0
+    }
+  },
+  {
+    "id": "taiwan_pine_two_01",
+    "before": {
+      "elevation": [
+        900,
+        3000
+      ],
+      "density_per_m2": 0.00015,
+      "moisture_preference": [
+        0.02,
+        0.45
+      ],
+      "elevation_fade_m": 175.0
+    },
+    "after": {
+      "elevation": [
+        900,
+        3000
+      ],
+      "density_per_m2": 0.00015,
+      "moisture_preference": [
+        0.02,
+        0.45
+      ],
+      "elevation_fade_m": 175.0
+    }
+  },
+  {
+    "id": "taiwan_pine_five_01",
+    "before": {
+      "elevation": [
+        2530,
+        3150
+      ],
+      "density_per_m2": 0.007,
+      "moisture_preference": [
+        0.15,
+        0.7
+      ],
+      "elevation_fade_m": 100.0
+    },
+    "after": {
+      "elevation": [
+        2530,
+        3150
+      ],
+      "density_per_m2": 0.007,
+      "moisture_preference": [
+        0.15,
+        0.7
+      ],
+      "elevation_fade_m": 100.0
+    }
+  },
+  {
+    "id": "taiwan_banyan_01",
+    "before": {
+      "elevation": [
+        0,
+        850
+      ],
+      "density_per_m2": 0.025,
+      "moisture_preference": [
+        0.35,
+        1.0
+      ],
+      "elevation_fade_m": 180.0
+    },
+    "after": {
+      "elevation": [
+        0,
+        850
+      ],
+      "density_per_m2": 0.025,
+      "moisture_preference": [
+        0.35,
+        1.0
+      ],
+      "elevation_fade_m": 180.0
+    }
+  },
+  {
+    "id": "taiwan_trema_01",
+    "before": {
+      "elevation": [
+        0,
+        1600
+      ],
+      "density_per_m2": 0.035,
+      "moisture_preference": [
+        0.15,
+        0.8
+      ],
+      "elevation_fade_m": 180.0
+    },
+    "after": {
+      "elevation": [
+        0,
+        1600
+      ],
+      "density_per_m2": 0.035,
+      "moisture_preference": [
+        0.15,
+        0.8
+      ],
+      "elevation_fade_m": 180.0
+    }
+  },
+  {
+    "id": "taiwan_arrow_bamboo_01",
+    "before": {
+      "elevation": [
+        2400,
+        3800
+      ],
+      "density_per_m2": 0.9,
+      "moisture_preference": [
+        0.15,
+        0.85
+      ],
+      "elevation_fade_m": 175.0
+    },
+    "after": {
+      "elevation": [
+        2400,
+        3800
+      ],
+      "density_per_m2": 0.9,
+      "moisture_preference": [
+        0.15,
+        0.85
+      ],
+      "elevation_fade_m": 175.0
+    }
+  }
+]

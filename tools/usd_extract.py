@@ -512,6 +512,7 @@ def extract(usdz: Path, out_dir: Path):
         "meters_per_unit": meters_per_unit,
         "source_triangles": source_triangles,
         "whole_lod_minimum": int(root.GetAttribute('forest:wholeLodMinimumTriangles').Get() or 0),
+        "whole_lod_targets": list(root.GetAttribute('forest:wholeLodTriangleTargets').Get() or [60000,20000,6000,2000]),
         "materials": descriptions,
         "meshes": meshes,
         "prototypes": prototypes,

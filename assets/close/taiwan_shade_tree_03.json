@@ -1,0 +1,21 @@
+{
+  "id": "taiwan_shade_tree_03",
+  "family": "shade_tree",
+  "variant": 3,
+  "seed": 8631,
+  "height_m": 5.07466728731868,
+  "dbh_m": 0.095,
+  "clear_bole_m": 1.0,
+  "clear_bole_fraction": 0.19705725388124382,
+  "crown_radius_m": 2.198434530279788,
+  "leaf_instances": 1050,
+  "prototypes": 2,
+  "unique_triangles": 38520,
+  "expanded_triangles": 285848,
+  "epiphytic_fronds": 0,
+  "lean_m": 0.4313467194220878,
+  "crown_depth_m": 3.9949508432083225,
+  "card_width_m": 0.5,
+  "placeholder": false,
+  "sha256": "f4b77786c17a7965171be0f1c67b3f86bbbf4719c4465d208a13ebfaf1aa8419"
+}

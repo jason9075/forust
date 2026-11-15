@@ -1,0 +1,14 @@
+{
+  "mode": "built-in image_gen",
+  "date": "2026-11-15",
+  "assets": {
+    "taro_leaf": {
+      "prompt": "Use case scientific-educational. Production close-view botanical diffuse albedo texture, native 2048 square with genuine transparent background. ONE Alocasia odora Taiwan giant elephant-ear leaf, blade 58cm long, broad sagittate blade with two substantial rounded basal lobes and deep open basal sinus. Tip upward, short thick petiole enters bottom center and joins lower blade between the lobes. Whole single leaf fills almost the entire square with3% transparent padding, NOT an atlas grid and no second leaf. Macro flat orthographic botanical scan, fresh deep green opaque blade, very clear midrib, strong branching secondary veins and finely resolved vein web between them. Entire smooth margin with subtle natural waviness, realistic membranous epidermis. Diffuse unlit ALBEDO, no highlights, no directional shadow or AO, no text/border/background, no white outline, clean antialiased alpha. Designed for admiring veins at 0.3–0.5m.",
+      "source": "source/taro_leaf.png"
+    },
+    "ginger_leaf": {
+      "prompt": "Use case scientific-educational. Production botanical macro diffuse albedo cutout, ONE single Alpinia zerumbet Taiwan shell ginger leaf, 38cm long, lanceolate elliptical blade, smooth entire margins, pointed apex, length-to-width ratio3.2, slight natural asymmetry. Square transparent native2048 image, leaf upright tipup, visible short petiole enters bottom center, entire specimen with3% clear padding. Fill image height with ONE large blade, NOT atlas grid or group of small leaves. Strong central midrib and many finely resolved closely spaced parallel lateral veins branching diagonally from it, visible subtle transverse fine vein web, fresh rich medium green. Flat orthographic scanned specimen, evenly diffuse ALBEDO without shadows/AO/specular highlight, solid opaque interiors, clean antialiased edge. No text border backdrop extra leaf or stem branch. Designed for 0.3–0.5m inspection.",
+      "source": "source/ginger_leaf.png"
+    }
+  }
+}

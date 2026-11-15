@@ -1,0 +1,11 @@
+{
+  "id": "taiwan_spruce_01",
+  "family": "spruce",
+  "seed": 10084,
+  "height_m": 32.0,
+  "dbh_m": 0.75,
+  "expanded_triangles": 1000272,
+  "unique_triangles": 73632,
+  "instances": 1405,
+  "sha256": "aae9b437aa8797fd4882e237fc18bc9569285cac57657e24e7d4cf13de3163c3"
+}

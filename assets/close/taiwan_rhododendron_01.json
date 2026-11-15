@@ -1,0 +1,11 @@
+{
+  "id": "taiwan_rhododendron_01",
+  "family": "rhododendron",
+  "seed": 10668,
+  "height_m": 1.6,
+  "dbh_m": 0.055,
+  "expanded_triangles": 59360,
+  "unique_triangles": 3960,
+  "instances": 278,
+  "sha256": "33c107e41f2f5592e8b865326d9a390041e63f797d0d9ed20cd1a79b4becb2f5"
+}

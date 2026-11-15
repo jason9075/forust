@@ -1,0 +1,11 @@
+{
+  "id": "taiwan_red_cypress_01",
+  "family": "red_cypress",
+  "seed": 10230,
+  "height_m": 38.0,
+  "dbh_m": 3.1,
+  "expanded_triangles": 906444,
+  "unique_triangles": 34104,
+  "instances": 1408,
+  "sha256": "fea49754e2b9c99c27959c8f28b75aa771146346b5c54c701e451431bde52ab2"
+}

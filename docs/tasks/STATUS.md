@@ -946,3 +946,46 @@ RTX 3080 Ti／Vulkan、2560×1440、120 幀（24 warm-up）、預設參數、bas
 - 河岸的草地仍是平塗的淺綠（`river-cmp.jpg` 左上）。
 - 遠山稜線上的白點（voxel／proxy）與 `forest.fproxy` 的問題沒有動。
 - 視窗模式沒有實際用滑鼠鍵盤操作驗證，closeup 的按鍵 `4` 只過了編譯與 headless 同一條路徑。
+
+## T11-A 近葉、樹形、幹色與植物帶資產修正（Codex Alice，2026-11-15～16）
+
+本段只提交 `assets/`、`tools/`、`crates/forest-bake/` 與本段 STATUS。有效選集共 **56 筆**：`assets/close/` 重建 **54 個自足 USDZ**（52 個活體植物、2 個枯木）；落葉卡與苔石維持原資產。Z-up、公尺、植物以 PointInstancer 表達。`baked/`、截圖與 benchmark 保留本機，不進 git。
+
+### 近看葉片與實際尺度
+
+- **12 張 built-in imagegen 原圖**、完整提示詞與 PBR 衍生流程在 `assets/foliage/`；不是把小圖放大後宣稱增加解析度。原圖皆 1254²；2×2 圖集的單葉／蕨小羽片長邊為 **595 原生 texel**，姑婆芋與月桃的獨立大葉為 **1222 texel**（標稱葉長 58／38 cm）。所有活體葉材質都有 normal、roughness；兩者依 albedo 估算紋理起伏與粗糙度，並非實測掃描。
+- 鐵杉、冷杉、雲杉、圓柏各有獨立微型小枝圖：每枝八根針葉，扣掉中央木枝後，**每根仍有 414–536 texel**，量測在 `quality.json`。針葉小枝使用相連的兩個空間葉束平面與實體次級小枝，保持既有百萬面量級，沒有沿用闊葉圖。
+- **使用者已確認：鱗葉的 256 texel 下限以小枝單元計算。** 紅檜／扁柏／台灣杉使用鱗葉小枝；二／五葉松使用正確束葉圖並繞枝螺旋排列。
+- 葉片 UV 改取有效單元範圍，再依葉種指定實際長寬比，修掉「圖集留白再把葉子壓窄一次」。葉柄、葉軸、次級枝接到實際彎曲主枝；修掉 Y 向細枝的管狀座標框架退化、鐵杉上層枝高過主幹、低灌叢根頸與部分側枝起點懸空。
+- Baker 的 cutout mip 改在線性光、預乘 RGB 下濾波；coverage 校正不回灌下一張 mip，修正 0.5 門檻對 UNORM8 的取整錯誤。**直接解碼 BC7** 驗證所有葉材質至 19×19，最大覆蓋率絕對偏差 **1.73 個百分點**；更小 mip 受離散像素數限制。透明邊緣有底色延拓。
+
+### 樹形、林下與成本
+
+紅檜／扁柏是粗大直幹、不規則開展冠與枯梢；鐵杉是層狀平展傘冠；冷杉保留尖塔；二葉松是疏展不規則冠。樹皮分紅褐縱裂、灰褐、深褐濕木，倒木另有不規則苔面。**實際 PNG 解碼後每個線性 RGB 通道為 0.0513–0.1981**，不是只量化前符合範圍；濕木另去除紅檜原圖的粉紅偏色。
+
+箭竹改為 **32 桿、約 2.62 m 高**密叢，下垂葉束遮住上半部細桿；LOD0 **61,952** 面，whole LOD 為 **7,999／2,500／768／512**，遠景約為近景面數的 1/121。蕨分一次羽狀劍葉、窄羽狀、寬三角羽狀與低矮匍匐形；增加月桃與帶支撐枯莖的攀藤。
+
+**54 種逐一的 unique／展開近景各級／whole 各級三角形數、bounds、SHA256、接點與 BC7 mip 紀錄：`assets/close/README.md`、`lod-budgets.json`。** LOD0 最大 1,237,784 面，仍為現有 `taiwan_*` 的成本量級；重複的 whole 數字表示同級資料，沒有宣稱四種不同精細度。鐵杉／冷杉／二葉松／巨竹在必要處保留約 4k 的最遠目標以維持三視角覆蓋率；沒有放寬原本每視角 10% 驗收門檻。Baker 新增可選的 `forest:wholeLodTriangleTargets`，預設及 runtime 四級／fasset v2 契約保持相容。
+
+### 植物帶資料與接線
+
+`forest.toml` 全部物種保留 elevation、fade、moisture。闊葉冠層 support 上界 2450、外側漸變 175 m；檜木兩種密度降至 **0.00012／0.00008**、台灣杉 **0.00010**、二葉松 **0.00015**。鐵杉自 2550 m、雲杉 2600 m、五葉松 2530 m 起增加，形成 2500 m 上下的混交過渡。這是場景選集權重，不是完整植物學分布範圍。
+
+300 m 有榕／山黃麻冠層、姑婆芋、月桃、藤蔓、棕櫚、筆筒樹與竹；1900 m 排除這些低地大葉群，使用濕地偏好的羽狀蕨、苔石及喬木附生蕨。`habitat-changes.json` 保留前後值。
+
+**給首腦／Fable：** 現行 `species.rs` 會將闊葉冠層上限覆寫為 2700 m，因此整合畫面仍含該過渡設定；要完全遵循新 manifest，需在 renderer 端處理該覆寫。本次沒有改 renderer／app。`closeup` 整合圖另留在 out；該 preset 取外緣頂點（可能落在 alpha 空角／葉緣），本段逐葉驗收採實際烘焙資料的 **0.462 m 正攝視窗＋10 cm 尺**，等效 0.4 m、60° FOV 的中央視野，不把整合 preset 的取景宣稱為逐種 GPU 葉面測距。normal／ORM 的近景細節門檻也由 renderer 決定。
+
+### 驗收與量測
+
+- `tools/capped`（12 GB）包住 USD 生成、所有烘焙、預覽、檢查、測試與 headless。**54 個 USDZ 在獨立輸出目錄重生後逐位元相同**；`reproducibility.json` 留 SHA。完整 56 筆重烘成功，所有相關 voxel sidecar 隨 baker 更新。
+- `cargo fmt -p forest-bake --check`、`cargo clippy -p forest-bake --all-targets -- -D warnings`、`cargo test -p forest-bake`：**17 tests 通過**；`tools/test_close_foliage.py`：**7 tests 通過**。另外全選集封裝／材質／展開面數／根部／mip 檢查通過。
+- `tools/preview_manifest.py` 產出 56 筆 LOD0／最遠級預覽；54 個修改項另有葉片近照與整株前後對照，逐張檢查後修正了窄葉、退化細枝、主枝接點、針葉冠層質量及濕木色偏。證據：`out/t11-a/manifest/`、`review/`，對照 `~/Pictures/taiwan_mountain/` 與 `out/t10-a/references/` 真實照片。
+- 為隔離資產變更，before／after 共用 `out/t11-a/forest-app-bench` 固定二進位及相同相機、1900 m、2560×1440、120 幀（24 warm-up）、freeze-time，交錯量測。原資料快照在 `before/`；逐 pass 數字在 `paired-*.json`。
+
+| 視角 | before ms | after ms |
+|---|---:|---:|
+| ground | 14.677 | 12.503 |
+| mid | 11.710 | 11.447 |
+| aerial | 8.853 | 8.984 |
+
+鳥瞰增加 0.131 ms（約 1.5%，仍低於 10.3 ms 預算），地面與中景改善。另用 Fable `ab966ce` 的最新既有執行檔整合驗收：300／1900／2900 ground 為 **12.34／11.33／13.55 ms**，1900 mid **11.25 ms**。整合圖與量測為 `integrated-*.png/json`。程序化外形與 normal／roughness 是近似資產；遠景 proxy／voxel 的現行通用色與輪廓限制仍依原 renderer 契約。

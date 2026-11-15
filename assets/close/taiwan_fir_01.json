@@ -1,0 +1,11 @@
+{
+  "id": "taiwan_fir_01",
+  "family": "fir",
+  "seed": 10157,
+  "height_m": 24.0,
+  "dbh_m": 0.65,
+  "expanded_triangles": 1110936,
+  "unique_triangles": 81336,
+  "instances": 1561,
+  "sha256": "093c6491316052955886ff0ab70120657c715d3dbe85290968e73631ae35ae86"
+}

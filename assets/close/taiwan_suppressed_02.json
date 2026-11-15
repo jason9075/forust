@@ -1,0 +1,21 @@
+{
+  "id": "taiwan_suppressed_02",
+  "family": "suppressed",
+  "variant": 2,
+  "seed": 8530,
+  "height_m": 10.490159568549293,
+  "dbh_m": 0.105,
+  "clear_bole_m": 6.818603719557041,
+  "clear_bole_fraction": 0.65,
+  "crown_radius_m": 1.5035171543196757,
+  "leaf_instances": 312,
+  "prototypes": 2,
+  "unique_triangles": 17504,
+  "expanded_triangles": 90664,
+  "epiphytic_fronds": 0,
+  "lean_m": 0.5769587762702111,
+  "crown_depth_m": 3.4967198561830974,
+  "card_width_m": 0.5,
+  "placeholder": false,
+  "sha256": "764c79a5a3c127778ac35d24ca4c10ecdf97db0e10529911d6ef411295acfaa3"
+}

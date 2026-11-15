@@ -144,10 +144,10 @@ class AssetPreview:
         self.legacy_cache[key] = (vertices,indices,transforms,mesh[6])
         return self.legacy_cache[key]
 
-    def draw(self, level=0, whole=None, direction=DIRECTIONS[0], corrected=True, positions=None):
+    def draw(self, level=0, whole=None, direction=DIRECTIONS[0], corrected=True, positions=None, camera=None):
         rgb = np.full((self.size,self.size,3),[20,31,27],dtype=np.uint8)
         depth = np.full((self.size,self.size),-np.inf,dtype=np.float32)
-        camera = self.camera(direction); faces = 0
+        camera = self.camera(direction) if camera is None else camera; faces = 0
         def submit(vertices,indices,transforms,material_id):
             nonlocal faces
             mat = self.materials[material_id]; image = self.images[mat[10]]; factor = np.array(mat[2:6],dtype=np.float32)

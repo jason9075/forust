@@ -1,0 +1,11 @@
+{
+  "id": "taiwan_pine_five_01",
+  "family": "pine_five",
+  "seed": 10522,
+  "height_m": 25.0,
+  "dbh_m": 0.68,
+  "expanded_triangles": 1237784,
+  "unique_triangles": 48784,
+  "instances": 1451,
+  "sha256": "b78b6424463c1cc0d87438a4b3564fb55d8bbdfe64c132bbd7ae5e27316b54c0"
+}

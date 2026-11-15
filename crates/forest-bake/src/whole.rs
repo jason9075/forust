@@ -77,9 +77,10 @@ pub(super) fn build(
     intermediate: &Path,
     sources: &[SourceMesh],
     minimum: usize,
+    targets: [usize; 4],
 ) -> Result<GeometryWriteData> {
     if sources.iter().any(|s| !s.leaf_cards.is_empty()) {
-        return build_authored_cards(data, sources, minimum);
+        return build_authored_cards(data, sources, minimum, targets);
     }
     let mut output = GeometryWriteData::default();
     if !data.instances.is_empty() {
@@ -192,7 +193,7 @@ pub(super) fn build(
             bail!("whole-tree seed exceeds four million faces; choose a coarser prototype LOD");
         }
         let mut previous_error = 0.0f32;
-        for (level, target) in [60_000usize, 20_000, 6_000, 2_000]
+        for (level, target) in targets
             .into_iter()
             .map(|target| target.max(minimum))
             .enumerate()
@@ -259,6 +260,7 @@ fn build_authored_cards(
     data: &AssetWriteData,
     sources: &[SourceMesh],
     minimum: usize,
+    targets: [usize; 4],
 ) -> Result<GeometryWriteData> {
     let mut cards: Vec<[Vertex; 4]> = Vec::new();
     let mut body = Vec::new();
@@ -335,7 +337,7 @@ fn build_authored_cards(
         .collect();
     let mut output = GeometryWriteData::default();
     let mut previous_error = 0.0f32;
-    for (level, target) in [60_000usize, 20_000, 6_000, 2_000]
+    for (level, target) in targets
         .into_iter()
         .map(|target| target.max(minimum))
         .enumerate()
@@ -683,7 +685,7 @@ mod tests {
         let directory =
             std::env::temp_dir().join(format!("forest-whole-test-{}", std::process::id()));
         fs::create_dir_all(&directory).unwrap();
-        let geometry = build(&data, &directory, &[], 0).unwrap();
+        let geometry = build(&data, &directory, &[], 0, default_whole_targets()).unwrap();
         assert_eq!(geometry.whole_lod_count, 4);
         for (lod, target) in geometry.lods.iter().zip([60000, 20000, 6000, 2000]) {
             assert_eq!(lod.source_lod, NO_SOURCE_LOD);
@@ -724,7 +726,7 @@ mod tests {
         }
         data.lods[1].index_count = 1800 * 3;
         data.lods[1].triangle_count = 1800;
-        let branched = build(&data, &directory, &[], 0).unwrap();
+        let branched = build(&data, &directory, &[], 0, default_whole_targets()).unwrap();
         let last = branched.lods.last().unwrap();
         let vertices = &branched.vertices
             [last.first_vertex as usize..(last.first_vertex + last.vertex_count) as usize];
@@ -761,9 +763,9 @@ mod tests {
             ],
             uvs: [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
         });
-        let grouped = build(&data, &directory, &sources, 4000).unwrap();
+        let grouped = build(&data, &directory, &sources, 4000, default_whole_targets()).unwrap();
         assert_eq!(grouped.lods.last().unwrap().index_count / 3, 4000);
-        let authored = build(&data, &directory, &sources, 0).unwrap();
+        let authored = build(&data, &directory, &sources, 0, default_whole_targets()).unwrap();
         let last = authored.lods.last().unwrap();
         assert!(last.index_count / 3 <= 2000);
         let vertices = &authored.vertices

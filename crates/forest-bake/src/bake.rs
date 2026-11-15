@@ -28,10 +28,23 @@ struct Scene {
     source_triangles: usize,
     #[serde(default)]
     whole_lod_minimum: usize,
+    #[serde(default = "default_whole_targets")]
+    whole_lod_targets: [usize; 4],
     materials: Vec<SourceMaterial>,
     meshes: Vec<SourceMesh>,
     prototypes: Vec<SourcePrototype>,
     instances: Vec<SourceInstance>,
+}
+
+fn default_whole_targets() -> [usize; 4] {
+    [60_000, 20_000, 6_000, 2_000]
+}
+
+fn validate_whole_targets(targets: [usize; 4]) -> Result<()> {
+    if targets.iter().any(|&n| n == 0 || n > 60_000) || targets.windows(2).any(|w| w[0] < w[1]) {
+        bail!("whole LOD targets must decrease and stay within 1..=60000");
+    }
+    Ok(())
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -302,11 +315,13 @@ pub(super) fn build_asset(intermediate: &Path, input_hash: &[u8; 32]) -> Result<
     if scene.whole_lod_minimum > 60_000 {
         bail!("whole-tree minimum exceeds 60k triangles");
     }
+    validate_whole_targets(scene.whole_lod_targets)?;
     let geometry = whole::build(
         &write_data,
         intermediate,
         &scene.meshes,
         scene.whole_lod_minimum,
+        scene.whole_lod_targets,
     )?;
     let encoded = forest_asset::encode_asset_with_geometry(&write_data, &geometry)
         .context("could not write forest asset format")?;
@@ -819,13 +834,16 @@ fn encode_rgba_mips(
     let mut mips = Vec::new();
     let mut current = image;
     loop {
+        // Keep the filtering chain unmodified: coverage scaling belongs only
+        // to the encoded mip, never to the next mip's source alpha.
+        let mut encoded = current.clone();
         if preserve_alpha_coverage && cutoff > 0.0 && !mips.is_empty() {
-            preserve_coverage(&mut current, cutoff, original_coverage);
+            preserve_coverage(&mut encoded, cutoff, original_coverage);
         }
         let width = current.width();
         let height = current.height();
         let has_alpha = preserve_alpha_coverage || current.pixels().any(|pixel| pixel[3] < 255);
-        let bytes = compress_bc7(&current, has_alpha)?;
+        let bytes = compress_bc7(&encoded, has_alpha)?;
         mips.push(EncodedMip {
             width,
             height,
@@ -834,19 +852,69 @@ fn encode_rgba_mips(
         if width == 1 && height == 1 {
             break;
         }
-        current = imageops::resize(
-            &current,
-            (width / 2).max(1),
-            (height / 2).max(1),
-            imageops::FilterType::Triangle,
-        );
+        current = if preserve_alpha_coverage {
+            downsample_cutout(&current)
+        } else {
+            imageops::resize(
+                &current,
+                (width / 2).max(1),
+                (height / 2).max(1),
+                imageops::FilterType::Triangle,
+            )
+        };
     }
     Ok(mips)
 }
 
+fn downsample_cutout(image: &RgbaImage) -> RgbaImage {
+    // Filter linear, premultiplied colour. Transparent RGB must not darken
+    // leaf edges or leak a generated background into the smaller mips.
+    let mut premultiplied = image::Rgba32FImage::new(image.width(), image.height());
+    for (src, dst) in image.pixels().zip(premultiplied.pixels_mut()) {
+        let a = f32::from(src[3]) / 255.0;
+        for c in 0..3 {
+            let s = f32::from(src[c]) / 255.0;
+            dst[c] = if s <= 0.04045 {
+                s / 12.92
+            } else {
+                ((s + 0.055) / 1.055).powf(2.4)
+            } * a;
+        }
+        dst[3] = a;
+    }
+    let filtered = imageops::resize(
+        &premultiplied,
+        (image.width() / 2).max(1),
+        (image.height() / 2).max(1),
+        imageops::FilterType::Triangle,
+    );
+    RgbaImage::from_fn(filtered.width(), filtered.height(), |x, y| {
+        let pixel = filtered.get_pixel(x, y);
+        Rgba(std::array::from_fn(|c| {
+            let value = if c == 3 {
+                pixel[3]
+            } else {
+                let linear = if pixel[3] > 1e-8 {
+                    pixel[c] / pixel[3]
+                } else {
+                    0.0
+                };
+                if linear <= 0.0031308 {
+                    linear * 12.92
+                } else {
+                    1.055 * linear.powf(1.0 / 2.4) - 0.055
+                }
+            };
+            (value.clamp(0.0, 1.0) * 255.0).round() as u8
+        }))
+    })
+}
+
 fn preserve_coverage(image: &mut RgbaImage, cutoff: f32, target: f32) {
     let count = (image.width() * image.height()).max(1) as f32;
-    let threshold = cutoff * 255.0;
+    // Match the stored UNORM8 comparison (0.5 means byte >=128), otherwise
+    // rounding at a binary-search plateau can erase an entire repeated atlas.
+    let threshold = (cutoff * 255.0).ceil();
     let mut low = 0.0f32;
     let mut high = 8.0f32;
     for _ in 0..16 {
@@ -862,7 +930,7 @@ fn preserve_coverage(image: &mut RgbaImage, cutoff: f32, target: f32) {
             high = scale;
         }
     }
-    let scale = (low + high) * 0.5;
+    let scale = high;
     for pixel in image.pixels_mut() {
         pixel[3] = (f32::from(pixel[3]) * scale).round().clamp(0.0, 255.0) as u8;
     }
@@ -1390,6 +1458,67 @@ fn oct_encode(vector: [f32; 3]) -> [i16; 2] {
 mod tests {
     use super::*;
     use std::collections::HashMap;
+
+    #[test]
+    fn whole_targets_support_dense_grass_without_changing_default_trees() {
+        assert_eq!(default_whole_targets(), [60000, 20000, 6000, 2000]);
+        assert!(validate_whole_targets([8000, 2500, 768, 256]).is_ok());
+        for invalid in [
+            [8000, 2500, 768, 0],
+            [8000, 9000, 768, 256],
+            [60001, 2500, 768, 256],
+        ] {
+            assert!(validate_whole_targets(invalid).is_err());
+        }
+    }
+
+    #[test]
+    fn cutout_mips_keep_leaf_colour_without_transparent_background_bleed() {
+        let image = RgbaImage::from_fn(16, 16, |x, _| {
+            if x < 8 {
+                Rgba([40, 110, 25, 255])
+            } else {
+                Rgba([255, 0, 255, 0])
+            }
+        });
+        let mip = downsample_cutout(&image);
+        for p in mip.pixels().filter(|p| p[3] > 0) {
+            for (c, expected) in [40i16, 110, 25].into_iter().enumerate() {
+                assert!(
+                    (i16::from(p[c]) - expected).abs() <= 1,
+                    "background contaminated leaf: {p:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn irregular_leaf_mips_preserve_alpha_coverage_until_pixel_quantization() {
+        let image = RgbaImage::from_fn(128, 128, |x, y| {
+            let dx = x as f32 - 64.0;
+            let dy = y as f32 - 64.0;
+            let inside = dx * dx / 900.0 + dy * dy / 2800.0 < 1.0;
+            Rgba([40, 100, 20, if inside { 255 } else { 0 }])
+        });
+        let coverage = |img: &RgbaImage| {
+            img.pixels().filter(|p| p[3] >= 128).count() as f32
+                / (img.width() * img.height()) as f32
+        };
+        let target = coverage(&image);
+        let mut current = image;
+        while current.width() >= 8 {
+            let mut encoded = current.clone();
+            preserve_coverage(&mut encoded, 0.5, target);
+            let tolerance = 4.0 / (current.width() * current.height()) as f32 + 0.015;
+            assert!(
+                (coverage(&encoded) - target).abs() <= tolerance,
+                "{}: {} vs {target}",
+                current.width(),
+                coverage(&encoded)
+            );
+            current = downsample_cutout(&current);
+        }
+    }
 
     fn grid(size: usize) -> (Vec<[f32; 3]>, Vec<[f32; 2]>, Vec<u32>) {
         let mut positions = Vec::new();

@@ -80,9 +80,15 @@ class Geometry:
         for i, (p, radius) in enumerate(zip(path, radii)):
             tangent = unit(path[min(i + 1, len(path) - 1)] - path[max(0, i - 1)])
             if previous_right is None:
-                right = unit(np.cross(tangent, [0, 1, 0]))
+                candidate = np.cross(tangent, [0, 1, 0])
             else:
-                right = unit(previous_right - tangent * np.dot(previous_right, tangent))
+                candidate = previous_right - tangent * np.dot(previous_right, tangent)
+            if np.linalg.norm(candidate) < 1e-8:
+                # A Y-aligned twig must not collapse onto its centreline.
+                # Also recover the frame after a sharp transport turn.
+                axis = [1,0,0] if abs(tangent[0]) < .9 else [0,0,1]
+                candidate = np.cross(tangent, axis)
+            right = unit(candidate)
             up = unit(np.cross(tangent, right))
             previous_right = right
             if i:
@@ -146,6 +152,7 @@ def branch(geometry, start, end, radius, rng, sides=7, jitter=None, end_radius=N
     tip = radius*.14 if end_radius is None else end_radius
     radii = [tip+(radius-tip)*(1-t)**.8 for t in ts]
     geometry.tube(points, radii, sides=sides)
+    return np.asarray(points)
 
 
 @dataclass
@@ -384,7 +391,7 @@ def generate(family, variant, seed, out, config):
             maps = config['fern'] if fern else config['leaves'][colour]
             with Image.open(out / maps['base_color']) as image:
                 alpha = np.array(image.getchannel('A'))
-            leaf = leaf_geometry(tile, width=.5 if fern else form.card_width, fern=fern, alpha=alpha)
+            leaf = config.get('geometry_builder', leaf_geometry)(tile, width=.5 if fern else form.card_width, fern=fern, alpha=alpha)
             leaf.mesh(stage, proto + '/leaf_mesh', mat)
             prototype_faces.append(len(leaf.indices)//3)
             prototypes.append(Sdf.Path(proto))
@@ -470,6 +477,10 @@ def generate(family, variant, seed, out, config):
                 scaffold.children.append(secondary_node)
                 for cluster in range(form.clusters):
                     point = endpoint + np.array([rng.uniform(-.28, .28) for _ in range(3)])
+                    if config.get('geometry_builder'):
+                        # The prototype starts at its twig base, rather than a
+                        # floating crossed-card centre. Connect every base.
+                        geometry.tube([endpoint,point],[.0025,.0018],4)
                     positions.append(tuple(point))
                     rotations.append(orientation(rng))
                     scale = rng.uniform(.88, 1.12)
@@ -486,7 +497,7 @@ def generate(family, variant, seed, out, config):
         mat = material(stage,'EpiphyticFernFoliage',config['fern'],(1,1,1),.62,leaf=True)
         proto = '/Tree/Leaves/Prototypes/EpiphyticFern'
         UsdGeom.Xform.Define(stage,proto)
-        leaf = leaf_geometry([0,0,1,1],fern=True,alpha=alpha,detail=32)
+        leaf = config.get('geometry_builder', leaf_geometry)([0,0,1,1],fern=True,alpha=alpha,detail=32)
         leaf.mesh(stage,proto+'/leaf_mesh',mat)
         fern_id = len(prototypes)
         prototypes.append(Sdf.Path(proto));prototype_faces.append(len(leaf.indices)//3)
@@ -498,9 +509,14 @@ def generate(family, variant, seed, out, config):
                 positions.append(tuple(trunk(z)+radial*dbh*.53))
                 rotations.append(frond_rotation(azimuth,12))
                 scales.append((.4,.52,.45));proto_ids.append(fern_id);epiphyte_count+=1
+                if config.get('geometry_builder'):
+                    geometry.tube([trunk(z),positions[-1]],[.009,.005],5)
         vine_z = np.linspace(.2,clear*.8,80)
         vine_path = [trunk(z)+[dbh*.56*math.cos(z*3.2),dbh*.56*math.sin(z*3.2),0] for z in vine_z]
         growth.tube(vine_path,np.full(len(vine_z),.006),sides=5)
+    if fern and config.get('geometry_builder'):
+        for point in positions:
+            geometry.tube([trunk(height),point],[.012,.006],5)
     geometry.mesh(stage, '/Tree/trunk_branch_mesh', bark)
     if growth.indices:
         mat = material(stage,'NewGrowthBark',{},(.055,.17,.025),.75)

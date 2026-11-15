@@ -1,0 +1,22 @@
+{
+  "mode": "built-in image_gen",
+  "date": "2026-11-15",
+  "assets": {
+    "hemlock_twig": {
+      "prompt": "Use case scientific-educational. PRODUCTION MACRO BOTANICAL CUTOUT albedo, square native 2048 image with real transparency. ONE tiny 3 cm Taiwan hemlock Tsuga chinensis twig holding EXACTLY EIGHT individual short flat needles, four paired ranks. Each needle is 1.8 cm long and 2 mm wide, round blunt tip, one fine longitudinal groove, dark healthy green. Brown-green delicate central twig enters bottom center and grows upward, needles extend left and right almost horizontally with a slight forward angle, tips rounded, no forked tip. The entire twig including basal bare stem is visible, 5% transparent padding. MACRO photograph, largest specimen possible filling square width, EACH needle must be very large in the source image, 400–550 pixels long, no tiny extra needles, no dense miniature branch spray. Straight-on orthographic flat botanical scan, perfectly diffuse unlit albedo, NO specular highlight, NO shadow, no text or border or background. Sharp clean alpha edges, solid opaque needle interiors, individual needle veins/grooves visible. No broad leaves, no fern, no pine fascicles.",
+      "source": "source/hemlock_twig.png"
+    },
+    "fir_twig": {
+      "prompt": "Use case scientific-educational. One production botanical cutout PBR albedo texture, true transparent square, native2048. ONE very small Abies kawakamii Taiwan fir twig 4cm long, with EXACTLY EIGHT separate needles attached in four paired ranks. Individual needles are thick dark green 2cm long and2mm wide, rounded tips with a tiny central notch, longitudinal midrib groove, slight natural upward cant, NOT broad leaves or pine tufts. Brown central twig fully visible from bare root at bottom center to terminal brown bud top, sharp green needles fill almost full width with3% transparent padding. Each individual needle must occupy450–550pixels on its long axis in the native image. Close botanical macro flat orthographic scan, unlit diffuse albedo only, no highlight/shadow/AO, no text/border/backdrop. Solid opaque interiors, clean antialiased silhouette. No additional tiny needles, no whole tree.",
+      "source": "source/fir_twig.png"
+    },
+    "spruce_twig": {
+      "prompt": "Use case scientific-educational. ONE tiny 4cm Picea morrisonicola Taiwan spruce twig, exactly EIGHT rigid sharp needles arranged as four left-right pairs, no other foliage. A square transparent production albedo macro cutout. Each single needle 2cm long and1.5mm wide, dark emerald green, rigid very NARROW linear blade, sharp pointed tip, subtle four-sided raised longitudinal ridges, not rounded flat fir leaves. Slender light brown central twig from bare base at bottom center to bud top. Fill square almost entirely with3% padding, each needle 450–550native pixels long. Orthographic macro diffuse unlit scan, detailed natural green needle epidermis, no shadows no highlights no text no border no white fringe no background. Solid opaque needle interiors, crisp antialiased silhouettes. No broad leaves, no fern. Targetnative2048.",
+      "source": "source/spruce_twig.png"
+    },
+    "juniper_twig": {
+      "prompt": "Use case scientific-educational. ONE tiny Taiwanese high alpine Juniperus morrisonicola juniper twig, 3cm long, with EXACTLY EIGHT sharp awl needles in four paired ranks, each needle1.5cm long and1.5mm wide. Blue-green matte needles, pointed prickly tips, a pale narrow stomatal band and central ridge along each leaf. Brown slender little central twig enters bottom center and grows upright, no branch forks, no other leaves. Whole specimen fills transparent square, each individual needle 450–550native pixels long,3% clear padding. Orthographic botanical macro diffuse albedo scan, very crisp detailed epidermis and clean alpha edges, opaque interiors. No shadows/specular/gloss/text/borders/background, no broadleaf no fern no pine fascicle. Native2048.",
+      "source": "source/juniper_twig.png"
+    }
+  }
+}

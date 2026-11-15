@@ -1,0 +1,272 @@
+[
+  {
+    "id": "areca_palm_01",
+    "match": true,
+    "sha256": "a0264d81b5d6820b7e133137cdb29db1b36a9f04b93a171ff7a7b9cec23ae516"
+  },
+  {
+    "id": "areca_palm_02",
+    "match": true,
+    "sha256": "c210c3aa3e4b3e566489af33f0254deb6d78ccb6dccfe6ff54efdd0915d03d5a"
+  },
+  {
+    "id": "beech_fern_05",
+    "match": true,
+    "sha256": "8009634966435a14c01d4bba272fcb4cbd1a50b1c6821fa2841a6cf079b8cd9c"
+  },
+  {
+    "id": "elderberry_03",
+    "match": true,
+    "sha256": "8c82d08cf843bf9217f8e4c8970706d64b899c09587df7ba552de433ad4cfafc"
+  },
+  {
+    "id": "fallen_log_01",
+    "match": true,
+    "sha256": "b7c61c8ee6322beb5f1a466c6441fdd95b2d4da25a200c6eab2693944196ca0b"
+  },
+  {
+    "id": "fern_01",
+    "match": true,
+    "sha256": "5569fbd29a62ef1f96a35276214a1e1c3ddea5736ea6d1122316c414d1717ca6"
+  },
+  {
+    "id": "fern_04",
+    "match": true,
+    "sha256": "063ba5739d13f8e4019e4693c47d7d3d1462934cb0deeca677230470d10ba8ac"
+  },
+  {
+    "id": "fern_05",
+    "match": true,
+    "sha256": "2f7e408dc38ca324095bc7d87eabb5a7ff434e78e46aa01aa2c2ee1a65298284"
+  },
+  {
+    "id": "fern_06",
+    "match": true,
+    "sha256": "51a244349fe19dbd9f3bfc7cb5dd063f5dd3f9b4592a478658dba9d21538b931"
+  },
+  {
+    "id": "floor_feather_fern",
+    "match": true,
+    "sha256": "b1260632a15d55e3a66ce27ae9b3cafde181abe1bdf0209d34cb33d1f98e0516"
+  },
+  {
+    "id": "floor_seedling",
+    "match": true,
+    "sha256": "24ebbacadc731fac904f6a78f2af2dbad6c48ddd4839c23300a57216674dcfac"
+  },
+  {
+    "id": "generated_herb_card",
+    "match": true,
+    "sha256": "ae5187ceddcaa0e0dcee72a24c06af9c8f47b9c8cff027fc5ca6e1d75c6607e9"
+  },
+  {
+    "id": "lowland_climbing_vine",
+    "match": true,
+    "sha256": "364b3ab129048acdd768a92b32eeb3830e0720cd87bb132e942a658f3e388890"
+  },
+  {
+    "id": "lowland_shell_ginger",
+    "match": true,
+    "sha256": "9c5d7a3b296b390cf9845ec1b0311771f838054e92b545ed1ce522aa4b571c7c"
+  },
+  {
+    "id": "money_04",
+    "match": true,
+    "sha256": "68098153a1e4fb293861a82b3222df57854b06078ed86d31ee945cbeb36c43ba"
+  },
+  {
+    "id": "money_05",
+    "match": true,
+    "sha256": "315fcfc72b8bb9481ddab0c022fd1f7392e3f14e67341ddfed8a1978298b3411"
+  },
+  {
+    "id": "old_branch_01",
+    "match": true,
+    "sha256": "df9be4485b05e0c2dbe34b1ed6c547b8a91a85729559faf742eff2c6f13d8688"
+  },
+  {
+    "id": "taiwan_arrow_bamboo_01",
+    "match": true,
+    "sha256": "f571b311afa8325f681515bc81b78d1f5fb9d24e793a5d10cc2d634f7db587c0"
+  },
+  {
+    "id": "taiwan_bamboo_grove_a",
+    "match": true,
+    "sha256": "28d2f6d044f70b8ebdb909b05c9c1f92d702149b90bbb7832f28facab68ae08e"
+  },
+  {
+    "id": "taiwan_bamboo_grove_c",
+    "match": true,
+    "sha256": "e5fe2528a7ed3a2be9dbc653ea4ebd7c8016d0338da9deee7c69127453213b5e"
+  },
+  {
+    "id": "taiwan_banyan_01",
+    "match": true,
+    "sha256": "883cd6849dba43e25c99f470da982f49f3933493597ebb569f0a03c4cbaca814"
+  },
+  {
+    "id": "taiwan_competitive_01",
+    "match": true,
+    "sha256": "a74ea6e2948e374dd0a532b49b18d2ef7e97491f84b35bead7f25907cd756168"
+  },
+  {
+    "id": "taiwan_competitive_02",
+    "match": true,
+    "sha256": "9ab9a055be5e4c52abc3349ffb3e04372acedc510940fe946fb987403b25e434"
+  },
+  {
+    "id": "taiwan_competitive_03",
+    "match": true,
+    "sha256": "7053794bef57241eb45286fb23869c4f080b6c9188550c5d865627ca5c5a48dc"
+  },
+  {
+    "id": "taiwan_dominant_01",
+    "match": true,
+    "sha256": "4e851ae8e7520e9d58ac7cfcb044266e9cb3f30617a0564cc6175f13b3880e0f"
+  },
+  {
+    "id": "taiwan_dominant_02",
+    "match": true,
+    "sha256": "414e5f3d7b1d47696249e68160980bffe5d9345b1be70047d48e6bf551181031"
+  },
+  {
+    "id": "taiwan_dominant_03",
+    "match": true,
+    "sha256": "12eb3212dd7099480d041479ddf7f62a80f4e28936e982464199b5bf97285a86"
+  },
+  {
+    "id": "taiwan_fir_01",
+    "match": true,
+    "sha256": "093c6491316052955886ff0ab70120657c715d3dbe85290968e73631ae35ae86"
+  },
+  {
+    "id": "taiwan_hemlock_01",
+    "match": true,
+    "sha256": "b783859815b7a2744fc160bd121e943ea1c7247b41ab18a91fd8b3c979668557"
+  },
+  {
+    "id": "taiwan_hinoki_01",
+    "match": true,
+    "sha256": "44212fc02dab163e8223e15a6d62e64cff8652076d7f593c4b5ed3f90739bdef"
+  },
+  {
+    "id": "taiwan_juniper_01",
+    "match": true,
+    "sha256": "8aae3bf72bb369253c8e5fe400a1d049d6ae48fabe9dca8786781550554a3568"
+  },
+  {
+    "id": "taiwan_pine_five_01",
+    "match": true,
+    "sha256": "b78b6424463c1cc0d87438a4b3564fb55d8bbdfe64c132bbd7ae5e27316b54c0"
+  },
+  {
+    "id": "taiwan_pine_two_01",
+    "match": true,
+    "sha256": "ebaaf69f024beaedb1f91b93ce99d92e9df50feee9d5aafc3afba314dc7a08fc"
+  },
+  {
+    "id": "taiwan_red_cypress_01",
+    "match": true,
+    "sha256": "fea49754e2b9c99c27959c8f28b75aa771146346b5c54c701e451431bde52ab2"
+  },
+  {
+    "id": "taiwan_rhododendron_01",
+    "match": true,
+    "sha256": "33c107e41f2f5592e8b865326d9a390041e63f797d0d9ed20cd1a79b4becb2f5"
+  },
+  {
+    "id": "taiwan_sapling_01",
+    "match": true,
+    "sha256": "21dc37ed88b63ead4ca05c290f094b4cdc1b6a91c1576dcba8e3a59f93f75937"
+  },
+  {
+    "id": "taiwan_sapling_02",
+    "match": true,
+    "sha256": "5659a3a683f47eced57b175e9da0289dbcc9707718a906d3f8e5ef3ef4be9fcd"
+  },
+  {
+    "id": "taiwan_sapling_03",
+    "match": true,
+    "sha256": "3c2674fd975b5392dd6944c5eda43ab0867ecb78a4f64e1904a0ea721d82a3cd"
+  },
+  {
+    "id": "taiwan_shade_tree_01",
+    "match": true,
+    "sha256": "bf31637b9c1d8230e331fcf1f69fd217cf9eaa7a74cdc643c16577badcc940c2"
+  },
+  {
+    "id": "taiwan_shade_tree_02",
+    "match": true,
+    "sha256": "be6246c14939b0efa1e1ae588a1d7f4767deb85a0be0f7b80497766dfb0a9216"
+  },
+  {
+    "id": "taiwan_shade_tree_03",
+    "match": true,
+    "sha256": "f4b77786c17a7965171be0f1c67b3f86bbbf4719c4465d208a13ebfaf1aa8419"
+  },
+  {
+    "id": "taiwan_spruce_01",
+    "match": true,
+    "sha256": "aae9b437aa8797fd4882e237fc18bc9569285cac57657e24e7d4cf13de3163c3"
+  },
+  {
+    "id": "taiwan_subcanopy_01",
+    "match": true,
+    "sha256": "4b7529c8faad77e42404c522c006fe6e6fef716b0ed51238f64df4333c6e92db"
+  },
+  {
+    "id": "taiwan_subcanopy_02",
+    "match": true,
+    "sha256": "3f37e71abb8c33f65efe51d01cacb9914a1e97ed812371c3da8ecfee4d79d6b8"
+  },
+  {
+    "id": "taiwan_subcanopy_03",
+    "match": true,
+    "sha256": "eb1852fd9ab3667f8107dc9a7571ce593617edfd8dd3a405d57501bb50d6240a"
+  },
+  {
+    "id": "taiwan_suppressed_01",
+    "match": true,
+    "sha256": "3f1b7d7ccf7fa3a2d4fc03cbe5332679de486238a315cf808e85343789e50280"
+  },
+  {
+    "id": "taiwan_suppressed_02",
+    "match": true,
+    "sha256": "764c79a5a3c127778ac35d24ca4c10ecdf97db0e10529911d6ef411295acfaa3"
+  },
+  {
+    "id": "taiwan_suppressed_03",
+    "match": true,
+    "sha256": "9782d6e76564907b849a88b1ac1b1f171e8cdb27f42f781af3c899e2d09cf6c6"
+  },
+  {
+    "id": "taiwan_taiwania_01",
+    "match": true,
+    "sha256": "3facf501e7914ed7a5408fa456ceabe0e231b7fccafd442b053cc61c5e37a187"
+  },
+  {
+    "id": "taiwan_tree_fern_01",
+    "match": true,
+    "sha256": "cdd416d601a64fecd7a7b4d2a9df533186ba2b4cca04c8c7e4c1697057db484e"
+  },
+  {
+    "id": "taiwan_tree_fern_02",
+    "match": true,
+    "sha256": "7af95421c9d2c0b331c206a5f5379f952a0eb955fb73c4ad786d6739c8310558"
+  },
+  {
+    "id": "taiwan_trema_01",
+    "match": true,
+    "sha256": "e4737561538d4e59f38e3e14356811f46cc8ce486c572faf8577a32bdbf8de0e"
+  },
+  {
+    "id": "taro_02",
+    "match": true,
+    "sha256": "a9d0b4e526330789a4f8bb3582f67cb8649e89459ae457202375a34a00b97bc2"
+  },
+  {
+    "id": "taro_05",
+    "match": true,
+    "sha256": "c909a98c8e901b85352c8f98a02ae1b75c50f38ad05a758c8484a9e970fe2de1"
+  }
+]

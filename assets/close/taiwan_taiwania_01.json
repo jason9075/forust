@@ -1,0 +1,11 @@
+{
+  "id": "taiwan_taiwania_01",
+  "family": "taiwania",
+  "seed": 10376,
+  "height_m": 40.0,
+  "dbh_m": 1.8,
+  "expanded_triangles": 683752,
+  "unique_triangles": 89752,
+  "instances": 2701,
+  "sha256": "3facf501e7914ed7a5408fa456ceabe0e231b7fccafd442b053cc61c5e37a187"
+}

@@ -1,0 +1,227 @@
+"""Connected single-leaf geometry and native-resolution PBR for T11 assets.
+
+No crossed broadleaf sprites. Leaf bases, petioles and rachises share positions.
+Small conifer sprays are botanical branchlet units; single needles/fascicles use
+their own high-resolution tiles, never a broadleaf material.
+"""
+import math
+import os
+import json
+from functools import lru_cache
+from pathlib import Path
+import numpy as np
+from PIL import Image
+from pxr import Gf
+import gen_tree as gt
+
+ROOT=Path(__file__).resolve().parent.parent/'assets/foliage'
+
+
+def maps(name,out):
+    return {role:Path(os.path.relpath(ROOT/(name+'-'+suffix+'.png'),out)).as_posix()
+            for role,suffix in [('base_color','base'),('normal','normal'),('roughness','roughness')]}
+
+
+def tile(cell):
+    return ((cell%2)*.5,(cell//2)*.5,(cell%2+1)*.5,(cell//2+1)*.5)
+
+
+@lru_cache(None)
+def opaque_uv(atlas,cell):
+    # Sampling an assumed petiole UV erased whole tubes when a spray had a
+    # transparent gap at that location. Select an actually opaque source texel.
+    with Image.open(ROOT/(atlas+'-base.png')) as image:pixels=np.array(image)
+    grid=1 if atlas.endswith(('_twig','_leaf')) else 2
+    n=pixels.shape[0]//grid;x0,y0=cell%grid*n,cell//grid*n
+    yy,xx=np.nonzero(pixels[y0:y0+n,x0:x0+n,3]>=245)
+    target_y=.12*n if atlas=='scale_fern' and cell==0 else .85*n
+    selected=np.argmin((xx-n*.5)**2+(yy-target_y)**2)
+    return ((x0+xx[selected]+.5)/pixels.shape[1],1-(y0+yy[selected]+.5)/pixels.shape[0])
+
+
+def append(dst,src,origin=(0,0,0),yaw=0,scale=1):
+    c,s=math.cos(yaw),math.sin(yaw)
+    rot=np.array([[c,-s,0],[s,c,0],[0,0,1.]])
+    base=len(dst.points)
+    dst.points.extend(tuple(np.array(origin)+rot@np.array(p)*scale) for p in src.points)
+    dst.normals.extend(tuple(rot@np.array(n)) for n in src.normals)
+    dst.uvs.extend(src.uvs)
+    dst.indices.extend(i+base for i in src.indices)
+    dst.cards.extend([i+base for i in card] for card in src.cards)
+
+
+def stem(g,points,radius,uv,sides=4):
+    start=len(g.points)
+    g.tube(points,[radius]*len(points),sides)
+    # A small opaque petiole sample; UV is constant, so cutout cannot erase wood.
+    g.uvs[start:]=[uv]*(len(g.points)-start)
+
+
+def single(cell,length,aspect=.55,bend=.12,atlas='broad',simple=False,sessile=False):
+    g=gt.Geometry();u0,v0,u1,v1=tile(cell)
+    if atlas.endswith('_twig'):u0,v0,u1,v1=0,0,1,1
+    # Two curved quads suffice: the native alpha owns the fine silhouette,
+    # while veins are normal-mapped. Avoid multiplying every leaf's geometry.
+    nx,ny=1,1 if simple or sessile else 2
+    # Geometry aspect is the botanical blade's aspect, not an atlas square's.
+    # Crop transparent gutters or the alpha silhouette is narrowed twice.
+    box,size=unit_bounds(atlas,cell)
+    u0,v0,u1,v1=box[0]/size,box[1]/size,box[2]/size,box[3]/size
+    for j in range(ny+1):
+        t=j/ny
+        for i in range(nx+1):
+            x=(i/nx-.5)*length*aspect
+            z=length*(bend*math.sin(t*math.pi)-.04*(x/max(length*aspect,.0001))**2)
+            g.points.append((x,t*length,z))
+            g.normals.append(tuple(gt.unit([0,-bend*math.pi*math.cos(t*math.pi),1])))
+            u,v=u0+i/nx*(u1-u0),1-v1+t*(v1-v0)
+            if atlas=='scale_fern' and cell==0:
+                # This drooping source spray's stem is at the TOP of the scan.
+                u=u0+u1-u;v=2-v0-v1-v
+            g.uvs.append((u,v))
+    for j in range(ny):
+        for i in range(nx):
+            a=j*(nx+1)+i;b=a+nx+1
+            g.indices.extend([a,a+1,b+1,a,b+1,b])
+    g.cards.append([0,nx,(nx+1)*(ny+1)-1,ny*(nx+1)])
+    # The transparent gutter occupies ~3% of a tile; visible petiole bridges it.
+    uv=opaque_uv(atlas,cell)
+    if not sessile:stem(g,[(0,0,0),(0,length*.16,length*bend*.45)],length*.008,uv,sides=3)
+    return g
+
+
+@lru_cache(None)
+def unit_bounds(atlas,cell):
+    quality=json.loads((ROOT/'quality.json').read_text())
+    return quality['units'][atlas][cell]['bbox'],quality['source_resolution'][atlas][0]
+
+
+def needle_cluster(cell,width=.52,atlas='micro'):
+    """Two-ranked individual needles, each with a native >500-texel tile.
+
+    Needles attach directly to their twig; they have no broadleaf petiole.
+    Single quads have the correct thin alpha silhouette and mapped groove.
+    """
+    if atlas.endswith('_twig'):return compact_needles(width,atlas)
+    g=gt.Geometry();uv=opaque_uv(atlas,cell)
+    with (ROOT/'quality.json').open() as file:quality=json.load(file)
+    box=quality['units'][atlas][cell]['bbox'];size=quality['source_resolution'][atlas][0]
+    u0,v0,u1,v1=box[0]/size,1-box[3]/size,box[2]/size,1-box[1]/size
+    length=width*.9
+    stem(g,[(0,0,0),(0,length*.5,0),(0,length,0)],.0025,uv)
+    for k in range(16):
+        side=-1 if k%2 else 1;t=.08+k*.055
+        a=np.array([0,length*t,0]);b=a+[side*.16,.08,.006]
+        stem(g,[a,b],.0009,uv,sides=3)
+        direction=gt.unit(b-a);perp=np.array([-direction[1],direction[0],0])
+        for j in range(18):
+            s=-1 if j%2 else 1;base=a+(b-a)*(.10+.85*j/18)
+            tip=base+perp*s*.030+direction*.008
+            across=direction*.0016;start=len(g.points)
+            g.points.extend(tuple(p) for p in [base-across,base+across,tip+across,tip-across])
+            g.normals.extend([(0,0,1)]*4);g.uvs.extend([(u0,v0),(u1,v0),(u1,v1),(u0,v1)])
+            g.indices.extend([start,start+1,start+2,start,start+2,start+3]);g.cards.append([start,start+1,start+2,start+3])
+    return g
+
+
+def compact_needles(width,atlas):
+    """Eight needles per native macro tile; two attached twig planes per site.
+
+    Each real needle retains >256 texels, while a whole tree can contain a few
+    million needles at the same triangle order as the existing tree sources.
+    """
+    g=gt.Geometry();uv=opaque_uv(atlas,0);length=width*.9
+    stem(g,[(0,0,0),(0,length*.5,0),(0,length,0)],.0025,uv)
+    for k in range(16):
+        side=-1 if k%2 else 1;t=.08+k*.055
+        a=np.array([0,length*t,0]);b=a+[side*.16,.08,.006]
+        stem(g,[a,b],.0009,uv,sides=3)
+        direction=gt.unit(b-a);base_yaw=math.atan2(-direction[0],direction[1])
+        for j in range(8):
+            origin=a+(b-a)*(.08+.86*j/8)
+            for plane in [-1,1]:
+                height=.028 if atlas=='juniper_twig' else .04
+                unit=single(0,height,.0468/height,atlas=atlas,sessile=True)
+                angle=math.radians(plane*(20 if atlas=='hemlock_twig' else 50))
+                rot=np.array([[math.cos(angle),0,math.sin(angle)],[0,1,0],[-math.sin(angle),0,math.cos(angle)]])
+                unit.points=[tuple(rot@np.array(p)) for p in unit.points]
+                unit.normals=[tuple(rot@np.array(n)) for n in unit.normals]
+                append(g,unit,origin,base_yaw+(-1 if j%2 else 1)*.6)
+    return g
+
+
+def branchlet(cell=0,width=.55,atlas='broad',conifer=False,sprays=None):
+    g=gt.Geometry();u0,v0,u1,v1=tile(cell)
+    uv=opaque_uv(atlas,cell)
+    length=width*.9
+    stem(g,[(0,0,0),(0,length*.5,.012),(0,length,.018)],.002 if not conifer else .003,uv)
+    count=sprays or (18 if not conifer else (40 if atlas=='scale_fern' else 18))
+    whorled=atlas=='broad' and cell==2 and not conifer
+    if whorled:count=15
+    for i in range(count):
+        t=.14+.80*i/(count-1)
+        side=1 if i%2 else -1
+        origin=np.array([0,t*length,.018*t])
+        yaw=side*(1.05 if not conifer else .85)
+        L=(.16 if not conifer else .15)*(1-(.12 if not conifer else .28)*t)
+        if whorled:
+            t=.55+.18*(i//5);origin=np.array([0,t*length,.018*t])
+            yaw=(i%5)*math.tau/5+(i//5)*.25;L=.07
+        if atlas=='understory' and cell==3:L=.18*(1-.3*t)
+        if atlas=='micro':L=.022*(1-.3*t)
+        aspect=({'broad':[.45,.62,.50,.10],
+                 'understory':[.85,.32,.75,.18],
+                 'scale_fern':[.45,.90,.60,.12],
+                 'needles':[.80,.80,.70,.85]}.get(atlas,[.5]*4))[cell]
+        leaf=single(cell,L,aspect=aspect,atlas=atlas,simple=conifer)
+        if atlas=='needles' and conifer:
+            # Pine fascicles spiral around a twig, rather than forming a flat
+            # fern-like row. Keep each real two-/five-needle unit attached.
+            phi=i*2.39996323
+            forward=gt.unit([.75*math.cos(phi),.65,.75*math.sin(phi)])
+            right=gt.unit(np.cross(forward,[0,0,1]))
+            rotation=np.column_stack([right,forward,np.cross(right,forward)])
+            leaf.points=[tuple(rotation@np.array(p)) for p in leaf.points]
+            leaf.normals=[tuple(rotation@np.array(n)) for n in leaf.normals]
+            yaw=0
+        append(g,leaf,origin,yaw)
+    return g
+
+
+def frond(length=2.,pairs=14,author_cards=False,style='feather'):
+    g=gt.Geometry();uv=opaque_uv('micro',0)
+    def center(t):return np.array([0,length*t,length*(.35*math.sin(math.pi*t*.9)-.29*t)])
+    stem(g,[center(t) for t in np.linspace(0,1,18)],length*.003,uv,sides=3)
+    for row in range(pairs):
+        t=.12+.84*row/pairs
+        spread=length*.21*math.sin(math.pi*t)**.75
+        if style=='narrow':spread*=.62
+        elif style=='triangular':spread=length*.30*(1-t)**.65
+        elif style=='once':spread=length*.13*math.sin(math.pi*t)**.6
+        for side in [-1,1]:
+            start=center(t)
+            if style=='once':
+                leaf=single(0,spread,aspect=.26,bend=.08,atlas='micro',sessile=True)
+                append(g,leaf,start,-side*math.pi/2+.25)
+                continue
+            end=start+np.array([side*spread,length*.10,0])
+            stem(g,[start,end],length*.0011,uv,sides=3)
+            for j in range(6):
+                u=.10+.85*j/6
+                p=start+(end-start)*u
+                for k in [-1,1]:
+                    # Each pinnule samples ONE 590-texel source leaf.
+                    leaf=single(0,length*.028*(1-.45*u),aspect=.44,bend=.08,atlas='micro',sessile=True)
+                    append(g,leaf,p,-side*math.pi/2+k*.66)
+    if not author_cards:g.cards=[]  # Standalone ferns keep the arched rachis.
+    return g
+
+
+def broad_builder(tile,width=.5,fern=False,**kwargs):
+    return frond(author_cards=True) if fern else branchlet(int(round(tile[0]*2))+2*int(round(tile[1]*2)),width)
+
+
+def config(out):
+    return {'bark':[maps('hemlock',out)],'fern_bark':maps('wet_log',out),
+            'leaves':[maps('broad',out)],'tiles':[tile(0),tile(1)],
+            'fern':maps('micro',out),'geometry_builder':broad_builder}

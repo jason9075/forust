@@ -1,0 +1,21 @@
+{
+  "id": "taiwan_sapling_01",
+  "family": "sapling",
+  "variant": 1,
+  "seed": 8729,
+  "height_m": 2.00404280569462,
+  "dbh_m": 0.014,
+  "clear_bole_m": 0.3206468489111392,
+  "clear_bole_fraction": 0.16,
+  "crown_radius_m": 0.7647183759112439,
+  "leaf_instances": 210,
+  "prototypes": 2,
+  "unique_triangles": 12568,
+  "expanded_triangles": 61656,
+  "epiphytic_fronds": 0,
+  "lean_m": 0.03607277050250315,
+  "crown_depth_m": 1.6852178138795666,
+  "card_width_m": 0.4,
+  "placeholder": false,
+  "sha256": "21dc37ed88b63ead4ca05c290f094b4cdc1b6a91c1576dcba8e3a59f93f75937"
+}

@@ -1,0 +1,442 @@
+{
+  "source_resolution": {
+    "broad": [
+      1254,
+      1254
+    ],
+    "needles": [
+      1254,
+      1254
+    ],
+    "scale_fern": [
+      1254,
+      1254
+    ],
+    "understory": [
+      1254,
+      1254
+    ],
+    "micro": [
+      1254,
+      1254
+    ],
+    "hemlock_twig": [
+      1254,
+      1254
+    ],
+    "fir_twig": [
+      1254,
+      1254
+    ],
+    "spruce_twig": [
+      1254,
+      1254
+    ],
+    "juniper_twig": [
+      1254,
+      1254
+    ],
+    "taro_leaf": [
+      1254,
+      1254
+    ],
+    "ginger_leaf": [
+      1254,
+      1254
+    ]
+  },
+  "units": {
+    "broad": [
+      {
+        "cell": 0,
+        "native_long_edge_texels": 595,
+        "bbox": [
+          160,
+          16,
+          467,
+          611
+        ]
+      },
+      {
+        "cell": 1,
+        "native_long_edge_texels": 595,
+        "bbox": [
+          765,
+          16,
+          1116,
+          611
+        ]
+      },
+      {
+        "cell": 2,
+        "native_long_edge_texels": 541,
+        "bbox": [
+          149,
+          697,
+          477,
+          1238
+        ]
+      },
+      {
+        "cell": 3,
+        "native_long_edge_texels": 595,
+        "bbox": [
+          865,
+          643,
+          1015,
+          1238
+        ]
+      }
+    ],
+    "needles": [
+      {
+        "cell": 0,
+        "native_long_edge_texels": 496,
+        "bbox": [
+          83,
+          115,
+          544,
+          611
+        ]
+      },
+      {
+        "cell": 1,
+        "native_long_edge_texels": 588,
+        "bbox": [
+          646,
+          31,
+          1234,
+          611
+        ]
+      },
+      {
+        "cell": 2,
+        "native_long_edge_texels": 595,
+        "bbox": [
+          112,
+          643,
+          515,
+          1238
+        ]
+      },
+      {
+        "cell": 3,
+        "native_long_edge_texels": 595,
+        "bbox": [
+          685,
+          643,
+          1195,
+          1238
+        ]
+      }
+    ],
+    "scale_fern": [
+      {
+        "cell": 0,
+        "native_long_edge_texels": 595,
+        "bbox": [
+          170,
+          16,
+          456,
+          611
+        ]
+      },
+      {
+        "cell": 1,
+        "native_long_edge_texels": 595,
+        "bbox": [
+          649,
+          16,
+          1231,
+          611
+        ]
+      },
+      {
+        "cell": 2,
+        "native_long_edge_texels": 595,
+        "bbox": [
+          148,
+          643,
+          479,
+          1238
+        ]
+      },
+      {
+        "cell": 3,
+        "native_long_edge_texels": 595,
+        "bbox": [
+          892,
+          643,
+          989,
+          1238
+        ]
+      }
+    ],
+    "understory": [
+      {
+        "cell": 0,
+        "native_long_edge_texels": 595,
+        "bbox": [
+          65,
+          16,
+          561,
+          611
+        ]
+      },
+      {
+        "cell": 1,
+        "native_long_edge_texels": 595,
+        "bbox": [
+          830,
+          16,
+          1050,
+          611
+        ]
+      },
+      {
+        "cell": 2,
+        "native_long_edge_texels": 595,
+        "bbox": [
+          65,
+          643,
+          561,
+          1238
+        ]
+      },
+      {
+        "cell": 3,
+        "native_long_edge_texels": 595,
+        "bbox": [
+          856,
+          643,
+          1025,
+          1238
+        ]
+      }
+    ],
+    "micro": [
+      {
+        "cell": 0,
+        "native_long_edge_texels": 595,
+        "bbox": [
+          166,
+          16,
+          461,
+          611
+        ]
+      },
+      {
+        "cell": 1,
+        "native_long_edge_texels": 595,
+        "bbox": [
+          903,
+          16,
+          977,
+          611
+        ]
+      },
+      {
+        "cell": 2,
+        "native_long_edge_texels": 589,
+        "bbox": [
+          155,
+          649,
+          472,
+          1238
+        ]
+      },
+      {
+        "cell": 3,
+        "native_long_edge_texels": 595,
+        "bbox": [
+          901,
+          643,
+          980,
+          1238
+        ]
+      }
+    ],
+    "hemlock_twig": [
+      {
+        "cell": 0,
+        "native_long_edge_texels": 1222,
+        "bbox": [
+          16,
+          56,
+          1238,
+          1238
+        ]
+      }
+    ],
+    "fir_twig": [
+      {
+        "cell": 0,
+        "native_long_edge_texels": 1222,
+        "bbox": [
+          16,
+          17,
+          1238,
+          1238
+        ]
+      }
+    ],
+    "spruce_twig": [
+      {
+        "cell": 0,
+        "native_long_edge_texels": 1222,
+        "bbox": [
+          18,
+          16,
+          1236,
+          1238
+        ]
+      }
+    ],
+    "juniper_twig": [
+      {
+        "cell": 0,
+        "native_long_edge_texels": 1222,
+        "bbox": [
+          88,
+          16,
+          1166,
+          1238
+        ]
+      }
+    ],
+    "taro_leaf": [
+      {
+        "cell": 0,
+        "native_long_edge_texels": 1222,
+        "bbox": [
+          22,
+          16,
+          1231,
+          1238
+        ]
+      }
+    ],
+    "ginger_leaf": [
+      {
+        "cell": 0,
+        "native_long_edge_texels": 1222,
+        "bbox": [
+          385,
+          16,
+          868,
+          1238
+        ]
+      }
+    ]
+  },
+  "bark": {
+    "cypress": {
+      "linear_channel_range": [
+        0.05126945837404324,
+        0.19806931955994886
+      ],
+      "mean_linear_rgb": [
+        0.16871361862026904,
+        0.06790996173245346,
+        0.05244793992526834
+      ],
+      "tile_m": [
+        1,
+        1
+      ]
+    },
+    "hemlock": {
+      "linear_channel_range": [
+        0.05126945837404324,
+        0.19806931955994886
+      ],
+      "mean_linear_rgb": [
+        0.1162856618870331,
+        0.09083881144639265,
+        0.08051028127031608
+      ],
+      "tile_m": [
+        1,
+        1
+      ]
+    },
+    "wet_log": {
+      "linear_channel_range": [
+        0.05126945837404324,
+        0.19806931955994886
+      ],
+      "mean_linear_rgb": [
+        0.09275236364894512,
+        0.07023375213921534,
+        0.05984394791185968
+      ],
+      "tile_m": [
+        1,
+        1
+      ]
+    }
+  },
+  "normal": "derived vein relief; not measured",
+  "individual_needles": {
+    "hemlock_twig": {
+      "conservative_long_edges_texels": [
+        522,
+        527,
+        535,
+        536,
+        535,
+        532,
+        528,
+        535
+      ],
+      "count": 8,
+      "twig_length_m": 0.04,
+      "twig_width_m": 0.0468
+    },
+    "fir_twig": {
+      "conservative_long_edges_texels": [
+        534,
+        536,
+        536,
+        535,
+        536,
+        535,
+        535,
+        536
+      ],
+      "count": 8,
+      "twig_length_m": 0.04,
+      "twig_width_m": 0.0468
+    },
+    "spruce_twig": {
+      "conservative_long_edges_texels": [
+        532,
+        530,
+        533,
+        532,
+        534,
+        533,
+        533,
+        531
+      ],
+      "count": 8,
+      "twig_length_m": 0.04,
+      "twig_width_m": 0.0468
+    },
+    "juniper_twig": {
+      "conservative_long_edges_texels": [
+        414,
+        415,
+        426,
+        428,
+        436,
+        431,
+        463,
+        463
+      ],
+      "count": 8,
+      "twig_length_m": 0.028,
+      "twig_width_m": 0.0468
+    }
+  }
+}

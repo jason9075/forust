@@ -91,6 +91,29 @@ def fit(asset, ids, reference, level=None, whole=None, tolerance=0.1):
                         best=candidate; best_loss=loss; improved=True
             if not improved or best_loss<tolerance*0.65: break
         if best_loss<tolerance*0.65: break
+    if best_loss>=tolerance:
+        # Tied worst views can stall axis-at-a-time minimax descent. Search
+        # coupled axes; aggregate error only breaks ties. Acceptance below
+        # still uses the original maximum error threshold in every view.
+        def objective(candidate):
+            metrics=evaluate(candidate)
+            return metrics[0]+.05*float(np.mean(np.abs(metrics[3]-1)))
+        objective_best=objective(best)
+        for step in [.18,.10,.05,.025,.0125,.006,.003]:
+            for _ in range(6):
+                selected=best.copy();selected_score=objective_best
+                for a in range(3):
+                    for b in range(a,3):
+                        for sa in [-1,1]:
+                            for sb in [-1,1]:
+                                candidate=best.copy();candidate[a]*=1+sa*step
+                                if b!=a:candidate[b]*=1+sb*step
+                                score=objective(candidate)
+                                if score<selected_score:selected,selected_score=candidate,score
+                if selected_score>=objective_best:break
+                best,objective_best=selected,selected_score
+                if evaluate(best)[0]<tolerance:break
+            if evaluate(best)[0]<tolerance:break
     loss,counts,ious,ratios=evaluate(best)
     if loss>=tolerance:
         raise RuntimeError(f'coverage tolerance failed: level={level} whole={whole} ratios={ratios.tolist()} scales={best.tolist()}')
