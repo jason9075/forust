@@ -300,7 +300,7 @@ impl Renderer {
             view: view.view.to_cols_array_2d(),
             proj: view.proj.to_cols_array_2d(),
             view_proj: view.view_proj.to_cols_array_2d(),
-            inv_view_proj: view.view_proj.inverse().to_cols_array_2d(),
+            inv_view_proj: (view.view.inverse() * view.proj.inverse()).to_cols_array_2d(),
             camera_pos: camera.position.extend(camera.near).to_array(),
             sun_dir: view.sun_dir.extend(s.sun_illuminance).to_array(),
             resolution: [w as f32, h as f32, 1.0 / w as f32, 1.0 / h as f32],
@@ -477,7 +477,11 @@ impl Renderer {
                 &mut ctx,
                 previous,
                 jitter,
-                1.0 / (1.2 * 2f32.powf(self.current_ev)),
+                [
+                    1.0 / (1.2 * 2f32.powf(self.current_ev)),
+                    time - self.prev_time,
+                    if self.settings.clouds { 3250.0 } else { 0.0 },
+                ],
                 self.settings.taa,
                 cut,
             );

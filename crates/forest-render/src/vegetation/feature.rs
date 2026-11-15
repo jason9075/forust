@@ -28,8 +28,6 @@ use crate::uniforms::SHADOW_CASCADES;
 pub const PASSES: usize = 2 + SHADOW_CASCADES;
 /// 植被只投影到前兩層 cascade（到 ~240 m），更遠的樹不必進 shadow pass。
 const TREE_SHADOW_DISTANCE: f32 = 140.0;
-const UNDERSTORY_RADIUS: i32 = 4;
-const GROUND_RADIUS: i32 = 2;
 
 #[derive(Clone, Debug)]
 pub struct VegetationSettings {
@@ -44,9 +42,9 @@ pub struct VegetationSettings {
     pub lod_budget_px: f32,
     /// 陰影 pass 的誤差預算倍數（較粗的 LOD）。
     pub shadow_lod_scale: f32,
-    pub understory_fade: (f32, f32),
+    pub understory_pixels: (f32, f32),
     pub understory_shadow_distance: f32,
-    pub ground_fade: (f32, f32),
+    pub ground_pixels: (f32, f32),
     /// 樹最遠繪製距離（公尺）。
     pub tree_max_distance: f32,
     /// 植被投影到前幾層 cascade（其餘 cascade 只有地形）。
@@ -67,9 +65,9 @@ impl Default for VegetationSettings {
             main_tile_culling: true,
             lod_budget_px: 96.0,
             shadow_lod_scale: 8.0,
-            understory_fade: (20.0, 48.0),
+            understory_pixels: (32.0, 96.0),
             understory_shadow_distance: 22.0,
-            ground_fade: (12.0, 26.0),
+            ground_pixels: (12.0, 48.0),
             tree_max_distance: 2600.0,
             shadow_cascades: 2,
             wind: [0.8, 0.6, 1.0],
@@ -328,8 +326,33 @@ impl VegetationFeature {
                     * s.scale_max
             })
             .fold(0.0, f32::max);
-        let understory = TileWindow::new(UNDERSTORY_RADIUS, tiles_per_side);
-        let ground = TileWindow::new(GROUND_RADIUS, tiles_per_side);
+        // Stream before any asset reaches its projected-pixel fade band.
+        // One extra tile keeps tile recycling outside visible coverage.
+        let projection = targets.size.1.max(1440) as f32 * 0.8660254;
+        let radius_for = |layer: Layer| {
+            let distance = species
+                .iter()
+                .filter(|s| s.layer == layer.index())
+                .map(|s| {
+                    let a = &lib.assets[s.asset as usize];
+                    let width = 2.0
+                        * a.bounds_min
+                            .truncate()
+                            .abs()
+                            .max(a.bounds_max.truncate().abs())
+                            .max_element();
+                    let extent = a.bounds_max.z.max(0.05).min(width).max(0.05) * s.scale_max;
+                    let blend = ((a.height() - 1.0) / 2.0).clamp(0.0, 1.0);
+                    let blend = blend * blend * (3.0 - 2.0 * blend);
+                    let cutoff = settings.ground_pixels.0
+                        + (settings.understory_pixels.0 - settings.ground_pixels.0) * blend;
+                    extent * projection / cutoff
+                })
+                .fold(0.0_f32, f32::max);
+            ((distance / TILE_SIZE).ceil() as i32 + 1).min(tiles_per_side.max(1))
+        };
+        let understory = TileWindow::new(radius_for(Layer::Understory), tiles_per_side);
+        let ground = TileWindow::new(radius_for(Layer::Groundcover), tiles_per_side);
         let slot_counts = [
             (tiles_per_side * tiles_per_side) as u32,
             understory.slot_count(),
@@ -536,6 +559,7 @@ impl VegetationFeature {
             label: Some("veg-scatter"),
             layout: &scatter_pipeline.get_bind_group_layout(0),
             entries: &[
+                bge(10, vis_bits.as_entire_binding()),
                 bge(9, wgpu::BindingResource::TextureView(&terrain.trail_view)),
                 bge(0, scatter_params_buffer.as_entire_binding()),
                 bge(1, request_buffer.as_entire_binding()),
@@ -645,10 +669,10 @@ impl VegetationFeature {
         // ---- 繪製 ----
         let draw_pass = DrawPassGpu {
             fade: [
-                settings.understory_fade.0,
-                settings.understory_fade.1,
-                settings.ground_fade.0,
-                settings.ground_fade.1,
+                settings.understory_pixels.0,
+                settings.understory_pixels.1,
+                settings.ground_pixels.0,
+                settings.ground_pixels.1,
             ],
             wind: [
                 settings.wind[0],
@@ -704,6 +728,7 @@ impl VegetationFeature {
                 ro(8),
                 ro(9),
                 ro(10),
+                ro(12),
                 wgpu::BindGroupLayoutEntry {
                     binding: 11,
                     visibility: wgpu::ShaderStages::FRAGMENT,
@@ -751,6 +776,7 @@ impl VegetationFeature {
                         bge(8, draw_info.as_entire_binding()),
                         bge(9, inner_buffer.as_entire_binding()),
                         bge(10, voxel_info.as_entire_binding()),
+                        bge(12, picks.as_entire_binding()),
                         bge(11, wgpu::BindingResource::TextureViewArray(&voxel_refs)),
                     ],
                 })
@@ -1165,12 +1191,12 @@ impl VegetationFeature {
                 s.lod_budget_px * if shadow { s.shadow_lod_scale } else { 1.0 },
                 // cascade ≥ 1 一律用最粗的 LOD。
                 if pass >= 3 { 99.0 } else { 0.0 },
-                s.understory_fade.0,
-                s.understory_fade.1,
+                s.understory_pixels.0,
+                s.understory_pixels.1,
             ],
             fade: [
-                s.ground_fade.0,
-                s.ground_fade.1,
+                s.ground_pixels.0,
+                s.ground_pixels.1,
                 s.tree_max_distance,
                 TREE_SHADOW_DISTANCE,
             ],
@@ -1452,6 +1478,11 @@ impl RenderFeature for VegetationFeature {
         let s = &self.stats;
         let main_inst = s.instances[0] + s.instances[1];
         let main_tris = s.triangles[0] + s.triangles[1];
+        out.push((
+            "veg_stream_understory_radius".into(),
+            self.understory.radius as f64,
+        ));
+        out.push(("veg_stream_ground_radius".into(), self.ground.radius as f64));
         out.push(("veg_instances_main".into(), main_inst as f64));
         out.push(("veg_triangles_main".into(), main_tris as f64));
         out.push(("veg_instances_phase1".into(), s.instances[0] as f64));

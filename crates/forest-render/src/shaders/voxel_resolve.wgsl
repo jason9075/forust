@@ -15,10 +15,9 @@ struct Output {
     let at=clamp(vec2<i32>(p.xy*0.5),vec2<i32>(0),size-1);
     let d=textureLoad(depth,at,0);
     if d<=0.0 { discard; }
-    let world=world_from_depth(frame.inv_view_proj,p.xy*frame.resolution.zw,d);
-    let distance_m=distance(frame.camera_pos.xyz,world);
+    let transition=textureLoad(color,at,0).a;
     let noise=representation_noise(p.xy);
-    if noise>=smoothstep(frame.canopy.x,frame.canopy.y,distance_m) || noise<proxy_weight(distance_m) { discard; }
+    if noise>=min(transition,1.0) || noise<max(transition-1.0,0.0) { discard; }
     let xy=p.xy*0.5-0.5;let base=vec2<i32>(floor(xy));let f=fract(xy);
     var c=vec4<f32>(0.0);var a=vec4<f32>(0.0);var weights=0.0;
     for(var i=0;i<4;i++) {
@@ -28,7 +27,7 @@ struct Output {
         c+=textureLoad(color,q,0)*w;a+=textureLoad(albedo,q,0)*w;weights+=w;
     }
     var out:Output;
-    out.color=c/max(weights,1e-5);out.albedo=a/max(weights,1e-5);
+    out.color=vec4<f32>(c.rgb/max(weights,1e-5),1.0);out.albedo=a/max(weights,1e-5);
     out.normal=textureLoad(normal,at,0);out.depth=d;
     return out;
 }

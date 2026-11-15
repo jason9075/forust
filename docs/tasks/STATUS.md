@@ -766,3 +766,60 @@ let zones = forest_terrain::zones::elevation_layers(&terrain, base_elevation, pa
 - `preview_manifest.py` 已輸出全54筆 `out/t10-a/manifest/`；13新增大圖 `out/t10-a/new/`；全級side/top圖 `out/t10-a/lods/`。六帶代表、松類、等效海拔與實照對照共9張board已用 `tools/discord-post` 傳送（HTTP200）。
 - **尚待renderer範圍工作**：app的 `--base-elevation`、GPU散佈的兩個海拔欄位與濕度權重、地表及voxel/proxy帶色／treeline。舊renderer雖可讀54筆，會忽略新欄位而混用各海拔物種；需接線後才做規格的300/1900/2900×ground/mid/aerial九組畫面與14.4/15.3/10.3ms效能門檻。A軌不宣稱整體T10驗收通過。
 - 每個大步驟前跑ai-usage；末次codex-alice Session約54%，未觸及5%停止線。
+
+
+## T9-D 動態雲／植被修正（2026-11-15）
+
+只改 forest-render／forest-app 與本段。另一個 Codex 的 assets／forest-terrain／tools 修改保持原樣。採 diagnosing-bugs 的重現→單變數探測→回歸流程，沒有用單張圖宣稱時間穩定。
+
+### 可重現輸入與連續幀
+
+- `--capture-frames` 修正為**每一幀**保存；以前只存 0／中間／末尾五張，無法抓相鄰幀。保留不加此旗標時 motion-test 的原五張行為。
+- 新增 `--walk-distance 200`，沿同一 polyline 弧長前進、每幀重新取地形高度與前方切線；1200 幀覆蓋完整 0–200 m。`requested_frames`／`walk_distance_m` 寫入 JSON。
+- 因資產與地形正被另一個 Codex 修改，先固定 `out/t9d/snapshot/{forest.toml,baked/,scene.bin}`；`--scene-cache` 串流保存／讀回產生的 CPU 地形圖層與路線，**只供診斷 replay，不是新資產格式**，預設不啟用。兩份固定執行檔 `before-app`／`after-app` 共用同一組 41 筆資產與地形，避免把他人的場景變更當作修正。本輪效能數字是這個固定場景的預設渲染設定；不替仍在改動的新場景背書。
+- 雲：960×540、靜止／`--motion-test` 各 **72 個連續幀**，freeze-time／no-auto-exposure 隔離動畫與曝光；另錄有風的移動 72 幀。數字取第40幀起、上方1/4純天空區。
+- 林內：before／after 各 **1200 個連續幀**、960×540、同一路線200m、凍結植被風以便辨認出現機制；`walk-before-after.mp4` 完整並排40秒。原始幀在 `{before,after}-walk/frame-*.png`；overview 省略啟動曝光的前40幀，影片／原始幀沒有省略。
+
+### 雲：證據、原因、修正
+
+回歸命令：`tools/capped -- python3 crates/forest-app/tests/cloud_sequence.py out/t9d/before-static`。舊版確實紅燈：平均相鄰 RGB8 差0.799、最差1.560，超出0.3；移動組平均1.328、最差3.392。移除植被與 GI 仍最差1.560；關 TAA 則精確0。只鎖 march 噪聲、或只改善天空 inverse／ray 精度，仍有約1.2–1.6，因此沒有把第一個猜測直接當結論。
+
+主因是 **TAA 的結果仍在抖動 raster grid 上，直接拿去顯示**，歷史對齊並不等於把結果重建到固定像素中心。現在先於 `uv+jitter` 重建 current 到固定 display grid，再用無 jitter 的歷史座標；幾何 motion vector 與天空 lookup 一併修正。天空另改 homogeneous 無限遠方向，避免相近公里級世界座標相減；inverse 用分開的 view／projection inverse 組合。march phase 固定，雲層以有限高度平面補相機平移與(8,3)m/s風的歷史位移，避免用純無限遠重投影造成拖尾。
+
+| 相鄰幀 RGB8 差 | before 平均／最差 | after 平均／最差 |
+|---|---:|---:|
+| 靜止、凍結時間 | 0.799／1.560 | **0.054／0.072** |
+| 移動、凍結時間 | 1.328／3.392 | **0.055／0.073** |
+| 移動＋風 | — | **0.056／0.075** |
+
+`cloud-before-after.mp4`、`cloud-consecutive.jpg` 為連續幀對照；三組 after 都通過同一 Python assertion，沒有關掉 TAA／雲來通過驗收。
+
+### 植被：逐來源處理
+
+1. **scale-in 是確定根因**。先建真正呼叫 shader `pose()` 的 GPU 連續接近測試，舊版尖端世界高度為0→0.063→0.386→0.710→0.99955（名義1m），確實紅燈，非 CPU 重寫公式的測試。移除距離乘 scale，現在草／蕨／灌木／樹都保持 nominal transform；上一幀位置也因此與真實姿態一致。測試要求所有接近取樣的高度差<1e-4，已通過。
+2. **rank 硬切改為 coverage**。出現由投影 footprint 像素數決定：低矮植物12–48px、大型林下32–96px，依高度連續插值；rank 只錯開覆蓋率淡入帶，不再把模型縮小。近相機穿入排除也改為 coverage 漸變。片元使用與 TAA 搭配的 dither，compute 與 draw 共用可見度。
+3. **散佈環提前**：按每種尺寸／最大縮放／1440p投影截止值計算 tile radius，再多留一格，固定場景 understorey 4→9、ground 2→5。tile 重用會清除舊 vis_bits，新進入者在同幀 phase2 做 Hi-Z，而非沿用舊 slot 的可見性。既有 fast-turn／tile 對照 GPU 測試仍通過，沒有以關閉 Hi-Z 掩蓋。
+4. **離散 LOD**：10% error band 同時提交相鄰兩層、以互補 dither 淡換。DrawInfo 帶實際 bucket，兩層共享同一實例高度。沒有因時間穩定而改成永遠畫最粗級。
+5. **geometry→voxel→proxy**：淡換權重改為每實例 root distance，原本按不同片元 hit height 距離算會讓樹冠上下各自交接。geometry／volume 共用 packed 權重；half-res volume 透過 HDR alpha 把實例權重帶到 full-res resolve，仍用同一 transform／資產空間 bounds，沒有額外 z 位移或縮放。兩表徵重疊、使用互補 coverage。
+
+每幀先在 compact 重用已消費的 picks scratch，計算一次可見度／交接 metadata；vertex 只讀 packed 值。時間資料塞回既有 flat u32 varying，避免增加昂貴插值／每頂點重算。geometry／voxel band 不同時做三種表徵的 LOD 交接。
+
+1200幀逐幀光流補償（32/255大變化門檻、略去啟動曝光前40幀）：平均殘差 **8.139→7.310 RGB8**，大變化像素比例 **6.483%→5.372%**；工具與最差幀編號為 `sequence_metrics.py`／`*-walk-metrics.json`。這是複核線索，不把光流分數等同「零 popping」證明；高度契約由真正 GPU pose 測試鎖住，配合全程影片與相鄰幀條檢查淡換。
+
+### 效能與驗證
+
+RTX 3080 Ti／Vulkan、1440p預設、同 snapshot／相機、120幀（24 warm-up／96平均），完整 GPU timestamp 區間：
+
+| 視角 | before ms | after ms | 上限 |
+|---|---:|---:|---:|
+| ground | 13.021 | 13.965 | 14.4 |
+| mid | 8.727 | 9.185 | 15.3 |
+| aerial | 4.766 | 5.798 | 10.3 |
+
+完整每 pass 前後數據在 `out/t9d/gpu-passes.csv` 與六份 JSON，walk另含跨 tile 的 `veg:scatter` timestamp。較寬 LOD 重疊版本曾16ms以上；depth prepass探測增加3.4ms卻只省2.5ms，已移除而非留下未驗收路徑。最後保留10%重疊、packed temporal metadata、只對淡換／alpha 邊界算 dither。
+
+workspace `cargo fmt --all --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace -- --test-threads=1` **93 tests 通過**；GPU測試明確使用 frozen 41筆資產，沒有因找不到資產而略過。新增 scene replay roundtrip、actual-pose 接近高度、static-cloud temporal、TAA Params layout 回歸。全部執行 capped、GPU用DISPLAY=:1；log為 `fmt.log`／`clippy.log`／`tests.log`，未修改另一個 Codex 的檔案。
+
+限制／複核：約145m陡壁路段的**既有地形陰影閃變**在 before／after 最差幀條仍可見（不是植株尺寸長大）；不宣稱全畫面零時間差。volume 本身仍有體素輪廓近似誤差，proxy舊hash的 fallback 行為不變。互動解析度／FOV 若超出建立時預留的投影範圍，stream window 仍須重建；本輪驗收範圍為1440p、預設FOV與這條200m路徑。影片與幀條保留上述差異供首腦複核。
+
+額度每大步先查；交付前為8% Session，未到5%停止線。`tools/capped -- tools/discord-post` 已傳三張連續幀／路線對照與上述數據，HTTP 200。完整影片保留本機 out/t9d/。

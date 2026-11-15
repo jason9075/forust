@@ -58,6 +58,7 @@ struct TileRequest {
 @group(0) @binding(7) var lin: sampler;
 @group(0) @binding(8) var character_tex: texture_2d<f32>;
 @group(0) @binding(9) var trail_distance_tex: texture_2d<f32>;
+@group(0) @binding(10) var<storage,read_write> visibility:array<u32>;
 
 var<workgroup> tile_count: atomic<u32>;
 
@@ -98,6 +99,7 @@ fn scatter(@builtin(workgroup_id) wg: vec3<u32>, @builtin(num_workgroups) groups
         var e: VegInstance;
         e.asset = INVALID;
         instances[base + k] = e;
+        visibility[base + k] = 0u;
     }
     if lid == 0u {
         atomicStore(&tile_count, 0u);

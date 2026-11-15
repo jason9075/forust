@@ -11,3 +11,6 @@ pub use feature::{VegStats, VegetationFeature, VegetationSettings};
 mod voxels;
 
 mod voxel_pass;
+
+#[cfg(test)]
+mod temporal_tests;

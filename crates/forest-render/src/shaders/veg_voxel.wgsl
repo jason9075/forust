@@ -7,6 +7,7 @@ struct VoxelVertex {
     @builtin(position) clip:vec4<f32>,
     @location(0) local:vec3<f32>,
     @location(1) @interpolate(flat) instance:u32,
+    @location(2) @interpolate(flat) blend:vec2<f32>,
 };
 @vertex
 fn vs_voxel(@builtin(vertex_index) vid:u32,@builtin(instance_index) iid:u32,@builtin(draw_index) draw:u32)->VoxelVertex {
@@ -19,6 +20,8 @@ fn vs_voxel(@builtin(vertex_index) vid:u32,@builtin(instance_index) iid:u32,@bui
     let world=instance_pos(inst)+rotate_z(p,inst.yaw)*inst.scale;
     var out:VoxelVertex;
     out.clip=frame.view_proj*vec4<f32>(world,1.0);out.local=p;out.instance=instance;
+    let packed=instance_temporal[instance].x;
+    out.blend=vec2<f32>(f32((packed>>6u)&255u),f32((packed>>14u)&255u))/255.0;
     return out;
 }
 fn albedo_trans(n:vec3<f32>)->f32 { return 0.35*max(dot(-n,sun_direction()),0.0)+0.12; }
@@ -34,7 +37,7 @@ struct VoxelOutput {
 };
 @fragment
 fn fs_voxel(in:VoxelVertex,@builtin(front_facing) front:bool)->VoxelOutput {
-    if !front { discard; }
+    if !front || in.blend.x<=0.0 || in.blend.y>=1.0 { discard; }
     // Reverse-Z min pyramid is conservative over all four full-size pixels.
     // Reject occluded boxes before any volume reads; frag_depth otherwise
     // prevents the hardware from doing early depth rejection for ray marching.
@@ -88,7 +91,9 @@ fn fs_voxel(in:VoxelVertex,@builtin(front_facing) front:bool)->VoxelOutput {
     // Wrapped diffuse plus leaf transmission, matching the geometry crowns' brightness.
     let radiance=albedo/PI*sunlight*(max(dot(n,sun_direction())*0.8+0.2,0.0)+albedo_trans(n));
     var out:VoxelOutput;
-    out.direct=vec4<f32>(radiance*pre_exposure(),1.0);
+    // Transition bands are disjoint: near stores geometry weight [0,1],
+    // far stores 1+proxy weight. Resolve uses the instance value, not hit depth.
+    out.direct=vec4<f32>(radiance*pre_exposure(),in.blend.x+in.blend.y);
     out.albedo=vec4<f32>(albedo,mix(0.3,0.8,uv.z));
     out.normal=vec4<f32>(encode_normal(n),motion_vector(world,world));
     let clip=frame.view_proj*vec4<f32>(world,1.0);out.depth=clip.z/clip.w;

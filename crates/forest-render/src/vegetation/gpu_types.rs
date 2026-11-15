@@ -53,7 +53,7 @@ pub struct DrawInfoGpu {
     pub visible_first: u32,
     pub inner_first: u32,
     pub inner_count: u32,
-    pub _pad: u32,
+    pub bucket: u32,
 }
 
 #[repr(C)]
@@ -235,7 +235,14 @@ mod tests {
             "InnerTransform",
             &[offset_of!(super::super::library::InnerTransform, normal)],
         );
-        check::<DrawInfoGpu>(&common, "DrawInfo", &[offset_of!(DrawInfoGpu, inner_count)]);
+        check::<DrawInfoGpu>(
+            &common,
+            "DrawInfo",
+            &[
+                offset_of!(DrawInfoGpu, inner_count),
+                offset_of!(DrawInfoGpu, bucket),
+            ],
+        );
         check::<CullViewGpu>(
             &common,
             "CullView",

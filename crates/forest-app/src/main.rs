@@ -7,6 +7,7 @@
 //! ```
 
 mod headless;
+mod scene_cache;
 mod window;
 
 use anyhow::{Context, Result, bail};
@@ -46,10 +47,12 @@ pub struct Args {
     pub gi: bool,
     pub motion_test: bool,
     pub capture_frames: bool,
+    pub scene_cache: Option<String>,
+    pub walk_distance: Option<f32>,
 }
 
 const USAGE: &str = "用法: forest-app [--headless] [--camera ground|mid|aerial] [--size WxH] \
-[--frames N] [--out x.png] [--timings x.json] [--sun-azimuth 度] [--sun-elevation 度] [--ev100 EV] [--seed N] [--baked DIR] [--manifest TOML] [--no-veg] [--no-hiz] [--voxels] [--proxy] [--no-clouds] [--no-shadow-tiles] [--no-main-tiles] [--freeze-time] [--no-auto-exposure] [--no-terrain-prepass] [--no-taa] [--no-gi] [--motion-test] [--capture-frames] [--yaw 度] [--pitch 度] [--lod-px N]";
+[--frames N] [--out x.png] [--timings x.json] [--sun-azimuth 度] [--sun-elevation 度] [--ev100 EV] [--seed N] [--baked DIR] [--manifest TOML] [--no-veg] [--no-hiz] [--voxels] [--proxy] [--no-clouds] [--no-shadow-tiles] [--no-main-tiles] [--freeze-time] [--no-auto-exposure] [--no-terrain-prepass] [--no-taa] [--no-gi] [--motion-test] [--capture-frames] [--scene-cache FILE] [--walk-distance METRES] [--yaw 度] [--pitch 度] [--lod-px N]";
 
 fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args> {
     let mut a = Args {
@@ -82,6 +85,8 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args> {
         gi: true,
         motion_test: false,
         capture_frames: false,
+        scene_cache: None,
+        walk_distance: None,
     };
     let mut it = args.into_iter();
     while let Some(arg) = it.next() {
@@ -131,6 +136,15 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args> {
             "--no-gi" => a.gi = false,
             "--motion-test" => a.motion_test = true,
             "--capture-frames" => a.capture_frames = true,
+            "--scene-cache" => a.scene_cache = Some(val()?),
+            "--walk-distance" => {
+                let distance: f32 = val()?.parse()?;
+                anyhow::ensure!(
+                    distance.is_finite() && distance >= 0.0,
+                    "walk distance must be finite and nonnegative"
+                );
+                a.walk_distance = Some(distance);
+            }
             "-h" | "--help" => {
                 println!("{USAGE}");
                 std::process::exit(0);
@@ -225,6 +239,12 @@ fn terrain_params(args: &Args) -> forest_terrain::TerrainParams {
 pub fn make_terrain(args: &Args) -> (forest_terrain::Terrain, forest_render::trail::Trail) {
     let p = terrain_params(args);
     let t0 = std::time::Instant::now();
+    if let Some(path) = &args.scene_cache
+        && std::path::Path::new(path).exists()
+    {
+        return scene_cache::load(std::path::Path::new(path), &p)
+            .expect("load diagnostic scene cache");
+    }
     let (t, trail, _) = forest_terrain::generate_with_trail(&p);
     eprintln!(
         "地形 {}² @ {} m/texel 生成 {:.2} s",
@@ -232,7 +252,12 @@ pub fn make_terrain(args: &Args) -> (forest_terrain::Terrain, forest_render::tra
         t.meters_per_texel,
         t0.elapsed().as_secs_f32()
     );
-    (t, forest_render::trail::Trail::new(trail))
+    let trail = forest_render::trail::Trail::new(trail);
+    if let Some(path) = &args.scene_cache {
+        scene_cache::save(std::path::Path::new(path), &p, &t, &trail)
+            .expect("save diagnostic scene cache");
+    }
+    (t, trail)
 }
 
 fn main() -> Result<()> {

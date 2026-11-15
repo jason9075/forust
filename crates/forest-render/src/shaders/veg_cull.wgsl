@@ -119,27 +119,9 @@ fn classify(@builtin(global_invocation_id) id: vec3<u32>) {
     if view.mode==0u && a.layer==LAYER_TREE && inst.rank>=mix(1.0,0.4,smoothstep(0.3,0.7,dist/view.fade.w)) { return; }
     if view.mode==0u && a.layer==LAYER_UNDERSTORY && dist>view.shadow_understory_distance { return; }
 
-    // 距離稀疏化（林下與地被）：rank 超過淡出比例就不畫；剛好在邊界的在 VS 內縮小消失。
-    if a.layer == LAYER_UNDERSTORY || a.terrain_kind > 1.5 {
-        let keep = 1.0 - smoothstep(view.lod.z, view.lod.w, dist);
-        if inst.rank >= keep {
-            return;
-        }
-    } else if a.layer == LAYER_GROUND {
-        let keep = 1.0 - smoothstep(view.fade.x, view.fade.y, dist);
-        if inst.rank >= keep {
-            return;
-        }
-    } else if dist > view.fade.z {
-        return;
-    } else if view.representations.w<=view.representations.z && inst.rank>=1.0-smoothstep(view.fade.z*0.8,view.fade.z,dist) {
-        return;
-    }
-
-    // 相機穿入：林下 / 地被包住主相機時不畫（陰影仍畫）。
-    if a.layer != LAYER_TREE && view.mode != 0u && distance(view.camera.xy, pos.xy) < radius * 1.2 {
-        return;
-    }
+    // Same projected-footprint coverage as the vertex/fragment path.
+    if vegetation_coverage(a,inst,view.camera.xyz,view.camera.w,vec4<f32>(view.lod.zw,view.fade.xy))<0.5/63.0 { return; }
+    if a.layer==LAYER_TREE && dist>view.fade.z { return; }
     let in_frustum = sphere_in_frustum(center, radius);
     if view.mode == 1u {
         // phase 1：上一幀可見者。
@@ -161,14 +143,8 @@ fn classify(@builtin(global_invocation_id) id: vec3<u32>) {
     }
 
     // LOD：投影誤差不超過預算的最粗一級。
-    var lod = 0u;
-    for (var l = 1u; l < a.lod_count; l++) {
-        let px = lod_error(a, l) * inst.scale * view.camera.w / dist;
-        // 林下 / 地被的葉片細碎、成片重疊：誤差預算放寬一倍，省下的三角形拿去換密度。
-        if px <= view.lod.x * select(2.0, 1.0, a.layer == LAYER_TREE) {
-            lod = l;
-        }
-    }
+    let budget=view.lod.x*select(2.0,1.0,a.layer==LAYER_TREE);
+    var lod=selected_geometry_lod(a,inst.scale,view.camera.w,dist,budget);
     lod = min(lod + u32(view.lod.y), a.lod_count - 1u);
     // Shadow maps use the whole-tree silhouette, never internal twig copies.
     if view.mode==0u && a.flags>0u { lod=max(lod,a.flags); }
@@ -179,6 +155,9 @@ fn classify(@builtin(global_invocation_id) id: vec3<u32>) {
         let far_distance=distance(view.camera.xyz,center)+radius;
         if dist>=view.representations.y { b=volume; }
         else if far_distance>view.representations.x { second=volume; }
+    }
+    if view.mode!=0u && second==INVALID && b<a.bucket_base+a.lod_count && lod>0u && coarse_lod_coverage(a,lod,inst.scale,view.camera.w,dist,budget)<1.0 {
+        second=a.bucket_base+lod-1u;
     }
     let slot=atomicAdd(&counts[view.pass_index*view.bucket_count+b],1u);
     var pick=vec4<u32>(b,slot,INVALID,0u);
@@ -222,7 +201,7 @@ fn build(@builtin(local_invocation_index) lid: u32) {
                 let k=atomicAdd(&command_counts[view.pass_index*DRAW_KINDS+p.masked],1u);
                 let dst=cmd_base+p.masked*view.command_capacity+k;
                 commands[dst]=DrawArgs(p.index_count,n*p.inner_count,p.first_index,0,0u);
-                draw_info[dst]=DrawInfo(first,p.inner_first,p.inner_count,0u);
+                draw_info[dst]=DrawInfo(first,p.inner_first,p.inner_count,b);
             }
             continue;
         }
@@ -230,18 +209,18 @@ fn build(@builtin(local_invocation_index) lid: u32) {
             let k=atomicAdd(&command_counts[view.pass_index*DRAW_KINDS+bk.draw_kind],1u);
             let dst=cmd_base+bk.draw_kind*view.command_capacity+k;
             commands[dst]=DrawArgs(bk.opaque_count,n,bk.opaque_first,0,0u);
-            draw_info[dst]=DrawInfo(first,0u,1u,0u);
+            draw_info[dst]=DrawInfo(first,0u,1u,b);
             continue;
         }
         if bk.opaque_count > 0u {
             let k = atomicAdd(&command_counts[view.pass_index * DRAW_KINDS], 1u);
             commands[cmd_base + k] = DrawArgs(bk.opaque_count, n, bk.opaque_first, 0, 0u);
-            draw_info[cmd_base+k]=DrawInfo(first,0u,1u,0u);
+            draw_info[cmd_base+k]=DrawInfo(first,0u,1u,b);
         }
         if bk.masked_count > 0u {
             let k = atomicAdd(&command_counts[view.pass_index * DRAW_KINDS + 1u], 1u);
             commands[cmd_base + view.command_capacity + k] = DrawArgs(bk.masked_count, n, bk.masked_first, 0, 0u);
-            draw_info[cmd_base+view.command_capacity+k]=DrawInfo(first,0u,1u,0u);
+            draw_info[cmd_base+view.command_capacity+k]=DrawInfo(first,0u,1u,b);
         }
     }
 }
@@ -253,4 +232,20 @@ fn compact(@builtin(global_invocation_id) id: vec3<u32>) {
     let p=picks[i];
     if p.x!=INVALID { visible[offsets[view.pass_index*view.bucket_count+p.x]+p.y]=i; }
     if p.z!=INVALID { visible[offsets[view.pass_index*view.bucket_count+p.z]+p.w]=i; }
+    if p.x!=INVALID {
+        let inst=instances[i];let a=assets[inst.asset];
+        let root_distance=distance(view.camera.xyz,instance_pos(inst));
+        let center=instance_pos(inst)+terrain_orient(rotate_z(a.sphere.xyz,inst.yaw),inst,a)*inst.scale;
+        let dist=max(distance(view.camera.xyz,center)-a.sphere.w*inst.scale,0.1);
+        let budget=view.lod.x*select(2.0,1.0,a.layer==LAYER_TREE);
+        let lod=selected_geometry_lod(a,inst.scale,view.camera.w,dist,budget);
+        let coarse=coarse_lod_coverage(a,lod,inst.scale,view.camera.w,dist,budget);
+        // Picks have been compacted. Reuse this scratch buffer as per-instance
+        // draw metadata, saving repeated vertex calculations and another buffer.
+        let coverage=vegetation_coverage(a,inst,view.camera.xyz,view.camera.w,vec4<f32>(view.lod.zw,view.fade.xy));
+        let geometry=smoothstep(view.representations.x,view.representations.y,root_distance);
+        let proxy=select(0.0,smoothstep(view.representations.z,view.representations.w,root_distance),view.representations.w>view.representations.z);
+        let packed=u32(round(coverage*63.0)) | (u32(round(geometry*255.0))<<6u) | (u32(round(proxy*255.0))<<14u) | (u32(round(coarse*255.0))<<22u) | (select(0u,1u,a.voxel_bucket!=INVALID)<<30u);
+        picks[i]=vec4<u32>(packed,lod,0u,0u);
+    }
 }

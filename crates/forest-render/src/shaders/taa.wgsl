@@ -1,6 +1,6 @@
 struct Params {
     inverse: mat4x4<f32>, previous: mat4x4<f32>,
-    controls: vec4<f32>, jitter: vec4<f32>,
+    controls: vec4<f32>, jitter: vec4<f32>, sky_camera:vec4<f32>,
 }
 @group(0) @binding(0) var<uniform> p: Params;
 @group(0) @binding(1) var current: texture_2d<f32>;
@@ -21,25 +21,43 @@ fn history_at(uv:vec2<f32>,size:vec2<i32>)->vec3<f32> {
     let e=textureLoad(history,clamp(b+vec2<i32>(1,1),vec2<i32>(0),size-1),0).rgb;
     return mix(mix(a,c,f.x),mix(d,e,f.x),f.y);
 }
+// Reconstruct the jittered raster onto the stable display pixel grid.
+fn current_at(uv:vec2<f32>,size:vec2<i32>)->vec3<f32> {
+    let xy=uv*vec2<f32>(size)-0.5;let b=vec2<i32>(floor(xy));let f=fract(xy);
+    let a=textureLoad(current,clamp(b,vec2<i32>(0),size-1),0).rgb;
+    let c=textureLoad(current,clamp(b+vec2<i32>(1,0),vec2<i32>(0),size-1),0).rgb;
+    let d=textureLoad(current,clamp(b+vec2<i32>(0,1),vec2<i32>(0),size-1),0).rgb;
+    let e=textureLoad(current,clamp(b+vec2<i32>(1,1),vec2<i32>(0),size-1),0).rgb;
+    return mix(mix(a,c,f.x),mix(d,e,f.x),f.y);
+}
 @compute @workgroup_size(8,8)
 fn resolve(@builtin(global_invocation_id) id:vec3<u32>) {
     let size=vec2<i32>(textureDimensions(current));let at=vec2<i32>(id.xy);
     if any(at>=size) {return;}
     let uv=(vec2<f32>(at)+0.5)/vec2<f32>(size);
-    let z=textureLoad(depth,at,0);
-    let now=textureLoad(current,at,0).rgb;
+    let raster_uv=uv+p.jitter.xy;
+    let raster_at=clamp(vec2<i32>(raster_uv*vec2<f32>(size)),vec2<i32>(0),size-1);
+    let z=textureLoad(depth,raster_at,0);
+    let now=current_at(raster_uv,size);
     let linear=select(0.0,p.controls.z/max(z,1e-20),z>0.0);
     textureStore(next_depth,at,vec4<f32>(linear,0.0,0.0,0.0));
-    var previous_uv=uv+textureLoad(motion,at,0).zw+p.jitter.zw-p.jitter.xy;
+    var previous_uv=uv+textureLoad(motion,raster_at,0).zw;
     var expected=0.0;
     if z>0.0 {
-        let w=p.inverse*vec4<f32>(uv*vec2<f32>(2.0,-2.0)+vec2<f32>(-1.0,1.0),z,1.0);
+        let w=p.inverse*vec4<f32>(raster_uv*vec2<f32>(2.0,-2.0)+vec2<f32>(-1.0,1.0),z,1.0);
         let clip=p.previous*vec4<f32>(w.xyz/w.w,1.0);expected=clip.w;
     } else {
         // Infinite sky is rotation-only; camera translations must not move it.
-        let w=p.inverse*vec4<f32>(uv*vec2<f32>(2.0,-2.0)+vec2<f32>(-1.0,1.0),0.0,1.0);
-        let clip=p.previous*vec4<f32>(w.xyz,0.0);
-        previous_uv=clip.xy/clip.w*vec2<f32>(0.5,-0.5)+0.5+p.jitter.zw;
+        let w=p.inverse*vec4<f32>(raster_uv*vec2<f32>(2.0,-2.0)+vec2<f32>(-1.0,1.0),0.0,1.0);
+        let ray=normalize(w.xyz);
+        var previous_point=vec4<f32>(ray,0.0);
+        if p.sky_camera.w>p.sky_camera.z && ray.z>0.012 {
+            let t=(p.sky_camera.w-p.sky_camera.z)/ray.z;
+            let world=p.sky_camera.xyz+ray*t-vec3<f32>(8.0,3.0,0.0)*p.controls.w;
+            previous_point=vec4<f32>(world,1.0);
+        }
+        let clip=p.previous*previous_point;
+        previous_uv=clip.xy/clip.w*vec2<f32>(0.5,-0.5)+0.5;
     }
     var result=now;
     if p.controls.x>0.5 && all(previous_uv>vec2<f32>(0.0)) && all(previous_uv<vec2<f32>(1.0)) {
@@ -48,7 +66,7 @@ fn resolve(@builtin(global_invocation_id) id:vec3<u32>) {
         if (z==0.0 && old_z==0.0) || (z>0.0 && expected>0.0 && abs(old_z-expected)<max(0.1,expected*0.015)) {
             var mean=vec3<f32>(0.0);var square=vec3<f32>(0.0);var lo=vec3<f32>(1e20);var hi=vec3<f32>(-1e20);
             for(var y=-1;y<=1;y++) {for(var x=-1;x<=1;x++) {
-                let v=yc(textureLoad(current,clamp(at+vec2<i32>(x,y),vec2<i32>(0),size-1),0).rgb);
+                let v=yc(textureLoad(current,clamp(raster_at+vec2<i32>(x,y),vec2<i32>(0),size-1),0).rgb);
                 mean+=v;square+=v*v;lo=min(lo,v);hi=max(hi,v);
             }}
             mean/=9.0;let sigma=sqrt(max(square/9.0-mean*mean,vec3<f32>(0.0)));

@@ -14,6 +14,7 @@ struct Params {
     previous: [[f32; 4]; 4],
     controls: [f32; 4],
     jitter: [f32; 4],
+    sky_camera: [f32; 4],
 }
 
 pub(crate) fn jitter(frame: u64) -> [f32; 2] {
@@ -134,19 +135,21 @@ impl Taa {
         ctx: &mut FrameCtx,
         previous: Mat4,
         jitter: [f32; 2],
-        exposure: f32,
+        temporal: [f32; 3],
         enabled: bool,
         cut: bool,
     ) {
+        let [exposure, delta_time, cloud_height] = temporal;
         let params = Params {
-            inverse: ctx.view.view_proj.inverse().to_cols_array_2d(),
+            inverse: (ctx.view.view.inverse() * ctx.view.proj.inverse()).to_cols_array_2d(),
             previous: previous.to_cols_array_2d(),
             controls: [
                 f32::from(enabled && self.valid && !cut),
                 exposure / self.previous_exposure,
                 ctx.view.camera.near,
-                0.0,
+                delta_time,
             ],
+            sky_camera: ctx.view.camera.position.extend(cloud_height).to_array(),
             jitter: [
                 jitter[0],
                 jitter[1],
@@ -184,6 +187,16 @@ impl Taa {
 use bytemuck::Zeroable;
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn temporal_params_match_wgsl() {
+        let (size, members) = crate::shaders::wgsl_struct_layout(&crate::shaders::taa(), "Params");
+        assert_eq!(size as usize, std::mem::size_of::<super::Params>());
+        assert_eq!(
+            members.last().unwrap().1 as usize,
+            std::mem::offset_of!(super::Params, sky_camera)
+        );
+    }
+
     #[test]
     fn jitter_is_bounded_and_centered() {
         let mut sum = [0.0; 2];

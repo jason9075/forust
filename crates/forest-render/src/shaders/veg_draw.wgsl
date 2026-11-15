@@ -24,6 +24,7 @@ struct DrawPass {
 @group(1) @binding(7) var<storage, read> dp: DrawPass;
 @group(1) @binding(8) var<storage,read> draw_info:array<DrawInfo>;
 @group(1) @binding(9) var<storage,read> inner_transforms:array<InnerTransform>;
+@group(1) @binding(12) var<storage,read> instance_temporal:array<vec4<u32>>;
 
 struct VsOut {
     @builtin(position) pos: vec4<f32>,
@@ -37,13 +38,13 @@ struct VsOut {
     @location(7) @interpolate(flat) layer: u32,
     @location(8) world_prev: vec3<f32>,
     @location(9) sphere: vec3<f32>,
-    @location(10) @interpolate(flat) voxel_supported:u32,
+    @location(10) @interpolate(flat) temporal:u32,
 };
 
 struct Posed {
     world: vec3<f32>,
     world_prev: vec3<f32>,
-    voxel_supported:u32,
+    temporal:u32,
     normal: vec3<f32>,
     tangent: vec4<f32>,
     crown: vec2<f32>,
@@ -99,16 +100,8 @@ fn pose(vid: u32, iid: u32, draw:u32) -> Posed {
     let hrel = clamp(p.z / h, 0.0, 1.0);
     let rrel = clamp(length(p.xy) / max(a.crown_radius, 0.05), 0.0, 1.5);
 
-    // 距離淡出邊界上的實例縮小消失（避免突然出現 / 消失）。
-    var scale = inst.scale;
     let dist = distance(frame.camera_pos.xyz, pos);
-    if a.layer == LAYER_UNDERSTORY || a.terrain_kind > 1.5 {
-        scale *= clamp((1.0 - smoothstep(dp.fade.x, dp.fade.y, dist) - inst.rank) * 12.0, 0.0, 1.0);
-    } else if a.layer == LAYER_GROUND {
-        scale *= clamp((1.0 - smoothstep(dp.fade.z, dp.fade.w, dist) - inst.rank) * 12.0, 0.0, 1.0);
-    } else if dp.wind.w>0.0 && frame.canopy.w<=frame.canopy.z {
-        scale *= clamp((1.0-smoothstep(dp.wind.w*0.8,dp.wind.w,dist)-inst.rank)*12.0,0.0,1.0);
-    }
+    let scale = inst.scale;
 
     let mat = materials[v.misc & 0xfffu];
     let wr = select(0.0, f32((v.misc >> 16u) & 0x7fu) / 127.0, (mat.flags & MAT_LEAF) != 0u);
@@ -126,7 +119,8 @@ fn pose(vid: u32, iid: u32, draw:u32) -> Posed {
     o.material = v.misc & 0xfffu;
     o.tint = inst.tint;
     o.layer = a.layer;
-    o.voxel_supported=select(0u,1u,a.voxel_bucket!=INVALID);
+    let temporal=instance_temporal[visible[outer]];
+    o.temporal=temporal.x | (select(0u,1u,info.bucket-a.bucket_base!=temporal.y)<<31u);
     o.uv = vec2<f32>(v.u, v.v);
     // 樹冠近似成中心在 55% 高度的橢球：法線取橢球面法線（垂直方向壓扁，頂部受光面較大）。
     let rel = rotate_z(p, inst.yaw) - vec3<f32>(0.0, 0.0, 0.55 * h);
@@ -149,7 +143,7 @@ fn vs_main(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32, @
     o.crown = p.crown;
     o.layer = p.layer;
     o.world_prev = p.world_prev;
-    o.voxel_supported=p.voxel_supported;
+    o.temporal=p.temporal;
     o.sphere = p.sphere;
     return o;
 }
@@ -278,13 +272,35 @@ struct GOut {
     @location(2) normal: vec4<f32>,
 };
 
-fn shade(in: VsOut, front: bool, masked: bool) -> GOut {
-    if in.layer==LAYER_TREE {
-        let dist=distance(frame.camera_pos.xyz,in.world);
-        let noise=representation_noise(in.pos.xy);
-        if in.voxel_supported!=0u && noise<smoothstep(frame.canopy.x,frame.canopy.y,dist) { discard; }
-        if noise<proxy_weight(dist) { discard; }
+fn temporal_coverage(in:VsOut) {
+    let visibility=f32(in.temporal&63u)/63.0;
+    let geometry=f32((in.temporal>>6u)&255u)/255.0;
+    let proxy=f32((in.temporal>>14u)&255u)/255.0;
+    let coarse=f32((in.temporal>>22u)&255u)/255.0;
+    if visibility<1.0 && representation_noise(in.pos.xy)>=visibility { discard; }
+    if (in.temporal>>31u)!=0u {
+        if coarse>=0.99999 || (coarse>0.0 && representation_noise(in.pos.xy+vec2<f32>(313.0,211.0))<coarse) { discard; }
+    } else if coarse<0.99999 {
+        if coarse<=0.0 || representation_noise(in.pos.xy+vec2<f32>(313.0,211.0))>=coarse { discard; }
     }
+    if in.layer==LAYER_TREE {
+        if (in.temporal&(1u<<30u))!=0u && geometry>0.0 {
+            if geometry>=1.0 || representation_noise(in.pos.xy)<geometry { discard; }
+        }
+        if proxy>0.0 && representation_noise(in.pos.xy)<proxy { discard; }
+    }
+
+}
+fn leaf_alpha_coverage(alpha:f32,cutoff:f32,pixel:vec2<f32>) {
+    let w=max(fwidth(alpha),1e-4);
+    var threshold=cutoff;
+    if frame.taa.w>0.5 && abs(alpha-threshold)<0.5*w {
+        threshold+=(representation_noise(pixel+vec2<f32>(97.0,53.0))-0.5)*w;
+    }
+    if alpha<threshold { discard; }
+}
+fn shade(in: VsOut, front: bool, masked: bool) -> GOut {
+    temporal_coverage(in);
     let dx = dpdx(in.uv);
     let dy = dpdy(in.uv);
     let mat = materials[in.material];
@@ -292,15 +308,7 @@ fn shade(in: VsOut, front: bool, masked: bool) -> GOut {
     if mat.base_tex != INVALID {
         base *= sample_tex(mat.base_tex, in.uv, dx, dy);
     }
-    if masked {
-        // 抗鋸齒 alpha test（Golus）：以 alpha 的螢幕導數銳化，遠處依賴 baker 的覆蓋率保持 mip。
-        let w = max(fwidth(base.a), 1e-4);
-        let noise=fract(sin(dot(in.pos.xy,vec2<f32>(12.9898,78.233))+frame.exposure.w*37.719)*43758.5453);
-        let threshold=mat.alpha_cutoff+select(0.0,(noise-0.5)*w,frame.taa.w>0.5);
-        if base.a < threshold {
-            discard;
-        }
-    }
+    if masked { leaf_alpha_coverage(base.a,mat.alpha_cutoff,in.pos.xy); }
     let leaf = (mat.flags & MAT_LEAF) != 0u;
     let tint = vec3<f32>(f32(in.tint & 255u), f32((in.tint >> 8u) & 255u), f32((in.tint >> 16u) & 255u)) / 128.0;
     let crown_leaf = leaf && in.layer == LAYER_TREE;

@@ -61,21 +61,35 @@ pub fn run(args: &Args) -> Result<()> {
     for i in 0..frames {
         let t0 = std::time::Instant::now();
         let mut moving = camera;
-        if args.motion_test {
+        if let Some(distance) = args.walk_distance {
+            anyhow::ensure!(
+                trail.length() >= distance + 12.0,
+                "trail is too short for requested walk"
+            );
+            let f = i as f32 / (frames - 1).max(1) as f32;
+            let start = trail
+                .camera_distance()
+                .min(trail.length() - distance - 12.0);
+            let p = trail.point(start + distance * f);
+            let q = trail.point(start + distance * f + 12.0);
+            moving.position = p.extend(terrain.height_at(p.x, p.y) + 1.6);
+            moving.look_at(q.extend(terrain.height_at(q.x, q.y) + 1.0));
+        } else if args.motion_test {
             let f = i as f32 / (frames - 1).max(1) as f32;
             moving.position += camera.right() * 3.0 * f + camera.forward() * 0.5 * f;
         }
         renderer.render(&moving, &view, OUTPUT_FORMAT);
         renderer.poll_timings(true);
-        if (args.motion_test || args.capture_frames)
-            && [
-                0,
-                (frames / 2).saturating_sub(1),
-                frames / 2,
-                frames.saturating_sub(2),
-                frames - 1,
-            ]
-            .contains(&i)
+        if (args.capture_frames
+            || (args.motion_test
+                && [
+                    0,
+                    (frames / 2).saturating_sub(1),
+                    frames / 2,
+                    frames.saturating_sub(2),
+                    frames - 1,
+                ]
+                .contains(&i)))
             && let Some(out) = &args.out
         {
             let path = Path::new(out);
@@ -153,6 +167,12 @@ fn timings_json(
     let _ = writeln!(s, "  \"size\": [{}, {}],", args.size.0, args.size.1);
     let _ = writeln!(s, "  \"adapter\": \"{}\",", esc(adapter));
     let _ = writeln!(s, "  \"frames\": {frames},");
+    let _ = writeln!(s, "  \"requested_frames\": {},", args.frames);
+    let _ = writeln!(
+        s,
+        "  \"walk_distance_m\": {},",
+        args.walk_distance.unwrap_or(0.0)
+    );
     let _ = writeln!(s, "  \"gpu_frames_averaged\": {gpu_frames},");
     let _ = writeln!(
         s,

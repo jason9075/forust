@@ -325,3 +325,51 @@ fn carved_trail_preserves_prepass_and_tile_culling() {
         "trail/tilted-card culling changed visible shading"
     );
 }
+
+#[test]
+fn frozen_clouds_stay_stable_on_the_display_grid() {
+    let Ok(gpu) = Gpu::headless() else {
+        return;
+    };
+    let t = forest_terrain::generate(&forest_terrain::TerrainParams {
+        size: 32,
+        relief_m: 0.0,
+        ..Default::default()
+    });
+    let mut r = Renderer::new(
+        gpu,
+        (W, H),
+        &t,
+        RenderSettings {
+            auto_exposure: false,
+            fixed_time_step: Some(0.0),
+            taa: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let mut camera = Camera {
+        position: glam::Vec3::new(3927.7, 4701.7, 249.8),
+        ..Default::default()
+    };
+    camera.look_at(camera.position + glam::Vec3::new(1.0, 0.0, 0.25));
+    let mut previous: Vec<u8> = Vec::new();
+    let mut maximum = 0.0_f64;
+    for frame in 0..72 {
+        let pixels = render(&mut r, &camera);
+        if frame >= 40 && !previous.is_empty() {
+            let n = (W * H / 4) as usize;
+            let sum: u64 = pixels
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .zip(previous.as_chunks::<4>().0)
+                .take(n)
+                .map(|(a, b)| (0..3).map(|c| a[c].abs_diff(b[c]) as u64).sum::<u64>())
+                .sum();
+            maximum = maximum.max(sum as f64 / (n * 3) as f64);
+        }
+        previous = pixels;
+    }
+    assert!(maximum < 0.3, "frozen cloud flicker {maximum} RGB8/pixel");
+}

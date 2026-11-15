@@ -74,8 +74,11 @@ fn fs_composite(in: VsOut) -> FsOut {
     let coord = vec2<i32>(in.pos.xy);
     let depth = textureLoad(depth_tex, coord, 0);
     let cam = frame.camera_pos.xyz;
-    let near_p = world_from_depth(frame.inv_view_proj, in.uv, 1.0);
-    let dir = normalize(near_p - cam);
+    // At reverse-Z infinity w=0: a direction, with no camera translation.
+    // Subtracting two kilometre-scale world points separated by the near
+    // plane loses enough f32 precision to amplify TAA jitter into cloud motion.
+    let ray = frame.inv_view_proj * vec4<f32>(in.uv * vec2<f32>(2.0,-2.0) + vec2<f32>(-1.0,1.0), 0.0, 1.0);
+    let dir = normalize(ray.xyz);
     let e_sun = frame.sun_dir.w;
     let sun = sun_direction();
     let exposure = pre_exposure();
@@ -97,7 +100,8 @@ fn fs_composite(in: VsOut) -> FsOut {
             let limb = 1.0 - 0.6 * (1.0 - sqrt(1.0 - x));
             lum += t * e_sun / solid * limb;
         }
-        let cn = fract(52.9829189 * fract(dot(in.pos.xy + vec2<f32>(5.588238, 3.137) * select(0.0, frame.exposure.w % 64.0, frame.taa.w > 0.5), vec2<f32>(0.06711056, 0.00583715))));
+        // Stable spatial phase; jitter is resolved onto the fixed display grid.
+        let cn = fract(52.9829189 * fract(dot(in.pos.xy + vec2<f32>(5.588238, 3.137) * 0.0, vec2<f32>(0.06711056, 0.00583715))));
         let cloud = cloud_march(dir, cn);
         lum=lum*cloud.a+cloud.rgb;
         let fog = height_fog(dir, 20000.0);

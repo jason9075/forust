@@ -75,7 +75,7 @@ struct PartDraw {
     inner_count:u32,
     masked:u32,
 };
-struct DrawInfo { visible_first:u32, inner_first:u32, inner_count:u32, _pad:u32 };
+struct DrawInfo { visible_first:u32, inner_first:u32, inner_count:u32, bucket:u32 };
 struct InnerTransform { transform:mat4x4<f32>, normal:array<vec4<f32>,3> };
 
 // 每個剔除 pass 的參數。
@@ -149,4 +149,28 @@ fn terrain_orient(p: vec3<f32>, inst: VegInstance, a: VegAsset) -> vec3<f32> {
     let n = decode_oct(inst.terrain_normal);
     let v = vec3<f32>(-n.y, n.x, 0.0);
     return p + cross(v,p) + cross(v,cross(v,p)) / max(1.0+n.z, 0.01);
+}
+
+// Visibility changes coverage, never the plant's world-space dimensions.
+fn vegetation_coverage(a:VegAsset,inst:VegInstance,camera:vec3<f32>,projection:f32,fade:vec4<f32>)->f32 {
+    if a.layer==LAYER_TREE { return 1.0; }
+    let p=instance_pos(inst);
+    let extent=max(min(a.height,a.crown_radius*2.0),0.05)*inst.scale;
+    let pixels=extent*projection/max(distance(camera,p),0.1);
+    let limits=mix(fade.zw,fade.xy,smoothstep(1.0,3.0,a.height));
+    let population=smoothstep(limits.x,limits.y,pixels);
+    let far=smoothstep(inst.rank*0.65,inst.rank*0.65+0.35,population);
+    let radius=a.sphere.w*inst.scale;
+    let near=smoothstep(radius*0.8,radius*1.4,distance(camera.xy,p.xy));
+    return far*near;
+}
+
+fn selected_geometry_lod(a:VegAsset,scale:f32,projection:f32,dist:f32,budget:f32)->u32 {
+    var selected=0u;
+    for(var l=1u;l<a.lod_count;l++) {if lod_error(a,l)*scale*projection/dist<=budget {selected=l;}}
+    return selected;
+}
+fn coarse_lod_coverage(a:VegAsset,lod:u32,scale:f32,projection:f32,dist:f32,budget:f32)->f32 {
+    if lod==0u {return 1.0;}
+    return 1.0-smoothstep(budget*0.90,budget,lod_error(a,lod)*scale*projection/dist);
 }
