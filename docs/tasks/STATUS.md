@@ -1087,3 +1087,10 @@ workspace `cargo fmt --all --check`、`cargo clippy --workspace --all-targets --
 ### 第三項剩餘工作（尚未完成）
 
 本輪第三項尚未動工：板根／裸露根與苔漸層、附生蕨可見性、落葉新舊色彩與枯枝低頻變化、ground苔石倒木構圖複查、1900m近林霧與樹冠光束。不要把T12既有根／苔／倒木資產當成已完成T13新要求。未做難以反悔的架構選擇，未新增資產幾何／重烘（第一項只離線整理光學貼圖）。恢復後由本段第三項開工，先ai-usage、拍預設基準，再逐項測效能；第二項路徑可直接重跑回歸。
+
+
+第三項開工定位（僅調查，尚未改畫面）：`veg_draw.wgsl::pose` 可在共用陰影／主pass位置處理下幹，但擴張基部必須同時貼terrain高度，不能用隨相機距離變化的scale造成新的冒出；現行`shade`已有低幹苔噪聲，需用公尺高度調整而不是只增加整幹綠色。`terrain.wgsl`林床已有macro_n／patches與2m貼圖，新增黃／橘／淡綠應沿葉輪廓調色，保留原生葉脈，避免方格染色。`gi.wgsl::prep`的半解析rad alpha目前固定1且trace僅讀RGB，可研究沿視線少量CSM取樣並於resolve深度感知上採樣；這是待實測方案，未擅自新增volumetric格式／grid架構，也未承諾成本。光束必須使用固定空間樣本並回跑sky／handoff，避免重新引入逐幀noise／TAA拖影。
+
+交付檔已自看ground／近葉／蕨／天空前後幀條；ground現有倒木與苔石確實可見，但第三項其餘真實感不宣稱完成。Discord `tools/capped -- tools/discord-post` 已送九張整景／近葉／動態幀條與數據，HTTP200。五條MP4用數字序列編碼（包含999→1000的正確次序），另保留全部原始PNG／JSONL／reports。第一項commit `5f8be2b`、第二項 `883656b`。未碰他人`docs/tasks/OVERNIGHT.md`。
+
+**停止紀錄**：ai-usage 顯示本帳號 codex-jason 的5h Session剩 **4%**（2026-11-16約02:09 CST，重置約05:20），已低於使用者5%停止線，故停止T13實作。第一／二項完成；第三項仍待做，不標記整個T13完成。Discord補傳closeup亦HTTP200，ffprobe確認五條影片1200／360／360／120／1200幀完整。
