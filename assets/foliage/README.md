@@ -66,3 +66,18 @@ saved official photos under `out/t10-a/references/`, the Forestry Agency's
 and Yushan National Park's [vegetation](https://www.ysnp.gov.tw/StaticPage/Plant)
 and [arrow bamboo](https://www.ysnp.gov.tw/Child/StaticPage/PK005) pages. These
 assets are representative procedural forms, not measured botanical scans.
+
+## T13 baked leaf optics
+
+Run `tools/capped -- python3 assets/foliage/pack_optics.py` after a regular bake.
+This offline pass uses the existing USD/BC7 baker to place the native transmission
+image in ORM alpha. The ORM texture descriptor flags have high byte `0x81`; the
+three low bytes store linear underside RGB multipliers divided by 100. T12's
+underside image is a proportional colour transform, so this preserves its
+independent colour without a second runtime texture sample. Other maps use
+neutral underside multipliers. The original source hash, geometry, LODs and
+voxel sidecars stay valid; format v2 and the 48-byte runtime material layout are
+unchanged. The renderer copies those flags into its previously unused material
+word. Rerun this pass when a normal bake replaces the files; legacy files without
+the marker retain scalar transmission. Encoder intermediates and packing reports
+are under `out/t13/optics/`, not runtime source images.

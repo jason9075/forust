@@ -1037,3 +1037,15 @@ RTX3080 Ti／Vulkan、1440p、每組120幀（24 warm-up，96 GPU樣本）、時�
 **renderer／app 必要後續（本輪未改，近葉蠟質感不宣稱完全達標）**：`veg_draw.wgsl::shade` 的近葉仍混35%共用 CANOPY_ALBEDO，roughness硬下限0.5、subsurface硬下限0.35，加上背光透射增益，會沖淡已經很深的原生貼圖；請保留近葉本色與有變化的粗糙度，再於同鏡位檢視。`forest:transmission`／`forest:backColor` 原生圖已封裝，但目前 runtime僅吃透射scalar，**空間透射與獨立淺色葉背尚未接線**（可由ORM空槽或明確material擴充承載；若改GPU struct需同步Rust/WGSL）。`closeup_camera` 取外緣頂點可能落在alpha空角，且正對葉面難讀曲率，建議取opaque葉面中心並保留斜視角。步道不需任何新renderer API。
 
 `tools/capped -- tools/discord-post` 已傳送五張最終整景／原鏡位／橫斷面對照及上述數據，HTTP 200。每大步均查 ai-usage；交付前本帳號5h Session約51%，未觸及5%停止線。
+
+## T13 renderer、動態路徑與林內（Codex Jason，2026-11-16；進行中）
+
+### 第一項：近葉 shader（已提交）
+
+只改 renderer/app；另有一項允許的資產小修：`assets/foliage/pack_optics.py` 離線使用既有 USD baker 壓縮，將 T12 原生透射圖放入 ORM 空置 alpha；TextureRecord.flags 的0x81高位標記與低三bytes保存獨立葉背RGB倍率（/100，T12葉背原圖是線性比例，實測約1.25/1.38/1.59）。共70材質、64資產完成；原格式／幾何／source hash／voxel sidecar不變，正常重烘後重跑此整理即可。沒有新增檔案格式或 runtime PNG 烘焙；原baker/tools未改。runtime沿用48-byte material的padding word，Rust/WGSL同步。
+
+近葉不再混35%共用樹冠色；葉背取獨立比例、較粗糙，葉面用自己的彎曲法線與normal圖。透射讀原生厚度變化，移除0.35硬下限；背光透出黃綠，forward項只在背光時作用，避免整葉發白。粗糙度近景下限0.22，遠景保留0.5控制aliasing。修正非4倍數原生圖（1254²）之前只上傳LOD0的錯誤：補足少數mip邊緣BC塊並保留整條mip鏈，常見整齊尺寸仍直接從mmap上傳。
+
+紅燈重現：舊 ORM alpha範圍254–255、無空間透射；整理後約24–97並帶有效光學標記。`odd_native_mips_repeat_only_the_missing_edge_blocks` 鎖住1254→156 native mip對應157 GPU mip的邊界情形。`cargo clippy -p forest-render -p forest-app --all-targets -- -D warnings`、renderer lib **44 tests** 通過（正式68筆）。所有命令capped、GPU DISPLAY=:1。
+
+1440p、120幀／24warmup、預設同相機：before / leaf after（ms）：ground 11.66 / 11.49、closeup 10.27 / 9.92、mid 11.83 / 11.80、aerial 9.00 / 9.01；原始before-/leaf- JSON與圖在out/t13/，後續最終驗收會重新記錄。近葉前後取景未移動；新材質效果亦有1280×720探測圖。動態與林內第二／三項尚待完成，不宣稱全T13結束。

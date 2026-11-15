@@ -366,7 +366,7 @@ fn shade(in: VsOut, front: bool, masked: bool) -> GOut {
         // 讓不同來源的資產、voxel 與遠景地形是同一種綠。
         let mean = textureSampleLevel(textures[mat.base_tex], tex_sampler, vec2<f32>(0.5), 16.0).rgb * mat.base_color.rgb;
         let detail = clamp(luminance(base.rgb) / max(luminance(mean), 0.01), 0.45, 1.8);
-        albedo = mix(base.rgb, CANOPY_ALBEDO * detail, mix(0.75, 0.35, closeup));
+        albedo = mix(base.rgb, CANOPY_ALBEDO * detail, 0.75 * (1.0 - closeup));
     }
     albedo *= select(vec3<f32>(1.0), tint, leaf || in.layer != LAYER_TREE);
     let trunk = !leaf && in.layer == LAYER_TREE;
@@ -400,10 +400,18 @@ fn shade(in: VsOut, front: bool, masked: bool) -> GOut {
     }
     var ao = 1.0;
     var rough = mat.roughness;
+    var transmission = mat.subsurface;
+    let authored_optics = (mat.optics & 0xff000000u) == 0x81000000u;
     if detail_maps && mat.orm_tex != INVALID {
         let orm = sample_tex(mat.orm_tex, in.uv, dx, dy);
         ao = orm.r;
-        rough = clamp(orm.g * mat.roughness / 0.8, 0.3, 1.0);
+        rough = clamp(orm.g * mat.roughness / 0.8, 0.22, 1.0);
+        if authored_optics { transmission = orm.a; }
+    }
+    if leaf && !front && authored_optics {
+        let underside = vec3<f32>(f32(mat.optics & 255u), f32((mat.optics >> 8u) & 255u), f32((mat.optics >> 16u) & 255u)) / 100.0;
+        albedo *= mix(vec3<f32>(1.0), underside, closeup);
+        rough = min(1.0, rough + 0.12 * closeup);
     }
     // 樹冠體積感：葉片法線往樹冠橢球面的法線靠（整顆樹冠像一球：頂部亮、側面與底部暗）；
     // 內側、下方的葉片受天空光較少，樹冠下半還被鄰樹擋住。
@@ -434,16 +442,16 @@ fn shade(in: VsOut, front: bool, masked: bool) -> GOut {
     if vis > 0.0 && nl > 0.0 {
         // Leaves are matte-waxy, never mirrors: without a floor a flat leaf card at the
         // mirror angle turns into a solid white shape.
-        radiance += sun * nl * vis * ggx(n, v, l, select(rough, max(rough, 0.5), leaf)) * select(0.25, 0.5, leaf);
+        radiance += sun * nl * vis * ggx(n, v, l, select(rough, max(rough, mix(0.5, 0.22, closeup)), leaf)) * select(0.25, 0.5, leaf);
     }
     if leaf {
         // 次表面透光：光從葉背進入；正對太陽逆光時更亮（前向散射）。
-        let ss = max(mat.subsurface, 0.35);
+        let ss = clamp(transmission, 0.0, 1.0);
         let back = max(dot(-n_geo, l), 0.0);
         let forward = pow(max(dot(-v, l), 0.0), 6.0);
         // 透射光：葉肉吸收藍光，偏黃綠。
         let trans_color = albedo * vec3<f32>(1.1, 1.35, 0.45);
-        radiance += trans_color / PI * sun * vis * ss * (back * 1.1 + forward * 3.0);
+        radiance += trans_color / PI * sun * vis * ss * (back * (0.85 + forward * 0.35));
         radiance += albedo / PI * sky_irradiance(-n) * ss * 0.50 * crown_ao * ao;
     }
     var o: GOut;

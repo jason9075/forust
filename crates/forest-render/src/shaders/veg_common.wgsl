@@ -40,7 +40,7 @@ struct VegMaterial {
     alpha_cutoff: f32,
     roughness: f32,
     subsurface: f32,
-    _pad: f32,
+    optics: u32,
 };
 
 struct VegAsset {

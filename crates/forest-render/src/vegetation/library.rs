@@ -121,7 +121,8 @@ pub struct VegMaterialGpu {
     pub alpha_cutoff: f32,
     pub roughness: f32,
     pub subsurface: f32,
-    pub _pad: f32,
+    /// Packed T13 optics from the ORM descriptor; size/layout remains 48 bytes.
+    pub optics: u32,
 }
 
 /// 展開後單一資產允許的最大頂點數。PointInstancer 會把 prototype 乘上 instance 數，
@@ -394,7 +395,11 @@ fn flatten(path: &Path, kind: &str, material_base: u32, texture_base: u32) -> Re
             alpha_cutoff: eff_cutoff[i],
             roughness: m.roughness_factor,
             subsurface: eff_ss[i],
-            _pad: 0.0,
+            optics: a
+                .textures()
+                .ok()
+                .and_then(|t| t.get(m.orm_texture as usize))
+                .map_or(0, |t| t.flags),
         })
         .collect();
 
