@@ -53,10 +53,18 @@ struct SourceMaterial {
 }
 
 #[derive(Clone, Debug, Deserialize)]
+struct SourceLeafCard {
+    points: [[f32; 3]; 4],
+    uvs: [[f32; 2]; 4],
+}
+
+#[derive(Clone, Debug, Deserialize)]
 struct SourceMesh {
     name: String,
     material: u32,
     prototype_id: i32,
+    #[serde(default)]
+    leaf_cards: Vec<SourceLeafCard>,
     vertex_offset: u64,
     vertex_count: usize,
     index_offset: u64,
@@ -289,7 +297,7 @@ pub(super) fn build_asset(intermediate: &Path, input_hash: &[u8; 32]) -> Result<
     write_data.textures = std::mem::take(&mut texture_cache.textures);
     write_data.string_bytes = strings.bytes;
 
-    let geometry = whole::build(&write_data, intermediate)?;
+    let geometry = whole::build(&write_data, intermediate, &scene.meshes)?;
     let encoded = forest_asset::encode_asset_with_geometry(&write_data, &geometry)
         .context("could not write forest asset format")?;
     let view = forest_asset::AssetView::from_bytes(&encoded)
@@ -1524,6 +1532,7 @@ mod tests {
                 name: "faceted".into(),
                 material: 0,
                 prototype_id: -1,
+                leaf_cards: Vec::new(),
                 vertex_offset: 0,
                 vertex_count: vertices.len(),
                 index_offset: 0,
@@ -1593,6 +1602,7 @@ mod tests {
             name: "opaque-leaves".into(),
             material: 0,
             prototype_id: -1,
+            leaf_cards: Vec::new(),
             vertex_offset: 0,
             vertex_count: leaves.len(),
             index_offset: 0,

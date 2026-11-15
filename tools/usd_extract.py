@@ -288,6 +288,18 @@ def transform_for_mesh(cache, mesh_prim, root_prim, prototype_root):
     return mesh_world * reference_world.GetInverse()
 
 
+def leaf_card_metadata(prim, relative):
+    points = prim.GetAttribute('forest:leafCardPoints').Get()
+    uvs = prim.GetAttribute('forest:leafCardUVs').Get()
+    if not points and not uvs:
+        return []
+    if not points or not uvs or len(points) != len(uvs) or len(points) % 4:
+        raise ValueError('invalid authored leaf-card metadata')
+    transformed = [list(relative.Transform(Gf.Vec3d(*point))) for point in points]
+    return [{'points': transformed[i:i+4], 'uvs': [list(v) for v in uvs[i:i+4]]}
+            for i in range(0, len(points), 4)]
+
+
 def extract_mesh(mesh_prim, prototype_id, reference_root, root_prim, cache, archive, members, output, material_cache, geometry_file, meshes):
     usd_mesh = UsdGeom.Mesh(mesh_prim)
     points = usd_mesh.GetPointsAttr().Get(DEFAULT_TIME) or []
@@ -400,6 +412,10 @@ def extract_mesh(mesh_prim, prototype_id, reference_root, root_prim, cache, arch
             "index_offset": index_offset,
             "index_count": len(group["indices"]),
             "triangles": len(group["indices"]) // 3,
+            # Optional intact leaf rectangles authored by the procedural tree
+            # generator. Keep them together in whole-tree LODs; a triangle
+            # fragment from a detailed card cannot stand in for a whole twig.
+            "leaf_cards": leaf_card_metadata(mesh_prim, relative) if len(groups) == 1 else [],
         })
     return triangulated
 

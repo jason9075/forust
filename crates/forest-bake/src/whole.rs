@@ -72,7 +72,14 @@ fn triangles(data: &AssetWriteData, mesh: &MeshRecord, lod: &LodRecord) -> Vec<T
         .collect()
 }
 
-pub(super) fn build(data: &AssetWriteData, intermediate: &Path) -> Result<GeometryWriteData> {
+pub(super) fn build(
+    data: &AssetWriteData,
+    intermediate: &Path,
+    sources: &[SourceMesh],
+) -> Result<GeometryWriteData> {
+    if sources.iter().any(|s| !s.leaf_cards.is_empty()) {
+        return build_authored_cards(data, sources);
+    }
     let mut output = GeometryWriteData::default();
     if !data.instances.is_empty() {
         let mut spool = Vec::new();
@@ -236,6 +243,114 @@ pub(super) fn build(data: &AssetWriteData, intermediate: &Path) -> Result<Geomet
             )?;
         }
     }
+    Ok(output)
+}
+
+// Procedural trees author the original bent-card rectangles alongside their
+// detailed visible triangles. Select complete textured rectangles, not a random
+// subdivided UV fragment enlarged into a triangle-shaped leaf. This is opt-in
+// USD authoring metadata; the runtime file layout and draw path stay unchanged.
+fn build_authored_cards(
+    data: &AssetWriteData,
+    sources: &[SourceMesh],
+) -> Result<GeometryWriteData> {
+    let mut cards: Vec<[Vertex; 4]> = Vec::new();
+    let mut body = Vec::new();
+    let mut source_error = 0.0f32;
+    for (mesh, source) in data.meshes.iter().zip(sources) {
+        if mesh.prototype_id == NO_PROTOTYPE {
+            let lod = &data.lods[(mesh.first_lod + mesh.lod_count - 1) as usize];
+            body.extend(triangles(data, mesh, lod));
+            source_error = source_error.max(lod.geometric_error);
+            continue;
+        }
+        if source.leaf_cards.is_empty()
+            || data.materials[mesh.material_id as usize].flags & MATERIAL_LEAF == 0
+        {
+            bail!("authored leaf-card LOD requires metadata for every instanced leaf mesh");
+        }
+        for instance in data
+            .instances
+            .iter()
+            .filter(|i| i.prototype_id == mesh.prototype_id as u32)
+        {
+            for card in &source.leaf_cards {
+                let a: [f32; 3] = std::array::from_fn(|i| card.points[1][i] - card.points[0][i]);
+                let b: [f32; 3] = std::array::from_fn(|i| card.points[3][i] - card.points[0][i]);
+                let n = [
+                    a[1] * b[2] - a[2] * b[1],
+                    a[2] * b[0] - a[0] * b[2],
+                    a[0] * b[1] - a[1] * b[0],
+                ];
+                let length = n.iter().map(|v| v * v).sum::<f32>().sqrt();
+                if length < 1e-8 || !length.is_finite() {
+                    bail!("degenerate authored leaf card");
+                }
+                cards.push(std::array::from_fn(|i| {
+                    transformed(
+                        Vertex {
+                            position: card.points[i],
+                            normal: n.map(|v| v / length),
+                            uv: card.uvs[i],
+                            material: mesh.material_id,
+                        },
+                        instance.transform,
+                    )
+                }));
+                if cards.len() > 500_000 {
+                    bail!("authored leaf-card seed exceeds 500k rectangles");
+                }
+            }
+        }
+    }
+    // Morton-sort complete rectangles. Their two triangles and UV rectangle
+    // remain paired through selection, unlike the legacy triangle reservoir.
+    cards.sort_by_cached_key(|card| {
+        let p: [f32; 3] =
+            std::array::from_fn(|a| card.iter().map(|v| v.position[a]).sum::<f32>() * 0.25);
+        let mut key = 0u32;
+        for bit in 0..10 {
+            for (a, value) in p.iter().enumerate() {
+                let q = (((value - data.bounds_min[a])
+                    / (data.bounds_max[a] - data.bounds_min[a]).max(1e-6))
+                .clamp(0.0, 1.0)
+                    * 1023.0) as u32;
+                key |= ((q >> bit) & 1) << (bit * 3 + a);
+            }
+        }
+        key
+    });
+    if cards.is_empty() {
+        bail!("empty authored leaf-card seed");
+    }
+    let source_triangles: Vec<Triangle> = cards
+        .iter()
+        .flat_map(|card| [[card[0], card[1], card[2]], [card[0], card[2], card[3]]])
+        .collect();
+    let mut output = GeometryWriteData::default();
+    let mut previous_error = 0.0f32;
+    for (level, target) in [60_000usize, 20_000, 6_000, 2_000].into_iter().enumerate() {
+        let (mut selected, error) = simplify_bark(&body, target / 5)?;
+        let count = ((target - selected.len()) / 2).min(cards.len());
+        for i in 0..count {
+            let card = cards[(2 * i + 1) * cards.len() / (2 * count)];
+            selected.push([card[0], card[1], card[2]]);
+            selected.push([card[0], card[2], card[3]]);
+        }
+        // Nearest retained surface bound, plus the authored card's small
+        // bend approximation (<= 0.15m including instance scaling).
+        previous_error = previous_error
+            .max(source_error + error + 0.15 + nearest_error(&source_triangles, &selected));
+        append(
+            &mut output,
+            &selected,
+            NO_SOURCE_LOD,
+            level as u32,
+            previous_error,
+        )?;
+    }
+    output.whole_lod_count = output.lods.len() as u32;
+    output.switch_error = output.lods[0].geometric_error;
     Ok(output)
 }
 
@@ -495,7 +610,7 @@ mod tests {
         let directory =
             std::env::temp_dir().join(format!("forest-whole-test-{}", std::process::id()));
         fs::create_dir_all(&directory).unwrap();
-        let geometry = build(&data, &directory).unwrap();
+        let geometry = build(&data, &directory, &[]).unwrap();
         assert_eq!(geometry.whole_lod_count, 4);
         for (lod, target) in geometry.lods.iter().zip([60000, 20000, 6000, 2000]) {
             assert_eq!(lod.source_lod, NO_SOURCE_LOD);
@@ -536,16 +651,55 @@ mod tests {
         }
         data.lods[1].index_count = 1800 * 3;
         data.lods[1].triangle_count = 1800;
-        let branched = build(&data, &directory).unwrap();
+        let branched = build(&data, &directory, &[]).unwrap();
         let last = branched.lods.last().unwrap();
         let vertices = &branched.vertices
             [last.first_vertex as usize..(last.first_vertex + last.vertex_count) as usize];
         let bark_faces = vertices
-            .chunks_exact(3)
+            .as_chunks::<3>()
+            .0
+            .iter()
             .filter(|tri| tri[0].material_id == 1)
             .count();
         assert!(bark_faces > 0 && bark_faces <= 400);
         assert!(last.index_count / 3 > 1500);
+
+        let mut sources: Vec<SourceMesh> = data
+            .meshes
+            .iter()
+            .map(|mesh| SourceMesh {
+                name: "authored-card-test".into(),
+                material: mesh.material_id,
+                prototype_id: mesh.prototype_id,
+                leaf_cards: Vec::new(),
+                vertex_offset: 0,
+                vertex_count: 0,
+                index_offset: 0,
+                index_count: 0,
+                triangles: 0,
+            })
+            .collect();
+        sources[0].leaf_cards.push(SourceLeafCard {
+            points: [
+                [0.0, 0.0, 0.0],
+                [1.0, 0.0, 0.0],
+                [1.0, 1.0, 0.0],
+                [0.0, 1.0, 0.0],
+            ],
+            uvs: [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
+        });
+        let authored = build(&data, &directory, &sources).unwrap();
+        let last = authored.lods.last().unwrap();
+        assert!(last.index_count / 3 <= 2000);
+        let vertices = &authored.vertices
+            [last.first_vertex as usize..(last.first_vertex + last.vertex_count) as usize];
+        let leaf: Vec<_> = vertices.iter().filter(|v| v.material_id == 0).collect();
+        assert!(!leaf.is_empty() && leaf.len() % 6 == 0);
+        for pair in leaf.as_chunks::<6>().0 {
+            assert_eq!(pair[0].packed.uv, pair[3].packed.uv);
+            assert_eq!(pair[2].packed.uv, pair[4].packed.uv);
+            assert_ne!(pair[0].packed.uv, pair[2].packed.uv);
+        }
         assert_eq!(data.instances.len(), 4096); // near geometry stays instanced
         fs::remove_dir_all(directory).unwrap();
     }
