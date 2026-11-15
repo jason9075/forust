@@ -1,11 +1,12 @@
 schema = 1
 library_root = "~/projects/game_assets/unreal-usd"
 
-# T8: native-scale rounded evergreen canopy, 3 forms x 3 deterministic variants.
+# T8 revision: 9 canopy trees, 9 suppressed/shade/sapling forms, 2 tree ferns.
 # Sources are OpenUSD, Z-up metres. Scale 0.85-1.2; no enlarged shrub stand-ins.
 # Bamboo sources contain five nearby stalks: a rare species choice is a local
 # grove, not a uniform bamboo forest. Tree-layer density is a runtime weight;
-# understory/groundcover density is instances/m2 inside occupied patches.
+# understory/groundcover densities are patch-local recommendations; runtime
+# layer targets/capacity still determine the actual number.
 # Source paths for repo-local generated assets resolve against library_root.
 # See docs/tasks/STATUS.md for heights, clear bole, density and grouping.
 
@@ -126,6 +127,7 @@ layer = "groundcover"
 density_per_m2 = 2.5
 catalog_faces = 32
 
+
 [[assets]]
 id = "taiwan_bamboo_grove_a"
 name = "taiwan_bamboo_grove_a"
@@ -151,7 +153,7 @@ source = "../../rust-forest/assets/trees/taiwan_competitive_01.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 0.004
-catalog_faces = 43583
+catalog_faces = 51427
 
 [[assets]]
 id = "taiwan_competitive_02"
@@ -160,7 +162,7 @@ source = "../../rust-forest/assets/trees/taiwan_competitive_02.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 0.004
-catalog_faces = 43583
+catalog_faces = 52735
 
 [[assets]]
 id = "taiwan_competitive_03"
@@ -169,7 +171,7 @@ source = "../../rust-forest/assets/trees/taiwan_competitive_03.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 0.004
-catalog_faces = 43583
+catalog_faces = 52735
 
 [[assets]]
 id = "taiwan_dominant_01"
@@ -178,7 +180,7 @@ source = "../../rust-forest/assets/trees/taiwan_dominant_01.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 0.007
-catalog_faces = 51935
+catalog_faces = 67523
 
 [[assets]]
 id = "taiwan_dominant_02"
@@ -187,7 +189,7 @@ source = "../../rust-forest/assets/trees/taiwan_dominant_02.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 0.007
-catalog_faces = 51935
+catalog_faces = 68831
 
 [[assets]]
 id = "taiwan_dominant_03"
@@ -196,7 +198,7 @@ source = "../../rust-forest/assets/trees/taiwan_dominant_03.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 0.007
-catalog_faces = 51935
+catalog_faces = 69011
 
 [[assets]]
 id = "taiwan_subcanopy_01"
@@ -205,7 +207,7 @@ source = "../../rust-forest/assets/trees/taiwan_subcanopy_01.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 0.003
-catalog_faces = 44127
+catalog_faces = 46723
 
 [[assets]]
 id = "taiwan_subcanopy_02"
@@ -214,7 +216,7 @@ source = "../../rust-forest/assets/trees/taiwan_subcanopy_02.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 0.003
-catalog_faces = 44127
+catalog_faces = 48031
 
 [[assets]]
 id = "taiwan_subcanopy_03"
@@ -223,7 +225,88 @@ source = "../../rust-forest/assets/trees/taiwan_subcanopy_03.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 0.003
-catalog_faces = 44127
+catalog_faces = 48031
+
+[[assets]]
+id = "taiwan_suppressed_01"
+name = "taiwan_suppressed_01"
+source = "../../rust-forest/assets/trees/taiwan_suppressed_01.usdz"
+kind = "medium_tree"
+layer = "understory"
+density_per_m2 = 0.008
+catalog_faces = 14179
+
+[[assets]]
+id = "taiwan_suppressed_02"
+name = "taiwan_suppressed_02"
+source = "../../rust-forest/assets/trees/taiwan_suppressed_02.usdz"
+kind = "medium_tree"
+layer = "understory"
+density_per_m2 = 0.008
+catalog_faces = 14179
+
+[[assets]]
+id = "taiwan_suppressed_03"
+name = "taiwan_suppressed_03"
+source = "../../rust-forest/assets/trees/taiwan_suppressed_03.usdz"
+kind = "medium_tree"
+layer = "understory"
+density_per_m2 = 0.008
+catalog_faces = 14179
+
+[[assets]]
+id = "taiwan_shade_tree_01"
+name = "taiwan_shade_tree_01"
+source = "../../rust-forest/assets/trees/taiwan_shade_tree_01.usdz"
+kind = "medium_tree"
+layer = "understory"
+density_per_m2 = 0.05
+catalog_faces = 26339
+
+[[assets]]
+id = "taiwan_shade_tree_02"
+name = "taiwan_shade_tree_02"
+source = "../../rust-forest/assets/trees/taiwan_shade_tree_02.usdz"
+kind = "medium_tree"
+layer = "understory"
+density_per_m2 = 0.05
+catalog_faces = 26339
+
+[[assets]]
+id = "taiwan_shade_tree_03"
+name = "taiwan_shade_tree_03"
+source = "../../rust-forest/assets/trees/taiwan_shade_tree_03.usdz"
+kind = "medium_tree"
+layer = "understory"
+density_per_m2 = 0.05
+catalog_faces = 26339
+
+[[assets]]
+id = "taiwan_sapling_01"
+name = "taiwan_sapling_01"
+source = "../../rust-forest/assets/trees/taiwan_sapling_01.usdz"
+kind = "medium_tree"
+layer = "understory"
+density_per_m2 = 0.035
+catalog_faces = 10467
+
+[[assets]]
+id = "taiwan_sapling_02"
+name = "taiwan_sapling_02"
+source = "../../rust-forest/assets/trees/taiwan_sapling_02.usdz"
+kind = "medium_tree"
+layer = "understory"
+density_per_m2 = 0.035
+catalog_faces = 10467
+
+[[assets]]
+id = "taiwan_sapling_03"
+name = "taiwan_sapling_03"
+source = "../../rust-forest/assets/trees/taiwan_sapling_03.usdz"
+kind = "medium_tree"
+layer = "understory"
+density_per_m2 = 0.035
+catalog_faces = 10467
 
 [[assets]]
 id = "taiwan_tree_fern_01"
@@ -232,7 +315,7 @@ source = "../../rust-forest/assets/trees/taiwan_tree_fern_01.usdz"
 kind = "medium_tree"
 layer = "understory"
 density_per_m2 = 0.006
-catalog_faces = 26952
+catalog_faces = 10869
 
 [[assets]]
 id = "taiwan_tree_fern_02"
@@ -241,4 +324,4 @@ source = "../../rust-forest/assets/trees/taiwan_tree_fern_02.usdz"
 kind = "medium_tree"
 layer = "understory"
 density_per_m2 = 0.006
-catalog_faces = 27636
+catalog_faces = 11553

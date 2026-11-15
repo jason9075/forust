@@ -29,7 +29,7 @@ class TreeContracts(unittest.TestCase):
                     self.assertEqual(offset%64, 0)
                     self.assertEqual(member.compress_type, zipfile.ZIP_STORED)
             self.assertTrue(12 <= first['height_m'] <= 22)
-            self.assertTrue(.12 <= first['dbh_m'] <= .35)
+            self.assertTrue(.08 <= first['dbh_m'] <= .40)
             self.assertTrue(.5 <= first['clear_bole_fraction'] <= .7)
             self.assertTrue(300000 <= first['expanded_triangles'] <= 1500000)
             stage = Usd.Stage.Open(str(root / 'taiwan_competitive_01.usdz'))
@@ -44,6 +44,22 @@ class TreeContracts(unittest.TestCase):
             body = UsdGeom.Mesh.Get(stage, '/Tree/trunk_branch_mesh')
             self.assertTrue(body)
             self.assertEqual(min(p[2] for p in body.GetPointsAttr().Get()), 0)
+
+    def test_regeneration_and_mature_variants_have_distinct_sizes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory); config=gen_tree.placeholder(root)
+            reports=[gen_tree.generate('dominant',i,8228+i,root,config) for i in [1,2,3]]
+            self.assertGreater(reports[-1]['dbh_m']/reports[0]['dbh_m'],1.6)
+            self.assertGreater(reports[-1]['lean_m']/reports[0]['lean_m'],4)
+            for report in reports:
+                self.assertAlmostEqual(report['crown_depth_m']/report['height_m'],.4)
+                self.assertTrue(4.2 <= report['crown_radius_m'] <= 5.8)
+            shade=gen_tree.generate('shade_tree',1,8629,root,config)
+            sapling=gen_tree.generate('sapling',1,8729,root,config)
+            self.assertEqual(shade['clear_bole_m'],1.0)
+            self.assertTrue(3 <= shade['height_m'] <= 6)
+            self.assertTrue(1 <= sapling['height_m'] <= 3)
+            self.assertLess(sapling['expanded_triangles'],100000)
 
 
 if __name__ == '__main__':

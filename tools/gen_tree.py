@@ -34,13 +34,29 @@ class Form:
     depth: float
     lobes: int
     sites: int
+    clusters: int = 8
+    card_width: float = .5
 
 
 FORMS = {
-    'competitive': Form(20.0, .19, .66, 3.0, 5.3, 6, 60),
-    'dominant': Form(19.0, .32, .55, 5.1, 6.3, 9, 48),
-    'subcanopy': Form(12.8, .15, .57, 3.3, 4.2, 7, 52),
+    'competitive': Form(19.5, .19, .61, 3.6, 6.6, 7, 62, 8, .58),
+    'dominant': Form(19.5, .32, .56, 5.0, 7.8, 9, 64, 8, .6),
+    'subcanopy': Form(13.0, .17, .57, 3.8, 5.2, 7, 56, 8, .55),
+    'suppressed': Form(10.5, .105, .65, 1.5, 3.5, 4, 26, 3, .5),
+    'shade_tree': Form(4.7, .065, .21, 2.0, 3.7, 7, 30, 5, .5),
+    'sapling': Form(2.2, .023, .16, .85, 1.85, 5, 14, 3, .4),
 }
+
+# Purposeful variants, not almost identical random draws. Mature stems span
+# 8–40 cm and differ in lean/bend, while small regeneration stays truly small.
+DBH = {'competitive': (.08,.19,.30), 'dominant': (.23,.32,.40),
+       'subcanopy': (.10,.17,.27), 'suppressed': (.08,.105,.14),
+       'shade_tree': (.04,.065,.095), 'sapling': (.014,.023,.035)}
+MATURE = {'competitive', 'dominant', 'subcanopy'}
+UNDERSTORY = {'tree_fern', 'suppressed', 'shade_tree', 'sapling'}
+DENSITY = {'competitive': .004, 'dominant': .007, 'subcanopy': .003,
+           'tree_fern': .006, 'suppressed': .008, 'shade_tree': .05, 'sapling': .035}
+
 
 
 def unit(v):
@@ -202,11 +218,11 @@ def material(stage, name, maps, colour, roughness, leaf=False):
     return mat
 
 
-def leaf_geometry(tile, width=.5, fern=False, alpha=None):
+def leaf_geometry(tile, width=.5, fern=False, alpha=None, detail=None):
     g = Geometry()
     u0, v0, u1, v1 = tile
     panels = 1 if fern else 3
-    n = 256 if fern else 8
+    n = detail or (128 if fern else 6)
     for panel in range(panels):
         angle = panel * math.pi / 3
         start = len(g.points)
@@ -337,7 +353,7 @@ def generate(family, variant, seed, out, config):
     stage.SetDefaultPrim(root.GetPrim())
     UsdGeom.SetStageUpAxis(stage, 'Z')
     UsdGeom.SetStageMetersPerUnit(stage, 1)
-    bark_maps = config['bark'][variant % len(config['bark'])]
+    bark_maps = config['bark'][(variant-1) % len(config['bark'])]
     if family == 'tree_fern':
         bark_maps = config.get('fern_bark', bark_maps)
     bark = material(stage, 'Bark', bark_maps, (.19,.105,.045) if family == 'tree_fern' else (.25,.23,.19), .85)
@@ -355,9 +371,10 @@ def generate(family, variant, seed, out, config):
         leaf_mats = [material(stage, 'FernFoliage', config['fern'], (.08, .22, .045), .62, leaf=True)]
     else:
         form = FORMS[family]
-        height = form.height * rng.uniform(.97, 1.035)
-        dbh = form.dbh * rng.uniform(.94, 1.06)
-        clear = height * form.clear
+        age = (variant-1)%3
+        height = form.height * (.91,1.0,1.07)[age] * rng.uniform(.99,1.01)
+        dbh = DBH[family][age]
+        clear = (1.0 if family=='shade_tree' else height * form.clear)
         leaf_mats = [material(stage, 'Foliage'+str(i), m, (1, 1, 1), .43, leaf=True) for i, m in enumerate(config['leaves'])]
         tiles = config['tiles']
     for index, tile in enumerate(tiles):
@@ -367,14 +384,18 @@ def generate(family, variant, seed, out, config):
             maps = config['fern'] if fern else config['leaves'][colour]
             with Image.open(out / maps['base_color']) as image:
                 alpha = np.array(image.getchannel('A'))
-            leaf = leaf_geometry(tile, fern=fern, alpha=alpha)
+            leaf = leaf_geometry(tile, width=.5 if fern else form.card_width, fern=fern, alpha=alpha)
             leaf.mesh(stage, proto + '/leaf_mesh', mat)
             prototype_faces.append(len(leaf.indices)//3)
             prototypes.append(Sdf.Path(proto))
-    # A small bend, never a leaning shrub. At 1.3 m radius == DBH/2.
-    bend = np.array([rng.uniform(-.15, .15), rng.uniform(-.15, .15)])
+    # Rooted lean and a mild S curve. The younger/thinner variants are not
+    # copies of the same straight pole; DBH remains the radius at chest height.
+    theta = rng.uniform(0,2*math.pi)
+    bend = np.array([math.cos(theta),math.sin(theta)]) * (0 if fern else height*(.018,.055,.085)[(variant-1)%3])
+    curl = np.array([-math.sin(theta),math.cos(theta)]) * (0 if fern else height*.018)
     def trunk(z):
-        return np.array([*(bend * (z/height)**1.6), z])
+        t = z/height
+        return np.array([*(bend*t + curl*math.sin(t*math.pi*1.7)*t), z])
     zs = sorted(set([0, .12, .35, .7, 1.3, *np.linspace(1.8, height*(1 if fern else .94), 30)]))
     radii = [dbh/2 * (1.8 if z < .05 else max(.12, ((height-z)/(height-1.3))**.82)) for z in zs]
     if fern:
@@ -412,16 +433,19 @@ def generate(family, variant, seed, out, config):
     else:
         # Recursive primary/secondary scaffolds connect to overlapping rounded
         # ellipsoid lobes. Dense terminal whorls form lobes, not conical tiers.
-        crown_radius = form.radius * rng.uniform(.96, 1.06)
-        crown_z = height-form.depth*.48
+        radius_variants = (.89,1.0,1.075) if family=='dominant' else (.89,1.0,1.10)
+        crown_radius = form.radius * radius_variants[(variant-1)%3] * rng.uniform(.98,1.02)
+        depth = height * (.40 if family=='dominant' else form.depth/form.height)
+        crown_z = height-depth*.5
+        crown_offset = trunk(crown_z)[:2]
         lobes = []
         for lobe in range(form.lobes):
             angle = lobe*2.39996323+rng.uniform(-.18, .18)
-            radius = crown_radius*((.37 if family=='dominant' else .5) if lobe else .08)
-            center = np.array([math.cos(angle)*radius, math.sin(angle)*radius,
-                               crown_z+rng.uniform(-.65, .55)])
-            axes = np.array([crown_radius*(.65 if family=='dominant' else .53)*rng.uniform(.94, 1.08), crown_radius*(.64 if family=='dominant' else .52),
-                             form.depth*.42*rng.uniform(.85, 1.05)])
+            radius = crown_radius*((.42 if family=='dominant' else .46) if lobe else .06)
+            center = np.array([crown_offset[0]+math.cos(angle)*radius, crown_offset[1]+math.sin(angle)*radius,
+                               crown_z+rng.uniform(-.42, .42)])
+            axes = np.array([crown_radius*(.65 if family=='dominant' else .59)*rng.uniform(.94, 1.08), crown_radius*(.64 if family=='dominant' else .57),
+                             depth*.47*rng.uniform(.9, 1.05)])
             center[2] = min(center[2], height-axes[2])
             center[2] = max(center[2], clear+axes[2]*.85)
             axes[2] = min(axes[2], height-center[2])
@@ -444,7 +468,7 @@ def generate(family, variant, seed, out, config):
                 terminal_radius = secondary_node.radius*rng.uniform(.65,.85)
                 secondary_node.children.append(branch_node(secondary,endpoint,terminal_radius,rng,sides=5))
                 scaffold.children.append(secondary_node)
-                for cluster in range(8):
+                for cluster in range(form.clusters):
                     point = endpoint + np.array([rng.uniform(-.28, .28) for _ in range(3)])
                     positions.append(tuple(point))
                     rotations.append(orientation(rng))
@@ -453,6 +477,30 @@ def generate(family, variant, seed, out, config):
                     colour = int(rng.random() < .13)
                     proto_ids.append((rng.randrange(len(tiles))*len(leaf_mats))+min(colour, len(leaf_mats)-1))
             emit_scaffold(geometry,scaffold)
+    # Occasional attached ferns and a thin winding climber, using one shared
+    # frond prototype rather than adding a copy of detailed frond geometry.
+    epiphyte_count = 0
+    if not fern and family in MATURE and variant != 1:
+        with Image.open(out / config['fern']['base_color']) as image:
+            alpha = np.array(image.getchannel('A'))
+        mat = material(stage,'EpiphyticFernFoliage',config['fern'],(1,1,1),.62,leaf=True)
+        proto = '/Tree/Leaves/Prototypes/EpiphyticFern'
+        UsdGeom.Xform.Define(stage,proto)
+        leaf = leaf_geometry([0,0,1,1],fern=True,alpha=alpha,detail=32)
+        leaf.mesh(stage,proto+'/leaf_mesh',mat)
+        fern_id = len(prototypes)
+        prototypes.append(Sdf.Path(proto));prototype_faces.append(len(leaf.indices)//3)
+        for whorl in range(2):
+            z = min(clear*.68,2.8+whorl*2.0)
+            for i in range(4):
+                azimuth = i*90+theta*180/math.pi
+                radial = np.array([-math.sin(math.radians(azimuth)),math.cos(math.radians(azimuth)),0])
+                positions.append(tuple(trunk(z)+radial*dbh*.53))
+                rotations.append(frond_rotation(azimuth,12))
+                scales.append((.4,.52,.45));proto_ids.append(fern_id);epiphyte_count+=1
+        vine_z = np.linspace(.2,clear*.8,80)
+        vine_path = [trunk(z)+[dbh*.56*math.cos(z*3.2),dbh*.56*math.sin(z*3.2),0] for z in vine_z]
+        growth.tube(vine_path,np.full(len(vine_z),.006),sides=5)
     geometry.mesh(stage, '/Tree/trunk_branch_mesh', bark)
     if growth.indices:
         mat = material(stage,'NewGrowthBark',{},(.055,.17,.025),.75)
@@ -486,6 +534,8 @@ def generate(family, variant, seed, out, config):
               'crown_radius_m': crown_radius, 'leaf_instances': len(positions),
               'prototypes': len(prototypes), 'unique_triangles': body_faces+sum(prototype_faces),
               'expanded_triangles': body_faces+sum(prototype_faces[i] for i in proto_ids),
+              'epiphytic_fronds': epiphyte_count, 'lean_m': float(np.linalg.norm(bend)),
+              'crown_depth_m': None if fern else depth, 'card_width_m': None if fern else form.card_width,
               'placeholder': bool(config.get('placeholder')), 'sha256': digest}
     destination.with_suffix('.json').write_text(json.dumps(report, indent=2)+'\n')
     print(json.dumps(report), flush=True)
@@ -591,9 +641,17 @@ def load_textures(metadata, out):
     pixels *= np.array([.85,.63,.39])
     Image.fromarray(np.uint8(np.clip(pixels,0,255))).save(normal_folder / 'fern_stem_basecolor.png')
     fern_bark['base_color'] = (normal_folder / 'fern_stem_basecolor.png').relative_to(out).as_posix()
-    return {'fern_bark': fern_bark, 'bark': [usd_normals(maps('bark_'+name, {'base_color': 'basecolor', 'normal': 'normal', 'roughness': 'roughness'}))
-                     for name in ['smooth', 'mossy']], 'leaves': colours, 'tiles': tiles,
+    bark = [usd_normals(maps('bark_'+name, {'base_color': 'basecolor', 'normal': 'normal', 'roughness': 'roughness'}))
+            for name in ['smooth', 'mossy']]
+    revised = root / 'revision'
+    if (revised / 'bark_wet_01_basecolor.png').exists():
+        bark = [usd_normals({role: Path(os.path.relpath(revised/name,out)).as_posix()
+                            for role,name in {'base_color':f'bark_wet_{i:02}_basecolor.png',
+                                              'normal':'bark_wet_normal.png','roughness':'bark_wet_roughness.png'}.items()})
+                for i in range(1,4)]
+    return {'fern_bark': fern_bark, 'bark': bark, 'leaves': colours, 'tiles': tiles,
             'fern': usd_normals(maps('fern_frond', {'base_color': 'basecolor', 'normal': 'normal', 'transmission': 'transmission'}))}
+
 
 
 def main():
@@ -614,14 +672,14 @@ def main():
     reports = []
     for family in ([*FORMS, 'tree_fern'] if args.family == 'all' else [args.family]):
         for variant in range(1, min(args.variants, 2 if family == 'tree_fern' else args.variants)+1):
-            reports.append(generate(family, variant, args.seed+list([*FORMS, 'tree_fern']).index(family)*100+variant, args.out, config))
+            reports.append(generate(family, variant, args.seed+['competitive','dominant','subcanopy','tree_fern','suppressed','shade_tree','sapling'].index(family)*100+variant, args.out, config))
     if args.bamboo_groves:
         reports.extend(bamboo_grove(variant, args.out) for variant in ['a','c'])
     manifest = 'schema = 1\nlibrary_root = '+json.dumps(str(args.out.resolve()))+'\n'
     for report in reports:
         name = report['id']
-        density = report.get('density_per_m2', {'competitive': .004, 'dominant': .007, 'subcanopy': .003, 'tree_fern': .006}.get(report['family'], .0001))
-        manifest += f'\n[[assets]]\nid = "{name}"\nname = "{name}"\nsource = "{name}.usdz"\nkind = "'+('medium_tree' if report['family']=='tree_fern' else 'hero')+'"\nlayer = "'+('understory' if report['family']=='tree_fern' else 'tree')+f'"\ndensity_per_m2 = {density}\ncatalog_faces = {report["unique_triangles"]}\n'
+        density = report.get('density_per_m2', DENSITY.get(report['family'], .0001))
+        manifest += f'\n[[assets]]\nid = "{name}"\nname = "{name}"\nsource = "{name}.usdz"\nkind = "'+('medium_tree' if report['family'] in UNDERSTORY else 'hero')+'"\nlayer = "'+('understory' if report['family'] in UNDERSTORY else 'tree')+f'"\ndensity_per_m2 = {density}\ncatalog_faces = {report["unique_triangles"]}\n'
     args.manifest.parent.mkdir(parents=True, exist_ok=True)
     args.manifest.write_text(manifest)
 

@@ -32,7 +32,7 @@ def inspect_package(path):
             assert (member.header_offset+30+len(member.filename.encode())+len(member.extra))%64 == 0
             if member.filename.endswith('.png'):
                 name = Path(member.filename).name
-                roots = [path.parent/'derived',path.parent/'textures',path.parent/'bamboo-textures']
+                roots = [path.parent/'derived',path.parent/'textures',path.parent/'textures'/'revision',path.parent/'bamboo-textures']
                 expected = next((r/name for r in roots if (r/name).is_file()),None)
                 assert expected, name
                 with archive.open(member) as packaged, expected.open('rb') as source:
@@ -61,18 +61,35 @@ def inspect_package(path):
         count += len(ids)
     if report['family'] != 'bamboo_grove':
         assert expanded == report['expanded_triangles'], (path,expanded)
-        assert 300_000 <= expanded <= 1_500_000
+        assert 10_000 <= expanded <= 1_500_000
+        if report['family'] in {'competitive','dominant','subcanopy'}:
+            assert expanded >= 300_000
         assert count == report['leaf_instances']
         assert not report['placeholder']
         if report['family'] != 'tree_fern':
-            assert .5 <= report['clear_bole_fraction'] <= .7
-            assert 12 <= report['height_m'] <= 22
+            mature = report['family'] in {'competitive','dominant','subcanopy'}
+            if mature:
+                assert .5 <= report['clear_bole_fraction'] <= .7
+                # Report height is the structural stem; the accepted whole
+                # tree height includes leaf cards and is checked from bounds.
+                assert 11.5 <= report['height_m'] <= 22
+                assert count >= 1000
+            elif report['family']=='shade_tree':
+                assert 3 <= report['height_m'] <= 6 and report['clear_bole_m']==1.0
+            elif report['family']=='sapling':
+                assert 1 <= report['height_m'] <= 3
+            elif report['family']=='suppressed':
+                assert .08 <= report['dbh_m'] <= .15 and report['clear_bole_fraction']>=.6
             body = UsdGeom.Mesh.Get(stage,'/Tree/trunk_branch_mesh')
-            chest = np.array([p for p in body.GetPointsAttr().Get() if abs(p[2]-1.3)<.001])
-            measured = float(np.ptp(chest[:,:2],axis=0).max())
-            assert .12 <= measured <= .35
+            # Chest ring is explicitly the fifth 19-vertex sweep ring. Lean
+            # tilts its plane, so a z==1.3 point filter would discard it.
+            chest = np.asarray(body.GetPointsAttr().Get())[4*19:5*19]
+            center = chest[:-1].mean(axis=0)
+            measured = float(np.linalg.norm(chest[:-1]-center,axis=1).mean()*2)
             assert abs(measured/report['dbh_m']-1)<.05
-            assert count >= 1000 and len(prototype_roots)<=12
+            if mature:
+                assert .079 <= measured <= .405
+            assert len(prototype_roots)<=12
         else:
             assert 2 <= report['height_m'] <= 5
             assert count == 31
@@ -86,7 +103,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--manifest',type=Path,default=Path('assets/forest.toml'))
     parser.add_argument('--baked',type=Path,default=Path('baked'))
-    parser.add_argument('--out',type=Path,default=Path('out/t8/validation.json'))
+    parser.add_argument('--out',type=Path,default=Path('out/t8-revision/validation.json'))
     args=parser.parse_args()
     entries=tomllib.loads(args.manifest.read_text())['assets']
     evidence=[]
@@ -106,8 +123,11 @@ def main():
                 assert 19000 <= coarse <= 60000
             elif 'tree_fern' in entry['id']:
                 assert 0 < coarse <= 2000
-            else:
+            elif any(family in entry['id'] for family in ['competitive','dominant','subcanopy']):
                 assert 1800 <= coarse <= 2200
+                assert 12 <= item['native_height_m'] <= 22
+            else:
+                assert 0 < coarse <= 2200
             evidence.append(item)
     subprocess.run(['target/release/forest-bake','voxelize','--manifest',str(args.manifest),'--assets',str(args.baked)],check=True)
     args.out.parent.mkdir(parents=True,exist_ok=True)

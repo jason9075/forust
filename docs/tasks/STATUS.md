@@ -12,13 +12,13 @@
   - 2.5 km 外的樹冠沒有幾何輪廓。
   - T8 已換成九棵原生尺度闊葉喬木；資產驗收與最新效能見本檔末節。
 
-RTX 3080 Ti、1440p、120 幀（T8 最終 `out/t8/after-*.json`，完整前後比較見末節）：
+RTX 3080 Ti、1440p、120 幀（T8 退件修整後 `out/t8-revision/after-*.json`，本輪前後比較見末節；固定舊 snapshot，不含 Fable 並行修改）：
 
 | 視角 | 預設參數 | `--voxels --proxy` | 預算 |
 |---|---:|---:|---:|
-| ground | 44.02 ms | 21.57 ms | 10.5 |
-| mid | 77.10 ms | 18.56 ms | 11 |
-| aerial | 32.34 ms | 6.38 ms | 6 |
+| ground | 31.61 ms | 待新資產重測 | 10.5 |
+| mid | 91.78 ms | 待新資產重測 | 11 |
+| aerial | 47.48 ms | 待新資產重測 | 6 |
 
 預設瓶頸是植被主 pass；T8 換上完整闊葉冠後明顯退步。voxel / proxy 可降低成本，但尚未驗收且仍超出預算，所以預設保持關閉；資產交付完成，renderer 效能仍須收斂。
 
@@ -40,8 +40,8 @@ T5 / T6 的畫面工作已在 master，但驗收未過，原因見上面的效�
 
 ## 已知問題
 
-- **喬木資產**：T8 新選集已定案、全量重烘；九棵原生尺度闊葉、兩樹蕨、兩局部竹叢。舊 forest-next 未採用。
-- **T8 效能退步**：預設 ground 44.02 / mid 77.10 / aerial 32.34 ms，植被主 pass 為瓶頸；需 renderer 收斂，詳末節。
+- **喬木資產**：T8 退件修整後 35 筆已全量重烘；九棵冠層闊葉、九棵被壓木／林下木／樹苗、兩樹蕨、兩局部竹叢。舊 forest-next 未採用。
+- **T8 效能退步**：固定 snapshot 預設 ground 31.61 / mid 91.78 / aerial 47.48 ms，植被主 pass 為瓶頸；需 renderer 收斂，詳末節。
 - **voxel sidecar（`.fvox` v1）**：沒有貼圖導出的葉色與 alpha 覆蓋率。
 - **proxy 雜湊**：renderer 複製了 baker 私有的 proxy 雜湊算法，需要 `forest-asset` 提供公開的 helper。
 - **TAA 動態驗證**：最終資產上的 60 幀靜止 / 移動差分驗證還沒重跑。
@@ -317,3 +317,193 @@ T7 資產驗收已由使用者通過。T8 B 產生器與資產驗收完成：3 �
 另跑固定時間 60 幀 mid 移動路徑（橫移 3 m／前進 0.5 m），目視 0／29／30／58／59 幀：`out/t8/motion-check.jpg`。相鄰取樣沒有明顯整冠消失／巨片閃現；這是短路徑抽樣，不能代替涵蓋所有 LOD 距離的連續切換驗證，亦未將 coverage 數值當作無 popping 證明。
 
 正式 13 筆三視角 LOD 預覽及場景／移動抽樣對照已透過 `tools/discord-post` 傳送，兩批均 HTTP 200。`ai-usage` 本帳號 Session 尚 33%，未觸及停止門檻。
+
+
+## T8 首腦退件修整（過程紀錄，最終以末節為準）
+
+2026-11-15：依使用者要求調暗樹皮、擴傘冠、拉開 DBH 8–40 cm／幹形差異，新增 `taiwan_suppressed_01..03`（約 10–12 m、understory）、`taiwan_shade_tree_01..03`（約 4–5.5 m、從 1 m 起分枝、understory）、`taiwan_sapling_01..03`（約 1.8–2.5 m、understory），kind 都為 medium_tree，避免舊 hero 放大。原九棵喬木 ID 不變；dom 冠幅目標 8–12 m，冠厚約 40% H。生成中，尚勿把目前 source 與舊 baked 混當定案。
+
+只修改 assets／tools／必要 baker；renderer 仍由 Fable 負責。`tools/audit_tree_lods.py` 可讀每級實際展開三角形與 error（不展開幾何）。原始數據 `out/t8-revision/lod-before.json`：九棵近兩層約 23–53k，whole 約 19–22k／20k／6k／2k，error 約 0.5–2.3 m；樹蕨近兩層 45–56k、whole 各級約 500 面，但 error 約 1.36 m。先減少源網格無效細分與低層分枝面數，不偽造偏小誤差。
+
+
+B 成本自查關鍵（11:42）：固定舊執行檔重現 mid **77.257 ms**，`out/t8-revision/before-mid.json` 的九個闊葉 `veg_triangles:<id>` **全部為 2,000 整數倍**（12.058M／12.362M／12.054M、21.874M／21.184M／21.142M、8.216M／8.186M／8.188M），understory 均 0；總主視角植被 **130,629,047 tris**。這證明 mid 的主樹已在最粗，不是 whole error 太大導致仍用 60k。降低原型面數只能改善近場；遠場需 instance／cluster 剔除或 voxel／proxy／更低階表徵接手，不能只改 error。竹叢另有 3.070M＋2.295M 面。Fable 可用這組逐種計數驗證 runtime 修正，避免錯誤歸因。
+
+
+## T8 首腦退件修整交付（2026-11-15，取代前述初版資產結論）
+
+本輪產生器／貼圖修整與資產自查完成，未修改 renderer。正式 manifest **35 筆**：原 13 筆林床／林下，9 冠層木，新增 9 被壓木／林下木／樹苗，2 樹蕨，2 五竿竹叢。全量重烘 `out/t8-revision/bake-final.log`；以本輪圖判斷，不再沿用 `out/t8/after-*.png`。
+
+### 外觀、尺寸與散佈
+
+- 新 imagegen 濕潤灰褐／紅褐樹皮有深縱紋、成片綠苔與白灰地衣；原圖／prompt／線性校準與 PBR 衍生在 `assets/trees/textures/revision/`。三變體平均線性亮度 **0.090／0.128／0.174**（sRGB PNG），不是逐像素壓平：裂縫更暗、地衣可亮。normal／roughness 為近似衍生，A 原圖保持。
+- 同型胸徑由 ±6% 改為明確組合，成熟木 **8–40 cm**；傾斜約 H 的 1.8／5.5／8.5% 並帶 S 彎。部分成熟變體有 8 片附生蕨與細藤。近看 `out/t8-revision/trunks.jpg`、`bark-comparison.jpg`、`bark-tiles.jpg`。
+- 優勢木冠幅 **10.05／11.54／11.98 m**、冠包絡厚度約幹高 **40%**，次級團塊加大交疊；競爭／中層木也擴冠。新被壓木細幹、小稀冠；shade_tree 從 **1 m** 起分枝，sapling 約 0.3–0.4 m。
+- `out/t8-revision/review/` 全 20 個生成植株三視角 × 三 LOD 已目視，保住綠冠、無巨大裸三角片；另看兩原型＋四整棵級的 `runtime-dominant.jpg`、`runtime-shade.jpg`。竹沿用已驗收的 20k 複合 LOD。
+
+以下是完整烘焙 bounds 高／寬（含冠和傾斜）；胸徑為結構值。全部建議縮放 **0.85–1.2**，目前 medium_tree 實際 0.85–1.15；新林下木都用 medium_tree，避免舊 hero 放大。密度為群落內建議／當前 species 權重，不能直接鋪全山：新 shade_tree 合計 0.15/m²、sapling 0.105/m²、suppressed 0.024/m²，仍須 layer capacity／群落 mask 落實。tree 權重總和保持 0.04218；其餘 13 筆 T7 地被沿用前表。ground 目視中低層枝葉已打斷一眼望穿；精確 15–30 m 的遮蔽距離仍依 runtime 散佈，未以 manifest 數值冒充量測。
+
+| ID | 原生高 / 寬 m | DBH cm | 層 | 建議密度 | 成群傾向 |
+| --- | ---: | ---: | --- | ---: | --- |
+| `taiwan_bamboo_grove_a` | 14.35 / 6.31 | — | tree | 0.0001 | 局部 5 竿，竹斑 8–20 m |
+| `taiwan_bamboo_grove_c` | 17.14 / 6.35 | — | tree | 8e-05 | 局部 5 竿，竹斑 8–20 m |
+| `taiwan_competitive_01` | 18.14 / 7.55 | 8.0 | tree | 0.004 | 混生弱群聚 8–15 m |
+| `taiwan_competitive_02` | 19.89 / 8.50 | 19.0 | tree | 0.004 | 混生弱群聚 8–15 m |
+| `taiwan_competitive_03` | 21.13 / 9.04 | 30.0 | tree | 0.004 | 混生弱群聚 8–15 m |
+| `taiwan_dominant_01` | 18.26 / 10.05 | 23.0 | tree | 0.007 | 主冠層群聚 15–30 m |
+| `taiwan_dominant_02` | 19.93 / 11.54 | 32.0 | tree | 0.007 | 主冠層群聚 15–30 m |
+| `taiwan_dominant_03` | 21.04 / 11.98 | 40.0 | tree | 0.007 | 主冠層群聚 15–30 m |
+| `taiwan_sapling_01` | 2.36 / 2.47 | 1.4 | understory | 0.035 | 林隙／小徑外小群 1–4 m |
+| `taiwan_sapling_02` | 2.40 / 2.41 | 2.3 | understory | 0.035 | 林隙／小徑外小群 1–4 m |
+| `taiwan_sapling_03` | 2.51 / 2.53 | 3.5 | understory | 0.035 | 林隙／小徑外小群 1–4 m |
+| `taiwan_shade_tree_01` | 4.68 / 4.52 | 4.0 | understory | 0.05 | 濕谷／坡腳群聚 3–8 m，1 m 起分枝 |
+| `taiwan_shade_tree_02` | 4.91 / 4.88 | 6.5 | understory | 0.05 | 濕谷／坡腳群聚 3–8 m，1 m 起分枝 |
+| `taiwan_shade_tree_03` | 5.18 / 5.31 | 9.5 | understory | 0.05 | 濕谷／坡腳群聚 3–8 m，1 m 起分枝 |
+| `taiwan_subcanopy_01` | 12.24 / 7.80 | 10.0 | tree | 0.003 | 冠間中層 5–12 m |
+| `taiwan_subcanopy_02` | 13.40 / 8.39 | 17.0 | tree | 0.003 | 冠間中層 5–12 m |
+| `taiwan_subcanopy_03` | 14.04 / 9.57 | 27.0 | tree | 0.003 | 冠間中層 5–12 m |
+| `taiwan_suppressed_01` | 10.02 / 3.27 | 8.0 | understory | 0.008 | 主冠下零星／小群 3–8 m |
+| `taiwan_suppressed_02` | 10.46 / 3.61 | 10.5 | understory | 0.008 | 主冠下零星／小群 3–8 m |
+| `taiwan_suppressed_03` | 11.55 / 4.01 | 14.0 | understory | 0.008 | 主冠下零星／小群 3–8 m |
+| `taiwan_tree_fern_01` | 4.82 / 4.99 | 22.5 | understory | 0.006 | 濕谷小群 3–8 m |
+| `taiwan_tree_fern_02` | 5.82 / 5.15 | 25.0 | understory | 0.006 | 濕谷小群 3–8 m |
+
+### 六級 runtime 三角形與真實 error
+
+`tools/audit_tree_lods.py` mmap 讀表，不展開幾何；`out/t8-revision/lod-audit.json` 另含全部源原型級數與唯一面數。N0／N1 是 runtime 選用的兩個最粗原型級（source level 隨最長 chain 不同）；**已乘內部實例數並計枝幹**。W0..W3 的 60k／20k／6k／2k 是上限目標，卡片全收下仍不足時不補無用面。
+
+| ID | N0 → N1 三角形 | W0 → W1 → W2 → W3 三角形 |
+| --- | ---: | ---: |
+| `taiwan_bamboo_grove_a` | 162834 → 71437 | 59881 → 19938 → 19938 → 19938 |
+| `taiwan_bamboo_grove_c` | 161259 → 67118 | 59830 → 19953 → 19953 → 19953 |
+| `taiwan_competitive_01` | 35856 → 13667 | 22466 → 20000 → 6000 → 2000 |
+| `taiwan_competitive_02` | 36480 → 13715 | 22452 → 20000 → 6000 → 2000 |
+| `taiwan_competitive_03` | 36422 → 13720 | 22412 → 20000 → 6000 → 2000 |
+| `taiwan_dominant_01` | 14261 → 12984 | 29268 → 20000 → 6000 → 1999 |
+| `taiwan_dominant_02` | 14259 → 13048 | 29244 → 20000 → 6000 → 2000 |
+| `taiwan_dominant_03` | 14289 → 13014 | 29214 → 20000 → 6000 → 2000 |
+| `taiwan_sapling_01` | 6484 → 5642 | 2906 → 2906 → 2442 → 1622 |
+| `taiwan_sapling_02` | 6576 → 5704 | 2906 → 2906 → 2435 → 1650 |
+| `taiwan_sapling_03` | 6536 → 5588 | 2894 → 2894 → 2385 → 1629 |
+| `taiwan_shade_tree_01` | 11688 → 9264 | 8012 → 8012 → 5999 → 2000 |
+| `taiwan_shade_tree_02` | 11421 → 9027 | 7772 → 7772 → 5999 → 2000 |
+| `taiwan_shade_tree_03` | 11473 → 9161 | 7868 → 7868 → 6000 → 2000 |
+| `taiwan_subcanopy_01` | 32267 → 13446 | 20490 → 20000 → 6000 → 2000 |
+| `taiwan_subcanopy_02` | 32376 → 13628 | 20616 → 20000 → 6000 → 2000 |
+| `taiwan_subcanopy_03` | 32445 → 13496 | 20468 → 20000 → 6000 → 1999 |
+| `taiwan_suppressed_01` | 9276 → 5908 | 3478 → 3478 → 3072 → 2000 |
+| `taiwan_suppressed_02` | 9211 → 5788 | 3408 → 3408 → 2566 → 2000 |
+| `taiwan_suppressed_03` | 9360 → 5901 | 3496 → 3496 → 2748 → 2000 |
+| `taiwan_tree_fern_01` | 39940 → 33067 | 982 → 982 → 982 → 590 |
+| `taiwan_tree_fern_02` | 40100 → 31167 | 1035 → 1035 → 1035 → 641 |
+
+| ID | N0 → N1 error m | W0 → W1 → W2 → W3 error m |
+| --- | ---: | ---: |
+| `taiwan_bamboo_grove_a` | 0.018 → 0.029 | 2.044 → 2.678 → 2.678 → 2.678 |
+| `taiwan_bamboo_grove_c` | 0.017 → 0.028 | 2.403 → 3.287 → 3.287 → 3.287 |
+| `taiwan_competitive_01` | 0.126 → 0.198 | 0.634 → 0.635 → 1.608 → 1.954 |
+| `taiwan_competitive_02` | 0.127 → 0.198 | 0.638 → 0.638 → 2.227 → 2.608 |
+| `taiwan_competitive_03` | 0.127 → 0.198 | 0.660 → 0.660 → 1.569 → 2.047 |
+| `taiwan_dominant_01` | 0.229 → 0.299 | 0.623 → 0.672 → 1.289 → 2.351 |
+| `taiwan_dominant_02` | 0.229 → 0.299 | 0.637 → 0.790 → 1.680 → 2.375 |
+| `taiwan_dominant_03` | 0.229 → 0.298 | 0.648 → 0.894 → 1.739 → 2.559 |
+| `taiwan_sapling_01` | 0.052 → 0.077 | 0.470 → 0.470 → 0.472 → 0.476 |
+| `taiwan_sapling_02` | 0.051 → 0.076 | 0.498 → 0.498 → 0.500 → 0.507 |
+| `taiwan_sapling_03` | 0.052 → 0.077 | 0.461 → 0.461 → 0.464 → 0.472 |
+| `taiwan_shade_tree_01` | 0.105 → 0.127 | 0.557 → 0.557 → 0.568 → 0.934 |
+| `taiwan_shade_tree_02` | 0.105 → 0.127 | 0.558 → 0.558 → 0.571 → 1.100 |
+| `taiwan_shade_tree_03` | 0.105 → 0.127 | 0.601 → 0.601 → 0.605 → 1.055 |
+| `taiwan_subcanopy_01` | 0.115 → 0.184 | 0.598 → 0.598 → 1.334 → 1.706 |
+| `taiwan_subcanopy_02` | 0.115 → 0.184 | 0.590 → 0.590 → 1.540 → 1.960 |
+| `taiwan_subcanopy_03` | 0.115 → 0.184 | 0.596 → 0.596 → 1.556 → 2.597 |
+| `taiwan_suppressed_01` | 0.063 → 0.100 | 0.583 → 0.583 → 0.803 → 0.803 |
+| `taiwan_suppressed_02` | 0.063 → 0.100 | 0.611 → 0.611 → 0.616 → 0.621 |
+| `taiwan_suppressed_03` | 0.064 → 0.100 | 0.541 → 0.541 → 0.546 → 0.575 |
+| `taiwan_tree_fern_01` | 0.009 → 0.009 | 1.312 → 1.312 → 1.312 → 1.324 |
+| `taiwan_tree_fern_02` | 0.009 → 0.009 | 1.284 → 1.284 → 1.284 → 1.298 |
+
+原型 error 已乘最大內部縮放；whole 是校準後真值，包含 nearest-retained bound、彎曲近似、覆蓋率擴面最大位移與量化。沒有任意調小來跑分。
+
+資產自查結論：
+
+1. 成熟卡片 6×6、樹蕨 128² 取代舊 8×8／256²。成熟木源展開約 0.39–0.59M，樹蕨約 0.20M（源減約 71%），樹蕨近兩階仍 31–40k，whole 約 1k，應盡早整棵交接。
+2. **面數鏈並非單調**：dominant_02 的 N1→W0→W1 是 13,048→29,244→20,000。近原型為簡化局部面，whole 保完整小枝卡，幾何數不等於輪廓品質。runtime 可略過 W0 或按實測成本挑 whole entry，不應假設級數越大必省。
+3. 樹蕨 W0..W2、部分小樹 W0／W1、竹 W1..W3 重複，不能把它們當有效新階；最後壓到更低預算才改變。baker／runtime ABI 本輪不改。
+4. **mid 主因不是 error 太大**：修整前九種主樹提交數各為 2k 整數倍，全部已最粗；主視角植被 130.63M，修整後約 131.92M。降低源面數只改善近場，Fable 須處理數萬棵遠樹各畫 2k 的總量／alpha overdraw。稀少竹叢仍另有約 5.4M 面，也需遠階交接。
+
+### 建議切換的整株投影高度 px
+
+這是整株高度，不是 error px 或公尺。各行適用該型所有變體，是看過 LOD 縮圖後的資產側起始建議；hysteresis／連續移動與實際切換仍由 Fable 驗證。coverage 接近不能證明無跳變。
+
+| 型別 | N0 | N1 | W0（名義60k） | W1（名義20k） | W2（名義6k） | W3（名義2k） |
+| --- | --- | --- | --- | --- | --- | --- |
+| competitive / dominant / subcanopy | >1600 | 900–1600 | 600–900；成本反增可略過 | 320–600 | 160–320 | ≤160；低於約80–120宜交 voxel |
+| suppressed | >900 | 600–900 | 300–600 | 重複可略過 | 140–300 | ≤140 |
+| shade_tree | >1000 | 650–1000 | 350–650 | 重複可略過 | 140–350 | ≤140 |
+| sapling | >600 | 400–600 | 200–400 | 重複可略過 | 100–200 | ≤100 |
+| tree_fern | >700 | 450–700 | 180–450 | 重複 | 重複 | ≤180 |
+| bamboo_grove | >1200 | 800–1200 | 350–800 | ≤350 | 重複 | 重複；更遠交 sidecar |
+
+下面供核對的是**現行** 96 px tree／192 px understory error 預算、1440p／60° FOV、scale=1、`dist=center_distance-sphere_radius` 推算的 W0／W1／W2／W3 進入門檻。門檻下方可選該階；受其他級、偏心投影和剔除影響，是估計，不是上表建議值。主樹粗階多在幾百像素便已可用，不能推測 mid 還卡在高階。
+
+| ID | 目前 W0 / W1 / W2 / W3 門檻 px |
+| --- | ---: |
+| `taiwan_bamboo_grove_a` | 512 / 414 / 414 / 414 |
+| `taiwan_bamboo_grove_c` | 524 / 409 / 409 / 409 |
+| `taiwan_competitive_01` | 1210 / 1209 / 721 / 631 |
+| `taiwan_competitive_02` | 1250 / 1250 / 613 / 546 |
+| `taiwan_competitive_03` | 1261 / 1261 / 806 / 677 |
+| `taiwan_dominant_01` | 1158 / 1122 / 804 / 541 |
+| `taiwan_dominant_02` | 1181 / 1079 / 718 / 570 |
+| `taiwan_dominant_03` | 1198 / 1045 / 727 / 561 |
+| `taiwan_sapling_01` | 579 / 579 / 579 / 575 |
+| `taiwan_sapling_02` | 566 / 566 / 565 / 560 |
+| `taiwan_sapling_03` | 611 / 611 / 609 / 603 |
+| `taiwan_shade_tree_01` | 777 / 777 / 770 / 586 |
+| `taiwan_shade_tree_02` | 780 / 780 / 772 / 539 |
+| `taiwan_shade_tree_03` | 772 / 772 / 769 / 571 |
+| `taiwan_subcanopy_01` | 954 / 954 / 597 / 502 |
+| `taiwan_subcanopy_02` | 1007 / 1007 / 577 / 486 |
+| `taiwan_subcanopy_03` | 1007 / 1007 / 586 / 403 |
+| `taiwan_suppressed_01` | 1346 / 1346 / 1167 / 1167 |
+| `taiwan_suppressed_02` | 1342 / 1342 / 1338 / 1334 |
+| `taiwan_suppressed_03` | 1457 / 1457 / 1453 / 1425 |
+| `taiwan_tree_fern_01` | 471 / 471 / 471 / 468 |
+| `taiwan_tree_fern_02` | 560 / 560 / 560 / 557 |
+
+### 同條件場景與尚待 runtime 的效能
+
+固定上一輪 snapshot `out/t8-revision/forest-app-bench`（SHA256 a1c00854ebfe41bb20e12e5e9b22061e5d96d0f66ab6cb4e66793e1fa5a90e8d），RTX 3080 Ti／Vulkan、1440p、120 幀（24 warm-up／96 平均）、固定時間、同 camera preset，只換 assets／manifest。**未包含 Fable 同時進行的 runtime 修改**。before 為本輪重跑。
+
+| 視角 | 修整前 GPU ms | 修整後 GPU ms | 主視角植被三角形 |
+| --- | ---: | ---: | ---: |
+| ground | 42.915 | 31.610 | 53,430,621 → 37,566,732 |
+| mid | 77.257 | 91.781 | 130,629,047 → 131,917,988 |
+| aerial | 32.167 | 47.478 | 87,881,583 → 87,963,324 |
+
+`out/t8-revision/scene-comparison.jpg` 已目視：幹色、粗細、傾斜更雜；ground 中層遮蔽明顯增加，mid 冠層加密但仍有群落空隙。**ground 改善，mid／aerial 隨更寬密冠的 alpha 面積而退步，效能預算未通過**；散佈規律／遠階輪廓仍待 renderer。原始逐種與逐 pass 資料為 `before/after-*.json`。
+
+| pass ms | ground前 | ground後 | mid前 | mid後 | aerial前 | aerial後 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `atmosphere-luts` | 0.0459 | 0.0466 | 0.0459 | 0.0463 | 0.0456 | 0.0459 |
+| `veg:cull` | 0.1467 | 0.1552 | 0.1477 | 0.1563 | 0.1386 | 0.1461 |
+| `shadow:terrain` | 0.2689 | 0.2727 | 0.2743 | 0.2728 | 0.1410 | 0.1422 |
+| `shadow:veg` | 5.4113 | 5.9980 | 4.6541 | 5.0727 | 0.0042 | 0.0042 |
+| `opaque:clear` | 0.0339 | 0.0342 | 0.0341 | 0.0340 | 0.0342 | 0.0339 |
+| `terrain:depth` | 0.0459 | 0.0469 | 0.0591 | 0.0587 | 0.0429 | 0.0427 |
+| `veg:phase1` | 33.8832 | 21.9666 | 68.7113 | 83.8772 | 28.9919 | 44.5936 |
+| `veg:hiz` | 0.0557 | 0.0550 | 0.0624 | 0.0533 | 0.0560 | 0.0513 |
+| `veg:cull2` | 0.0922 | 0.0950 | 0.0908 | 0.0922 | 0.0939 | 0.0958 |
+| `veg:phase2` | 0.7869 | 0.9147 | 0.1310 | 0.1446 | 0.0163 | 0.0104 |
+| `terrain` | 0.4383 | 0.3575 | 0.5991 | 0.4983 | 0.9095 | 0.8984 |
+| `gi:prep` | 0.1186 | 0.1230 | 0.2034 | 0.0988 | 0.0792 | 0.0790 |
+| `gi:trace` | 0.3268 | 0.3355 | 0.4271 | 0.1861 | 0.0327 | 0.0331 |
+| `gi:temporal` | 0.0833 | 0.0835 | 0.0707 | 0.0712 | 0.0617 | 0.0616 |
+| `gi:resolve` | 0.2281 | 0.2310 | 0.1942 | 0.1956 | 0.1497 | 0.1505 |
+| `sky+atmosphere` | 0.2133 | 0.1934 | 0.3891 | 0.3877 | 0.5730 | 0.5781 |
+| `taa` | 0.2262 | 0.2275 | 0.2779 | 0.2129 | 0.2492 | 0.2079 |
+| `auto-exposure` | 0.0085 | 0.0086 | 0.0178 | 0.0087 | 0.0085 | 0.0086 |
+| `tonemap` | 0.0576 | 0.0577 | 0.0566 | 0.0566 | 0.0550 | 0.0551 |
+
+35 `.fasset` inspect、22 USDZ（SHA／貼圖逐檔 hash／64-byte ZIP 對齊／Z-up／公尺／DBH／完整樹高／PointInstancer／面數）、24 `.fvox` hash／非空通過，證據 `out/t8-revision/validation.json`。fmt、scoped clippy -D warnings、24 Rust tests 與 10 Python tests 通過；新增同型 DBH／傾斜／冠厚差異與 1 m 分枝小喬木測試。生成套件固定種子與 ZIP metadata，可重現。原生高度以完整 bounds 判定：最矮成熟木幹 11.88 m、含葉完整高 12.24 m，非任意放寬完整高度條件。
+
+本輪樹皮／幹部／代表資產／場景與全 20 植株導航圖、六級 LOD 對照已兩批透過 `tools/discord-post` 傳送，均 HTTP 200。`ai-usage` 本帳號 Session 約 18%，高於 5% 停止門檻。

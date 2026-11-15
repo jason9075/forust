@@ -267,3 +267,12 @@ Renderer 接線（之後）：`--voxels` 讀 `.fvox` 做 GPU 剔除 + 半解析�
 - 11 個生成樹型全部三視角 × 三 LOD 目視；九喬木最粗各 2k 仍為連續綠冠。樹蕨最粗 538／576 面，竹叢約 20k。最終樹圖 `out/t8/review-release/`、竹圖 `out/t8/groves-final/`、場景對照 `out/t8/scene-comparison.jpg`。粗卡可擴面，未聲稱每個粗階三角邊 ≤0.6 m 或 runtime 連續 LOD 已完成。
 - 正式 manifest 26 筆全量 bake／inspect 通過；13 套 USDZ 的原生尺寸、DBH、實例、展開面數、貼圖 hash、ZIP 對齊與 deterministic 測試通過，15 voxel sidecar 通過。fmt／clippy -D warnings／24 Rust tests／9 Python tests 通過。逐筆高度／散佈層／密度／群聚及 0.85–1.2 縮放交接 STATUS。
 - 相同 snapshot 執行檔、RTX 3080 Ti／Vulkan、1440p／120 幀／固定時間：T7→T8 預設 ground 14.821→44.021、mid 15.842→77.097、aerial 10.650→32.341 ms；雙方 voxel+proxy 為 12.086→21.573／6.968→18.561／5.317→6.383 ms。新闊葉冠的幾何／alpha overdraw 顯著退步，植被與陰影 pass 待 Fable 收斂；未更動尚未驗收的遠階預設開關，未將資產通過當整體效能通過。每 pass 原始 json 與可重跑條件在 STATUS。
+
+
+## 2026-11-15 — T8 首腦退件後的資產修整與成本自查
+
+- 新 imagegen 濕潤灰褐／紅褐樹皮、縱紋／苔／地衣，線性平均亮度 0.090／0.128／0.174，原圖與 prompt 在 `assets/trees/textures/revision/`；PBR 近似推導與校準可重現。原 A 貼圖保留。
+- 同樹型變體胸徑成熟木 8–40 cm、傾斜與 S 彎、部分附生蕨與細藤。優勢木冠幅約 10–12 m、厚度 40% 幹高、團塊交疊；另加 3 被壓木／3 林下低分枝木／3 樹苗，填 1–6 m 視線空層。正式 manifest 35 筆。
+- 全 20 生成植株三視角三級 LOD 與代表兩原型／四 whole 級已目視。35 bake／inspect、22 USDZ contracts／SHA／貼圖 hash、24 voxel sidecar 通過；fmt／scoped clippy -D warnings／24 Rust＋10 Python tests 通過。證據 `out/t8-revision/`。
+- `audit_tree_lods.py` 記錄每資產六個 runtime 級三角形／真實 error／投影切換估計，STATUS 有逐筆表與建議像素高度。發現原 mid 九種主樹均已 2k，主視角 130.63M 面；不是誤差太大卡在近原型。部分 W0 成本高於 N1、小樹與竹有重複階，已明列給 Fable。
+- 固定同一舊 snapshot（不含 Fable 並行 runtime 改動），1440p／120 幀／freeze-time：ground 42.915→31.610 ms、mid 77.257→91.781、aerial 32.167→47.478。近場遮蔽改善並降成本；寬密冠層提高遠場 alpha 成本，mid／aerial 仍退步，未宣稱效能預算過關。新資產全部尺度／密度／群聚、六級面數／error／像素建議與逐 pass 表交接 STATUS；runtime 遠階／剔除仍由 Fable 收斂。
