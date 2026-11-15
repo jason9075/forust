@@ -251,3 +251,10 @@ Renderer 接線（之後）：`--voxels` 讀 `.fvox` 做 GPU 剔除 + 半解析�
 - 卡片：0.48 m 落葉簇、0.40 m 小草本，各 **32 tris／約 2.01 MiB**，真 alpha cutout，起伏貼地網格；來源 `assets/ground/cards/`，選集 `assets/ground-cards.toml`。bake／inspect／三向 coverage 通過（LOD0 差 **0%**），預覽 `*-card-lods.png` 已逐張看。未移除既有資產（淘汰由另一 A 軌負責）。
 - 驗證：`cargo fmt --check -p forest-asset -p forest-bake`、capped clippy `--all-targets -- -D warnings`、capped test **12+11 通過**。沒有變更渲染 pass，所以無獨立的 GPU 前後比較；整體 ground 截圖／覆蓋率／效能由 B 軌以接線後畫面驗收。
 - 已知限制：imagegen 原生 1254²，明確升採樣 2048²；height／roughness 是近似推導，AO 中性。3×3 未見明顯直線接縫，但不宣稱像素級週期掃描；遠距重複仍需 stochastic tiling。薄落葉卡須處理 sink，貼地卡不能代替及膝立體草本。
+
+## 2026-11-15 — T8 A 樹木貼圖與目視協作
+
+- 交付 `assets/trees/textures/`：兩種平滑灰褐／苔斑樹皮（basecolor／height／normal／roughness）與 moss／lichen mask；深綠、新葉各 2×2 四簇 RGBA atlas（color／normal／transmission）；完整樹蕨羽葉三張 maps，共 18 張最終 2048² maps。原始 imagegen 輸出 1254²，明確升採樣；生成／修正提示詞、推導腳本與驗證腳本均進 git（`53f7cae`）。
+- 兩種樹皮修接縫後目視 2×3；葉片在白／暗綠／洋紅背景目視。相同 alpha、alpha-tested 白邊像素 0、最低透明邊距 33／27／115 px；線性 RGB 與單位法線驗證通過。UV 格子、16 px inset、實際 attachment UV、色彩空間與 normal 方向在 `atlas.json`／README／STATUS。
+- A 自行產生並逐一查看 11 棵正式樹與 2 個新增竹叢的 side／top／below × 三級 LOD，共 117 格（`out/t8-textures/review/`），並比對 USDZ 內貼圖 hash。逐棵觀察與最假的三點在 STATUS：竹叢粗 LOD 巨型綠／粉褐紙片（不合格）、樹蕨輪轂式冠心、優勢木外圈葉球／硬叉與粗化質感。首輪巨大單片三角葉與舊樹蕨錐形莖已由 B 改善；回饋以最新版圖為準。
+- 預覽與回饋已用 `tools/discord-post` 傳送（HTTP 200）。A 不改生成器、baker、renderer 或主 manifest；GPU 效能與整體林冠驗收由相應工作軌記錄。height／normal／roughness／mask／transmission 是生成外觀的近似推導，非實測材質。
