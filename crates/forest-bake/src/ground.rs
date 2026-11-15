@@ -23,6 +23,26 @@ struct Source {
     normal: String,
     roughness: String,
     height: String,
+    tile_size_m: f32,
+    height_scale_m: f32,
+}
+
+fn dimensions(sources: &[Source]) -> Result<(f32, f32)> {
+    let first = sources
+        .first()
+        .context("ground requires material dimensions")?;
+    let tile = first.tile_size_m;
+    let relief = first.height_scale_m;
+    if !tile.is_finite() || tile <= 0.0 || !relief.is_finite() || relief <= 0.0 {
+        bail!("ground tile size and height scale must be positive finite metres");
+    }
+    if sources
+        .iter()
+        .any(|s| s.tile_size_m != tile || s.height_scale_m != relief)
+    {
+        bail!("ground v1 layers must share tile size and height scale");
+    }
+    Ok((tile, relief))
 }
 
 pub fn bake(source: &Path, out: &Path) -> Result<()> {
@@ -41,6 +61,7 @@ pub fn bake(source: &Path, out: &Path) -> Result<()> {
     if sources.len() != 4 {
         bail!("ground requires four materials");
     }
+    let (tile_size_m, height_scale_m) = dimensions(&sources)?;
     let mut hash = Sha256::new();
     hash.update(fs::read(&extractor)?);
     hash.update(include_bytes!("ground.rs"));
@@ -55,8 +76,8 @@ pub fn bake(source: &Path, out: &Path) -> Result<()> {
         resolution: 2048,
         mip_count: 12,
         layer_count: GROUND_LAYERS,
-        tile_size_m: 2.0,
-        height_scale_m: 0.04,
+        tile_size_m,
+        height_scale_m,
         file_bytes: 0,
         input_hash: [0; 32],
         reserved: [0; 2],
@@ -191,6 +212,23 @@ fn downsample(image: &RgbaImage, channel: usize) -> RgbaImage {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn material_scale_reaches_header_and_rejects_incompatible_layers() {
+        let source = |tile, relief| Source {
+            base_color: String::new(),
+            normal: String::new(),
+            roughness: String::new(),
+            height: String::new(),
+            tile_size_m: tile,
+            height_scale_m: relief,
+        };
+        assert_eq!(dimensions(&[source(1.5, 0.02)]).unwrap(), (1.5, 0.02));
+        assert!(dimensions(&[source(2.0, 0.04), source(1.5, 0.04)]).is_err());
+        assert!(dimensions(&[source(2.0, 0.04), source(2.0, 0.02)]).is_err());
+        assert!(dimensions(&[source(f32::NAN, 0.04)]).is_err());
+        assert!(dimensions(&[source(2.0, 0.0)]).is_err());
+        assert!(dimensions(&[]).is_err());
+    }
     #[test]
     fn albedo_mips_filter_in_linear_light() {
         let image = RgbaImage::from_fn(2, 2, |x, _| {

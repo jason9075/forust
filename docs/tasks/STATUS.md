@@ -559,3 +559,74 @@ CPU 量測（相同取樣位置，`roadbed_is_level_across_slope_and_cuts_and_fi
 **解析度限制尚存**：2 m 規則高度圖無法精確表示 1.3 m 的獨立平床＋窄路緣。實作為確保雙線性路床平坦，整地支撐半寬取 `0.65 + sqrt(2)*meters_per_texel`，外加 0.75 m 過渡；預設支撐平床約 **6.96 m**、總影響約 **8.46 m**，踩實材質仍只 1.3 m。這不等同已達成幾何寬度 1–1.5 m 的完整驗收；精確近景寬度需要 renderer 的局部細化／細解析度地形，或獨立路床幾何，由渲染任務決定接線方案，本次未擅改。全域提高解析度會放大既有所有圖層記憶體，不建議直接把 8 km 全圖改成 0.25 m。
 
 每個大步驟先查 `ai-usage`；本帳號 Session 最後約 91%，未達停止門檻。
+
+
+## T9-A 林床貼圖與林下多樣性（Codex Alice，2026-11-15）
+
+**資產交付完成**：只改 `assets/`、`tools/`、`crates/forest-bake/` 與本段；烘焙留在 `baked/`，證據留在 `out/t9-a/`。未改 renderer / app / terrain。先讀 AGENTS、look-target、T7、assets 與審計，逐張看過四張參考照。
+
+- 以內建 **image_gen** 重做 `assets/ground/{leaves,moss,mud}-generated.png`，並產生 2048² base / height / normal / roughness。落葉是深褐濕闊葉與零星黃綠新落葉；葉片長度目標 8–15 cm。leaves 與 mud 各再修一次尺度；path 沿用原圖。
+- 每 UV repeat **2×2 m**、height decode 0.04 m，已寫入四份 USDA 的 `customLayerData`（`tileWidthM/tileHeightM/heightScaleM`）與三份新材質的 `assets/ground/prompts.json`（完整 prompt、修正 prompt、原圖 SHA256、1254²→2048² 明確升採樣）。baker 讀 metadata 寫入既有 fground v1 header；不同 layer 尺度不一致會拒絕。沒有更動 ABI。
+- 三張 3×3 拼接預覽與 BC7/BC5 實際烘焙圖已目視；沒有明顯直線接縫，仍可辨識重複的零星新落葉，需要現有 stochastic tiling。邊界不是逐像素相等的掃描材質。height / roughness 為 albedo 推導近似，非獨立量測。
+- `assets/forest.toml` **35→41 筆**，加入下面六筆。每筆已用 `tools/preview_manifest.py` 看過實際 BC7/alpha 的 LOD0 與最粗階，完整 41 筆也已出圖。六筆的所有 LOD 面數、尺寸、SHA256、來源與成群建議見 `assets/forest-floor/{README.md,lod-budgets.json,selection.toml}`。
+
+| 新 ID | 原生高 m | 展開近 LOD 三角形 | 整株 LOD 三角形 | 建議片區密度 /m² |
+|---|---:|---|---|---:|
+| taro_02 | 1.058 | 1128 | — | 0.10 |
+| elderberry_03 | 0.517 | 19617 / 9802 / 3909 / 1775 | — | 0.12 |
+| fallen_log_01 | 0.913（長5.52） | 6002 / 3000 / 1798 | — | 0.003 |
+| floor_seedling | 0.750 | 1597 | 544 / 544 / 544 / 450 | 0.25 |
+| floor_feather_fern | 0.518 | 1671 | 1671 / 1671 / 1671 / 1671 | 0.18 |
+| floor_moss_rock | 0.460 | 1224 | 1224 / 1224 / 1224 / 1224 | 0.015 |
+
+前三筆來自既有 USD 庫；後三筆由 `tools/gen_forest_floor.py` 沿用 gen_tree 的幾何、材質、PointInstancer 與確定性 USDZ 包裝方式生成。**新增單株展開 LOD0 全部 <20k**，不是只數原型。羽狀蕨把曲面細分從24降至16，3431→1671 tri，保留11片拱形羽葉；最低整株預算2k以防小羽片碎裂。重複整株階不是有效的新 LOD，不宣稱每級都變便宜。
+
+沒有移除既有 manifest 資產。候選銀葉蕨 `SM_SilverLadyFern_01`（黃褐／枯捲葉）、Hornbeam Seedling 03（不透明褐色多角葉）、MossyForestBoulder 06（灰褐斑點、看不出綠苔）已看過後拒用，未加入正式選集。Elderberry 僅作低灌木視覺暫代，並非台灣原生物種認證；程序化蕨與幼苗也只宣稱形態。
+
+### 固定執行檔三視角對照
+
+RTX 3080 Ti / Vulkan、2560×1440、120幀（24 warm-up / 96平均）、固定時間與相同 camera preset、相同預設開關（含 voxel / proxy），只換 manifest / ground 資產。固定 `out/t9-a/forest-app-bench` SHA256 `7bb753838c81e873db8a827e2189f14b659b5106981325c5f45ac3307ec7987c`，不包含 Fable 後續小徑修改。before 使用舊35筆及舊 ground；after 為最終41筆與新 ground。原始 JSON/PNG 為 `out/t9-a/{before,after}-{ground,mid,aerial}.*`。
+
+| 視角 | before GPU ms | after GPU ms | 主 pass 植被三角形 before→after |
+|---|---:|---:|---:|
+| ground | 13.9088 | 13.2803 | 8,684,093 → 9,241,454 |
+| mid | 12.6499 | 12.6420 | 1,910,350 → 1,910,350 |
+| aerial | 7.2968 | 7.3044 | 1,039,020 → 1,039,020 |
+
+| pass ms | ground前 | ground後 | mid前 | mid後 | aerial前 | aerial後 |
+|---|---:|---:|---:|---:|---:|---:|
+| `atmosphere-luts` | 0.0472 | 0.0470 | 0.0461 | 0.0461 | 0.0460 | 0.0460 |
+| `veg:cull` | 0.1771 | 0.1808 | 0.1909 | 0.1937 | 0.1815 | 0.1850 |
+| `shadow:terrain` | 0.2759 | 0.2749 | 0.2716 | 0.2716 | 0.1413 | 0.1421 |
+| `shadow:veg` | 2.8522 | 2.9252 | 1.8369 | 1.8350 | 0.0042 | 0.0042 |
+| `opaque:clear` | 0.0340 | 0.0340 | 0.0341 | 0.0339 | 0.0339 | 0.0339 |
+| `terrain:depth` | 0.0475 | 0.0474 | 0.0590 | 0.0590 | 0.0429 | 0.0429 |
+| `veg:phase1` | 7.1873 | 6.4582 | 1.3874 | 1.3873 | 0.0021 | 0.0021 |
+| `veg:hiz` | 0.1086 | 0.1078 | 0.1053 | 0.1049 | 0.1004 | 0.1002 |
+| `veg:voxel1` | 0.8622 | 0.9154 | 5.8655 | 5.8560 | 2.5376 | 2.5420 |
+| `veg:voxel-resolve1` | 0.0285 | 0.0282 | 0.0979 | 0.0978 | 0.0506 | 0.0505 |
+| `veg:cull2` | 0.1081 | 0.1090 | 0.1051 | 0.1060 | 0.1093 | 0.1102 |
+| `veg:phase2` | 0.0128 | 0.0128 | 0.0018 | 0.0019 | 0.0019 | 0.0019 |
+| `veg:voxel2` | 0.0509 | 0.0504 | 0.0242 | 0.0241 | 0.0118 | 0.0121 |
+| `veg:voxel-resolve2` | 0.0222 | 0.0222 | 0.0216 | 0.0215 | 0.0210 | 0.0209 |
+| `proxy` | 0.1746 | 0.1605 | 1.0354 | 1.0367 | 2.4577 | 2.4575 |
+| `terrain` | 0.4264 | 0.4184 | 0.0927 | 0.0930 | 0.1093 | 0.1092 |
+| `gi:prep` | 0.1208 | 0.1204 | 0.0884 | 0.0885 | 0.0794 | 0.0793 |
+| `gi:trace` | 0.3333 | 0.3324 | 0.1857 | 0.1854 | 0.0333 | 0.0333 |
+| `gi:temporal` | 0.0849 | 0.0848 | 0.0644 | 0.0644 | 0.0602 | 0.0603 |
+| `gi:resolve` | 0.2316 | 0.2313 | 0.1946 | 0.1945 | 0.1499 | 0.1501 |
+| `sky+atmosphere` | 0.1550 | 0.1501 | 0.3887 | 0.3887 | 0.5731 | 0.5741 |
+| `taa` | 0.2211 | 0.2206 | 0.2105 | 0.2102 | 0.2074 | 0.2074 |
+| `auto-exposure` | 0.0085 | 0.0086 | 0.0085 | 0.0085 | 0.0085 | 0.0085 |
+| `tonemap` | 0.0581 | 0.0577 | 0.0552 | 0.0551 | 0.0548 | 0.0549 |
+
+首輪新增蕨造成 ground 13.9088→14.2118 ms；降低原型細分與片區密度後重測為13.2803 ms。mid / aerial 差異接近測量波動；不把微小波動當作改善。主樹資料未變，遠視角提交幾何量相同。
+
+### 驗證、接線與限制
+
+- `tools/capped -- forest-bake bake --manifest assets/forest.toml --out baked` 完整處理41筆（未變項目命中快取），六新增來源已實烘；`ground.fground` 67,109,264 bytes，144 BC subresources，2048→1 mip chain。41 `.fasset` + ground inspect 通過：`out/t9-a/{full-bake,ground-bake,inspect}.log`。
+- `tools/validate_forest_floor.py` 通過六筆 source / expanded baked LOD 面數、Z-up、公尺、貼圖依賴、USDZ 64-byte alignment；三份生成 USDZ 重跑後 SHA256 逐位元組相同。數據 `out/t9-a/validation.json` 與資產內的 `lod-budgets.json`。
+- `cargo fmt --check -p forest-bake`、capped `cargo clippy -p forest-bake --all-targets -- -D warnings`、capped `cargo test -p forest-bake`（13 tests）、四份 Python py_compile 通過；log 在 `out/t9-a/`。所有載入資產／烘焙／場景量測程序均 capped 12 GB。
+- 全量逐種預覽 `out/t9-a/manifest/`；六新增大圖 `out/t9-a/additions/`；3×3 與 BC 圖 `out/t9-a/ground/`。`scene-comparison.jpg` 已與 `in_forest.JPG` 並排目視，`canopy-comparison.jpg` 已看過：林下葉形與層次增加，林內光仍較照片暗、地面小徑仍偏黑，不能由資產交付宣稱整體 T7 畫面通過。
+- 倒木／苔石在固定 ground preset 的主 pass 提交量為0；隔離預覽驗收通過，不代表目前場景擺放已驗收。`kind=rock` 目前走 runtime 預設規則，Fable 可補潮濕度、坡度與罕見散佈規則。建議密度仍是片區值，runtime 的 layer target / kind 倍率決定實際數量；不要全域相加或放大模型。
+- 十張最終資產／貼圖／前後預覽已透過 `tools/discord-post` 傳送（HTTP 200）。每個大步驟前均跑 ai-usage，結尾本帳號 codex-alice 5h Session 約88%，未觸及5%停止線。

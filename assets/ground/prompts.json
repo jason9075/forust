@@ -1,9 +1,75 @@
 {
-  "mud": "Use case: photorealistic-natural. Asset type: tileable forest floor PBR base color. One square 2048x2048 texture covering 2x2 metres: dark moist humus soil, finely decomposed reddish brown organic fragments, tiny roots and thin twigs, mostly dark earthy brown crumb structure, very sparse fragments of old broad leaves, no stones no puddles. Taiwan humid subtropical evergreen forest. Orthographic directly overhead scan, flat uniform diffuse light, no directional shadows, no specular highlights, no vignette. Seamless periodic tile with matching opposite edges. Natural random fine detail, consistent low contrast distribution, no dominant distinctive features. No text no frame.",
-  "moss": "Use case: photorealistic-natural. Asset type: tileable forest floor PBR base color. One square 2048x2048 texture covering 2x2 metres: dense low fine forest moss carpet in subdued deep and olive greens, irregular patches exposing dark brown humus and a few tiny decayed leaf fragments, tiny interwoven moss shoots, no circular blobs no grass no large leaves. Taiwan humid subtropical evergreen forest. Orthographic directly overhead scan, flat uniform diffuse light, no directional shadows, no specular highlights, no vignette. Seamless periodic tile with matching opposite edges. Natural random fine detail, consistent low contrast distribution, no dominant distinctive features. No text no frame.",
+  "mud": {
+    "tile_size_m": [
+      2,
+      2
+    ],
+    "leaf_length_m": [
+      0.08,
+      0.15
+    ],
+    "resolution_px": [
+      2048,
+      2048
+    ],
+    "generation_mode": "built-in image_gen",
+    "prompt": "Use case: photorealistic-natural. Single square seamless PBR base color texture, 2048x2048. EXACT 2m x 2m footprint, overhead orthographic scan of damp dark brown humus/mud on Taiwan subtropical evergreen forest floor. 80 percent dark fine moist crumb soil, 20 percent sparse decaying WHOLE broadleaf leaves 8–15 cm long (16–20 leaf lengths across the tile), sparse 2–4 mm diameter twigs and thin roots. Mostly deep chocolate and red-brown litter, just 3 muted yellow-green fallen leaves. NO tiny confetti blanket. Uniform flat diffuse albedo, NO cast shadows, NO highlights, NO puddles, NO stones, NO footprints, NO lighting gradient or vignette. Organic random even spatial distribution with perfect seamless opposite edges, no dominant motif. No text, ruler, grid, frame or collage. Save output to disk.",
+    "refinement_prompt": "Edit target: this dark forest mud albedo. Preserve the dark chocolate moist fine humus and quiet red-brown palette, scattered thin roots, flat overhead diffuse lighting. Correct leaf scale: each intact leaf should occupy only 4 to 7 percent of image width in length, equivalent to 8–14 cm in a 2m square. Current intact leaves are too long. Replace the large leaves with smaller whole evergreen leaves, spread 25 brown leaves and only 2 muted yellow-green leaves over the soil, in varying directions, no confetti. Remove directional shadows, black occlusion voids and highlights. Fix all opposite-edge continuity for seamless tiling, no visible boundary, uniform distribution without recognizable repeating features. Single square 2048 image covering 2x2 metres, no text ruler border or collage.",
+    "generated_sha256": "114124f73cdaf0e694132b0b2457d02968eed086df844fd7291e22eb5107aa07",
+    "generated_resolution_px": [
+      1254,
+      1254
+    ],
+    "resampling": "Lanczos to 2048 square; source resolution retained in generated PNG"
+  },
+  "moss": {
+    "tile_size_m": [
+      2,
+      2
+    ],
+    "leaf_length_m": [
+      0.08,
+      0.15
+    ],
+    "resolution_px": [
+      2048,
+      2048
+    ],
+    "generation_mode": "built-in image_gen",
+    "prompt": "Use case: photorealistic-natural. Single seamless forest floor PBR diffuse ALBEDO texture, square 2048x2048. Surface footprint exactly 2 metres x 2 metres. Moss material: low fine velvet moss in irregular interlocking deep forest-green and muted olive patches covering 75 percent, with damp dark brown humus gaps, decayed brown broadleaf litter and only 5 scattered subdued yellow-green newly fallen leaves. Whole broad leaves 8–15 cm long: there would be 16–20 leaf lengths across this TWO METRE field of view; moss shoots 3–8 mm. NO giant leaves, NO tiny confetti, NO round green disks. Match humid Taiwanese evergreen mountain forest understorey. Flat orthographic overhead, shadow-free uniformly lit diffuse colors, no highlights, no dark occlusion voids, no vignette or gradient. Perfect periodic seamless matching opposite edges, no identifiable hero motifs. NO text no ruler no border no collage. Save image to disk.",
+    "refinement_prompt": null,
+    "generated_sha256": "6d113732af11cabc5be0f2821fe8a3a272df22ad544daedf1deb81fe45652b33",
+    "generated_resolution_px": [
+      1254,
+      1254
+    ],
+    "resampling": "Lanczos to 2048 square; source resolution retained in generated PNG"
+  },
   "path": "Use case: photorealistic-natural. Asset type: tileable forest floor PBR base color. One square 2048x2048 texture covering 2x2 metres: compacted moist reddish dark brown forest footpath surface, crushed tiny evergreen broadleaf litter pressed into dark humus, fine broken twigs, flattened decomposed leaf fragments, homogeneous trampled surface across entire tile, no visible path borders no footprints no stones. Taiwan humid subtropical evergreen forest. Orthographic directly overhead scan, flat uniform diffuse light, no directional shadows, no specular highlights, no vignette. Seamless periodic tile with matching opposite edges. Natural random fine detail, consistent low contrast distribution, no dominant distinctive features. No text no frame.",
   "litter_card": "Use case: photorealistic-natural. Asset type: ground hugging alpha cutout vegetation card for 3D engine. One isolated loose natural scatter cluster of 12 small decaying reddish brown evergreen broad leaves with fine twigs, mixed curled and flat leaves with tiny gaps, random orientations, realistic Taiwan humid forest litter. Directly overhead orthographic scan. Cluster spans 45 cm real world, irregular organic silhouette, all objects fully inside canvas with transparent margins on all sides. No ground surface. No rectangular background. Uniform diffuse illumination, no cast shadows, no highlights, no text. Single cluster centered on genuinely transparent alpha background. 2048x2048 square.",
   "herb_card": "Use case: photorealistic-natural. Asset type: ground hugging alpha cutout vegetation card for 3D engine. One isolated small low-growing subtropical forest herb patch, 8 small deep green oval lanceolate leaves and two tiny fern fronds on delicate short stems, botanically plausible, quiet green without flowers. Directly overhead orthographic scan. Patch spans 35 cm real world, irregular organic silhouette, all leaves fully inside canvas with transparent margins on every side. No soil, no pot. Uniform diffuse illumination, no cast shadows, no highlights, no text. Single cluster centered on genuinely transparent alpha background. 2048x2048 square.",
-  "leaves": "Use case: photorealistic-natural. Seamless tileable PBR albedo, 2048 square covering 2x2 metres. Taiwan humid evergreen broadleaf forest floor: wet reddish and dark brown decomposing small broad leaves, thin twigs, dark humus gaps, sparse subdued moss flecks. Orthographic overhead, diffuse even light, no shadows/highlights/vignette, matching periodic edges, no dominant leaf, no green duckweed dots, no stones/text/border.",
+  "leaves": {
+    "tile_size_m": [
+      2,
+      2
+    ],
+    "leaf_length_m": [
+      0.08,
+      0.15
+    ],
+    "resolution_px": [
+      2048,
+      2048
+    ],
+    "generation_mode": "built-in image_gen",
+    "prompt": "Use case: photorealistic-natural. Asset type: seamless PBR albedo texture for Taiwan humid subtropical evergreen forest floor. Generate a single square 2048x2048 image covering EXACTLY 2 metres by 2 metres in orthographic overhead projection. Recognizable WHOLE evergreen broad leaves each 8–15 cm long, meaning about 14–22 leaf lengths across the tile, NOT tiny confetti or shredded debris. A dense irregular overlapping layer of wet dark chocolate brown and reddish dark brown decomposing broad leaves, visible veins and curled margins, sparse thin twigs and dark humus gaps. About 7 percent scattered muted yellow-green newly fallen intact leaves, no bright hero leaves. Match damp dark brown litter of a Taiwanese shaded mountain footpath. Truly seamless periodic opposite edges; randomly distributed consistent scale and density, no bands, no centered composition. Pure diffuse base color, completely flat illumination, NO cast shadows, NO ambient occlusion shading, NO specular highlights, NO vignette. No text, ruler, grid, labels, borders, panels. Save the generated image to disk and return its local path.",
+    "refinement_prompt": "Edit target: provided brown leaf litter texture. Preserve realistic dark wet brown leaf colors and sparse muted yellow-green fresh leaves. Main correction: this tile must depict a TWO metre square. Current leaves too big, only 5–7 leaf lengths across image. Recompose a larger area of same litter so intact broad leaves are 8–15 cm each, with 16–20 typical leaf lengths across the image, roughly 250–400 overlapping whole visible leaves in the entire tile. NOT confetti, intact leaves with veins. CRITICAL perfect seamless tiling opposite edges. Orthographic directly overhead pure diffuse ALBEDO. Eliminate directional shadows, occlusion dark voids, highlights, no lighting gradients. Scatter sparse thin twigs and small humus gaps. No prominent yellow hero motifs. Single square 2048x2048 tile, no text no borders no collage. Save to disk.",
+    "generated_sha256": "9327bdfdb675f27ba52b7530a32bd67841286a50cc81c1acf3426d2f3ea6c333",
+    "generated_resolution_px": [
+      1254,
+      1254
+    ],
+    "resampling": "Lanczos to 2048 square; source resolution retained in generated PNG"
+  },
   "refinement_all_ground": "Edit target: supplied forest-floor texture. Make a production seamless repeating 2048x2048 albedo. Preserve material identity and realistic fine details. Fix opposite-edge continuity so leaves/twigs/soil connect naturally. Remove recognizable large repeated motifs and diagonal dark bands; redistribute fine small detail uniformly. Reduce dark voids and hero leaves. Uniform diffuse albedo, no shadows or lighting gradient. Output one tile, no collage/text/border."
 }

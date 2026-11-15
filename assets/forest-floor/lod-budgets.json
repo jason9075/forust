@@ -1,0 +1,192 @@
+[
+  {
+    "id": "fallen_log_01",
+    "source": {
+      "expanded_triangles": 6002,
+      "unique_triangles": 6002,
+      "instances": 0,
+      "dependencies": [
+        "0/T_Log_S_01_CA_diff_4b022b9c92.jpg",
+        "0/T_Log_S_01_NA_nrm_e03f17039a.png"
+      ],
+      "sha256": "7f3bc5bb075f316910c87b4852f032d1a0f02c14e48f7a66fefd7859940fe515"
+    },
+    "near_lod_triangles": [
+      6002,
+      3000,
+      1798
+    ],
+    "whole_lod_triangles": [],
+    "bounds_min_m": [
+      -0.6262239217758179,
+      -2.8719441890716553,
+      -0.029970970004796982
+    ],
+    "bounds_max_m": [
+      0.700531005859375,
+      2.6481282711029053,
+      0.8825523853302002
+    ],
+    "baked_bytes": 5874976
+  },
+  {
+    "id": "taro_02",
+    "source": {
+      "expanded_triangles": 1128,
+      "unique_triangles": 1128,
+      "instances": 0,
+      "dependencies": [
+        "0/T_Taro_01_AoRT_chG_0780bbad8d.png",
+        "0/T_Taro_01_AoRT_chR_f2effd132b.png",
+        "0/T_Taro_01_BC_diff_05c909678e.jpg",
+        "0/T_Taro_01_N_nrm_37dcea953d.png"
+      ],
+      "sha256": "d00bb9bfee96b969cec852576f7d51c1677d465146e25a1af072c1c17942c3ae"
+    },
+    "near_lod_triangles": [
+      1128
+    ],
+    "whole_lod_triangles": [],
+    "bounds_min_m": [
+      -0.7166977524757385,
+      -0.6583189368247986,
+      -0.008015582337975502
+    ],
+    "bounds_max_m": [
+      0.5216559171676636,
+      0.460457980632782,
+      1.0498836040496826
+    ],
+    "baked_bytes": 16824160
+  },
+  {
+    "id": "elderberry_03",
+    "source": {
+      "expanded_triangles": 19617,
+      "unique_triangles": 19617,
+      "instances": 0,
+      "dependencies": [
+        "0/T_Elderberry_01_AoRT_chG_0c4b57a02b.png",
+        "0/T_Elderberry_01_AoRT_chR_cf06c890d6.png",
+        "0/T_Elderberry_01_BC_diff_8d5bac2e46.jpg",
+        "0/T_Elderberry_01_N_nrm_5aed8d160b.png"
+      ],
+      "sha256": "c2b5dac82eac2bddb6c4f24bc02ce3e922dd2859291aaada33a990c0973d307e"
+    },
+    "near_lod_triangles": [
+      19617,
+      9802,
+      3909,
+      1775
+    ],
+    "whole_lod_triangles": [],
+    "bounds_min_m": [
+      -0.3553025424480438,
+      -0.2505100965499878,
+      0.00012079575390089303
+    ],
+    "bounds_max_m": [
+      0.27693861722946167,
+      0.36588189005851746,
+      0.5175086259841919
+    ],
+    "baked_bytes": 19203584
+  },
+  {
+    "id": "floor_seedling",
+    "source": {
+      "expanded_triangles": 1597,
+      "unique_triangles": 613,
+      "instances": 9,
+      "dependencies": [
+        "textures/leaves_mature_basecolor.png"
+      ],
+      "sha256": "67c7909628992c0b5ef570b7480ab69ba38a9c082e4d67e75aee6b7b22aba9f5"
+    },
+    "near_lod_triangles": [
+      1597
+    ],
+    "whole_lod_triangles": [
+      544,
+      544,
+      544,
+      450
+    ],
+    "bounds_min_m": [
+      -0.28870919346809387,
+      -0.25360172986984253,
+      -0.00035204566665925086
+    ],
+    "bounds_max_m": [
+      0.2729373574256897,
+      0.2804969549179077,
+      0.7494109869003296
+    ],
+    "baked_bytes": 5793200
+  },
+  {
+    "id": "floor_feather_fern",
+    "source": {
+      "expanded_triangles": 1671,
+      "unique_triangles": 221,
+      "instances": 11,
+      "dependencies": [
+        "textures/fern_frond_basecolor.png"
+      ],
+      "sha256": "e9ba49fe9b2604fdfa2e2f3b356dbf39d108f624271f76d25ec6d591939b6a66"
+    },
+    "near_lod_triangles": [
+      1671
+    ],
+    "whole_lod_triangles": [
+      1671,
+      1671,
+      1671,
+      1671
+    ],
+    "bounds_min_m": [
+      -0.5386214256286621,
+      -0.5301654934883118,
+      -0.0018765960121527314
+    ],
+    "bounds_max_m": [
+      0.5434542298316956,
+      0.49477097392082214,
+      0.5165095925331116
+    ],
+    "baked_bytes": 6163872
+  },
+  {
+    "id": "floor_moss_rock",
+    "source": {
+      "expanded_triangles": 1224,
+      "unique_triangles": 1224,
+      "instances": 1,
+      "dependencies": [
+        "textures/moss-base.png",
+        "textures/moss-roughness.png"
+      ],
+      "sha256": "98b4b53a8fb621016927fe5a13a4ca5e97bcf57db677ef4fafec2beff51c8643"
+    },
+    "near_lod_triangles": [
+      1224
+    ],
+    "whole_lod_triangles": [
+      1224,
+      1224,
+      1224,
+      1224
+    ],
+    "bounds_min_m": [
+      -0.4305436909198761,
+      -0.35476499795913696,
+      0.0
+    ],
+    "bounds_max_m": [
+      0.4736610949039459,
+      0.32136672735214233,
+      0.46000000834465027
+    ],
+    "baked_bytes": 11644192
+  }
+]

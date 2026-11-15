@@ -1,0 +1,63 @@
+schema = 1
+library_root = "~/projects/game_assets/unreal-usd"
+[[assets]]
+id = "fallen_log_01"
+name = "SM_Log_S_01"
+source = "vegetation/dead_wood/SM_Log_S_01.usdz"
+kind = "dead_wood"
+layer = "groundcover"
+density_per_m2 = 0.003
+catalog_faces = 6002
+
+
+[[assets]]
+id = "taro_02"
+name = "SM_Taro_02"
+source = "vegetation/flowers_groundcover/SM_Taro_02.usdz"
+kind = "groundcover"
+layer = "understory"
+density_per_m2 = 0.1
+catalog_faces = 1128
+
+
+[[assets]]
+id = "elderberry_03"
+name = "SM_Elderberry_03"
+source = "vegetation/shrubs/SM_Elderberry_03.usdz"
+kind = "shrub"
+layer = "understory"
+density_per_m2 = 0.12
+catalog_faces = 19617
+
+
+# seedling: loose 3–7 plant regeneration patches (radius 1–2 m).
+# feather fern: mixed 2–5 m patches; moss rock: sparse singles in moist shade.
+
+[[assets]]
+id = "floor_seedling"
+name = "floor_seedling"
+source = "../../rust-forest/assets/forest-floor/floor_seedling.usdz"
+kind = "groundcover"
+layer = "understory"
+density_per_m2 = 0.25
+catalog_faces = 613
+
+
+[[assets]]
+id = "floor_feather_fern"
+name = "floor_feather_fern"
+source = "../../rust-forest/assets/forest-floor/floor_feather_fern.usdz"
+kind = "fern"
+layer = "understory"
+density_per_m2 = 0.18
+catalog_faces = 221
+
+
+[[assets]]
+id = "floor_moss_rock"
+name = "floor_moss_rock"
+source = "../../rust-forest/assets/forest-floor/floor_moss_rock.usdz"
+kind = "rock"
+layer = "groundcover"
+density_per_m2 = 0.015
+catalog_faces = 1224
