@@ -355,6 +355,38 @@ fn build_authored_cards(
 }
 
 fn simplify_bark(group: &[Triangle], target: usize) -> Result<(Vec<Triangle>, f32)> {
+    let mut materials = std::collections::BTreeMap::<u32, Vec<Triangle>>::new();
+    for triangle in group {
+        let material = triangle[0].material;
+        if triangle.iter().any(|v| v.material != material) {
+            bail!("source bark triangle crosses materials");
+        }
+        materials.entry(material).or_default().push(*triangle);
+    }
+    if materials.len() <= 1 {
+        return simplify_bark_material(group, target);
+    }
+    if target < materials.len() {
+        return Ok(representatives(group, target));
+    }
+    let mut result = Vec::new();
+    let mut error = 0.0f32;
+    let mut remaining = target;
+    let mut groups_left = materials.len();
+    for material in materials.values() {
+        groups_left -= 1;
+        let budget = (target * material.len() / group.len())
+            .max(1)
+            .min(remaining.saturating_sub(groups_left));
+        let (triangles, e) = simplify_bark_material(material, budget)?;
+        remaining -= triangles.len();
+        result.extend(triangles);
+        error = error.max(e);
+    }
+    Ok((result, error))
+}
+
+fn simplify_bark_material(group: &[Triangle], target: usize) -> Result<(Vec<Triangle>, f32)> {
     if target >= group.len() {
         return Ok((group.to_vec(), 0.0));
     }
@@ -539,6 +571,37 @@ fn append(
 mod tests {
     use super::*;
     use bytemuck::Zeroable;
+
+    #[test]
+    fn overlapping_bark_materials_keep_triangle_boundaries() {
+        let vertex = |position, material| Vertex {
+            position,
+            material,
+            normal: [0.0, 0.0, 1.0],
+            uv: [0.0; 2],
+        };
+        let mut group = Vec::new();
+        for material in [0, 1] {
+            for i in 0..100 {
+                let x = (i % 10) as f32;
+                let y = (i / 10) as f32;
+                group.push([
+                    vertex([x, y, 0.0], material),
+                    vertex([x + 1.0, y, 0.0], material),
+                    vertex([x, y + 1.0, 0.0], material),
+                ]);
+            }
+        }
+        let (reduced, _) = simplify_bark(&group, 40).unwrap();
+        assert!(!reduced.is_empty() && reduced.len() <= 40);
+        assert!(
+            reduced
+                .iter()
+                .all(|tri| tri.iter().all(|v| v.material == tri[0].material))
+        );
+        assert!(reduced.iter().any(|tri| tri[0].material == 0));
+        assert!(reduced.iter().any(|tri| tri[0].material == 1));
+    }
 
     #[test]
     fn geometric_error_uses_nearest_retained_surface_across_sort_partitions() {

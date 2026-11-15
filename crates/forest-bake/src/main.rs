@@ -256,6 +256,8 @@ fn bake_one(
         .arg(&temporary)
         .arg("--report")
         .arg(output_path.with_extension("coverage.json"))
+        .arg("--source-scene")
+        .arg(intermediate.join("scene.json"))
         .output()
         .context("could not launch coverage calibration")?;
     eprint!("{}", String::from_utf8_lossy(&correction.stdout));

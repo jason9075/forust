@@ -4,11 +4,22 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from pxr import Sdf, Usd, UsdGeom, UsdUtils
-from usd_extract import extract
+from pxr import Gf, Sdf, Usd, UsdGeom, UsdUtils
+from usd_extract import extract, leaf_card_metadata
 
 
 class ExtractTests(unittest.TestCase):
+    def test_authored_leaf_card_uses_prototype_space_and_keeps_atlas_uvs(self):
+        stage = Usd.Stage.CreateInMemory()
+        prim = UsdGeom.Mesh.Define(stage,'/Tree/Leaf').GetPrim()
+        prim.CreateAttribute('forest:leafCardPoints',Sdf.ValueTypeNames.Point3fArray).Set([(0,0,0),(1,0,0),(1,1,0),(0,1,0)])
+        prim.CreateAttribute('forest:leafCardUVs',Sdf.ValueTypeNames.TexCoord2fArray).Set([(.5,1),(1,1),(1,.5),(.5,.5)])
+        result = leaf_card_metadata(prim,Gf.Matrix4d().SetTranslate(Gf.Vec3d(0,0,2)))
+        self.assertEqual(result[0]['points'][0],[0,0,2])
+        self.assertEqual(result[0]['points'][2],[1,1,2])
+        self.assertEqual(result[0]['uvs'][0],[.5,1])
+        self.assertEqual(result[0]['uvs'][2],[1,.5])
+
     def test_face_varying_indices_weld_equal_attributes(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -29,6 +29,16 @@ def repair(asset, ids, scale):
         p=vertices[:,:3].astype(np.float64).reshape(-1,3,3)
         centers=p.mean(axis=1,keepdims=True)
         leaf=np.array([bool(asset.materials[int(m)][13]&5) for m in materials[::3]])
+        if getattr(asset, 'paired_cards', False):
+            ids = np.flatnonzero(leaf)
+            if len(ids)%2 or not np.array_equal(ids[1::2], ids[::2]+1):
+                raise ValueError('authored card triangles must remain consecutive pairs')
+            # One rectangle center for both triangles. Independent triangle
+            # growth tears the shared diagonal and duplicates pieces of leaves.
+            first, second = ids[::2], ids[1::2]
+            center = (p[first,0]+p[first,1]+p[first,2]+p[second,2])/4
+            centers[first,0] = center
+            centers[second,0] = center
         grown=p.copy(); grown[leaf]=centers[leaf]+(p[leaf]-centers[leaf])*scale
         grown=np.clip(grown,np.array(asset.header.bounds_min),np.array(asset.header.bounds_max))
         result[id]=np.ascontiguousarray(grown.reshape(-1,3),dtype=np.float32)
@@ -114,13 +124,16 @@ def write_geometry(asset,id,positions,scale):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('asset',type=Path); parser.add_argument('--report',type=Path,required=True)
+    parser.add_argument('--source-scene',type=Path)
     args=parser.parse_args()
     asset=AssetPreview(args.asset,args.asset.parent/'.coverage-build',writable=True)
+    scene = json.loads(args.source_scene.read_text()) if args.source_scene else {}
+    asset.paired_cards = any(mesh.get('leaf_cards') for mesh in scene.get('meshes', []))
     reference=[]
     for direction in DIRECTIONS:
         _,mask,_=asset.draw(0,direction=direction,corrected=False)
         reference.append(mask)
-    report={'size':asset.size,'directions':DIRECTIONS,'reference_pixels':[int(m.sum()) for m in reference],'levels':[]}
+    report={'paired_cards':asset.paired_cards,'size':asset.size,'directions':DIRECTIONS,'reference_pixels':[int(m.sum()) for m in reference],'levels':[]}
     print(f'coverage LOD0 {report["reference_pixels"]}',flush=True)
     repaired={}
     if asset.whole_count:

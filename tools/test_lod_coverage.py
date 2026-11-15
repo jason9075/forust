@@ -6,6 +6,16 @@ from compensate_lods import repair
 
 
 class CoverageTests(unittest.TestCase):
+    def test_paired_card_growth_preserves_shared_diagonal(self):
+        vertices=np.array([[0,0,0,0,0],[1,0,0,1,0],[1,1,0,1,1],
+                           [0,0,0,0,0],[1,1,0,1,1],[0,1,0,0,1]],dtype=np.float32)
+        asset=SimpleNamespace(paired_cards=True,header=SimpleNamespace(bounds_min=[-10]*3,bounds_max=[10]*3),
+            materials=[tuple([0]*13+[4])],geometry=lambda _: (vertices,np.arange(6,dtype=np.uint32),np.zeros(6,dtype=np.uint32)))
+        grown=repair(asset,[0],np.array([2,2,2]))[0]
+        np.testing.assert_array_equal(grown[0],grown[3])
+        np.testing.assert_array_equal(grown[2],grown[4])
+        np.testing.assert_allclose(grown[[0,1,2,5]].mean(axis=0),[.5,.5,0])
+
     def test_growth_preserves_uv_and_centers_and_does_not_grow_bark(self):
         vertices=np.array([[0,0,0,0,0],[1,0,0,1,0],[0,1,0,0,1],
                            [2,0,0,0,0],[3,0,0,1,0],[2,1,0,0,1]],dtype=np.float32)
