@@ -26,6 +26,8 @@ struct Scene {
     up_axis: String,
     meters_per_unit: f32,
     source_triangles: usize,
+    #[serde(default)]
+    whole_lod_minimum: usize,
     materials: Vec<SourceMaterial>,
     meshes: Vec<SourceMesh>,
     prototypes: Vec<SourcePrototype>,
@@ -297,7 +299,15 @@ pub(super) fn build_asset(intermediate: &Path, input_hash: &[u8; 32]) -> Result<
     write_data.textures = std::mem::take(&mut texture_cache.textures);
     write_data.string_bytes = strings.bytes;
 
-    let geometry = whole::build(&write_data, intermediate, &scene.meshes)?;
+    if scene.whole_lod_minimum > 60_000 {
+        bail!("whole-tree minimum exceeds 60k triangles");
+    }
+    let geometry = whole::build(
+        &write_data,
+        intermediate,
+        &scene.meshes,
+        scene.whole_lod_minimum,
+    )?;
     let encoded = forest_asset::encode_asset_with_geometry(&write_data, &geometry)
         .context("could not write forest asset format")?;
     let view = forest_asset::AssetView::from_bytes(&encoded)

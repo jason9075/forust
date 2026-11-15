@@ -57,6 +57,7 @@ class ExtractTests(unittest.TestCase):
             UsdGeom.SetStageMetersPerUnit(stage, 1)
             tree = UsdGeom.Xform.Define(stage, '/Tree')
             stage.SetDefaultPrim(tree.GetPrim())
+            tree.GetPrim().CreateAttribute('forest:wholeLodMinimumTriangles',Sdf.ValueTypeNames.Int).Set(20000)
             twig = UsdGeom.Xform.Define(stage, '/Tree/Prototypes/Twig')
             twig.AddTranslateOp().Set((0,0,2))
             mesh = UsdGeom.Mesh.Define(stage, '/Tree/Prototypes/Twig/Geom')
