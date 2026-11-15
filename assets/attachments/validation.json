@@ -1,0 +1,380 @@
+[
+  {
+    "id": "bird_nest_fern_01",
+    "lod0_triangles": 788,
+    "whole_targets": [
+      1200,
+      800,
+      450,
+      250
+    ],
+    "sha256": "e7a897aa0d95b84955e88d8aad25c841f5f00504ec7510e47d56c532f37dd116",
+    "near_lod_triangles": [
+      788
+    ],
+    "whole_lod_triangles": [
+      788,
+      718,
+      450,
+      250
+    ],
+    "radius_m": 0.3150011066001449,
+    "height_m": 0.38486918061971664,
+    "bounds_min_m": [
+      -0.311090788945049,
+      -0.30355938534113197,
+      -0.1336444765329361
+    ],
+    "bounds_max_m": [
+      0.3000330754221707,
+      0.3142194991052504,
+      0.25122470408678055
+    ],
+    "texel_density": {
+      "id": "bird_nest_fern_01",
+      "materials": [
+        {
+          "flags": 55,
+          "mean_decoded_linear_rgb": [
+            0.021152065632816977,
+            0.07443787573335184,
+            0.006123730804287548
+          ],
+          "roughness_factor": 0.800000011920929,
+          "subsurface_weight": 0.3199999928474426
+        },
+        {
+          "flags": 42,
+          "mean_decoded_linear_rgb": [
+            0.12629757150036816,
+            0.0783207141912485,
+            0.030041581293312088
+          ],
+          "roughness_factor": 0.800000011920929,
+          "subsurface_weight": 0.0
+        }
+      ],
+      "minimum_texels_per_m": 5162.496006772382,
+      "p05_texels_per_m": 5986.766610578435,
+      "runtime_scale_bound": 1.25,
+      "triangles_measured": 120
+    }
+  },
+  {
+    "id": "bird_nest_fern_02",
+    "lod0_triangles": 948,
+    "whole_targets": [
+      1200,
+      800,
+      450,
+      250
+    ],
+    "sha256": "bf187abbeb5b9a3f861bb4fc24e0142a293172cc86fc0d676a8905ab7dfcf560",
+    "near_lod_triangles": [
+      948
+    ],
+    "whole_lod_triangles": [
+      948,
+      800,
+      450,
+      250
+    ],
+    "radius_m": 0.43517556955026576,
+    "height_m": 0.4803844913840294,
+    "bounds_min_m": [
+      -0.4276676153767507,
+      -0.4145009585866747,
+      -0.1336444765329361
+    ],
+    "bounds_max_m": [
+      0.43006545160134646,
+      0.43474024736232764,
+      0.3467400148510933
+    ],
+    "texel_density": {
+      "id": "bird_nest_fern_02",
+      "materials": [
+        {
+          "flags": 55,
+          "mean_decoded_linear_rgb": [
+            0.021152065632816977,
+            0.07443787573335184,
+            0.006123730804287548
+          ],
+          "roughness_factor": 0.800000011920929,
+          "subsurface_weight": 0.3199999928474426
+        },
+        {
+          "flags": 42,
+          "mean_decoded_linear_rgb": [
+            0.12629757150036816,
+            0.0783207141912485,
+            0.030041581293312088
+          ],
+          "roughness_factor": 0.800000011920929,
+          "subsurface_weight": 0.0
+        }
+      ],
+      "minimum_texels_per_m": 4102.021791584466,
+      "p05_texels_per_m": 4582.2922260090645,
+      "runtime_scale_bound": 1.25,
+      "triangles_measured": 120
+    }
+  },
+  {
+    "id": "bird_nest_fern_03",
+    "lod0_triangles": 1108,
+    "whole_targets": [
+      1200,
+      800,
+      450,
+      250
+    ],
+    "sha256": "b024e29d5716eeb13b0f6b31f3aedf4662c7a5c939bbfd27c848b739af130036",
+    "near_lod_triangles": [
+      1108
+    ],
+    "whole_lod_triangles": [
+      1108,
+      800,
+      450,
+      250
+    ],
+    "radius_m": 0.5654930734240532,
+    "height_m": 0.5838593766093254,
+    "bounds_min_m": [
+      -0.5376668525472421,
+      -0.5380389114926967,
+      -0.1336444765329361
+    ],
+    "bounds_max_m": [
+      0.5648257910988261,
+      0.5641529459701805,
+      0.4502149000763893
+    ],
+    "texel_density": {
+      "id": "bird_nest_fern_03",
+      "materials": [
+        {
+          "flags": 55,
+          "mean_decoded_linear_rgb": [
+            0.021152065632816977,
+            0.07443787573335184,
+            0.006123730804287548
+          ],
+          "roughness_factor": 0.800000011920929,
+          "subsurface_weight": 0.3199999928474426
+        },
+        {
+          "flags": 42,
+          "mean_decoded_linear_rgb": [
+            0.12629757150036816,
+            0.0783207141912485,
+            0.030041581293312088
+          ],
+          "roughness_factor": 0.800000011920929,
+          "subsurface_weight": 0.0
+        }
+      ],
+      "minimum_texels_per_m": 3333.8896875939313,
+      "p05_texels_per_m": 3669.3261758650347,
+      "runtime_scale_bound": 1.25,
+      "triangles_measured": 120
+    }
+  },
+  {
+    "id": "woody_liana_01",
+    "lod0_triangles": 2640,
+    "whole_targets": [
+      2400,
+      2000,
+      1600,
+      1400
+    ],
+    "sha256": "63d22d7c5788606ba8717a3eba94f6f5676a62d2247bd43fc3cb79558ea75777",
+    "near_lod_triangles": [
+      2640,
+      1800
+    ],
+    "whole_lod_triangles": [
+      1800,
+      1800,
+      1600,
+      1392
+    ],
+    "radius_m": 0.9276841375437336,
+    "height_m": 2.724337199702859,
+    "bounds_min_m": [
+      -0.327260285615921,
+      -0.4057142734527588,
+      -0.018667081370949745
+    ],
+    "bounds_max_m": [
+      0.9274390935897827,
+      0.27254751324653625,
+      2.705670118331909
+    ]
+  },
+  {
+    "id": "woody_liana_02",
+    "lod0_triangles": 2640,
+    "whole_targets": [
+      2400,
+      2000,
+      1600,
+      1400
+    ],
+    "sha256": "9d3158d3b2a26966c878bb0a5472563e63c24f104202d639c9bce732dd20194d",
+    "near_lod_triangles": [
+      2640,
+      1800
+    ],
+    "whole_lod_triangles": [
+      1800,
+      1800,
+      1596,
+      1383
+    ],
+    "radius_m": 0.8026790167439795,
+    "height_m": 5.121574729681015,
+    "bounds_min_m": [
+      -0.2936325967311859,
+      -0.3517833948135376,
+      -0.016289561986923218
+    ],
+    "bounds_max_m": [
+      0.7908256649971008,
+      0.31856873631477356,
+      5.105285167694092
+    ]
+  },
+  {
+    "id": "woody_liana_03",
+    "lod0_triangles": 2640,
+    "whole_targets": [
+      2400,
+      2000,
+      1600,
+      1400
+    ],
+    "sha256": "316fbf10e160b74842f997d5234daa2ae6b208955d217cafcc180a781c8fa1a5",
+    "near_lod_triangles": [
+      2640,
+      1800
+    ],
+    "whole_lod_triangles": [
+      1800,
+      1800,
+      1594,
+      1396
+    ],
+    "radius_m": 0.7390621302140997,
+    "height_m": 7.719441903755069,
+    "bounds_min_m": [
+      -0.26314491033554077,
+      -0.3057376742362976,
+      -0.01481105200946331
+    ],
+    "bounds_max_m": [
+      0.7291443943977356,
+      0.3331429064273834,
+      7.7046308517456055
+    ]
+  },
+  {
+    "id": "buttress_root_01",
+    "lod0_triangles": 496,
+    "whole_targets": [
+      1200,
+      800,
+      500,
+      300
+    ],
+    "sha256": "98c03a30d42c783715cb50311f04308b71f52c865466745ffe38397a562bc24a",
+    "near_lod_triangles": [
+      496
+    ],
+    "whole_lod_triangles": [
+      496,
+      496,
+      496,
+      297
+    ],
+    "radius_m": 0.886843374897499,
+    "height_m": 0.4200000111013651,
+    "bounds_min_m": [
+      -0.8137655854225159,
+      -0.6712935566902161,
+      -0.02500000037252903
+    ],
+    "bounds_max_m": [
+      0.8491290211677551,
+      0.6464284658432007,
+      0.39500001072883606
+    ]
+  },
+  {
+    "id": "buttress_root_02",
+    "lod0_triangles": 702,
+    "whole_targets": [
+      1200,
+      800,
+      500,
+      300
+    ],
+    "sha256": "669ad23f558bae2a0a773e4a354ed43abca03d1dd0b6224eb1012d9d36caa8d9",
+    "near_lod_triangles": [
+      702
+    ],
+    "whole_lod_triangles": [
+      702,
+      702,
+      497,
+      289
+    ],
+    "radius_m": 1.383343745735594,
+    "height_m": 0.5899999979883432,
+    "bounds_min_m": [
+      -1.3129507303237915,
+      -1.1691943407058716,
+      -0.02500000037252903
+    ],
+    "bounds_max_m": [
+      1.3498461246490479,
+      0.918449878692627,
+      0.5649999976158142
+    ]
+  },
+  {
+    "id": "buttress_root_03",
+    "lod0_triangles": 908,
+    "whole_targets": [
+      1200,
+      800,
+      500,
+      300
+    ],
+    "sha256": "f894d2445087b8d9162da6bc5d45eb184258544f4b543d830f15c09e9a18bdde",
+    "near_lod_triangles": [
+      908
+    ],
+    "whole_lod_triangles": [
+      908,
+      796,
+      490,
+      261
+    ],
+    "radius_m": 1.9816087623784706,
+    "height_m": 0.7699999455362558,
+    "bounds_min_m": [
+      -1.9121919870376587,
+      -1.6091089248657227,
+      -0.02500000037252903
+    ],
+    "bounds_max_m": [
+      1.9474467039108276,
+      1.9518301486968994,
+      0.7449999451637268
+    ]
+  }
+]

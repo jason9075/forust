@@ -1,0 +1,101 @@
+[
+  {
+    "id": "bird_nest_fern_01",
+    "lod0_triangles": 788,
+    "whole_targets": [
+      1200,
+      800,
+      450,
+      250
+    ],
+    "sha256": "e7a897aa0d95b84955e88d8aad25c841f5f00504ec7510e47d56c532f37dd116"
+  },
+  {
+    "id": "bird_nest_fern_02",
+    "lod0_triangles": 948,
+    "whole_targets": [
+      1200,
+      800,
+      450,
+      250
+    ],
+    "sha256": "bf187abbeb5b9a3f861bb4fc24e0142a293172cc86fc0d676a8905ab7dfcf560"
+  },
+  {
+    "id": "bird_nest_fern_03",
+    "lod0_triangles": 1108,
+    "whole_targets": [
+      1200,
+      800,
+      450,
+      250
+    ],
+    "sha256": "b024e29d5716eeb13b0f6b31f3aedf4662c7a5c939bbfd27c848b739af130036"
+  },
+  {
+    "id": "woody_liana_01",
+    "lod0_triangles": 2640,
+    "whole_targets": [
+      2400,
+      2000,
+      1600,
+      1400
+    ],
+    "sha256": "63d22d7c5788606ba8717a3eba94f6f5676a62d2247bd43fc3cb79558ea75777"
+  },
+  {
+    "id": "woody_liana_02",
+    "lod0_triangles": 2640,
+    "whole_targets": [
+      2400,
+      2000,
+      1600,
+      1400
+    ],
+    "sha256": "9d3158d3b2a26966c878bb0a5472563e63c24f104202d639c9bce732dd20194d"
+  },
+  {
+    "id": "woody_liana_03",
+    "lod0_triangles": 2640,
+    "whole_targets": [
+      2400,
+      2000,
+      1600,
+      1400
+    ],
+    "sha256": "316fbf10e160b74842f997d5234daa2ae6b208955d217cafcc180a781c8fa1a5"
+  },
+  {
+    "id": "buttress_root_01",
+    "lod0_triangles": 496,
+    "whole_targets": [
+      1200,
+      800,
+      500,
+      300
+    ],
+    "sha256": "98c03a30d42c783715cb50311f04308b71f52c865466745ffe38397a562bc24a"
+  },
+  {
+    "id": "buttress_root_02",
+    "lod0_triangles": 702,
+    "whole_targets": [
+      1200,
+      800,
+      500,
+      300
+    ],
+    "sha256": "669ad23f558bae2a0a773e4a354ed43abca03d1dd0b6224eb1012d9d36caa8d9"
+  },
+  {
+    "id": "buttress_root_03",
+    "lod0_triangles": 908,
+    "whole_targets": [
+      1200,
+      800,
+      500,
+      300
+    ],
+    "sha256": "f894d2445087b8d9162da6bc5d45eb184258544f4b543d830f15c09e9a18bdde"
+  }
+]

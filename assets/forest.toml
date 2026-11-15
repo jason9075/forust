@@ -857,3 +857,111 @@ catalog_faces = 486
 elevation = [0, 1300]
 elevation_fade_m = 180.0
 moisture_preference = [0.45, 1.0]
+
+[[assets]]
+id = "bird_nest_fern_01"
+name = "bird_nest_fern_01"
+source = "../../rust-forest/assets/attachments/bird_nest_fern_01.usdz"
+kind = "epiphyte"
+layer = "understory"
+density_per_m2 = 0.0
+catalog_faces = 788
+elevation = [300, 2400]
+elevation_fade_m = 180.0
+moisture_preference = [0.55, 1.0]
+
+[[assets]]
+id = "bird_nest_fern_02"
+name = "bird_nest_fern_02"
+source = "../../rust-forest/assets/attachments/bird_nest_fern_02.usdz"
+kind = "epiphyte"
+layer = "understory"
+density_per_m2 = 0.0
+catalog_faces = 948
+elevation = [300, 2400]
+elevation_fade_m = 180.0
+moisture_preference = [0.55, 1.0]
+
+[[assets]]
+id = "bird_nest_fern_03"
+name = "bird_nest_fern_03"
+source = "../../rust-forest/assets/attachments/bird_nest_fern_03.usdz"
+kind = "epiphyte"
+layer = "understory"
+density_per_m2 = 0.0
+catalog_faces = 1108
+elevation = [300, 2400]
+elevation_fade_m = 180.0
+moisture_preference = [0.55, 1.0]
+
+[[assets]]
+id = "woody_liana_01"
+name = "woody_liana_01"
+source = "../../rust-forest/assets/attachments/woody_liana_01.usdz"
+kind = "liana"
+layer = "understory"
+density_per_m2 = 0.0
+catalog_faces = 2640
+elevation = [0, 2300]
+elevation_fade_m = 180.0
+moisture_preference = [0.55, 1.0]
+
+[[assets]]
+id = "woody_liana_02"
+name = "woody_liana_02"
+source = "../../rust-forest/assets/attachments/woody_liana_02.usdz"
+kind = "liana"
+layer = "understory"
+density_per_m2 = 0.0
+catalog_faces = 2640
+elevation = [0, 2300]
+elevation_fade_m = 180.0
+moisture_preference = [0.55, 1.0]
+
+[[assets]]
+id = "woody_liana_03"
+name = "woody_liana_03"
+source = "../../rust-forest/assets/attachments/woody_liana_03.usdz"
+kind = "liana"
+layer = "understory"
+density_per_m2 = 0.0
+catalog_faces = 2640
+elevation = [0, 2300]
+elevation_fade_m = 180.0
+moisture_preference = [0.55, 1.0]
+
+[[assets]]
+id = "buttress_root_01"
+name = "buttress_root_01"
+source = "../../rust-forest/assets/attachments/buttress_root_01.usdz"
+kind = "root"
+layer = "understory"
+density_per_m2 = 0.0
+catalog_faces = 496
+elevation = [0, 2700]
+elevation_fade_m = 180.0
+moisture_preference = [0.55, 1.0]
+
+[[assets]]
+id = "buttress_root_02"
+name = "buttress_root_02"
+source = "../../rust-forest/assets/attachments/buttress_root_02.usdz"
+kind = "root"
+layer = "understory"
+density_per_m2 = 0.0
+catalog_faces = 702
+elevation = [0, 2700]
+elevation_fade_m = 180.0
+moisture_preference = [0.55, 1.0]
+
+[[assets]]
+id = "buttress_root_03"
+name = "buttress_root_03"
+source = "../../rust-forest/assets/attachments/buttress_root_03.usdz"
+kind = "root"
+layer = "understory"
+density_per_m2 = 0.0
+catalog_faces = 908
+elevation = [0, 2700]
+elevation_fade_m = 180.0
+moisture_preference = [0.55, 1.0]

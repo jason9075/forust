@@ -66,12 +66,12 @@ def tables(blob):
 
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--baked',type=Path,default=ROOT/'baked');p.add_argument('--out',type=Path,default=ROOT/'out/t13/optics');a=p.parse_args()
-    directory=a.out/'source';directory.mkdir(parents=True,exist_ok=True);data=tomllib.loads((ROOT/'assets/forest.toml').read_text());library=Path(data['library_root']).expanduser()
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--baked',type=Path,default=ROOT/'baked');p.add_argument('--out',type=Path,default=ROOT/'out/t13/optics');p.add_argument('--manifest',type=Path,default=ROOT/'assets/forest.toml');a=p.parse_args()
+    directory=a.out/'source';directory.mkdir(parents=True,exist_ok=True);data=tomllib.loads(a.manifest.read_text());library=Path(data['library_root']).expanduser()
     groups={};mapping={}
     for entry in data['assets']:
         source=library/entry['source']
-        if '/assets/close/' in str(source):mapping[entry['id']]=source_optics(source,groups,directory)
+        if '/assets/close/' in str(source) or '/assets/attachments/' in str(source):mapping[entry['id']]=source_optics(source,groups,directory)
     manifest='schema = 1\nlibrary_root = '+json.dumps(str(directory.resolve()))+'\n'
     for key in groups:manifest+=f'\n[[assets]]\nid="{key}"\nname="OpticalData"\nsource="{key}.usdz"\nkind="data"\nlayer="groundcover"\ndensity_per_m2=0.0\ncatalog_faces=2\n'
     (a.out/'encoder.toml').write_text(manifest)
