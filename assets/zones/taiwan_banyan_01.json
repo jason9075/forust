@@ -1,0 +1,11 @@
+{
+  "id": "taiwan_banyan_01",
+  "family": "banyan",
+  "seed": 10741,
+  "height_m": 18.0,
+  "dbh_m": 1.25,
+  "expanded_triangles": 413220,
+  "unique_triangles": 6534,
+  "instances": 2948,
+  "sha256": "07b7cdff68206466b2f7c82b2ab1fc4314c995387427f22d90a9d79f27c26ccd"
+}

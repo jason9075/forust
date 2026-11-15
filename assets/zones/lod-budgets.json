@@ -1,0 +1,573 @@
+[
+  {
+    "id": "taiwan_hemlock_01",
+    "source": {
+      "expanded_triangles": 224259,
+      "unique_triangles": 23793,
+      "instances": 1555,
+      "dependencies": [
+        "textures/bark_smooth_basecolor.png",
+        "textures/bark_smooth_roughness.png",
+        "textures/needles.png"
+      ],
+      "sha256": "d0e5163314b7240ad32a6d0f43d71486b0acf094bbe6aa86a35046be4b3f52df"
+    },
+    "near_lod_triangles": [
+      224259,
+      112649,
+      43559,
+      17432,
+      15781
+    ],
+    "whole_lod_triangles": [
+      11116,
+      11116,
+      6000,
+      1999
+    ],
+    "bounds_min_m": [
+      -7.777273654937744,
+      -8.799029350280762,
+      -0.00045669195242226124
+    ],
+    "bounds_max_m": [
+      11.134786605834961,
+      9.040042877197266,
+      24.167423248291016
+    ],
+    "baked_bytes": 20613632,
+    "family": "hemlock",
+    "seed": 10011,
+    "foliage_span_m": [
+      17.995990753173828,
+      16.99348258972168,
+      5.81004524230957
+    ]
+  },
+  {
+    "id": "taiwan_spruce_01",
+    "source": {
+      "expanded_triangles": 316716,
+      "unique_triangles": 57516,
+      "instances": 2701,
+      "dependencies": [
+        "textures/bark_smooth_basecolor.png",
+        "textures/bark_smooth_roughness.png",
+        "textures/needles.png"
+      ],
+      "sha256": "d5ff43053ab5bec57f4df0bede5e9815d9e564eb68b405203f3e63bb4e78ea7d"
+    },
+    "near_lod_triangles": [
+      316716,
+      156545,
+      62357,
+      26083,
+      9897
+    ],
+    "whole_lod_triangles": [
+      18000,
+      18000,
+      6000,
+      1999
+    ],
+    "bounds_min_m": [
+      -4.844153881072998,
+      -4.693883419036865,
+      0.0
+    ],
+    "bounds_max_m": [
+      4.675426483154297,
+      4.856119632720947,
+      32.15471649169922
+    ],
+    "baked_bytes": 23466000,
+    "family": "spruce",
+    "seed": 10084,
+    "foliage_span_m": [
+      9.066144943237305,
+      8.863382339477539,
+      25.314796447753906
+    ]
+  },
+  {
+    "id": "taiwan_fir_01",
+    "source": {
+      "expanded_triangles": 423516,
+      "unique_triangles": 63516,
+      "instances": 3001,
+      "dependencies": [
+        "textures/bark_smooth_basecolor.png",
+        "textures/bark_smooth_roughness.png",
+        "textures/needles.png"
+      ],
+      "sha256": "9aaaa531685700286e0a30ae4e7a267058d792ae6755f4ff8bfed93134eb5d22"
+    },
+    "near_lod_triangles": [
+      423516,
+      210641,
+      84665,
+      35050,
+      10785
+    ],
+    "whole_lod_triangles": [
+      19788,
+      19788,
+      5999,
+      2000
+    ],
+    "bounds_min_m": [
+      -4.661223888397217,
+      -4.800004482269287,
+      0.0
+    ],
+    "bounds_max_m": [
+      4.6412034034729,
+      4.381153583526611,
+      24.161983489990234
+    ],
+    "baked_bytes": 24091952,
+    "family": "fir",
+    "seed": 10157,
+    "foliage_span_m": [
+      8.569472312927246,
+      8.334959983825684,
+      21.903350830078125
+    ]
+  },
+  {
+    "id": "taiwan_red_cypress_01",
+    "source": {
+      "expanded_triangles": 310122,
+      "unique_triangles": 40122,
+      "instances": 1801,
+      "dependencies": [
+        "textures/bark_mossy_basecolor.png",
+        "textures/bark_smooth_roughness.png",
+        "textures/cypress_pine.png"
+      ],
+      "sha256": "65fbc9fc6a6fad91035a280a19cf7ccebf876bebbde1a00996a1c585fd761741"
+    },
+    "near_lod_triangles": [
+      310122,
+      154413,
+      61681,
+      24804,
+      12594
+    ],
+    "whole_lod_triangles": [
+      12594,
+      12594,
+      6000,
+      1999
+    ],
+    "bounds_min_m": [
+      -8.084785461425781,
+      -8.111958503723145,
+      0.0
+    ],
+    "bounds_max_m": [
+      8.08508014678955,
+      7.965085983276367,
+      38.09807205200195
+    ],
+    "baked_bytes": 21657632,
+    "measured_dbh_m": 3.117335081100464,
+    "family": "red_cypress",
+    "seed": 10230,
+    "foliage_span_m": [
+      15.421167373657227,
+      15.24361801147461,
+      19.696462631225586
+    ]
+  },
+  {
+    "id": "taiwan_hinoki_01",
+    "source": {
+      "expanded_triangles": 324156,
+      "unique_triangles": 43356,
+      "instances": 1951,
+      "dependencies": [
+        "textures/bark_mossy_basecolor.png",
+        "textures/bark_smooth_roughness.png",
+        "textures/cypress_pine.png"
+      ],
+      "sha256": "d7ca16eb8e7290ef18a35641e36513508f1a4884b6fd127332c68218aa8f8156"
+    },
+    "near_lod_triangles": [
+      324156,
+      159802,
+      64865,
+      26862,
+      11549
+    ],
+    "whole_lod_triangles": [
+      13500,
+      13500,
+      5999,
+      1999
+    ],
+    "bounds_min_m": [
+      -9.263256072998047,
+      -8.198796272277832,
+      0.0
+    ],
+    "bounds_max_m": [
+      7.636303901672363,
+      8.057169914245605,
+      42.10191345214844
+    ],
+    "baked_bytes": 21978912,
+    "measured_dbh_m": 3.7206902503967285,
+    "family": "hinoki",
+    "seed": 10303,
+    "foliage_span_m": [
+      16.187122344970703,
+      15.422676086425781,
+      24.2230224609375
+    ]
+  },
+  {
+    "id": "taiwan_taiwania_01",
+    "source": {
+      "expanded_triangles": 463578,
+      "unique_triangles": 58578,
+      "instances": 2701,
+      "dependencies": [
+        "textures/bark_smooth_basecolor.png",
+        "textures/bark_smooth_roughness.png",
+        "textures/cypress_pine.png"
+      ],
+      "sha256": "e3779c55b0e0a3aaeef654b6ae14f0c5c1074e4141e834c0ace91deecdd1ff2e"
+    },
+    "near_lod_triangles": [
+      463578,
+      230131,
+      92088,
+      37085,
+      12593
+    ],
+    "whole_lod_triangles": [
+      17995,
+      17995,
+      5999,
+      2000
+    ],
+    "bounds_min_m": [
+      -6.4316816329956055,
+      -6.092948913574219,
+      0.0
+    ],
+    "bounds_max_m": [
+      6.802963733673096,
+      5.912456035614014,
+      40.17266845703125
+    ],
+    "baked_bytes": 23506288,
+    "family": "taiwania",
+    "seed": 10376,
+    "foliage_span_m": [
+      12.547100067138672,
+      11.226385116577148,
+      27.084369659423828
+    ]
+  },
+  {
+    "id": "taiwan_pine_two_01",
+    "source": {
+      "expanded_triangles": 173082,
+      "unique_triangles": 30282,
+      "instances": 1401,
+      "dependencies": [
+        "textures/bark_smooth_basecolor.png",
+        "textures/bark_smooth_roughness.png",
+        "textures/cypress_pine.png"
+      ],
+      "sha256": "04a4924d47b07883783c5d3705c0b825f3c0f08beabf49d11352773c4b3ddeaa"
+    },
+    "near_lod_triangles": [
+      173082,
+      86387,
+      34040,
+      13606,
+      10176
+    ],
+    "whole_lod_triangles": [
+      10176,
+      10176,
+      5999,
+      1999
+    ],
+    "bounds_min_m": [
+      -5.591411113739014,
+      -6.0301713943481445,
+      -0.00011586662731133401
+    ],
+    "bounds_max_m": [
+      5.568365097045898,
+      5.408495903015137,
+      23.060997009277344
+    ],
+    "baked_bytes": 20769216,
+    "family": "pine_two",
+    "seed": 10449,
+    "foliage_span_m": [
+      10.45431137084961,
+      10.71219539642334,
+      9.712571144104004
+    ]
+  },
+  {
+    "id": "taiwan_pine_five_01",
+    "source": {
+      "expanded_triangles": 309438,
+      "unique_triangles": 44838,
+      "instances": 2101,
+      "dependencies": [
+        "textures/bark_smooth_basecolor.png",
+        "textures/bark_smooth_roughness.png",
+        "textures/cypress_pine.png"
+      ],
+      "sha256": "37d238e8ed6ad6c1c518116b204d4a94d472808f493f958fc744d6128ad2cf22"
+    },
+    "near_lod_triangles": [
+      309438,
+      151398,
+      61385,
+      24551,
+      22779
+    ],
+    "whole_lod_triangles": [
+      14375,
+      14375,
+      5999,
+      2000
+    ],
+    "bounds_min_m": [
+      -5.151060581207275,
+      -5.042472839355469,
+      0.0
+    ],
+    "bounds_max_m": [
+      5.078834533691406,
+      4.996783256530762,
+      25.132856369018555
+    ],
+    "baked_bytes": 22224144,
+    "family": "pine_five",
+    "seed": 10522,
+    "foliage_span_m": [
+      9.422361373901367,
+      9.267284393310547,
+      15.353479385375977
+    ]
+  },
+  {
+    "id": "taiwan_juniper_01",
+    "source": {
+      "expanded_triangles": 57141,
+      "unique_triangles": 513,
+      "instances": 485,
+      "dependencies": [
+        "textures/bark_smooth_basecolor.png",
+        "textures/bark_smooth_roughness.png",
+        "textures/needles.png"
+      ],
+      "sha256": "a2f1dea0dbd7d89ae53bce76c0fd4802780bb58d0ec2ce8489db93a0edd70418"
+    },
+    "near_lod_triangles": [
+      57141
+    ],
+    "whole_lod_triangles": [
+      3306,
+      3306,
+      3306,
+      2000
+    ],
+    "bounds_min_m": [
+      -2.331777572631836,
+      -2.249176025390625,
+      -0.07319860905408859
+    ],
+    "bounds_max_m": [
+      2.2685723304748535,
+      2.4982357025146484,
+      1.6255214214324951
+    ],
+    "baked_bytes": 17835088,
+    "family": "juniper",
+    "seed": 10595,
+    "foliage_span_m": [
+      4.112146377563477,
+      4.1932501792907715,
+      1.1410483121871948
+    ]
+  },
+  {
+    "id": "taiwan_rhododendron_01",
+    "source": {
+      "expanded_triangles": 47934,
+      "unique_triangles": 567,
+      "instances": 278,
+      "dependencies": [
+        "textures/bark_smooth_basecolor.png",
+        "textures/bark_smooth_roughness.png",
+        "textures/broad.png"
+      ],
+      "sha256": "a0535b285ea64f7b876a3e978f54ef97b6d90a5b82dd9760bc88879ac77d2b34"
+    },
+    "near_lod_triangles": [
+      47934
+    ],
+    "whole_lod_triangles": [
+      2064,
+      2064,
+      2064,
+      2000
+    ],
+    "bounds_min_m": [
+      -1.292609453201294,
+      -1.3732842206954956,
+      -0.021092714741826057
+    ],
+    "bounds_max_m": [
+      1.6003093719482422,
+      1.1780154705047607,
+      1.581828236579895
+    ],
+    "baked_bytes": 17509424,
+    "family": "rhododendron",
+    "seed": 10668,
+    "foliage_span_m": [
+      2.535517692565918,
+      2.229647636413574,
+      1.221411943435669
+    ]
+  },
+  {
+    "id": "taiwan_banyan_01",
+    "source": {
+      "expanded_triangles": 413220,
+      "unique_triangles": 6534,
+      "instances": 2948,
+      "dependencies": [
+        "textures/bark_mossy_basecolor.png",
+        "textures/bark_smooth_roughness.png",
+        "textures/broad.png"
+      ],
+      "sha256": "07b7cdff68206466b2f7c82b2ab1fc4314c995387427f22d90a9d79f27c26ccd"
+    },
+    "near_lod_triangles": [
+      413220,
+      206608,
+      113784
+    ],
+    "whole_lod_triangles": [
+      19448,
+      19448,
+      5999,
+      1999
+    ],
+    "bounds_min_m": [
+      -10.152505874633789,
+      -9.993839263916016,
+      -0.00989516917616129
+    ],
+    "bounds_max_m": [
+      10.30474853515625,
+      8.360868453979492,
+      16.818613052368164
+    ],
+    "baked_bytes": 21235136,
+    "family": "banyan",
+    "seed": 10741,
+    "foliage_span_m": [
+      19.497554779052734,
+      17.517364501953125,
+      7.507961273193359
+    ]
+  },
+  {
+    "id": "taiwan_trema_01",
+    "source": {
+      "expanded_triangles": 254214,
+      "unique_triangles": 5343,
+      "instances": 1694,
+      "dependencies": [
+        "textures/bark_smooth_basecolor.png",
+        "textures/bark_smooth_roughness.png",
+        "textures/broad.png"
+      ],
+      "sha256": "1f67581126c922b352c7b57283e7e419c6ae2656e7d1d17dea463b610e11d69e"
+    },
+    "near_lod_triangles": [
+      254214,
+      127954,
+      84756
+    ],
+    "whole_lod_triangles": [
+      11914,
+      11914,
+      6000,
+      2000
+    ],
+    "bounds_min_m": [
+      -4.536005973815918,
+      -5.112146377563477,
+      0.0
+    ],
+    "bounds_max_m": [
+      5.093637466430664,
+      4.648678779602051,
+      12.746588706970215
+    ],
+    "baked_bytes": 19827888,
+    "family": "trema",
+    "seed": 10814,
+    "foliage_span_m": [
+      8.756266593933105,
+      8.97534465789795,
+      6.0012407302856445
+    ]
+  },
+  {
+    "id": "taiwan_arrow_bamboo_01",
+    "source": {
+      "expanded_triangles": 5580,
+      "unique_triangles": 2580,
+      "instances": 126,
+      "dependencies": [
+        "textures/bark_smooth_basecolor.png",
+        "textures/bark_smooth_roughness.png"
+      ],
+      "sha256": "32dd462203b63e9d78b7b936d01dcb3dbddbcc4b2a19ec55805b557986b9592f"
+    },
+    "near_lod_triangles": [
+      5580,
+      3718
+    ],
+    "whole_lod_triangles": [
+      4726,
+      4726,
+      4224,
+      2000
+    ],
+    "bounds_min_m": [
+      -0.88157057762146,
+      -0.8889181017875671,
+      -0.0011595566757023335
+    ],
+    "bounds_max_m": [
+      0.9367407560348511,
+      0.8521334528923035,
+      2.549931287765503
+    ],
+    "baked_bytes": 12641040,
+    "family": "arrow_bamboo",
+    "seed": 10887,
+    "foliage_span_m": [
+      1.4550399780273438,
+      1.424513578414917,
+      1.857846736907959
+    ]
+  }
+]

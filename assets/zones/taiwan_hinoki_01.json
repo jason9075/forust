@@ -1,0 +1,11 @@
+{
+  "id": "taiwan_hinoki_01",
+  "family": "hinoki",
+  "seed": 10303,
+  "height_m": 42.0,
+  "dbh_m": 3.7,
+  "expanded_triangles": 324156,
+  "unique_triangles": 43356,
+  "instances": 1951,
+  "sha256": "d7ca16eb8e7290ef18a35641e36513508f1a4884b6fd127332c68218aa8f8156"
+}

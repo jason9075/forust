@@ -1,0 +1,11 @@
+{
+  "id": "taiwan_juniper_01",
+  "family": "juniper",
+  "seed": 10595,
+  "height_m": 1.35,
+  "dbh_m": 0.16,
+  "expanded_triangles": 57141,
+  "unique_triangles": 513,
+  "instances": 485,
+  "sha256": "a2f1dea0dbd7d89ae53bce76c0fd4802780bb58d0ec2ce8489db93a0edd70418"
+}

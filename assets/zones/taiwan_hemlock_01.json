@@ -1,0 +1,11 @@
+{
+  "id": "taiwan_hemlock_01",
+  "family": "hemlock",
+  "seed": 10011,
+  "height_m": 24.0,
+  "dbh_m": 0.85,
+  "expanded_triangles": 224259,
+  "unique_triangles": 23793,
+  "instances": 1555,
+  "sha256": "d0e5163314b7240ad32a6d0f43d71486b0acf094bbe6aa86a35046be4b3f52df"
+}

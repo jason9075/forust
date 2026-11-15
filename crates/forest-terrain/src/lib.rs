@@ -6,6 +6,7 @@
 use rayon::prelude::*;
 
 pub mod trail;
+pub mod zones;
 
 /// 地形生成參數。相同參數必須產生逐位元相同的結果（benchmark 可重現）。
 #[derive(Clone, Debug)]

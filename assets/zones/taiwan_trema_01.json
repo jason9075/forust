@@ -1,0 +1,11 @@
+{
+  "id": "taiwan_trema_01",
+  "family": "trema",
+  "seed": 10814,
+  "height_m": 13.0,
+  "dbh_m": 0.32,
+  "expanded_triangles": 254214,
+  "unique_triangles": 5343,
+  "instances": 1694,
+  "sha256": "1f67581126c922b352c7b57283e7e419c6ae2656e7d1d17dea463b610e11d69e"
+}

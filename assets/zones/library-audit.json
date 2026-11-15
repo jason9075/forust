@@ -1,0 +1,21 @@
+{
+  "catalog": "~/projects/game_assets/unreal-usd/catalog.json",
+  "catalog_count": 776,
+  "maridalen": [
+    {
+      "name": "SM_DistantTree_01",
+      "faces": 16,
+      "reason": "billboard impostor, rejected"
+    },
+    {
+      "name": "SM_DistantTree_02",
+      "faces": 12,
+      "reason": "billboard impostor, rejected"
+    }
+  ],
+  "other_candidates": [
+    "Tree_Baltic_Pine_Sapling_01_A-D: 1–4 m, Baltic juvenile pine, not mature Taiwan two/five-needle forms",
+    "Tree_Dead_Pine_A-E: dead wood, not live conifer canopy"
+  ],
+  "decision": "Generate all missing belt representatives as self-contained Z-up metre USDZ with instanced foliage. Bodycam dead-spruce exports are centimetre-scale dead forest; not selected."
+}

@@ -704,3 +704,65 @@ ground 獨立重跑 **13.367 ms**，也在 14.4 ms 內。中途貼坡版 14.54 m
 限制：T9-B 的 2 m 高度圖支撐平床仍比 1.3 m 踩實區寬（約 6.96 m），本次接上真實刻高，沒有假稱精確窄路床幾何已解決。光斑仍是近場程序化 crown-gap 近似；遠影 140 m 後較少。現有 `forest.fproxy` 對目前選集 hash 過期，執行檔明確 fallback；未改／重烘資產來掩蓋，三視角量測包含該預設行為。遠處 voxel 球狀輪廓與 proxy 交接仍屬 Fable 交接的既有問題。
 
 `ai-usage` 每大步檢查，本帳號最後約 58% Session，未觸及 5% 停止線。已用 `tools/discord-post` 傳送七張 ground 同鏡位／原 preset 對照、完整 ground、參考照、八幹、倒木苔石與 mid／aerial 對照及數據，HTTP 200。
+
+
+## T10-A 植物帶資產與等效海拔（Codex Alice，2026-11-15）
+
+**A 軌資料／資產已交付，T10 整景尚待 renderer 接線。** 擁有的 assets / tools / forest-bake / forest-terrain 已更新；沒有修改 forest-render 或 forest-app。規格為 `docs/tasks/T10-vegetation-zones.md`，完整契約與樹形來源見 `assets/zones/README.md`。
+
+### 地形 API 與 renderer 接法
+
+為保留現有完整 `TerrainParams { seed,size,meters_per_texel,relief_m }` literal 的 source compatibility，沒有直接塞入新的必填欄位；新增 **`zones::ZonedTerrainParams { terrain, base_elevation }`（預設1900）** 與 `TerrainParams::with_base_elevation`。舊 Terrain / generate / generate_with_trail 及地形本地 Z 均保持相容。無 trail 需求可用 `zones::generate_with_zones`；既有 renderer 保留相機／trail 入口後接：
+
+```rust
+let params = forest_terrain::TerrainParams::default();
+let (terrain, trail, path_mask) = forest_terrain::generate_with_trail(&params);
+let zones = forest_terrain::zones::elevation_layers(&terrain, base_elevation, params.seed);
+// zones.equivalent_elevation: size² row-major f32 metres -> R32Float
+// zones.ridge_exposure: size² row-major 0..1, optional for scattering
+```
+
+`base_elevation` 是海平面基準，不加到幾何／相機 Z；實際海拔 = base + heights[i]，equivalent 圖層已包含 base，shader 不可再加一次。+X東、+Y北，東北來風。北向／迎風、濕谷地提高等效海拔（所以同一帶界在真實高度下降）；乾燥凸稜減少等效高度。坡向用12m平滑高度，凸稜用約200m鄰域，低頻噪聲約900m尺度，總修正限±400m。PNG的 +Y北 朝下，與CPU row-major一致。
+
+每個 species 的 `elevation=[min,max]`、`elevation_fade_m=125`、`moisture_preference=[lo,hi]` 已標全54筆。對應 CPU helper `zones::elevation_weight` 為 `smoothstep(min-fade,min,z)*(1-smoothstep(max,max+fade,z))`；相鄰帶混合寬250m。濕度沿用 terrain.moisture，建議兩側fade0.15。散佈乘上原密度／mask後正規化；沒有任何 tree 權重時直接不生成樹，不能退回低地預設樹。compute 可用 textureLoad；遠景需插值時，未啟用float32-filterable就手動四點取樣。voxel選取／陰影也要用相同的物種範圍。
+
+`assets/zones/belts.toml` 提供六帶線性 canopy / ground RGB 與代表冠高，供地表、voxel / proxy 用同一等效海拔漸變；不是宣稱目前shader已接。預設4096²多生成兩個圖層實測1.08–1.13s（一次載入成本），持久CPU128MiB；只上傳等效海拔是GPU64MiB。舊入口不付出此成本。`vegetation_zones` example 已輸出300/1900/2900三組1024²及4096²圖與LE-R32Float診斷檔，`out/t10-a/zones*/`。
+
+三個新測試通過：同一真實高度的帶權重會隨濕度／低頻噪聲變化且平滑；迎風北坡比南坡先到高山帶；相同種子逐位元重現、改base只平移海拔資料不移動地形。
+
+### 13 種代表形態與 LOD 預算
+
+先查本地catalog／審計：Maridalen在目前USD catalog只有兩個12/16tri的distant-tree billboard與河床；拒用impostor。Baltic Pine Sapling太小，Dead Pine／Bodycam dead-spruce不提供活針葉樹冠。審計記錄 `assets/zones/library-audit.json`。缺貨形態以 `tools/gen_zone_trees.py` 沿用gen_tree幾何／材質／確定性包裝流程，Z-up公尺、PointInstancer葉簇、沒有展開樹內實例。三張內建image_gen真alpha圖集在 `assets/zones/textures/`，完整prompt、分格含義與原圖hash已記錄；1254²明確升採樣到2048²。樹皮沿用既有圖集。
+
+以下為**展開**三角形，不把原型數當整株面數。Near列是各原型／枝架級同步評估的全株值；Whole是四個整株級。重複數字不是有效新LOD。
+
+| 形態（ID taiwan_*_01） | 原生高 m | 展開 Near LOD triangles | Whole LOD triangles |
+|---|---:|---|---|
+| 鐵杉 `hemlock` | 24.17 | 224259 / 112649 / 43559 / 17432 / 15781 | 11116 / 11116 / 6000 / 1999 |
+| 雲杉 `spruce` | 32.15 | 316716 / 156545 / 62357 / 26083 / 9897 | 18000 / 18000 / 6000 / 1999 |
+| 冷杉 `fir` | 24.16 | 423516 / 210641 / 84665 / 35050 / 10785 | 19788 / 19788 / 5999 / 2000 |
+| 紅檜 `red_cypress` | 38.10 | 310122 / 154413 / 61681 / 24804 / 12594 | 12594 / 12594 / 6000 / 1999 |
+| 扁柏 `hinoki` | 42.10 | 324156 / 159802 / 64865 / 26862 / 11549 | 13500 / 13500 / 5999 / 1999 |
+| 臺灣杉 `taiwania` | 40.17 | 463578 / 230131 / 92088 / 37085 / 12593 | 17995 / 17995 / 5999 / 2000 |
+| 二葉松 `pine_two` | 23.06 | 173082 / 86387 / 34040 / 13606 / 10176 | 10176 / 10176 / 5999 / 1999 |
+| 華山松 `pine_five` | 25.13 | 309438 / 151398 / 61385 / 24551 / 22779 | 14375 / 14375 / 5999 / 2000 |
+| 圓柏矮盤 `juniper` | 1.70 | 57141 | 3306 / 3306 / 3306 / 2000 |
+| 玉山杜鵑 `rhododendron` | 1.60 | 47934 | 2064 / 2064 / 2064 / 2000 |
+| 榕類 `banyan` | 16.83 | 413220 / 206608 / 113784 | 19448 / 19448 / 5999 / 1999 |
+| 山黃麻類 `trema` | 12.75 | 254214 / 127954 / 84756 | 11914 / 11914 / 6000 / 2000 |
+| 玉山箭竹 `arrow_bamboo` | 2.55 | 5580 / 3718 | 4726 / 4726 / 4224 / 2000 |
+
+來源喬木約0.17–0.46M tri，與現有成熟taiwan_*的0.39–0.59M同量級；最粗整株約2k。紅檜38m／扁柏42m，實際bounds及DBH環檢查通過（名義胸徑3.1／3.7m）。資料含明確種子、SHA256、貼圖相依與每LOD面數，`assets/zones/lod-budgets.json`。全13包重跑逐位元相同。
+
+目視看過每筆實際BC/alpha的LOD0／最粗圖、side/top多級圖與真實參考照：第一輪鐵杉過於直立已改扁平冠與錯層分叉；榕類枝架和氣根浮接已修；杜鵑改厚葉輪生圖集。照片來自林業署／玉管處／國家公園及原攝影者，來源連結在README，參考圖只放out不進git。這些是**程序化視覺近似**，不宣稱植物標本精度；巨木枝幹與冠層仍比照片簡化，Trema新葉色偏亮。沒有移除舊物種。
+
+### 烘焙、驗證與剩餘接線
+
+- manifest **41→54**。完整54筆已實烘（分14個串行batch，每批最多2個asset worker），最終整份manifest重跑快取全命中：`out/t10-a/{batches,full-bake.log,full-bake-status.json}`。舊竹叢實烘約142秒，前景工具曾在96秒終止，改由仍受tools/capped 12GB限制的持續worker完成；沒有提高記憶體上限。
+- 54 `.fasset` inspect、34 `.fvox` sidecar source/hash／非空檢查通過（15.20MiB）。`tools/validate_zone_trees.py` 通過13種的來源／展開預算、Z-up／公尺／USDZ相依／64-byte alignment、鐵杉平展／冷杉等尖塔收束／巨木高與DBH／圓柏矮盤／箭竹尺度。證據 `out/t10-a/{validation.json,inspect.log,voxel-validation.log,reproducibility.json}`。
+- `baked/forest.fproxy` 已重烘23.21MiB、1483 chunks，更新因terrain來源新增module而改變的hash。它仍是v1通用28m envelope，**還不是植物帶proxy，也未完整代表40m巨木**。B軌需用等效圖處理帶色／高山無喬木的occupancy／各帶冠高；新fvox也沿用現有v1，不能宣稱已完成貼圖導色的v2。
+- fmt scoped通過；capped clippy `-p forest-terrain -p forest-bake --all-targets -- -D warnings` 通過；capped cargo test同兩crate **19+14=33 tests** 通過；新增Python工具py_compile通過。沒有修改或測試他人正在變動的renderer程式。
+- 固定舊 `out/t9-a/forest-app-bench` 成功解析新manifest、載入並輸出54/54種species統計（640×360、4幀）；`out/t10-a/legacy-loader.*`。舊快照因proxy recipe編譯hash不同正常fallback，這是讀取相容性smoke test，**不是T10效能驗收**。
+- `preview_manifest.py` 已輸出全54筆 `out/t10-a/manifest/`；13新增大圖 `out/t10-a/new/`；全級side/top圖 `out/t10-a/lods/`。六帶代表、松類、等效海拔與實照對照共9張board已用 `tools/discord-post` 傳送（HTTP200）。
+- **尚待renderer範圍工作**：app的 `--base-elevation`、GPU散佈的兩個海拔欄位與濕度權重、地表及voxel/proxy帶色／treeline。舊renderer雖可讀54筆，會忽略新欄位而混用各海拔物種；需接線後才做規格的300/1900/2900×ground/mid/aerial九組畫面與14.4/15.3/10.3ms效能門檻。A軌不宣稱整體T10驗收通過。
+- 每個大步驟前跑ai-usage；末次codex-alice Session約54%，未觸及5%停止線。

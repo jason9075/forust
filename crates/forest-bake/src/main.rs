@@ -40,6 +40,40 @@ struct ManifestAsset {
     layer: String,
     density_per_m2: f32,
     catalog_faces: u64,
+    /// Equivalent altitude, metres. None keeps legacy manifests readable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    elevation: Option<[f32; 2]>,
+    /// Fade outside each support edge; adjacent belts mix over twice this width.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    elevation_fade_m: Option<f32>,
+    /// Preferred relative drainage moisture interval, 0..1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    moisture_preference: Option<[f32; 2]>,
+}
+
+impl ManifestAsset {
+    fn validate_habitat(&self) -> Result<()> {
+        if let Some([lo, hi]) = self.elevation
+            && (!lo.is_finite() || !hi.is_finite() || lo > hi)
+        {
+            bail!("{}: invalid elevation interval", self.id);
+        }
+        if let Some(width) = self.elevation_fade_m
+            && (!width.is_finite() || width <= 0.0)
+        {
+            bail!("{}: elevation fade must be positive finite metres", self.id);
+        }
+        if let Some([lo, hi]) = self.moisture_preference
+            && (!lo.is_finite()
+                || !hi.is_finite()
+                || !(0.0..=1.0).contains(&lo)
+                || hi > 1.0
+                || hi < lo)
+        {
+            bail!("{}: invalid moisture preference interval", self.id);
+        }
+        Ok(())
+    }
 }
 
 struct BakeSummary {
@@ -136,6 +170,9 @@ fn bake_manifest(manifest_path: &Path, output_path: &Path) -> Result<()> {
     }
     if manifest.assets.is_empty() {
         bail!("manifest contains no assets");
+    }
+    for asset in &manifest.assets {
+        asset.validate_habitat()?;
     }
     let root = project_root();
     let library_root = expand_path(&manifest.library_root)?;
@@ -519,6 +556,9 @@ fn inspect_file(path: &Path) -> Result<()> {
             layer: String::new(),
             density_per_m2: 0.0,
             catalog_faces: 0,
+            elevation: None,
+            elevation_fade_m: None,
+            moisture_preference: None,
         },
         0,
         false,
@@ -626,4 +666,32 @@ fn project_root() -> PathBuf {
         .join("../..")
         .canonicalize()
         .unwrap_or_else(|_| Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
+}
+
+#[cfg(test)]
+mod habitat_tests {
+    use super::*;
+
+    #[test]
+    fn legacy_manifests_and_new_habitat_fields_parse() {
+        let text = "id='test'\nname='test'\nsource='test.usdz'\nkind='hero'\nlayer='tree'\ndensity_per_m2=0.01\ncatalog_faces=10\n";
+        let legacy: ManifestAsset = toml::from_str(text).unwrap();
+        legacy.validate_habitat().unwrap();
+        assert!(legacy.elevation.is_none());
+        let added = format!(
+            "{text}elevation=[1500,2500]\nelevation_fade_m=125\nmoisture_preference=[0.4,1.0]\n"
+        );
+        let asset: ManifestAsset = toml::from_str(&added).unwrap();
+        asset.validate_habitat().unwrap();
+        assert_eq!(asset.elevation, Some([1500.0, 2500.0]));
+        let mut invalid = asset.clone();
+        invalid.elevation = Some([3000.0, 1500.0]);
+        assert!(invalid.validate_habitat().is_err());
+        invalid = asset.clone();
+        invalid.elevation_fade_m = Some(0.0);
+        assert!(invalid.validate_habitat().is_err());
+        invalid = asset;
+        invalid.moisture_preference = Some([-0.1, 1.0]);
+        assert!(invalid.validate_habitat().is_err());
+    }
 }

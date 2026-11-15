@@ -15,7 +15,7 @@ from pxr import Sdf, Usd, UsdGeom
 from preview_lods import AssetPreview
 
 
-def source_report(path):
+def source_report(path, max_triangles=20000):
     stage = Usd.Stage.Open(str(path))
     assert UsdGeom.GetStageUpAxis(stage) == 'Z'
     assert UsdGeom.GetStageMetersPerUnit(stage) == 1
@@ -36,7 +36,7 @@ def source_report(path):
             expanded += counts[index]
             instances += 1
     expanded += sum(count for path, count in meshes.items() if path not in prototype_meshes)
-    assert 0 < expanded <= 20000, (path, expanded)
+    assert 0 < expanded <= max_triangles, (path, expanded)
     dependencies = []
     for prim in stage.Traverse():
         for attr in prim.GetAttributes():
@@ -58,13 +58,13 @@ def source_report(path):
             'instances': instances, 'dependencies': sorted(set(dependencies)), 'sha256': digest}
 
 
-def validate(manifest, baked, out):
+def validate(manifest, baked, out, max_triangles=20000):
     selection = tomllib.loads(manifest.read_text())
     root = Path(selection['library_root']).expanduser()
     out.parent.mkdir(parents=True, exist_ok=True)
     reports = []
     for entry in selection['assets']:
-        source = source_report(root / entry['source'])
+        source = source_report(root / entry['source'], max_triangles)
         assert entry['catalog_faces'] == source['unique_triangles']
         asset = AssetPreview(baked / (entry['id']+'.fasset'), out.parent, 64)
         near = []
@@ -77,7 +77,7 @@ def validate(manifest, baked, out):
             near.append(count)
         whole = [r[5]//3 for r in asset.geometry_lods[:asset.whole_count]]
         assert near[0] == source['expanded_triangles']
-        assert max(near+whole) <= 20000
+        assert max(near+whole) <= max_triangles
         item = {'id': entry['id'], 'source': source,
                 'near_lod_triangles': near, 'whole_lod_triangles': whole,
                 'bounds_min_m': list(asset.header.bounds_min), 'bounds_max_m': list(asset.header.bounds_max),
@@ -93,5 +93,6 @@ if __name__ == '__main__':
     parser.add_argument('--manifest', type=Path, default=Path('assets/forest-floor/selection.toml'))
     parser.add_argument('--baked', type=Path, default=Path('baked'))
     parser.add_argument('--out', type=Path, default=Path('out/t9-a/validation.json'))
+    parser.add_argument('--max-triangles', type=int, default=20000, help='Expanded single-plant budget; T10 trees use 700000')
     args = parser.parse_args()
-    validate(args.manifest, args.baked, args.out)
+    validate(args.manifest, args.baked, args.out, args.max_triangles)

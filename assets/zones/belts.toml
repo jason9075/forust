@@ -1,0 +1,50 @@
+# T10 optional renderer palette/profile inputs. Linear RGB, not sRGB.
+# Same equivalent-elevation basis and outside-edge fades as forest.toml.
+# Canopy colours are means over alpha-covered atlas pixels; heights are visual profile guidance.
+schema=1
+elevation_fade_m=125.0
+moisture_fade=0.15
+north_world_axis="+Y"
+wind_from_world_xy=[0.70710678,0.70710678]
+
+[[belts]]
+id="ficus_machilus"
+elevation=[0, 500]
+canopy_height_m=20
+canopy_linear_rgb=[0.083638, 0.178669, 0.015191]
+ground_linear_rgb=[0.045, 0.032, 0.018]
+
+[[belts]]
+id="machilus_castanopsis"
+elevation=[500, 1500]
+canopy_height_m=22
+canopy_linear_rgb=[0.08759, 0.144487, 0.019827]
+ground_linear_rgb=[0.04, 0.033, 0.018]
+
+[[belts]]
+id="cloud_oak_cypress"
+elevation=[1500, 2500]
+canopy_height_m=40
+canopy_linear_rgb=[0.085151, 0.135679, 0.022618]
+ground_linear_rgb=[0.035, 0.043, 0.025]
+
+[[belts]]
+id="hemlock_spruce"
+elevation=[2500, 3100]
+canopy_height_m=28
+canopy_linear_rgb=[0.063622, 0.107724, 0.023036]
+ground_linear_rgb=[0.03, 0.035, 0.02]
+
+[[belts]]
+id="fir"
+elevation=[3100, 3600]
+canopy_height_m=24
+canopy_linear_rgb=[0.046185, 0.079759, 0.010808]
+ground_linear_rgb=[0.04, 0.042, 0.026]
+
+[[belts]]
+id="alpine"
+elevation=[3600, 4500]
+canopy_height_m=1.5
+canopy_linear_rgb=[0.077115, 0.127728, 0.065346]
+ground_linear_rgb=[0.12, 0.115, 0.095]
