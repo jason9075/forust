@@ -40,6 +40,12 @@ def repair(asset, ids, scale):
             centers[first,0] = center
             centers[second,0] = center
         grown=p.copy(); grown[leaf]=centers[leaf]+(p[leaf]-centers[leaf])*scale
+        maximum = getattr(asset, 'max_leaf_edge', None)
+        if maximum is not None:
+            tri = grown[leaf]
+            edge = np.linalg.norm(tri[:,[1,2,0]]-tri,axis=2).max(axis=1)
+            shrink = np.minimum(1,maximum/np.maximum(edge,1e-12))
+            grown[leaf] = centers[leaf]+(tri-centers[leaf])*shrink[:,None,None]
         grown=np.clip(grown,np.array(asset.header.bounds_min),np.array(asset.header.bounds_max))
         result[id]=np.ascontiguousarray(grown.reshape(-1,3),dtype=np.float32)
     return result
@@ -129,11 +135,15 @@ def main():
     asset=AssetPreview(args.asset,args.asset.parent/'.coverage-build',writable=True)
     scene = json.loads(args.source_scene.read_text()) if args.source_scene else {}
     asset.paired_cards = any(mesh.get('leaf_cards') for mesh in scene.get('meshes', []))
+    # Legacy triangle reservoirs must not recover coverage by inventing metre-
+    # scale bare leaf triangles. Intact authored twig cards use their complete
+    # alpha silhouette; this cap is for the legacy fragment representation.
+    asset.max_leaf_edge = 1.0 if asset.whole_count and not asset.paired_cards else None
     reference=[]
     for direction in DIRECTIONS:
         _,mask,_=asset.draw(0,direction=direction,corrected=False)
         reference.append(mask)
-    report={'paired_cards':asset.paired_cards,'size':asset.size,'directions':DIRECTIONS,'reference_pixels':[int(m.sum()) for m in reference],'levels':[]}
+    report={'paired_cards':asset.paired_cards,'legacy_leaf_edge_max_m':asset.max_leaf_edge,'size':asset.size,'directions':DIRECTIONS,'reference_pixels':[int(m.sum()) for m in reference],'levels':[]}
     print(f'coverage LOD0 {report["reference_pixels"]}',flush=True)
     repaired={}
     if asset.whole_count:

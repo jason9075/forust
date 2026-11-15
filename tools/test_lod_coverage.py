@@ -6,6 +6,14 @@ from compensate_lods import repair
 
 
 class CoverageTests(unittest.TestCase):
+    def test_legacy_growth_caps_leaf_triangle_span_without_moving_center(self):
+        vertices=np.array([[0,0,0,0,0],[1,0,0,1,0],[0,1,0,0,1]],dtype=np.float32)
+        asset=SimpleNamespace(max_leaf_edge=.8,header=SimpleNamespace(bounds_min=[-10]*3,bounds_max=[10]*3),
+            materials=[tuple([0]*13+[4])],geometry=lambda _: (vertices,np.arange(3,dtype=np.uint32),np.zeros(3,dtype=np.uint32)))
+        grown=repair(asset,[0],np.array([20,20,20]))[0]
+        self.assertLessEqual(float(np.linalg.norm(grown[[1,2,0]]-grown,axis=1).max()),.80001)
+        np.testing.assert_allclose(grown.mean(axis=0),vertices[:,:3].mean(axis=0),atol=1e-6)
+
     def test_paired_card_growth_preserves_shared_diagonal(self):
         vertices=np.array([[0,0,0,0,0],[1,0,0,1,0],[1,1,0,1,1],
                            [0,0,0,0,0],[1,1,0,1,1],[0,1,0,0,1]],dtype=np.float32)
