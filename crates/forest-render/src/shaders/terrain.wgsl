@@ -209,7 +209,11 @@ fn crown_cells(p: vec2<f32>) -> vec3<f32> {
 // World-locked far crowns: jittered centres alone still share the same radius
 // and peak. Vary both; radii stay below one cell so the 3x3 search is complete
 // across cell boundaries (a cell two away cannot contribute positive height).
-fn far_crown_cells(p: vec2<f32>) -> vec3<f32> {
+// `t` grows the variation from zero: with equal radii and peaks the highest
+// dome is the nearest centre, i.e. exactly crown_cells. The pattern therefore
+// changes continuously where the shell begins, not along a distance ring.
+fn far_crown_cells(p: vec2<f32>, t: f32) -> vec3<f32> {
+    if t <= 0.0 { return crown_cells(p); }
     let g = vec2<i32>(floor(p));
     var best = vec3<f32>(0.0);
     for (var y = -1; y <= 1; y++) {
@@ -217,18 +221,20 @@ fn far_crown_cells(p: vec2<f32>) -> vec3<f32> {
             let c = g + vec2<i32>(x, y);
             let h = pcg2d(bitcast<vec2<u32>>(c));
             let center = vec2<f32>(c) + vec2<f32>(h) / 4294967296.0;
-            let radius = mix(0.60, 0.97, f32(h.y & 65535u) / 65535.0);
-            let peak = mix(0.65, 1.0, f32(h.x & 65535u) / 65535.0);
+            // 0.8944272² = 0.8 is the crown_cells dome (1 - 1.25 d²).
+            let radius = mix(0.8944272, mix(0.60, 0.97, f32(h.y & 65535u) / 65535.0), t);
+            let peak = mix(1.0, mix(0.65, 1.0, f32(h.x & 65535u) / 65535.0), t);
             let delta = center - p;
-            let dome = max(1.0 - dot(delta, delta) / (radius * radius), 0.0) * peak;
-            if dome > best.x { best = vec3<f32>(dome, delta * peak / (radius * radius)); }
+            let inv = 1.0 / (radius * radius);
+            let dome = max(1.0 - dot(delta, delta) * inv, 0.0) * peak;
+            if dome > best.x { best = vec3<f32>(dome, delta * mix(1.0, peak * inv, t)); }
         }
     }
     return best;
 }
-fn material_crown(p: vec2<f32>, far: bool) -> vec3<f32> {
-    if far { return far_crown_cells(p); }
-    return crown_cells(p);
+// 0 at the start of the shell band, 1 once the shell is a quarter grown.
+fn far_crown_blend(world: vec3<f32>) -> f32 {
+    return clamp(far_crown_weight(world) * 4.0, 0.0, 1.0);
 }
 
 // color = albedo；nm = 法線 xy（-1..1）；arh = AO、粗糙度、高度。
@@ -652,15 +658,16 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     var crown = vec3<f32>(1.0, 0.0, 0.0);
     var crown_grad = vec3<f32>(0.0);
     if crown_fade > 0.0 {
-        let c = material_crown(in.world.xy / CROWN_CELL + patches.yz * 0.02, in.lift >= 0.5);
+        let crown_t = far_crown_blend(in.world);
+        let c = far_crown_cells(in.world.xy / CROWN_CELL + patches.yz * 0.02, crown_t);
         crown = c;
         crown_grad = vec3<f32>(c.yz,0.0);
         if n_geo.z < 0.7071068 {
             // Metre-sized crown cells on the hillside, not long XY stripes.
             // True cliffs remain bare through crown_slope; this only extends
             // the existing distant forest surrogate over forestable slopes.
-            let wx = material_crown(in.world.yz / CROWN_CELL, in.lift >= 0.5);
-            let wy = material_crown(in.world.zx / CROWN_CELL, in.lift >= 0.5);
+            let wx = far_crown_cells(in.world.yz / CROWN_CELL, crown_t);
+            let wy = far_crown_cells(in.world.zx / CROWN_CELL, crown_t);
             let w0 = pow(abs(n_geo),vec3<f32>(4.0));
             let w = w0 / dot(w0,vec3<f32>(1.0));
             crown = wx*w.x + wy*w.y + c*w.z;
@@ -672,11 +679,12 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
         crown_grad = vec3<f32>(crown_grad.xy,0.0) * 1.7 * crown_fade;
     }
     albedo *= mix(1.0, mix(0.52, 1.16, crown.x), crown_fade);
-    if in.lift >= 0.5 {
+    if in.lift > 0.0 {
         // Reuse the footprint-filtered material crown instead of hashing a
-        // second, unfiltered neighbourhood in fs_main.
+        // second, unfiltered neighbourhood in fs_main. Fades in with the
+        // shell: no threshold on the interpolated lift.
         let shell = in.world + vec3<f32>(0.0, 0.0, in.lift);
-        albedo *= mix(1.0, crown_top_tint(crown.x), far_crown_weight(shell));
+        albedo *= mix(1.0, crown_top_tint(crown.x), far_crown_weight(shell) * min(in.lift, 1.0));
     }
     // 樹冠與林下層蓋住的地面：遠看到的是樹冠頂面，不跟著底下 5 m 的步道切坡或小溝起伏。
     // 光照改用 ~16 m 平滑過的法線、陰影查詢抬到樹冠高度，切坡才不會在林冠上變成一道黑溝。
@@ -788,6 +796,8 @@ fn far_crown_grazing(in: VsOut) -> bool {
 fn far_crown_trace(in: VsOut, lift: f32) -> vec4<f32> {
     let ray = normalize(in.world - frame.camera_pos.xyz);
     let step_t = 4.5 / max(length(ray.xy), 0.25);
+    // Same field as the material, so the silhouette and its shading agree.
+    let blend = far_crown_blend(in.world);
     var p = in.world;
     for (var i = 0; i < 5; i++) {
         let g = height_at(p.xy, 0.0);
@@ -795,7 +805,7 @@ fn far_crown_trace(in: VsOut, lift: f32) -> vec4<f32> {
         // neighbourhood only when the ray lies inside that interval.
         if p.z <= g + lift * 0.55 { return vec4<f32>(p, 0.0); }
         if p.z <= g + lift {
-            let c = far_crown_cells(p.xy / CROWN_CELL).x;
+            let c = far_crown_cells(p.xy / CROWN_CELL, blend).x;
             if p.z <= g + lift * (0.55 + 0.45 * c) { return vec4<f32>(p, c); }
         }
         p += ray * step_t;
