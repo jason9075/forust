@@ -1,6 +1,41 @@
-# 現況交接（2026-11-17 T26 進行中）
+# 現況交接（2026-11-17 T27 完成，待畫面驗收）
 
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
+
+## T27 林內地面對照（實作／驗證完成，待首腦畫面驗收；codex-jason，2026-11-17）
+
+渲染來源 `61b3ce1`；分項 `de44aa2` 近距晴天空氣／曝光、`8ee974d` 灰褐斑駁樹皮、`019f423` 連續高亮測光、`61b3ce1` 既有中層叢集／可視距。僅改 forest-render 與本段；沒有改 assets、baker、地形資料。預設 proxy=false，保留 T24 冠殼與 T20 共用 vs_main／prepass Equal。沒有新增 pass、永久格式或難以反悔的架構選擇。**T26 真正 2 m 近溪地形折面維持交使用者決定，本輪未碰。**
+
+已讀 AGENTS／look-target／STATUS，親自看 in_forest.JPG、T25 ground 對照及 topimg01／009／20240527_001。照片林內的深色斑駁樹幹、清晰中層與較密頂冠確實和原畫面不同；本輪先改善近空氣、曝光、材質與既有中層，不以重做資產／地形掩蓋差異。
+
+1. **近空氣／曝光**：晴天 understory extinction 從 0.0044 降至 **0.00065 /m**，原 16 m 高度／160 m reach 不變；谷霧、天氣 mist 與遠山大氣保留。曝光保留原 log mean，以同一 64×36 取樣／單 workgroup 計算連續高亮加權均值（HDR luma 0.5–1 漸入、8 上限），高亮覆蓋 2–5% 漸入，額外壓亮最多 0.85 EV；孤立太陽／水光不觸發。沿用 16-byte readback，無新增 dispatch。早期 histogram 候選已被連續測光取代；不宣稱這修掉所有靜態畫面波動。
+2. **樹皮**：只對既有 tree 非葉片分支處理，偏向灰褐 mineral tint，加入公尺尺度 3D noise 與既有細節混合的 0.35–0.80 倍斑駁；保留原裂隙、地衣、基部苔蘚／藤蔓。沒有亮度下限或新增貼圖。真實 production helper 的 GPU 測試驗證不增亮、黑底保持黑、斑駁對比與去黃；原 BC7 資產樹皮審核 27 材質、0 失敗、最高 Y=0.135082<0.25。
+3. **中層**：既有 1.8–8 m 木本分類 suitability 的 trail/interior 係數 0.035/0.30→**0.085/0.55**，保留 clump／步道根部排除；understory pixel fade **46–108→32–84**。成熟喬木密度不變，原 13 m 林下陰影距離不變。ground 可見實例 8792→9748（含蕨類），shade-tree 提交三角約 96k→252k；這是可視幾何統計，不能當新增樹數。此項使 ground 約增加 0.5 ms，仍在上限內。
+
+**照片量化／目視**：`out/t27/analyze.py` 可重跑；照片只裁白邊 (10,10,570,430)，不調色。固定 ROI／display-linear Y；全幅照片平均 Y=0.2340，T26=0.3491，T27=0.2218。中性亮像素（各 RGB>220/255、色差<0.1，含亮葉，並非語意天空／硬 clipping）照片 2.50%、T26 3.96%、T27 2.71%。相同 50–160 m opaque view-depth 區域 p10/p90 對比 0.4453→0.8895；是混合地面／植被影像統計，不當作物理霧透射率。固定向陽樹幹 ROI 在僅修空氣後 Y=0.4925／S=0.3620，加入樹皮後 Y=0.3605／S=0.2543。照片構圖／照明不同，這些不是反照率標定。各分項均有與 in_forest 並排：`item1-final-reference.jpg`、`item2-stable-reference.jpg`、`final-reference.jpg`；總覽 `final-reference-before-after.jpg`、樹皮 `bark-detail.jpg`，已親自目視。
+
+**遠景／天氣保護**：未改 sky／T22 遠距 height fog。`landscape-air.json` 用固定 2–3／3–5／5–8 km opaque view-depth bands，mid 平均 B/G 0.8201/1.2625/1.2798→0.8201/1.2614/1.2781；aerial 0.8176/1.1911/1.2679 前後相同。與 topimg01／009 並排的 `landscape-{mid,aerial}.jpg` 已目視，遠山分層保留。另補多雲／起霧／雲海清晨 ground 同鏡前後 `weather-ground.jpg/json`，平均 Y 分別 0.3246→0.1958、0.3317→0.2033、0.3398→0.2097；減少白霧後陰影較深，樹幹與植被細節仍可見，清晨沒有整片壓黑。
+
+**1440p GPU timestamp**：RTX3080Ti／Vulkan，預設晴天／TAA／GI／auto exposure，proxy=false；相同 `out/t19b/accepted-scene.bin`＋water、`out/t19/manifest.toml`、T19 pins，同場次串行各 600 幀、30 暖機／570 平均。T26 凍結 binary 對最終來源：
+
+| 鏡位 | T26 ms | T27 ms | 上限 ms |
+|---|---:|---:|---:|
+| ground | 13.1309 | **13.6435** | 14.4 |
+| mid | 13.0073 | **13.0791** | 15.3 |
+| aerial | 9.0351 | **9.1330** | 10.3 |
+| river | 9.8295 | **9.9530** | — |
+| lake | 12.1740 | **12.4238** | — |
+
+逐 pass `out/t27/gpu-timestamps.csv`，彙總 `timing-summary.json`，來源／binary／scene／water／manifest／參考／checker hashes 與完整相機 pins 在 `measurement.json`；正式 before/final PNG／depth／JSON 留存。`run.py` 固定上述 scene／manifest／pins，`final-app` 凍結來源 61b3ce1。中層前分項 ground 為 item1-final 13.0815／item2-stable 13.1882 ms；不要拿逐幀截圖診斷的 readback 幀時間當效能數字。
+
+**驗證全過**：`fmt.log` workspace fmt --check；`clippy.log` workspace all-targets -D warnings；`tests.log` workspace **145 tests**（app9／asset13／bake19／render66／GPU10／terrain28），實際資產 GPU10 測試跑 45.10 秒，非 skip。cargo／資產執行皆 tools/capped、編譯前 pgrep rustc、串行；DISPLAY=:1。
+- 原 checker／門檻不變，五條動態與 no-TAA reference 共 **4440 幀、0 失敗**：walk1200 max4.1378、fern360 1.7312、tree360 6.4097、sky120 whole0.03270／cloud0.03819<0.30、handoff1200 6.7731；handoff/no-TAA1200 max7.8956<12。`dynamic-summary.json`／`dynamic/` 完整報告。重跑：`DISPLAY=:1 tools/capped -- python3 crates/forest-app/tests/temporal_suite.py run --app out/t27/final-app --out out/t27/dynamic --scene-cache out/t19b/accepted-scene.bin`。
+- 最終600幀湖岸三項：森林 **82.57%≥75%**、cyan **5<150**、孤立岸反射 **0**（忽略樹冠候選0）。`lake-checks.json` 列原命令，使用 final-lake.f32。
+- 樹皮原資產亮度審核 `bark-final-audit.json`／log；production helper GPU 回歸亦過。沒有改 checker 或放寬門檻。
+
+**殘留／界線**：成熟樹幹分布與頂冠仍較整齊，天空缺口仍大於照片；中層較密仍不等於實拍的天然層次。未擅自增加成熟樹冠幾何或改資產。靜態 freeze-time/no-wind 捕捉仍有既有取樣波動：末80幀全幅 RGB 均值 range，T26 auto 1.289、T27 候選 auto 1.572，同候選固定曝光亦 1.364（8-bit 單位）；連續測光未消除它，沒有將其宣稱已修，詳 auto-stability／auto-controls JSON。正式動態閘門均過。近溪真正地形折面仍待使用者架構拍板。
+
+**交付**：圖／原始資料／可重跑分析都在 `out/t27/`（不入 git）；已親自看過各分項、總覽、樹皮、遠景與補充天氣對照，透過 tools/discord-post 傳送 8 張。末查 codex-jason Session67%／weekly49%，未觸停止線；02:44 後已確認額度重置再執行本輪。
 
 ## T26 近水折線（部分改善／驗證通過；額度停止，codex-jason，2026-11-17）
 
