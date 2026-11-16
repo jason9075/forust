@@ -144,7 +144,9 @@ struct WaterOut { @location(0) direct:vec4<f32>, @location(1) albedo:vec4<f32>, 
                         // unresolved capillary slopes add a finite spread.
                         // Keeping both avoids a coarse quartet missing a thin
                         // bank entirely and switching abruptly to all sky.
-                        let capillary=vec3<f32>(sub*(mix(0.08,0.04,lake)*water.surface.x),0.0);
+                        // Thin streams need a broader unresolved slope distribution than
+                        // calm lakes; a narrow lobe leaves isolated all-sky bank pixels.
+                        let capillary=vec3<f32>(sub*(mix(0.16,0.04,lake)*water.surface.x),0.0);
                         let rn=normalize(sn+capillary);
                         let rough=reflected_scene(p+rn*0.04,reflect(-sv,rn),fallback);
                         sample=mix(sample,rough,0.5);
