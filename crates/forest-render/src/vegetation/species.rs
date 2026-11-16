@@ -33,10 +33,11 @@ pub fn is_conifer(id: &str) -> bool {
 
 pub fn layer_config(layer: Layer) -> LayerConfig {
     match layer {
-        // ~1 棵 / 110 m²：樹冠寬 12–20 m 的中模樹可以連成樹冠而不過度重疊。
+        // Flat forest: 0.027 trees/m²; the 8² grid also resolves twice that
+        // density on steep hillsides without saturating the candidate grid.
         Layer::Tree => LayerConfig {
-            cells: 6,
-            capacity: 40,
+            cells: 8,
+            capacity: 64,
             target_density: 0.027,
             sink: 0.15,
         },
@@ -358,6 +359,14 @@ mod tests {
         assert!(u.capacity >= u.cells * u.cells + 3 * t.cells * t.cells);
         // The shader permits a rock epiphyte only for every eighth ground cell.
         assert!(g.capacity >= g.cells * g.cells + (g.cells * g.cells).div_ceil(8));
+    }
+
+    #[test]
+    fn tree_grid_resolves_hillside_surface_density() {
+        let tree = layer_config(Layer::Tree);
+        let candidates = (tree.cells * tree.cells) as f32;
+        assert!(candidates / (TILE_SIZE * TILE_SIZE) >= 2.0 * tree.target_density);
+        assert!(tree.capacity >= tree.cells * tree.cells);
     }
 
     #[test]

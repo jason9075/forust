@@ -271,7 +271,11 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     let patches = fbm(in.world.xy + vec2<f32>(91.7, 13.3), 1.0 / 7.0, 3, footprint);
     let detail = fbm(in.world.xy, 1.0 / 2.5, 4, footprint);
     let fine = fbm(in.world.xy + vec2<f32>(5.1, 77.9), 1.0 / 0.5, 4, footprint);
+    let face_up = abs(normalize(cross(world_dx, world_dy)).z);
     let slope = 1.0 - n_geo.z;
+    // A bar mask is a horizontal footprint, not permission to stretch wet
+    // cobbles up a cut wall. Classify the actual visible face as well.
+    let bank_cliff = smoothstep(0.5, 0.7, 1.0-min(n_geo.z,face_up));
     let exposure = smoothstep(vec2<f32>(0.12),vec2<f32>(0.78),
         exposure_raw + (patches.x*0.34+detail.x*0.15+macro_n.x*0.10) * min(exposure_raw*4.0,vec2<f32>(1.0)));
 
@@ -282,8 +286,8 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     // Only true Water bars, or gently sloping legacy channels, use cobbles.
     // Only Water identifies an alluvial bar. Legacy drainage/exposure is
     // often a dry landslide face, even on a moderate 35-degree slope.
-    let bed_w = banks.b;
-    let dry_channel = smoothstep(0.25,0.80,aux.y) * (1.0-banks.r);
+    let bed_w = banks.b * (1.0-bank_cliff);
+    let dry_channel = smoothstep(0.25,0.80,aux.y) * (1.0-banks.r) * smoothstep(0.5,0.66,slope);
     // 空地（草生地 / 高草灌叢）：0 林內 … 1 空地中央；fringe 是林緣過渡帶。
     let clearing = clearing_core(aux.z);
     let fringe = 4.0 * clearing * (1.0 - clearing);
@@ -291,7 +295,7 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     // 林下的陡坡（含步道上切邊坡）是土、苔與腐植質，不是裸岩：林內要到 ~68° 以上才露岩。
     // 森林界線以上相反，緩坡也是岩屑。
     let wooded = smoothstep(0.06, 0.3, max(masks.x, masks.y)) * (1.0 - alpine);
-    let rock_w = (1.0 - bed_w) * max(max(exposure.r,dry_channel), smoothstep(mix(0.30, 0.62, wooded), mix(0.45, 0.80, wooded),
+    let rock_w = (1.0 - bed_w) * max(max(max(exposure.r,dry_channel),banks.b*bank_cliff), smoothstep(mix(0.30, 0.62, wooded), mix(0.45, 0.80, wooded),
         slope + macro_n.x * 0.08 + detail.x * 0.04 + bare * 0.25));
     // 空地的坡面長滿高草，不露土（只留零星的裸土斑）。
     let dirt_w = (1.0 - rock_w) * smoothstep(0.14, 0.26, slope + macro_n.x * 0.06 + detail.x * 0.05 + patches.x * 0.04)
@@ -351,7 +355,7 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
         rock_relief = vec3<f32>(0.0,a.y,a.z)*weights.x
             + vec3<f32>(b.z,0.0,b.y)*weights.y + vec3<f32>(c.y,c.z,0.0)*weights.z;
     }
-    let rock = mix(vec3<f32>(0.15,0.165,0.16),vec3<f32>(0.40,0.39,0.34),stone)
+    let rock = mix(vec3<f32>(0.28,0.22,0.14),vec3<f32>(0.55,0.45,0.30),stone)
         * (1.0-joints*0.5);
     // 溪床：濕潤的暗色岩石。大小不一的石塊（每顆有自己的色調，只有一部分是凸出的大石），
     // 其間是礫石與砂；水線附近最暗最濕，邊緣與石面長苔。不是整片等大、發亮的圓球。
@@ -387,17 +391,16 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     // 地形外圈（鏡像延伸、沒有樹實例）：以樹密度著上遠景樹冠色。
     // 地形外：沒有樹實例，完全以樹冠色代表；地形內遠處：填補稀疏化 LOD 之間的縫隙（地面本來就看不到）。
     let outside = in.world.x < 0.0 || in.world.y < 0.0 || in.world.x > frame.world.x || in.world.y > frame.world.x;
-    // 小溪溝藏在樹冠下；只有夠寬的河道才在遠處露出來。
-    let stream_gap = channel_forest_cover(aux.y,in.world.xy);
+    // Actual Water root clearances are already zero in masks.x. Legacy
+    // drainage must not cut a second, much wider hole through a wooded valley.
     let open_wide = textureSampleLevel(aux_tex, material_sampler, uv, 3.5).z;
     // The forest-edge reconstruction must not regrow a crown over a cleared bank.
     let bank_open = smoothstep(0.1,0.7,banks.b + banks.r*(1.0-smoothstep(0.05,0.4,masks.x)));
-    // The crown surrogate is projected in XY: it cannot represent a vertical
-    // cliff. Reject it using both the heightfield and actual rasterized slope;
-    // otherwise a single crown cell paints a tall green curtain down the wall.
-    let face_up = abs(normalize(cross(dpdx(in.world), dpdy(in.world))).z);
-    let crown_slope = smoothstep(0.35, 0.65, min(n_geo.z, face_up));
-    let canopy_cover = forest_edge_cover(masks.x, open_wide, in.world.xy) * stream_gap * zone_trees * (1.0-bank_open) * crown_slope;
+    // Forest survives 60-degree slopes; the terrain surrogate ends at 70 degrees.
+    // Both the heightfield and rasterized face must support the surrogate.
+    // Steep forest uses surface projections below to avoid vertical curtains.
+    let crown_slope = smoothstep(0.34202015, 0.5, min(n_geo.z, face_up));
+    let canopy_cover = forest_edge_cover(masks.x, open_wide, in.world.xy) * zone_trees * (1.0-bank_open) * crown_slope;
     // 針葉林沒有闊葉新葉的黃綠色塊：林相色調往冷色收。
     let stand = mix(stand_tint(textureSample(character_tex, material_sampler, uv).r + macro_n.x * 0.25),
         vec3<f32>(0.90, 0.94, 0.98), conifer * 0.75) * zone_canopy_tint(elev);
@@ -411,7 +414,7 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
         albedo = mix(albedo, canopy_col * (0.82 + 0.36 * clamp(0.5 + macro_n.x + patches.x * 0.6 + detail.x * 0.3, 0.0, 1.0)), far_canopy);
     }
     // 沒有喬木的林地遮罩（箭竹草原、森林界線以上）：遠看是成片的箭竹與矮盤灌叢。
-    let open_cover = max(tree_cover(masks.x), 0.0) * stream_gap * (1.0 - zone_trees)
+    let open_cover = max(tree_cover(masks.x), 0.0) * (1.0 - zone_trees)
         * select(smoothstep(30.0, 120.0, dist), 1.0, outside);
     let shrub_col = mix(bamboo_col, vec3<f32>(0.030, 0.052, 0.020), alpine * smoothstep(-0.1, 0.3, patches.x));
     albedo = mix(albedo, shrub_col * (0.85 + 0.3 * clamp(0.5 + macro_n.x + detail.x * 0.4, 0.0, 1.0)), open_cover);
@@ -573,17 +576,39 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     // 樹冠球：球頂朝天、側面朝外，縫隙暗。像素涵蓋範圍接近樹冠大小時淡出成平均值。
     let crown_fade = far_canopy * clamp(CROWN_CELL / (footprint * 2.2) - 0.35, 0.0, 1.0);
     var crown = vec3<f32>(1.0, 0.0, 0.0);
+    var crown_grad = vec3<f32>(0.0);
     if crown_fade > 0.0 {
-        crown = crown_cells(in.world.xy / CROWN_CELL + patches.yz * 0.02);
+        let c = crown_cells(in.world.xy / CROWN_CELL + patches.yz * 0.02);
+        crown = c;
+        crown_grad = vec3<f32>(c.yz,0.0);
+        if n_geo.z < 0.7071068 {
+            // Metre-sized crown cells on the hillside, not long XY stripes.
+            // True cliffs remain bare through crown_slope; this only extends
+            // the existing distant forest surrogate over forestable slopes.
+            let wx = crown_cells(in.world.yz / CROWN_CELL);
+            let wy = crown_cells(in.world.zx / CROWN_CELL);
+            let w0 = pow(abs(n_geo),vec3<f32>(4.0));
+            let w = w0 / dot(w0,vec3<f32>(1.0));
+            crown = wx*w.x + wy*w.y + c*w.z;
+            crown_grad = vec3<f32>(0.0,wx.y,wx.z)*w.x
+                + vec3<f32>(wy.z,0.0,wy.y)*w.y + vec3<f32>(c.yz,0.0)*w.z;
+        }
+        // Projection follows the hillside, but foliage represents upright
+        // crown tops, not downward-facing rock facets.
+        crown_grad = vec3<f32>(crown_grad.xy,0.0) * 1.7 * crown_fade;
     }
-    let crown_grad = crown.yz * 1.7 * crown_fade;
     albedo *= mix(1.0, mix(0.52, 1.16, crown.x), crown_fade);
     // 樹冠與林下層蓋住的地面：遠看到的是樹冠頂面，不跟著底下 5 m 的步道切坡或小溝起伏。
     // 光照改用 ~16 m 平滑過的法線、陰影查詢抬到樹冠高度，切坡才不會在林冠上變成一道黑溝。
     let canopy_like = clamp(far_canopy + under, 0.0, 1.0);
     var n_light = n_geo;
     if canopy_like > 0.0 {
-        n_light = normalize(mix(n_geo, normalize(textureSampleLevel(normal_tex, material_sampler, uv, 3.5).xyz), canopy_like));
+        let broad_n = normalize(textureSampleLevel(normal_tex, material_sampler, uv, 3.5).xyz);
+        // A distant crown top faces the sky, even on a steep forested hill.
+        // Tilting the whole crown with the bare slope falsely puts every leaf
+        // in the mountain's backface and removes its sky/sun illumination.
+        let crown_up = normalize(mix(broad_n,vec3<f32>(0.0,0.0,1.0),far_canopy));
+        n_light = normalize(mix(n_geo,crown_up,canopy_like));
     }
     // The actual rasterized cliff plane gives stable facet lighting where the
     // fine heightfield normal is no longer the slope of the selected LOD mesh.
@@ -591,7 +616,7 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     let face_n = select(-face_n0,face_n0,dot(face_n0,n_geo)>=0.0);
     n_light = normalize(mix(n_light,face_n,rock_w*(1.0-canopy_like)*0.6));
     let rock_grad = rock_relief - n_light*dot(rock_relief,n_light);
-    let base_n = normalize(n_light + vec3<f32>(-mix(grad,crown_grad,far_canopy),0.0)
+    let base_n = normalize(n_light - mix(vec3<f32>(grad,0.0),crown_grad,far_canopy)
         - rock_grad * exposed * (1.0-canopy_like) * rock_relief_scale);
     let tangent = normalize(vec3<f32>(1.0, 0.0, 0.0) - base_n * base_n.x);
     let bitangent = cross(base_n, tangent);
@@ -604,7 +629,11 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     let geo_nl = dot(n_light, l);
     var vis = 0.0;
     if geo_nl > 0.0 {
-        vis = sun_shadow(in.world + vec3<f32>(0.0, 0.0, 12.0 * canopy_like), n_light);
+        // Crown material is evaluated at ground geometry; query visibility at
+        // the belt's representative crown height, like the far proxy. A fixed
+        // 12 m query remains underneath the 20–40 m mountain canopy.
+        let crown_height = zone_height(elev) * 0.6;
+        vis = sun_shadow(in.world + vec3<f32>(0.0,0.0,crown_height*far_canopy+12.0*under), n_light);
     }
     let talus = mix(vec3<f32>(0.095,0.10,0.096),rock*0.88,0.45+0.35*stone)
         * (0.65+0.65*stone+0.15*detail.x);
@@ -633,7 +662,11 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     // exposed face. There, leave crevice occlusion to the screen-space pass
     // and retain only weak micro occlusion; CSM still shadows direct sunlight.
     let open_cliff = (1.0-crown_slope) * max(rock_w,exposure.g);
-    let ao = mix(floor_ambient_ao,0.9+0.1*surface_ao,open_cliff);
+    // Crown tops use foliage visibility, not root-density and ground-cavity
+    // occlusion. Those describe the forest floor several metres below them.
+    let foliage_ao = max(crown_ao * 0.7, 0.45);
+    let ambient_ao = mix(floor_ambient_ao,foliage_ao,far_canopy);
+    let ao = mix(ambient_ao,0.9+0.1*surface_ao,open_cliff);
     let filtered_sky = sky_irradiance(vec3<f32>(0.0,0.0,1.0)) * vec3<f32>(0.10,0.18,0.025) * floor_cover;
     // Canopy-filtered diffuse transmission complements the open-sky SH term
     // in GI resolve. It preserves shaded brown leaves without raising exposure.

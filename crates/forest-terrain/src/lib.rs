@@ -662,12 +662,16 @@ fn generate_ungraded(params: &TerrainParams) -> Terrain {
                     let edge_noise = noise(px / 29.0, py / 29.0, params.seed ^ 431) * 0.7
                         + noise(px / 113.0, py / 113.0, params.seed ^ 791) * 0.3;
                     let edge = drainage + edge_noise * 0.4 * 4.0 * drainage * (1.0 - drainage);
-                    let river = smooth(0.15, 0.95, edge);
+                    // Drainage is potential flow, not an unvegetated river or
+                    // landslide. Ordinary 45–60° valley slopes carry forest;
+                    // the Water pass below owns actual channel clearances.
+                    let cliff = smooth(60.0_f32.to_radians(), 78.0_f32.to_radians(), broad_slope);
+                    let river = smooth(0.15, 0.95, edge) * cliff;
                     let opening = clearing_openness[i];
                     let clearing = smooth(0.25, 0.72, opening);
                     let edge = 4.0 * clearing * (1.0 - clearing);
                     let suitable =
-                        1.0 - smooth(55.0_f32.to_radians(), 74.0_f32.to_radians(), broad_slope);
+                        1.0 - smooth(60.0_f32.to_radians(), 78.0_f32.to_radians(), broad_slope);
                     let altitude = heights[i] / params.relief_m.max(1e-6);
                     let ridge = 1.0 - 0.10 * smooth(0.82, 0.99, altitude);
                     let habitat =
@@ -685,9 +689,9 @@ fn generate_ungraded(params: &TerrainParams) -> Terrain {
                         + 0.12 * edge
                         + 0.10 * smooth(42.0_f32.to_radians(), 62.0_f32.to_radians(), broad_slope))
                         * (1.0 - river);
-                    // Rock exposure retains its calibrated area. The noisy
-                    // tree fringe must not enlarge the bare-ground budget.
-                    let bare = (smooth(0.25, 0.82, drainage) * 0.65)
+                    // Drainage alone is not bare ground. Keep ordinary forested
+                    // valleys intact; actual cliffs and clearings remain open.
+                    let bare = (smooth(0.25, 0.82, drainage) * 0.65 * cliff)
                         .max(1.0 - suitable)
                         .max(clearing);
                     mask_row[x] = [trees, shrubs, grass, bare]
@@ -809,6 +813,26 @@ mod tests {
             })
             .map(|((_, mask), _)| mask[0] as f64 / 255.0)
             .collect();
+        let drained_forest: Vec<_> = t
+            .vegetation_slopes
+            .iter()
+            .zip(&t.channels)
+            .zip(&t.clearing_openness)
+            .zip(&t.scatter_masks)
+            .filter(|(((slope, channel), opening), _)| {
+                (45.0..=60.0).contains(&slope.to_degrees()) && **channel > 0.35 && **opening < 0.1
+            })
+            .map(|(_, mask)| mask[0] as f64 / 255.0)
+            .collect();
+        assert!(
+            !drained_forest.is_empty(),
+            "no steep drained forest fixture"
+        );
+        let drained_mean = drained_forest.iter().sum::<f64>() / drained_forest.len() as f64;
+        assert!(
+            drained_mean >= 0.80,
+            "drainage must not clear forestable hillsides: {drained_mean}"
+        );
         assert!(!exposed_steep.is_empty(), "no forested 40–55 degree slopes");
         let steep_mean = exposed_steep.iter().sum::<f64>() / exposed_steep.len() as f64;
         assert!(

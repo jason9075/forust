@@ -13,4 +13,6 @@ mod voxels;
 mod voxel_pass;
 
 #[cfg(test)]
+mod mask_tests;
+#[cfg(test)]
 mod temporal_tests;

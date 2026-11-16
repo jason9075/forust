@@ -216,9 +216,7 @@ fn eval_site(layer: u32, tx: u32, ty: u32, origin: vec2<f32>, c: u32) -> Site {
     }
     // 河床不長，但溪溝兩岸的植被要壓到水邊（邊界用噪聲打散）：樹冠蓋住窄溪，蕨長到石縫。
     let bank = aux.y + (value_noise(p / 5.0, 977u) - 0.5) * 0.22;
-    if layer == LAYER_TREE {
-        layer_mask *= channel_forest_cover(aux.y,p);
-    } else {
+    if layer != LAYER_TREE {
         layer_mask *= 1.0 - smoothstep(0.50, 0.85, bank);
     }
     // 坡度取實際高度圖（含步道切坡），不是平滑過的植被坡度：切坡上也要長蕨與草。
@@ -285,6 +283,13 @@ fn eval_site(layer: u32, tx: u32, ty: u32, origin: vec2<f32>, c: u32) -> Site {
     let community = value_noise(p / 7.0, 571u);
     var prob = info.target_density * layer_mask * suitability_tree * cell_area
         * (0.65 + 0.7 * value_noise(p / 19.0, 811u));
+    // The grid is horizontal, while steep forest grows per unit hillside area.
+    // Compensate on forestable mountain slopes, bounded to twice the density;
+    // actual cliff root support above still rejects unsupported/vertical sites.
+    if layer == LAYER_TREE {
+        let hillside = mix(1.0, 1.0 / max(ground_normal.z, 0.5), smoothstep(0.5235988, 0.8726646, slope));
+        prob *= hillside;
+    }
     if layer != LAYER_TREE {
         // 林下 / 地被：manifest 密度就是「成片區內」的株 / m²，各物種的片區相加，層密度只是上限。
         let patch_density = 0.75 + 1.1 * community * (0.65 + 0.35 * aux.x);

@@ -115,11 +115,6 @@ fn tree_cover(mask: f32) -> f32 {
     return smoothstep(0.02, 0.80, mask);
 }
 
-// Shared dry-channel fringe in scatter and the terrain canopy surrogate.
-fn channel_forest_cover(channel:f32,p:vec2<f32>)->f32 {
-    let edge=edge_noise(p/23.0)*0.7+edge_noise(p/83.0+19.1)*0.3-0.5;
-    return 1.0-smoothstep(0.25,0.98,channel+edge*0.36);
-}
 
 // 林相色塊 c（0..1，幾百公尺的斑塊）→ 該片林的色調乘數：深墨綠 → 翠綠 → 新葉黃綠。
 fn stand_tint(c: f32) -> vec3<f32> {
@@ -240,6 +235,7 @@ fn clearing_core(openness: f32) -> f32 {
 // 過渡帶因此有數十公尺寬：密度由林內往空地逐漸變疏，再用多尺度噪聲打碎
 // （孤立木與樹叢伸進草地、草地伸進林內）。離空地遠的地方等同 tree_cover。
 fn forest_edge_cover(mask: f32, wide: f32, p: vec2<f32>) -> f32 {
+    if mask <= 0.0 { return 0.0; }
     // Keep zero masks zero (water/root clearances), while thinning the
     // exposed forest edge over a broad density interval with irregular gaps.
     let edge = edge_noise(p/23.0)*0.7+edge_noise(p/83.0+19.1)*0.3-0.5;
