@@ -74,3 +74,7 @@
 - 04:47 T29-B 交付（4a68159、47430e6、cf53ce9，codex-jason）：根因是樹冠 LOD 淡出距離過短與交接跳變，改為連續世界距離排序；撤回幹群／尺寸改動。handoff 最大差 11.85→6.21，並在 temporal_suite 新增 handoff_mae_max 7.5 閘門（更嚴、非放寬）。首腦看過 after-adjacent 與 compare-ground，相鄰幀無整片跳色，驗收通過。代價：ground 13.90 ms（未達 13.6 目標，距上限 0.5 ms），取捨已記 STATUS。
 - 05:06 Claude 5h 已重置，codex 兩個 pane 閒置；派 T30（ground ≤13.4 ms 且 handoff ≤7.5、不能 popping）給 Fable 5.2（p4）。
 - 05:35 T30 交付（de652a9、e1bd7c4、0203b76，Fable）：陰影改回自己的 LOD 誤差預算（陰影三角 8.63M→6.51M）、相機不提交只存在交疊的 LOD 級別（主畫面三角 6.70M→6.13M）；ground 13.86→13.05／13.08／13.10 ms，handoff 6.40≤7.5，146 tests、五路 0 失敗。首腦看過 ground 前後與 handoff 相鄰幀，驗收通過。注意：頂冠缺口 5.82%（上限 6%）；陰影光斑位置與 T29-B 不同（MAE 8/255）。瓶頸：veg:phase1 佔整幀約 40% 且受三角數限制，最粗樹級 2000 三角到 voxel 之間沒有中間級，需 M4 cluster LOD 或更粗的烘焙級別。派 T30-B（林下樹狀資產的窄淡出）給 Fable。
+
+## 07:45 磁碟滿與 T31 派工
+- T30-B 驗證在 walk 路徑因磁碟滿（No space left on device）中斷。根因：各任務動態驗證的逐幀 PNG 累積 118 GB。首腦刪除 T30 以前任務 out/*/dynamic*/frame-*.png（保留報告與比較圖），可用空間 34→155 GB。已請 Fable 重跑 T30-B 驗證，並讓 temporal_suite 算完 report 後刪逐幀圖。
+- 使用者回報峽谷溪流近景破圖（水面階梯／條紋、陡壁貼圖拉伸與白霧、落葉與樹長在陡壁上）。派 T31 給 codex-alice（p7）；若根因在地形資料，只寫方案交使用者決定。
