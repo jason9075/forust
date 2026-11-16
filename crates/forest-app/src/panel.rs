@@ -520,7 +520,7 @@ impl Panel {
                 slider(ui, "風向", &mut v.wind_dir_deg, 0.0..=360.0, "°", false);
                 slider(ui, "風強度", &mut v.wind_strength, 0.0..=3.0, "", false);
                 ui.label(
-                    RichText::new("保留比例由 GPU 即時稀疏既有散佈；極遠景 proxy 不變。").weak(),
+                    RichText::new("保留比例由 GPU 即時稀疏既有散佈；極遠景地形樹冠殼不變。").weak(),
                 );
             },
         );
@@ -615,7 +615,7 @@ impl Panel {
                     ui.label("藍1–2、綠3–5、黃6–10、紅>10；僅已提交植被，不含地形／水／voxel。");
                 }
                 if *view == DebugView::Lod {
-                    ui.label("幾何LOD：綠→黃→紅；voxel紫、proxy藍。地形為四元樹級數。");
+                    ui.label("幾何LOD：綠→黃→紅；voxel紫。地形樹冠殼依地形四元樹級數顯示。");
                 }
             },
         );

@@ -19,7 +19,7 @@ GPU timestamps, and report.json. The runner exits nonzero if any route fails.
 
 Routes: 1,200 frames along 200 m of trail; 360 each approaching an actual fern
 pinnule and tree blade from 5 m to 5 cm; 120 static sky frames with time running;
-1,200 frames from 30 m to 3 km across geometry, voxel and proxy distances.
+1,200 frames from 30 m to 3 km across geometry, voxel and terrain crown-shell distances (M6, ADR 0005).
 Approaches use logarithmic spacing along a straight line. Wind is disabled for
 surface verification; sky time and cloud wind remain enabled. Forty hold frames
 precede capture. The depth probe verifies the centre really reaches a surface;
