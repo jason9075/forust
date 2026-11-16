@@ -142,13 +142,25 @@ fn main() -> Result<()> {
         }
         Some("proxy") => {
             let mut output_path = None;
+            let mut scene_cache = None;
+            let mut manifest = PathBuf::from("assets/forest.toml");
             while let Some(arg) = args.next() {
                 match arg.as_str() {
                     "--out" => output_path = args.next().map(PathBuf::from),
+                    "--scene-cache" => scene_cache = args.next().map(PathBuf::from),
+                    "--manifest" => manifest = PathBuf::from(args.next().ok_or_else(usage)?),
                     _ => bail!("unknown proxy argument `{arg}`"),
                 }
             }
-            build_proxy(&output_path.ok_or_else(usage)?)
+            let bytes = fs::read(&manifest).context("proxy manifest")?;
+            let selected: Manifest = toml::from_str(std::str::from_utf8(&bytes)?)?;
+            anyhow::ensure!(!selected.assets.is_empty(), "proxy manifest has no assets");
+            println!(
+                "proxy manifest: {} ({} entries; terrain-mask macro recipe, no instances)",
+                manifest.display(),
+                selected.assets.len()
+            );
+            build_proxy(&output_path.ok_or_else(usage)?, scene_cache.as_deref())
         }
         _ => Err(usage()),
     }
@@ -156,7 +168,7 @@ fn main() -> Result<()> {
 
 fn usage() -> anyhow::Error {
     anyhow!(
-        "usage: forest-bake ground --source assets/ground --out baked/ground.fground | forest-bake bake --manifest assets/forest.toml --out baked/ | forest-bake voxelize --manifest assets/forest.toml --assets baked/ | forest-bake proxy --out baked/forest.fproxy | forest-bake inspect <file>"
+        "usage: forest-bake ground --source assets/ground --out baked/ground.fground | forest-bake bake --manifest assets/forest.toml --out baked/ | forest-bake voxelize --manifest assets/forest.toml --assets baked/ | forest-bake proxy --out baked/forest.fproxy [--manifest assets/forest.toml] [--scene-cache accepted-scene.bin] | forest-bake inspect <file>"
     )
 }
 
@@ -410,9 +422,13 @@ fn is_tree_kind(kind: &str) -> bool {
     matches!(kind, "hero" | "sapling" | "medium_tree")
 }
 
-fn build_proxy(output_path: &Path) -> Result<()> {
+fn build_proxy(output_path: &Path, scene_cache: Option<&Path>) -> Result<()> {
     let started = Instant::now();
-    let bytes = proxy::build_default().context("could not generate landscape proxy")?;
+    let bytes = match scene_cache {
+        Some(path) => proxy::build_cached(path),
+        None => proxy::build_default(),
+    }
+    .context("could not generate landscape proxy")?;
     let view = ProxyView::from_bytes(&bytes)?;
     let chunk_count = view.chunks().len();
     atomic_write(output_path, &bytes)?;
