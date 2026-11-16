@@ -14,9 +14,28 @@ struct WaterVertex {
     var o:WaterVertex; o.world=position; o.clip=frame.view_proj*vec4<f32>(position,1.0);
     o.flow=flow; o.foam=foam; o.kind=kind; return o;
 }
+// Interpolate reciprocal view depth on continuous surfaces. Nearest depth
+// makes a grazing reflection's thickness jump once per source pixel. Never
+// interpolate across a foreground silhouette or a sky/geometry boundary.
+fn reflection_depth(uv:vec2<f32>, continuous:f32)->f32 {
+    let dims=vec2<i32>(textureDimensions(scene_depth));
+    let nearest=textureLoad(scene_depth,clamp(vec2<i32>(uv*vec2<f32>(dims)),vec2<i32>(0),dims-1),0);
+    if continuous<=0.0 { return nearest; }
+    let px=uv*vec2<f32>(dims)-0.5;
+    let base=vec2<i32>(floor(px));
+    let a=textureLoad(scene_depth,clamp(base,vec2<i32>(0),dims-1),0);
+    let b=textureLoad(scene_depth,clamp(base+vec2<i32>(1,0),vec2<i32>(0),dims-1),0);
+    let c=textureLoad(scene_depth,clamp(base+vec2<i32>(0,1),vec2<i32>(0),dims-1),0);
+    let d=textureLoad(scene_depth,clamp(base+vec2<i32>(1,1),vec2<i32>(0),dims-1),0);
+    let lo=min(min(a,b),min(c,d));
+    let hi=max(max(a,b),max(c,d));
+    if lo<=0.0 || hi>lo*1.10 { return nearest; }
+    let f=fract(px);
+    return mix(nearest,mix(mix(a,b,f.x),mix(c,d,f.x),f.y),continuous);
+}
 fn reflected_scene(p:vec3<f32>,r:vec3<f32>,fallback:vec3<f32>)->vec3<f32> {
     if water.surface.z<0.5 {return fallback;}
-    let dims=vec2<i32>(textureDimensions(scene_depth));
+    let continuous=1.0-smoothstep(150.0,250.0,distance(frame.camera_pos.xyz,p));
     var previous_delta=-1000.0;
     var previous_distance=0.0;
     for(var i=1u;i<=32u;i++) {
@@ -25,7 +44,7 @@ fn reflected_scene(p:vec3<f32>,r:vec3<f32>,fallback:vec3<f32>)->vec3<f32> {
         if clip.w<=0.0 {break;}
         let uv=clip.xy/clip.w*vec2<f32>(0.5,-0.5)+0.5;
         if any(uv<=vec2<f32>(0.01)) || any(uv>=vec2<f32>(0.99)) {break;}
-        let z=textureLoad(scene_depth,clamp(vec2<i32>(uv*vec2<f32>(dims)),vec2<i32>(0),dims-1),0);
+        let z=reflection_depth(uv,continuous);
         if z<=0.0 {previous_delta=-1000.0; previous_distance=distance; continue;}
         let delta=clip.w-frame.camera_pos.w/z;
         if delta>=0.0 && previous_delta<0.0 && i>1u {
@@ -35,11 +54,11 @@ fn reflected_scene(p:vec3<f32>,r:vec3<f32>,fallback:vec3<f32>)->vec3<f32> {
             var hi=distance;
             var hit_uv=uv;
             var hit_delta=delta;
-            for(var j=0u;j<6u;j++) {
+            for(var j=0u;j<select(6u,12u,continuous>0.0);j++) {
                 let mid=(lo+hi)*0.5;
                 let c=frame.view_proj*vec4<f32>(p+r*mid,1.0);
                 let u=c.xy/c.w*vec2<f32>(0.5,-0.5)+0.5;
-                let d=textureLoad(scene_depth,clamp(vec2<i32>(u*vec2<f32>(dims)),vec2<i32>(0),dims-1),0);
+                let d=reflection_depth(u,continuous);
                 let gap=c.w-frame.camera_pos.w/max(d,1e-10);
                 if gap>=0.0 {hi=mid;hit_uv=u;hit_delta=gap;} else {lo=mid;}
             }
