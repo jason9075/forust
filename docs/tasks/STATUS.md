@@ -1,4 +1,4 @@
-# 現況交接（2026-11-17 T30 ground 效能餘裕，待畫面驗收）
+# 現況交接（2026-11-17 T30-B 林下淡出，待畫面驗收）
 
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
 
@@ -50,9 +50,29 @@ mid／river 的 +0.015 ms 低於同一 binary 重跑的差（ground before 兩�
 
 **重跑**：`DISPLAY=:1 python3 out/t30/run.py out/t30/final-app final ground,mid,aerial,river,lake 600`；固定 handoff `python3 out/t30/probe.py out/t30/final-app replay`；全套 `python3 out/t30/finish.py`。圖在 `out/t30/`：`compare-final-ground.jpg`、`ladder-crop.jpg`、`handoff-adjacent.jpg`（T29-B／T30 的 22→23、73→74 相鄰幀與差）、`ground-reference.jpg`。
 
+### T30-B 林下樹狀資產的連續淡出（實作／驗證完成，待首腦畫面驗收；Claude Fable，2026-11-17）
+
+提交 `f0cd061` shrub 擷取路徑、`1729de7` 林下 LOD 淡出＋GPU 測試、另一筆 temporal_suite 刪幀；渲染來源 1729de7（`out/t30b/final-app`）。只改 forest-render／forest-app；沒有新 pass、GPU 欄位或格式。**額度：收尾時 Claude 5h Session 剩 14%，已觸 15% 停止線；下列項目全部跑完才停，沒有未完成的實作。**
+
+**改了什麼**：layer 1、有整棵 LOD 的資產（幼樹、耐陰樹、被壓木、樹蕨、箭竹、藤、濱溪草，`flags>=3`）原本在離包圍球 2–7 m 內連換四級，每級只在 10% 投影誤差區間內交疊（實際 0.2–0.8 m）。現在和喬木同一套：L0/L1 在 1.5–2.5 m 交接，之後一次一級、每段至少 1.5 m 世界距離、前一段淡完才開始下一段，不畫只會出現在交疊裡的 L2／L3。以 shade_tree（scale 1）為例：L1→L4 2.5–4.0 m、L5 4.87–6.37、L6 7.13–8.63。陰影維持自己的誤差預算（條件由喬木擴到所有 flags>0，結果與原本相同，陰影三角 6.506M 前後一致）。蕨類等 flags=2 的資產不在範圍內，仍走舊路徑。
+
+**取捨（淡出寬度由成本決定）**：3 m 寬 13.52 ms、2 m 寬 13.37／13.39／13.40（壓線，不採用）、最終 1.5 m **13.27／13.31／13.33 ms ≤ 13.4**，餘裕只有約 0.1 ms。成本幾乎全在近處箭竹多停留在較細的級別（主畫面三角 6.13M → 6.37M，phase1 5.54 → 5.66 ms）。最初把最細級留到 4 m 時是 13.93 ms，已改回 2.5 m。
+
+**畫面有變，請看 `compare-final-ground.jpg`**：相機 8 m 內的箭竹叢由最粗級的寬亮葉片變成細稈細葉，叢看起來較疏、較暗（同鏡 MAE 4.2/255）。這是較細的級別顯示得比較久，不是少畫；但它不是「畫面不變」。頂冠缺口 **5.818%**（前 5.818%，≤6%）；左側暗部 p20 0.018013 → 0.017468（T27 為 0.014937）。
+
+**相鄰幀證據（如實）**：新增 `--capture-path shrub --capture-species 前綴`（14 m → 1 m、每幀 3.6 cm 走向最近的該種林下植物；也接受 `--capture-target`），對箭竹／幼樹／耐陰樹各錄 360 幀，T30 著色器＋同一 app（`harness-before-app`）與 T30-B 相機路徑相同。**結果是量不出差別**：三條路徑的相鄰幀尖峰在前後兩版逐一相同（中心視窗尖峰最大 26.78／16.89→16.36／6.61，`bright-before-vs-final.json`），目視這些尖峰是相機穿過鄰近竹葉的真實視差（`spikes.jpg`），不是 LOD 跳動。也就是說舊的窄淡出在步行速度下（0.2–0.8 m ≈ 7–22 幀）本來就不構成看得見的 popping，這次修的是相機移動更快時的情況；沒有新增跳動，但也沒有可以展示的「修掉的跳動」。確定性的證據是 GPU 測試 `understorey_plant_lod_ladder_fades_over_world_metres`（正式 WGSL 每 5 cm 取樣：只出現 1/4/5/6 級、每次換級由 0 開始對著已全顯的前一級、每段 ≥1.4 m）。suite 可選 `--paths bamboo,sapling,shade`，只套一般 flow 閘門與目標存在檢查（穿葉視差使 sapling／shade 在前後兩版都是 8.75／8.5，不適用 handoff 的 7.5）。
+
+**五鏡**（同 T30 條件，串行 600 幀）：ground 13.1444 → **13.2747／13.3054／13.3320**；mid 13.8782 → 13.9321、aerial 9.3118 → 9.3353、river 10.5144 → 10.5457、lake 13.4525 → 13.4821。四個非 ground 鏡位都高 0.02–0.05 ms：單看每一項在重跑雜訊內，但方向一致，可能是真的小幅增加，不宣稱不變。
+
+**驗證全過**：fmt、clippy -D warnings、workspace **147 tests**／0 failed／0 ignored。五路＋no-TAA **4440 幀、0 失敗**：walk 4.2868、fern 1.3851、tree 7.0892、sky 0.0327／雲區 0.0382、handoff **6.3984 ≤ 7.5**，對 no-TAA 8.9609。首次因磁碟滿在 walk 第 245 幀中斷，清出空間後整套重跑。湖岸：森林 85.33%、cyan 4、孤立岸反射 0。T24 river 暗三分位 0.081370、mid 0.038796（前後相同）。樹皮 27 材質、0 失敗、最高 Y 0.135082。
+
+**temporal_suite**：每條路徑通過後刪掉 frame-*.png（handoff 與其 no-TAA 參考在比對後一起刪），失敗的路徑保留；`--keep-frames` 可全留。一次完整執行由約 4 GB 降到 21 MB。
+
+**重跑**：`DISPLAY=:1 python3 out/t30b/run.py out/t30b/final-app final ground,mid,aerial,river,lake 600`；林下路徑 `python3 out/t30b/shrub.py record out/t30b/final-app final && python3 out/t30b/shrub.py compare before final`；全套 `python3 out/t30b/finish.py`。圖：`compare-final-ground.jpg`、`sapling-sequence.jpg`、`spikes.jpg`、`routes.jpg`。
+
 **瓶頸與下一步**（phase1 5.5 ms 仍佔四成）：
 - 主畫面 6.1M 三角裡，L6（2000 三角）喬木 901 棵 1.8M、箭竹 L6 1392 叢 0.71M、蕨類約 0.9M。這些都是資產最粗一級仍偏重，2000 → 12 三角（voxel）之間沒有中間級；要再省得由資產端加更粗的整棵 LOD，或做 M4 的 cluster 選擇，都不是 renderer 單方面能做的。
-- 林下「樹狀」資產（suppressed／shade_tree／sapling／竹，layer 1）仍走舊的 10% 誤差區間淡出，近處區間可能只有幾公分。本輪五路沒有因此失敗，但它和 T29-B 修掉的是同一種問題，尚未處理。
+- 林下「樹狀」資產的窄淡出已在 T30-B 處理（見上）；蕨類等 flags=2 的林下資產仍是 10% 誤差區間淡出。
 - voxel1 比 T26 多 0.26 ms（冠尺度 +10% 的覆蓋面積），未動。
 
 額度：結束時 Claude 5h Session 剩 63%，未觸 15% 停止線。
