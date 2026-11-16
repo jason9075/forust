@@ -2,7 +2,7 @@
 
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
 
-## T26 近水折線（修正與驗證進行中；codex-jason，2026-11-17）
+## T26 近水折線（部分改善／驗證通過；額度停止，codex-jason，2026-11-17）
 
 渲染來源 `2c6ea7d`；分項 `396e27f` 水面連續頂點／格內重建、`89577d8` 近岸材質法線、`3ef2909` 近水SSR深度重建、`97d75a5` 重現工具、`fdd4817` 保留遠水、`2c6ea7d` 極淺湖水平回歸。只改 renderer／app及本段，未動assets／baker／地形資料。預設proxy=false，T20地形prepass／shading仍共用原vs_main及Equal測試；沒有新增pass、永久格式或資產契約。
 
@@ -28,9 +28,9 @@
 | river | 9.6721 | 9.8293 | — |
 | lake | 12.1539 | 12.1706 | — |
 
-原JSON在baseline-*／accepted-*，逐pass gpu-timestamps.csv，來源／輸入／完整pose與binary hashes measurement.json；近水120幀時間另在near-before／near-final。最終湖岸三check：森林83.05%、cyan4、shore0（排除樹冠剪影0）。前後zoom／全圖已親看並用tools/discord-post傳4張，HTTP200（discord.log）。**五路4440幀動態正在跑，尚未宣稱通過**。近溪真正地形折面仍未解，整項T26維持部分改善。
+原JSON在baseline-*／accepted-*，逐pass gpu-timestamps.csv，來源／輸入／完整pose與binary hashes measurement.json；近水120幀時間另在near-before／near-final。最終湖岸三check：森林83.05%、cyan4、shore0（排除樹冠剪影0）。前後zoom／全圖已親看並用tools/discord-post傳4張，HTTP200（discord.log）。**五路＋no-TAA共4440幀，0失敗**：walk max 4.2458、fern max 1.8122、tree max 6.5754、sky max 0.0326、handoff max 6.4783；handoff對no-TAA最大差 7.5173<12，sky雲區 0.03812<0.30。原checker與門檻未改，dynamic-summary.json／dynamic/留完整報告與幀。近溪真正地形折面仍未解，整項T26維持部分改善。
 
-額度末查本帳號Session6%／weekly55%，未觸<5%停止線；02:44重置。編譯前查rustc，所有cargo／資產執行包tools/capped。
+**額度停止**：末查本帳號Session4%／weekly55%，已觸<5%停止線，停止後續實作；02:44重置後可接續。剩餘工作是近溪真正地形輪廓折面／岸線覆蓋，以及可選白沫，不能將T26標為完全驗收。五鏡量測、143測試、4440動態、湖岸三check與圖像傳送已完成。編譯前查rustc，所有cargo／資產執行包tools/capped。
 
 ## T25 M6 proxy 有效路徑（比較／修正完成，正式預設未上線；codex-alice，2026-11-17）
 
