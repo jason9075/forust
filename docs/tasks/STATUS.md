@@ -1,6 +1,14 @@
-# 現況交接（2026-11-16 T20 後）
+# 現況交接（2026-11-16 T21 進行中）
 
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
+
+## T21 renderer（進行中，codex-alice，2026-11-16）
+
+接續順序：第1項地形成本優化已實作，接著葉冠亮度、不規則遠冠、湖岸亮點，最後 workspace 與五路動態驗收。只改 renderer／app 與本段；資產、baker、terrain 資料與 accepted-scene 均未更動。T20 的共用 vs_main／prepass Equal 契約保留，未選定新架構。
+
+- 第1項：主著色不再重走 coverage ray march，改在原地面錨點著色；亮頂係數共用材質已濾波的 crown，避免第二次未濾波九鄰域。depth 用冠高上下界及終點必要條件略過不可能的運算，缺口條件不變。fbm 遇像素足跡已完全濾掉的 octave 就結束；遠冠為零時不取 mood。節點排序對照沒有改善，已撤回。
+- 同 out/t19b/accepted-scene.bin、out/t19/manifest.toml、完整精度 T19 pins、1440p 預設晴天、RTX3080Ti。初始120幀基準 ground13.5474／mid13.8209／aerial9.9084 ms；複測 T20 ground13.8164／mid14.2158。600幀第1項 ground**13.4373**／mid**13.4633**／aerial**9.0323** ms（120暖機＋480平均）；同600幀 T20對照正在補。一次短測8.8483、另次9.6314的波動均保留，不只採最快值。out/t21/*json、gpu-timestamps.csv 保存逐pass與各探針；input-sha256.json 記錄固定輸入。silhouette-step1.jpg 已親自目視，保留原缺口／細冠輪廓。
+- fmt --check 已過；完整 clippy／workspace tests／五路動態與最終 Discord 尚待所有分項完成。
 
 ## T20 樹冠色彩與遠景剪影（Claude Opus，2026-11-16）
 

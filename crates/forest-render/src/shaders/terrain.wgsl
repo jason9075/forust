@@ -168,6 +168,9 @@ fn fbm(p: vec2<f32>, base_freq: f32, octaves: i32, footprint: f32) -> vec3<f32> 
     for (var i = 0; i < octaves; i++) {
         let wavelength = 1.0 / freq;
         let fade = clamp(wavelength / footprint * 0.5 - 1.0, 0.0, 1.0);
+        // Later octaves have even smaller wavelengths: once the pixel
+        // footprint filters this one out, all remaining contributions are zero.
+        if fade <= 0.0 { break; }
         let n = noised(q * freq);
         sum += vec3<f32>(n.x, n.yz * freq) * amp * fade;
         q = rot * q + vec2<f32>(13.1, 7.7);
@@ -433,7 +436,7 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     let dist = distance(cam, in.world);
     let far_canopy = canopy_cover * select(0.92 * smoothstep(70.0, 260.0, dist), 1.0, outside);
     var mood = vec3<f32>(1.0);
-    if canopy_cover > 0.0 {
+    if far_canopy > 0.0 {
         let mood_n = normalize(textureSampleLevel(normal_tex, material_sampler, uv, 3.5).xyz);
         let hollow = clamp((height_at(in.world.xy, 6.0) - height_at(in.world.xy, 0.0)) / 25.0, 0.0, 1.0);
         mood = canopy_mood(in.world.xy, mood_n, hollow);
@@ -630,6 +633,12 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
         crown_grad = vec3<f32>(crown_grad.xy,0.0) * 1.7 * crown_fade;
     }
     albedo *= mix(1.0, mix(0.52, 1.16, crown.x), crown_fade);
+    if in.lift >= 0.5 {
+        // Reuse the footprint-filtered material crown instead of hashing a
+        // second, unfiltered neighbourhood in fs_main.
+        let shell = in.world + vec3<f32>(0.0, 0.0, in.lift);
+        albedo *= mix(1.0, crown_top_tint(crown.x), far_crown_weight(shell));
+    }
     // 樹冠與林下層蓋住的地面：遠看到的是樹冠頂面，不跟著底下 5 m 的步道切坡或小溝起伏。
     // 光照改用 ~16 m 平滑過的法線、陰影查詢抬到樹冠高度，切坡才不會在林冠上變成一道黑溝。
     let canopy_like = clamp(far_canopy + under, 0.0, 1.0);
@@ -729,8 +738,8 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
 }
 
 
-// 視線走進樹冠場。回傳 xyz = 命中點（xy 用於著色），w = 樹冠球面高度；w < 0 表示剪影缺口。
-// 深度預先 pass 與主 pass 用同一個函式，結果逐像素一致。
+// Coverage only: the depth prepass cuts gaps; the Equal-tested main pass
+// shades the original ground anchor without repeating this ray march.
 fn far_crown_grazing(in: VsOut) -> bool {
     let ray = normalize(in.world - frame.camera_pos.xyz);
     let broad_n = textureSampleLevel(normal_tex, material_sampler, terrain_uv(in.world.xy), 3.0).xyz;
@@ -743,8 +752,13 @@ fn far_crown_trace(in: VsOut, lift: f32) -> vec4<f32> {
     var p = in.world;
     for (var i = 0; i < 5; i++) {
         let g = height_at(p.xy, 0.0);
-        let c = crown_cells(p.xy / CROWN_CELL).x;
-        if p.z <= g + lift * (0.55 + 0.45 * c) { return vec4<f32>(p, c); }
+        // Crown heights are bounded by [0.55, 1] times lift. Hash the
+        // neighbourhood only when the ray lies inside that interval.
+        if p.z <= g + lift * 0.55 { return vec4<f32>(p, 0.0); }
+        if p.z <= g + lift {
+            let c = crown_cells(p.xy / CROWN_CELL).x;
+            if p.z <= g + lift * (0.55 + 0.45 * c) { return vec4<f32>(p, c); }
+        }
         p += ray * step_t;
     }
     // 仍在殼內（迎面坡）就當作命中；越過殼頂（稜線外）且終點仍是森林才是缺口。
@@ -762,34 +776,27 @@ fn far_crown_trace(in: VsOut, lift: f32) -> vec4<f32> {
         }
         if behind { return vec4<f32>(p, -1.0); }
     }
-    return vec4<f32>(p, crown_cells(p.xy / CROWN_CELL).x);
+    return vec4<f32>(p, 0.0);
 }
 
 @fragment
 fn fs_depth(in: VsOut) {
     if in.lift < 0.5 || !far_crown_grazing(in) { return; }
+    // A gap requires the march endpoint to be above the envelope. Reject
+    // interior slopes before evaluating five nine-cell crown neighbourhoods.
+    let ray = normalize(in.world - frame.camera_pos.xyz);
+    let step = ray * (4.5 / max(length(ray.xy), 0.25));
+    var end = in.world;
+    for (var i = 0; i < 5; i++) { end += step; }
+    if end.z <= height_at(end.xy, 0.0) + in.lift { return; }
     if far_crown_trace(in, in.lift).w < 0.0 { discard; }
 }
 
 // 主 pass 以 Equal 比對預先 pass 的深度，缺口像素不會進來，這裡不 discard（保留 early-Z）。
 @fragment
 fn fs_main(in: VsOut) -> GOut {
-    if in.lift < 0.5 { return shade_terrain(in, in.world.z - in.lift); }
-    let fw = far_crown_weight(in.world);
-    // 著色點放回該處地面（與原本地形同一套材質／林冠著色），只有剪影形狀來自樹冠場。
-    var t = vec4<f32>(in.world, 0.0);
-    var ground_mesh = in.world.z - in.lift;
-    if far_crown_grazing(in) {
-        t = far_crown_trace(in, in.lift);
-        ground_mesh += height_at(t.xy, 0.0) - height_at(in.world.xy, 0.0);
-    } else {
-        t.w = crown_cells(in.world.xy / CROWN_CELL).x;
-    }
-    var hit_in = in;
-    hit_in.world = vec3<f32>(t.xy, ground_mesh);
-    var o = shade_terrain(hit_in, ground_mesh);
-    let top = mix(1.0, crown_top_tint(max(t.w, 0.0)), fw);
-    o.direct = vec4<f32>(o.direct.rgb * top, o.direct.a);
-    o.albedo = vec4<f32>(o.albedo.rgb * top, o.albedo.a);
-    return o;
+    // Coverage belongs to the prepass; shade its original ground anchor.
+    var ground_in = in;
+    ground_in.world.z -= in.lift;
+    return shade_terrain(ground_in, ground_in.world.z);
 }
