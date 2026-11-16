@@ -64,16 +64,50 @@ fn mesh(
                     kind: f32::from(id > 0),
                 }
             });
-            // Match the terrain's alternating diagonals. On a sloping stream,
-            // opposite triangulations can put the bed above the water between
-            // vertices even though every wet corner has positive depth.
-            let triangles = if (x + y) % 2 == 0 {
-                [0, 1, 2, 0, 2, 3]
+            // Subcell bilinear patches interpolate the routed profile rather
+            // than repeating a flat 2 m pool. Lake IDs remain nearest integers;
+            // dry bank elevations are excluded above, before interpolation.
+            let subdivisions = if wet.iter().all(|&i| w.lake_id[i] > 0) {
+                1
             } else {
-                [0, 1, 3, 1, 2, 3]
+                4
             };
-            for k in triangles {
-                vertices.push(corners[k]);
+            let sample = |u: f32, v: f32| {
+                let weights = [(1.0 - u) * (1.0 - v), u * (1.0 - v), u * v, (1.0 - u) * v];
+                let nearest = usize::from(u >= 0.5) + 2 * usize::from(v >= 0.5);
+                let nearest = [0, 1, 3, 2][nearest];
+                let mut out = Vertex::zeroed();
+                for (c, weight) in corners.iter().zip(weights) {
+                    for axis in 0..3 {
+                        out.position[axis] += c.position[axis] * weight;
+                    }
+                    out.depth += c.depth * weight;
+                    for axis in 0..2 {
+                        out.flow[axis] += c.flow[axis] * weight;
+                    }
+                    out.foam += c.foam * weight;
+                }
+                out.kind = corners[nearest].kind;
+                out
+            };
+            for sy in 0..subdivisions {
+                for sx in 0..subdivisions {
+                    let u = sx as f32 / subdivisions as f32;
+                    let v = sy as f32 / subdivisions as f32;
+                    let d = 1.0 / subdivisions as f32;
+                    let q = [
+                        sample(u, v),
+                        sample(u + d, v),
+                        sample(u + d, v + d),
+                        sample(u, v + d),
+                    ];
+                    let triangles = if (x + y + sx + sy) % 2 == 0 {
+                        [0, 1, 2, 0, 2, 3]
+                    } else {
+                        [0, 1, 3, 1, 2, 3]
+                    };
+                    vertices.extend(triangles.map(|k| q[k]));
+                }
             }
         }
     }
@@ -175,6 +209,7 @@ fn wood_quad(v: &mut Vec<Vertex>, q: [Vec3; 4]) {
 
 pub struct Water {
     vertices: wgpu::Buffer,
+    indices: wgpu::Buffer,
     count: u32,
     pipeline: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
@@ -195,6 +230,22 @@ impl Water {
         let d = &gpu.device;
         let data = mesh(t, w, &terrain.trail.source.points);
         let count = data.len() as u32;
+        // Reuse patch vertices: subcell refinement must not run the vertex
+        // shader six times at each shared water sample.
+        let mut unique = Vec::new();
+        let mut lookup = std::collections::HashMap::<[u32; 8], u32>::new();
+        let indices: Vec<u32> = data
+            .iter()
+            .map(|v| {
+                let key = bytemuck::cast::<Vertex, [u32; 8]>(*v);
+                *lookup.entry(key).or_insert_with(|| {
+                    let index = unique.len() as u32;
+                    unique.push(*v);
+                    index
+                })
+            })
+            .collect();
+        drop((data, lookup));
         eprintln!(
             "water: {} triangles, {} lakes, {} crossings",
             count / 3,
@@ -204,8 +255,17 @@ impl Water {
         let fallback = [Vertex::zeroed()];
         let vertices = d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("water-mesh"),
-            contents: bytemuck::cast_slice(if data.is_empty() { &fallback } else { &data }),
+            contents: bytemuck::cast_slice(if unique.is_empty() {
+                &fallback
+            } else {
+                &unique
+            }),
             usage: wgpu::BufferUsages::VERTEX,
+        });
+        let indices = d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("water-indices"),
+            contents: bytemuck::cast_slice(if indices.is_empty() { &[0] } else { &indices }),
+            usage: wgpu::BufferUsages::INDEX,
         });
         let texture = |binding, sample_type| wgpu::BindGroupLayoutEntry {
             binding,
@@ -279,6 +339,7 @@ impl Water {
         });
         Self {
             vertices,
+            indices,
             count,
             pipeline,
             layout,
@@ -392,7 +453,8 @@ impl Water {
         pass.set_bind_group(0, &shared.frame_bind_group, &[]);
         pass.set_bind_group(1, &self.group, &[]);
         pass.set_vertex_buffer(0, self.vertices.slice(..));
-        pass.draw(0..self.count, 0..1);
+        pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
+        pass.draw_indexed(0..self.count, 0, 0..1);
     }
 }
 #[cfg(test)]
@@ -452,7 +514,7 @@ mod tests {
         let vertices = mesh(&t, &w, &[]);
         let p = glam::Vec2::new(1.5, 0.5);
         let mut samples = 0;
-        for triangle in vertices[6..12].as_chunks::<3>().0 {
+        for triangle in vertices.as_chunks::<3>().0 {
             let a = Vec3::from_array(triangle[0].position);
             let b = Vec3::from_array(triangle[1].position);
             let c = Vec3::from_array(triangle[2].position);
@@ -471,6 +533,38 @@ mod tests {
             }
         }
         assert!(samples > 0);
+    }
+    #[test]
+    fn stream_patch_has_submetre_edges_and_continuous_height() {
+        let t = forest_terrain::generate(&forest_terrain::TerrainParams {
+            size: 2,
+            meters_per_texel: 2.0,
+            relief_m: 0.0,
+            ..Default::default()
+        });
+        let w = forest_terrain::water::Water {
+            surface_m: vec![1.0, 1.0, 0.7, 0.7],
+            depth_m: vec![0.3; 4],
+            velocity_mps: vec![[0.0, -0.4]; 4],
+            banks: vec![[0; 4]; 4],
+            lake_id: vec![0; 4],
+            lakes: vec![],
+            crossings: vec![],
+            river_camera: None,
+            lake_camera: None,
+        };
+        let vertices = mesh(&t, &w, &[]);
+        for triangle in vertices.as_chunks::<3>().0 {
+            for k in 0..3 {
+                let a = Vec3::from_array(triangle[k].position);
+                let b = Vec3::from_array(triangle[(k + 1) % 3].position);
+                assert!(
+                    a.distance(b) < 0.72,
+                    "stream still uses terrain-sized facets"
+                );
+                assert!((a.z - (1.015 - 0.15 * a.y)).abs() < 1e-5);
+            }
+        }
     }
     #[test]
     fn params_match_shader() {

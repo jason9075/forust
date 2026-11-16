@@ -93,14 +93,13 @@ struct WaterOut { @location(0) direct:vec4<f32>, @location(1) albedo:vec4<f32>, 
         let sunlight=sun_illuminance()*cloud_transmittance(in.world)
             * sun_shadow(in.world,vec3<f32>(0.0,0.0,1.0));
         color+=sunlight*pre_exposure()*glint*0.16;
-        let pattern=sin(q.x*8.0+sin(q.y*5.0))*sin(q.y*11.0-time*2.0)*0.5+0.5;
-        let footprint=max(length(dpdx(q)),length(dpdy(q)));
-        let foam_cover=mix(smoothstep(0.5,0.9,pattern),0.30,smoothstep(0.08,0.35,footprint));
-        // Routing velocity is slow in the short pools above quantized ledges;
-        // the sloping water geometry still identifies their actual falling lip.
-        let cascade=smoothstep(0.002,0.035,1.0-abs(geometric.z));
-        let rapid=max(smoothstep(1.7,4.0,speed)*0.4,cascade*0.6);
-        let foam=water.optical.z*(in.foam*0.7+rapid)*foam_cover*(1.0-clamp(in.kind,0.0,1.0));
+        // World-space, warped multi-scale patches, never a sinusoidal grid.
+        // Routing supplies changes in longitudinal slope, not slope itself:
+        // a uniform incline is reflective water, not an evenly spaced rapid.
+        let foam_q=q*0.22+vec2<f32>(sin(q.y*0.071),cos(q.x*0.093))*1.8;
+        let pattern=edge_noise(foam_q)+0.35*edge_noise(q*0.71+vec2<f32>(8.3,2.1));
+        let foam_cover=smoothstep(0.48,0.92,pattern);
+        let foam=water.optical.z*in.foam*foam_cover*(1.0-lake);
         let whitewater=(sky+sunlight*max(sun_direction().z,0.0)/PI)*pre_exposure()*0.8;
         color=mix(color,whitewater,clamp(foam,0.0,0.85));
         let shore=smoothstep(0.0,max(water.optical.w,0.01),depth);

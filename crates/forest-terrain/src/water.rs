@@ -273,11 +273,22 @@ fn carve(t: &mut Terrain) -> Water {
         let slope = ((filled[i] - filled[j]) / p.distance(q).max(cell)).max(0.0);
         let radius = river_radius(area[i], cell);
         let depth = (0.25 + 0.12 * (area[i] / threshold).sqrt()).min(1.8);
-        // Quantized bedrock ledges produce short pools separated by cascades;
-        // floors are carved below the monotone routing surface, never raised.
-        let z = (filled[i] / 0.65).floor() * 0.65;
+        // Keep the routed profile continuous. A fixed-height disk at each D8
+        // vertex makes even a gently sloping stream into a flight of stairs.
+        let centre_z = filled[i];
+        let jj = next[j] as usize;
+        let next_distance = Vec2::new(
+            (j % n) as f32 - (jj % n) as f32,
+            (j / n) as f32 - (jj / n) as f32,
+        )
+        .length()
+            * cell;
+        let next_slope = ((filled[j] - filled[jj]) / next_distance.max(cell)).max(0.0);
+        let fall = smooth(0.14, 0.5, (slope - next_slope).abs()) * smooth(0.16, 0.6, slope);
         let speed = (0.35 + 4.0 * slope.sqrt()).min(5.0);
-        let beach = (4.0 + 2.0 * (area[i] / threshold).sqrt()).clamp(6.0, 20.0);
+        let bend = 0.5 + 0.5 * (p.x * 0.031 + (p.y * 0.047).sin() * 1.7).sin();
+        let beach =
+            (4.0 + 2.0 * (area[i] / threshold).sqrt()).clamp(6.0, 20.0) * (0.8 + 0.5 * bend);
         let r = ((radius + beach + 12.0) / cell).ceil() as isize;
         for dy in -r..=r {
             for dx in -r..=r {
@@ -286,7 +297,9 @@ fn carve(t: &mut Terrain) -> Water {
                     continue;
                 }
                 let k = y as usize * n + x as usize;
-                let dist = (dx as f32).hypot(dy as f32) * cell;
+                let delta = Vec2::new(dx as f32, dy as f32) * cell;
+                let dist = delta.length();
+                let z = centre_z - slope * delta.dot(v);
                 let bank = (1.0 - smooth(radius, radius + beach + 12.0, dist))
                     * (1.0 - smooth(1.0, 9.0, (t.heights[k] - filled[i]).max(0.0)));
                 w.banks[k][0] = w.banks[k][0].max((bank * 255.0) as u8);
@@ -301,11 +314,11 @@ fn carve(t: &mut Terrain) -> Water {
                             w.velocity_mps[k] = (v * speed).to_array();
                         }
                         w.depth_m[k] = (w.surface_m[k] - t.heights[k]).max(0.0);
-                        w.banks[k][3] = (smooth(0.08, 0.45, slope) * 255.0) as u8;
+                        w.banks[k][3] = (fall * 255.0) as u8;
                     } else {
                         // Dry flood bench: shallow grade, bounded excavation on steep banks.
                         let bench = z + 0.15 + (dist - radius).max(0.0) * 0.04;
-                        let join = smooth(radius + beach * 0.35, radius + beach, dist);
+                        let join = smooth(radius, radius + beach, dist);
                         let grade = bench * (1.0 - join) + original[k] * join;
                         t.heights[k] = t.heights[k].min(grade.max(original[k] - 4.0));
                     }
@@ -634,6 +647,42 @@ fn adapt_trail(t: &Terrain, w: &Water, trail: &mut Trail, tread: &mut [f32]) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn gentle_stream_does_not_turn_into_level_steps() {
+        let n = 512;
+        let mut t = crate::generate(&TerrainParams {
+            size: n as u32,
+            meters_per_texel: 2.0,
+            relief_m: 0.0,
+            ..Default::default()
+        });
+        // A straight, gently descending V valley. The centreline has a 3 cm
+        // drop per cell, not a succession of 65 cm bedrock waterfalls.
+        t.heights = (0..n * n)
+            .map(|i| ((i % n) as f32 - 256.0).abs() * 0.6 + (i / n) as f32 * 0.03 + 20.0)
+            .collect();
+        let w = carve(&mut t);
+        let mut drops = Vec::new();
+        // Exclude the open boundary, whose zero-length outlet has no tangent.
+        for y in 16..n - 16 {
+            let a = y * n + 256;
+            let b = a + n;
+            if w.depth_m[a] > 0.0 && w.depth_m[b] > 0.0 && w.lake_id[a] == 0 && w.lake_id[b] == 0 {
+                let drop = (w.surface_m[a] - w.surface_m[b]).abs();
+                drops.push(drop);
+            }
+        }
+        assert!(drops.len() > 10, "fixture must contain an open stream");
+        let largest = drops.iter().copied().fold(0.0_f32, f32::max);
+        assert!(
+            largest < 0.08,
+            "gentle stream has artificial {largest:.3} m steps"
+        );
+        assert!(
+            drops.iter().filter(|&&d| d > 0.005).count() * 2 > drops.len(),
+            "gentle stream consists of level pools"
+        );
+    }
     #[test]
     fn accumulation_conserves_area_and_never_breaks_a_tributary() {
         let n = 96;
