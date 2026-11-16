@@ -18,7 +18,19 @@
 
 **架構待議／殘留**：要移除真正2m岸坡遮擋輪廓，可比較「局部近水地形細分＋平滑重建」（須共用prepass／shading網格、評估根高度一致性／成本）與「獨立岸帶幾何」（會新增接縫／材質與深度責任）；本輪未自行選新pass或新地形資料契約。單純繼續細分仍在母三角面上的水網格無效；也不能只模糊反射掩蓋它。現階段是部分改善，待首腦檢視殘留後決定後續範圍。
 
-額度末查本帳號Session8%／weekly56%，未觸<5%停止線；02:44重置。編譯前查rustc，所有cargo／資產執行包tools/capped。最後驗證／數據／Discord結果待補。
+**最終來源驗證／量測**：fmt --all --check、clippy --workspace --all-targets -D warnings、workspace **143 tests**（app9／asset13／bake19／render64／GPU10／terrain28）全過；GPU10實跑44.42秒，絕對FOREST_BAKED／FOREST_MANIFEST，無略過。RTX3080Ti／Vulkan，同accepted scene＋water、T19 pins／manifest、預設晴天、proxy=false；每鏡600幀／30暖機／570平均，同場次串行：
+
+| 鏡位 | T25重測 ms | T26 ms | 上限 ms |
+|---|---:|---:|---:|
+| ground | 13.1756 | 13.1061 | 14.4 |
+| mid | 13.0553 | 13.0152 | 15.3 |
+| aerial | 9.0380 | 9.0309 | 10.3 |
+| river | 9.6721 | 9.8293 | — |
+| lake | 12.1539 | 12.1706 | — |
+
+原JSON在baseline-*／accepted-*，逐pass gpu-timestamps.csv，來源／輸入／完整pose與binary hashes measurement.json；近水120幀時間另在near-before／near-final。最終湖岸三check：森林83.05%、cyan4、shore0（排除樹冠剪影0）。前後zoom／全圖已親看並用tools/discord-post傳4張，HTTP200（discord.log）。**五路4440幀動態正在跑，尚未宣稱通過**。近溪真正地形折面仍未解，整項T26維持部分改善。
+
+額度末查本帳號Session6%／weekly55%，未觸<5%停止線；02:44重置。編譯前查rustc，所有cargo／資產執行包tools/capped。
 
 ## T25 M6 proxy 有效路徑（比較／修正完成，正式預設未上線；codex-alice，2026-11-17）
 
