@@ -278,6 +278,13 @@ fn rule(a: &VegAsset) -> SpeciesGpu {
         s.scale_max = 1.0;
         s.clump_scale = 6.0;
     }
+    // Close the upper canopy using existing mature broadleaf crowns rather than
+    // extra stems. Keep this in the species scale bounds so tile/frustum padding,
+    // attachment hosts and all representations see the same growth distribution.
+    if a.layer == Layer::Tree && s.leaf_tint == 1.0 && a.height() > 8.0 {
+        s.scale_min *= 1.10;
+        s.scale_max *= 1.10;
+    }
     s
 }
 
