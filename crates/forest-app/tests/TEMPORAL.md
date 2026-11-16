@@ -6,7 +6,11 @@ DISPLAY=:1 tools/capped -- python3 crates/forest-app/tests/temporal_suite.py run
 ```
 
 The cache argument is optional. Without it, the first route generates terrain
-inside the output directory; subsequent routes reuse it. Install Python numpy,
+inside the output directory; subsequent routes reuse it. Replay caches retain
+scatter masks as well as heights: a new binary does not upgrade old masks.
+After a terrain recipe change, generate a cache at a new path. T19-B acceptance
+uses `out/t19b/accepted-scene.bin` and `out/t19b/dynamic-final`; the old T19 cache
+is retained only as the comparison baseline. Install Python numpy,
 OpenCV and Pillow in the existing environment. Build forest-app in release mode
 first, through tools/capped. Keep the same manifest and baked asset set across
 comparisons. Each route writes every PNG, a JSONL camera/depth/statistics trace,

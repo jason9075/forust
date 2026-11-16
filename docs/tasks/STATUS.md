@@ -1,10 +1,10 @@
-# 現況交接（2026-11-16 T15-B 後）
+# 現況交接（2026-11-16 T19-B 後）
 
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
 
-## T19-B renderer 收尾（進行中，2026-11-16）
+## T19-B renderer 收尾（實作與本輪驗收完成，2026-11-16）
 
-Alice 接手；Jason 不再修改 renderer／app。T19 原先的動態卡點已隔離，正在收斂湖坡與重做最終量測；下方 T19 停工段是歷史紀錄，不是目前工作順序。沒有等待使用者確認，沒有選定新架構。
+實作分項提交：**9e96b77**（動態診斷）、**68e1e71**（湖坡森林與露岩）。五路／no-TAA、105項scoped tests與五鏡位量測已完成，沒有待跑的本輪驗證；下一步供首腦按out/t19b/head-review.jpg審圖。下方T19停工段只保留歷史，不再是接續工作順序。沒有改資產／baker或自行選定新架構；保留的畫面限制與歷史裸岩指標差異見第2節。
 
 ### 1 近葉面動態診斷
 
@@ -22,13 +22,28 @@ Alice 接手；Jason 不再修改 renderer／app。T19 原先的動態卡點已�
 - 石灘水平足跡不能把濕卵石拉上切壁：用真實可見面／高度場坡度交回岩材。露岩採暖灰褐albedo，保留原三向岩紋、解析法線與實際受光／陰影。
 - 正式scene為**out/t19b/accepted-scene.bin**，8 km／4096²／2 m。逐段SHA證實與T19的**高度、其餘地形欄位、步道與整份.water完全相同，只有散佈遮罩改變**；沒有削平山坡／改相機／改水網。既有API、資料佈局、單位與取樣方式不變；renderer直接上傳新masks及exposure。舊replay cache會保留舊masks，重現新畫面必須新建cache，不能只換binary後繼續用out/t19/accepted-scene.bin。
 - 固定湖坡新畫面森林覆蓋**47.5%→83.45%**（新增lake_forest.py，最低75%，前紅後綠）；原true-cliff測試平滑綠幕**9.26%<10%**、剩餘岩壁detail RMS**4.331>1.2**、湖藍點**1<150**、遠霧暗帶**27<200**、全圖10 m樹根遮罩排除**0違例**。六項tracked圖像／資料檢查保存在visual-gates.log，門檻未放寬。
-- 如實保留：T19兩個out/歷史helper針對「當時裸岩」固定像素遮罩，現已混入新森林及林影；舊黑像素比例約11.2%（原限10%）、old rock mass平塗比例29.9%（原限15%）。保留輸出於visual-and-historical-checks.log，不把這兩項宣稱通過，也未改它們門檻；本輪以新森林覆蓋、真陡壁綠幕與仍裸露岩材的detail分別驗證。局部背光暗帶、可見樹幹及LOD岸緣三角面仍可見，沒有以關陰影／改曝光抹掉。
+- 如實保留：T19兩個out/歷史helper針對「當時裸岩」固定像素遮罩，現已混入新森林及林影；舊黑像素比例約11.2%（原限10%）、old rock mass平塗比例29.9%（原限15%）。保留輸出於historical-material-metrics.log（早期合併診斷另在visual-and-historical-checks.log），不把這兩項宣稱通過，也未改它們門檻；本輪以新森林覆蓋、真陡壁綠幕與仍裸露岩材的detail分別驗證。局部背光暗帶、可見樹幹及LOD岸緣三角面仍可見，沒有以關陰影／改曝光抹掉。
 
-### 3 最終截圖與驗證
+### 3 最終1440p量測、動態與交付
 
-正式105項scoped tests、fmt／clippy已過；最終binary一致性的五路回放與量測正在封存。所有探針保留在out/t19b；沒有改資產、baker、持久格式或新的難以反悔架構。每個大步驟先ai-usage，編譯先查rustc且僅一個編譯，cargo與資產執行包tools/agent-scope、tools/capped。
+RTX3080Ti／Vulkan、預設晴天、2560×1440；每鏡120幀，24暖機＋96平均。前後同85筆正式選集、同完整精度position／forward／FOV；前為T19固定binary／cache，後為T19-B固定binary／新mask cache。高度與水文逐段SHA一致，只有masks改變。完整逐pass **out/t19b/gpu-timestamps.csv**、binary／選集／cache／checker SHA與實際pose在**capture-metadata.json**；重現腳本capture.py。
 
-## T19 renderer（實作已提交；Session 4%停工，動態驗證未完成，2026-11-16）
+| 晴天鏡位 | T19 GPU ms | T19-B GPU ms | 上限 ms |
+|---|---:|---:|---:|
+| ground | 13.0819 | **12.8150** | 14.4 |
+| mid | 11.8073 | **12.1834** | 15.3 |
+| aerial | 7.5819 | **8.0651** | 10.3 |
+| river | 7.1623 | **8.2380** | — |
+| lake | 9.9115 | **11.1778** | — |
+
+- 回補的實際樹木有成本：lake最後一幀提交實例38114→47157；主要增加voxel1約0.877 ms、geometry phase1約0.299 ms與植被陰影約0.270 ms（其餘pass有增減，完整CSV為準）。所有指定晴天上限仍通過，沒有關功能換數字。cloudy aerial7.8400、foggy mid13.1526 ms只作額外畫面回歸，不套晴天上限。
+- **最終binary完整五路＋no-TAA共4440輸出幀，0失敗**，原checker與所有門檻未改。walk1200 max MAE**4.0408**、fern360 **1.8132**、tree360 **6.0674**、sky120雲區max **0.03846<0.30**、handoff1200 **3.8629**，1200幀no-TAA對照max **4.3492<12**。tree最後20幀實際／預期深度**0.99095–1.01090**，340–342幀不再撞前方葉的near plane。報告dynamic-final/*/report.json、dynamic-summary.json及原PNG／trace全保留。
+- **fmt --check、clippy all-targets -D warnings、105 tests通過**：app9／render59／GPU整合9／terrain28。驗證僅-p forest-render／forest-app／forest-terrain，完整資產GPU測試明示FOREST_BAKED=baked、FOREST_MANIFEST=assets/forest.toml、test-threads=1；logs為fmt-final／clippy-final／tests-final。最終binary、畫面、動態及source皆已核對；暫時G-buffer讀回／shader探針已移除，未留在正式程式。
+- 五晴天原PNG／timings、五組compare-*.jpg、湖坡裁切、head-review、三張台灣參考並排reference-final，**均已親自目視**；另看過tree339–343／359連續葉面、tree與handoff最差相鄰影格，保留tree-end-review／dynamic-worst-review。out/t19/另存t19b-*並排圖，原T19圖未覆寫。
+- 最終十張並排／參考／動態診斷已經tools/discord-post傳送，**HTTP200**（discord-final.log）。所有執行與編譯均包tools/agent-scope、tools/capped，編譯前查rustc且無並行編譯；每大步先ai-usage，最後Session剩37%，未觸停止線。
+- 保留既有stale baked proxy recipe的fallback（前後相同，沒有改非本scope的烘焙資料）；handoff驗證正式預設路徑，不冒稱重烘新proxy。局部深林影、近岸LOD三角面及SSR畫面外限制仍在；未自行選定新的macro冠層幾何／遮蔽或水反射架構。第2節的兩項歷史裸岩helper不列為本輪通過項，原數值與未通過結果都保留。
+
+## T19 renderer（原始交接紀錄；已由上方T19-B完成收尾，2026-11-16）
 
 正式程式 `d834a94`；固定 binary／選集／場景與相機 SHA256 見 `out/t19/capture-metadata.json`，逐 pass GPU timestamp 見 `gpu-timestamps.csv`。所有截圖使用 DISPLAY=:1、資產執行與 cargo 編譯／測試包 tools/capped，編譯前查 rustc，未提高記憶體上限。未改資產、baker 或持久格式。
 
@@ -52,7 +67,7 @@ Alice 接手；Jason 不再修改 renderer／app。T19 原先的動態卡點已�
 
 workspace fmt、clippy all-targets -D warnings、**131 tests** 全過（app9／asset12／bake18／render56／GPU9／terrain27），log為fmt／clippy／tests。畫面檢查：湖藍點3<150、遠霧黑帶25<200、裸岩及湖坡檢查通過，visual-checks.log。
 
-**停止／接續**：18:41本帳號Session剩4%，低於使用者5%停止線，已停止工作與動態執行，未宣稱T19整體驗收完成。五路報告在out/t19/dynamic/：walk1200幀0失敗（max MAE4.0997）、fern360幀0失敗（1.7702）、sky120幀0失敗（雲區max0.03339）。**tree360幀有3筆失敗**：340／341／342幀「camera is not at the intended leaf surface」，記錄值0.021455541／0.020327136／0.02143412；flow max8.7113仍低於14，沒有draw-drop事件。handoff／no-TAA尚未完成，執行已終止。下一輪先隔離tree近葉面目標／相機法線與本輪root三角面取高、頂點共用的交互影響；以原tree回放重現，不改門檻。修後重跑完整五路與no-TAA，再補最終Discord及完成紀錄。
+**原停止／接續（已由T19-B接續完成；以下是當時記錄）**：18:41本帳號Session剩4%，低於使用者5%停止線，已停止工作與動態執行，未宣稱T19整體驗收完成。五路報告在out/t19/dynamic/：walk1200幀0失敗（max MAE4.0997）、fern360幀0失敗（1.7702）、sky120幀0失敗（雲區max0.03339）。**tree360幀有3筆失敗**：340／341／342幀「camera is not at the intended leaf surface」，記錄值0.021455541／0.020327136／0.02143412；flow max8.7113仍低於14，沒有draw-drop事件。handoff／no-TAA尚未完成，執行已終止。下一輪先隔離tree近葉面目標／相機法線與本輪root三角面取高、頂點共用的交互影響；以原tree回放重現，不改門檻。修後重跑完整五路與no-TAA，再補最終Discord及完成紀錄。
 
 `head-review.jpg`、`compare-*.jpg`、`reference-final.jpg` 已與T18及三張台灣參考並排親自看過；另有五晴天原圖、四天氣mid、cloudy aerial與兩張岸植／石灘。近拍仍可看到SSR環狀誤差與程序波紋；原山谷陡壁仍存在，本輪打散灘肩和岩質，未宣稱重建為緩坡河谷。未自行選定新水文／反射／LOD架構。
 
