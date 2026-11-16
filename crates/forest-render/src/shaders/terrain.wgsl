@@ -339,7 +339,12 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     let slope = 1.0 - n_geo.z;
     // A bar mask is a horizontal footprint, not permission to stretch wet
     // cobbles up a cut wall. Classify the actual visible face as well.
-    let bank_cliff = smoothstep(0.5, 0.7, 1.0-min(n_geo.z,face_up));
+    // Near water, parent-triangle face normals turn the cobble / rock
+    // classification into a checkerboard visible through refraction. The
+    // resolved normal field stays continuous; reserve face correction for LODs.
+    let face_weight = 1.0-(1.0-smoothstep(80.0,180.0,distance(frame.camera_pos.xyz,in.world)))
+        * clamp(banks.r+banks.b,0.0,1.0);
+    let bank_cliff = smoothstep(0.5, 0.7, 1.0-min(n_geo.z,mix(n_geo.z,face_up,face_weight)));
     let exposure = smoothstep(vec2<f32>(0.12),vec2<f32>(0.78),
         exposure_raw + (patches.x*0.34+detail.x*0.15+macro_n.x*0.10) * min(exposure_raw*4.0,vec2<f32>(1.0)));
 
@@ -702,7 +707,7 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     // fine heightfield normal is no longer the slope of the selected LOD mesh.
     let face_n0 = normalize(cross(world_dx,world_dy));
     let face_n = select(-face_n0,face_n0,dot(face_n0,n_geo)>=0.0);
-    n_light = normalize(mix(n_light,face_n,rock_w*(1.0-canopy_like)*0.6));
+    n_light = normalize(mix(n_light,face_n,rock_w*(1.0-canopy_like)*0.6*face_weight));
     let rock_grad = rock_relief - n_light*dot(rock_relief,n_light);
     let base_n = normalize(n_light - mix(vec3<f32>(grad,0.0),crown_grad,far_canopy)
         - rock_grad * exposed * (1.0-canopy_like) * rock_relief_scale);
