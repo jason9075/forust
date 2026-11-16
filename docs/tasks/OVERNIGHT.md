@@ -83,3 +83,9 @@
 - M6：採用 T20 地形樹冠殼，退役獨立 proxy（ADR 0005，fc5aee9）。派 T32 給 codex-jason（p8）：移除 --proxy／proxy.wgsl／fproxy 烘焙，殼無條件啟用，milestones M6 改寫。
 - 近溪折面：源頭平滑水系雕刻＋近水走廊局部細分平滑重建（ADR 0006）。T31（alice）範圍擴大，加入 forest-terrain；新地形 hash 的 accepted scene 存 out/t31/accepted-scene.bin。
 - AGENTS.md 支柱 2、M6、Workspace、已定技術選擇同步更新。
+
+## 08:05 T30-B 驗收（Fable，1729de7／ee3edf7／3cfd5cb）
+- 林下幼樹／耐陰樹／箭竹改為依世界距離連續淡出（1.5 m 寬）。ground 13.27–13.33 ms（≤13.4，餘裕約 0.1 ms），其他鏡位 +0.02–0.05 ms。handoff 6.40、4440 幀 0 失敗、147 tests、頂冠缺口 5.818%、湖岸與樹皮全過。
+- 首腦目視 compare-final-ground.jpg：近處箭竹由粗級寬亮葉變細稈細葉，較自然，接受。
+- temporal_suite 通過的路徑自動刪逐幀圖（約 4 GB → 21 MB）。
+- Fable 因 Claude 5h 剩 14% 停工；Fable 與首腦共用額度，09:59 重置前不再派 Claude 任務。
