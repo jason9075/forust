@@ -76,6 +76,10 @@ def check(directory,kind,reference=None):
     return not failures
 
 
+def prune(directory):
+    for file in directory.glob('frame-[0-9]*.png'):file.unlink()
+
+
 def run(args):
     args.out.mkdir(parents=True,exist_ok=True)
     for kind in args.paths.split(','):
@@ -88,12 +92,15 @@ def run(args):
         if args.proxy:
             trace=[json.loads(line) for line in (directory/'frame.jsonl').read_text().splitlines()]
             assert all(row['stats'].get('forest_proxy_enabled')==1 for row in trace), 'proxy path fell back during acceptance'
-        check(directory,kind)
+        passed=check(directory,kind)
         if kind=='handoff':
             reference=args.out/'handoff-reference';reference.mkdir(exist_ok=True)
             cmd=command.copy();cmd[cmd.index('--out')+1]=str(reference/'frame.png');cmd[cmd.index('--timings')+1]=str(reference/'timing.json');cmd+=['--no-taa']
             with (reference/'run.log').open('w') as log:subprocess.run(['tools/capped','--',*cmd],env=dict(os.environ,DISPLAY=':1'),stdout=log,stderr=subprocess.STDOUT,check=True)
-            check(directory,kind,reference)
+            passed=check(directory,kind,reference)
+            if passed and not args.keep_frames:prune(reference)
+        # 1200 frames of a route are ~1 GB: keep them only for a failed route, to inspect its worst pairs.
+        if passed and not args.keep_frames:prune(directory)
     reports=[json.loads((args.out/k/'report.json').read_text()) for k in args.paths.split(',')]
     assert not any(r['failures'] for r in reports),'temporal acceptance failed; inspect report.json worst pairs'
 
@@ -102,6 +109,7 @@ if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);sub=p.add_subparsers(dest='command',required=True)
     r=sub.add_parser('run');r.add_argument('--app',type=Path,default=Path('target/release/forest-app'));r.add_argument('--out',type=Path,default=Path('out/t13/dynamic'));r.add_argument('--paths',default=DEFAULT_PATHS);r.add_argument('--scene-cache',type=Path,help='optional reusable terrain cache; defaults inside output directory')
     r.add_argument('--proxy',action='store_true',help='require a valid, actually enabled landscape proxy in every frame')
+    r.add_argument('--keep-frames',action='store_true',help='keep frame-*.png of passing routes too (default: only failed routes keep them)')
     c=sub.add_parser('check');c.add_argument('directory',type=Path);c.add_argument('--kind',choices=COUNTS,required=True);c.add_argument('--reference',type=Path)
     a=p.parse_args()
     if a.command=='run':run(a)
