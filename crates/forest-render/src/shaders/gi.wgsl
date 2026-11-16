@@ -262,13 +262,30 @@ fn vs_fullscreen(@builtin(vertex_index) vi: u32) -> VsOut {
     return o;
 }
 
+// Near contact detail grows into 5-15 m inter-crown visibility. Keep the
+// receiver bias / camera-relative reconstruction unchanged. The far thickness
+// must exceed the existing 0.002 * view-depth rejection threshold; the old
+// 0.08 * (1 + 0.01 * depth) window was empty beyond about 67 metres.
+// xy = ray length / layer thickness (metres), z = minimum visibility on a hit.
+const CONTACT_DEPTH_BIAS: f32 = 0.002;
+fn contact_span(vz: f32) -> vec3<f32> {
+    let canopy = smoothstep(40.0, 120.0, vz);
+    let near_len = clamp(gp.contact.x * (1.0 + vz * 0.02), gp.contact.x, 3.0);
+    let len = mix(near_len, min(gp.contact.x * 25.0, 20.0), canopy);
+    let thick = mix(gp.contact.y * (1.0 + vz * 0.01), max(4.0, vz * 0.003), canopy);
+    // A single visible depth layer cannot certify full crown coverage. Limit
+    // supplementary far shadow confidence; the existing CSM remains authoritative.
+    return vec3<f32>(len, thick, 0.3 * canopy);
+}
+
 // `p` is relative to the camera (see view_ray).
 fn contact_shadow(p: vec3<f32>, n: vec3<f32>, vz: f32, px: vec2<f32>) -> f32 {
     let l = sun_direction();
-    if gp.contact.z < 0.5 || dot(n, l) <= 0.0 {
+    if gp.contact.z < 0.5 || gp.contact.x <= 0.0 || dot(n, l) <= 0.0 {
         return 1.0;
     }
-    let len = clamp(gp.contact.x * (1.0 + vz * 0.02), gp.contact.x, 3.0);
+    let span = contact_span(vz);
+    let len = span.x;
     let steps = u32(gp.contact.w);
     let j = frame_noise(px, 2.0);
     let start = p + n * (0.01 + vz * 0.0015);
@@ -276,7 +293,7 @@ fn contact_shadow(p: vec3<f32>, n: vec3<f32>, vz: f32, px: vec2<f32>) -> f32 {
     let fwd = frame.camera_forward.xyz;
     let right = vec3<f32>(frame.view[0].x, frame.view[1].x, frame.view[2].x);
     let up = vec3<f32>(frame.view[0].y, frame.view[1].y, frame.view[2].y);
-    let thick = gp.contact.y * (1.0 + vz * 0.01);
+    let thick = span.y;
     for (var i = 0u; i < steps; i++) {
         let t = (f32(i) + j) / f32(steps);
         let q = start + l * (t * t * len + 0.02);
@@ -296,8 +313,8 @@ fn contact_shadow(p: vec3<f32>, n: vec3<f32>, vz: f32, px: vec2<f32>) -> f32 {
         }
         let scene_z = view_z_from_depth(sd);
         let diff = ray_z - scene_z;
-        if diff > 0.002 * ray_z && diff < thick {
-            return 0.0;
+        if diff > CONTACT_DEPTH_BIAS * ray_z && diff < thick {
+            return span.z;
         }
     }
     return 1.0;

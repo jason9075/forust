@@ -250,6 +250,103 @@ impl Gi {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    #[test]
+    fn canopy_contact_window_is_nonempty_on_the_gpu() {
+        let Ok(gpu) = Gpu::headless() else { return };
+        // Execute the production WGSL helper, rather than a Rust copy of its
+        // distance formula. An empty far depth window used to disable shadows.
+        let source = format!(
+            "{}\n{}",
+            shaders::gi(),
+            r#"
+@group(2) @binding(0) var<storage, read_write> probe: array<vec4<f32>>;
+@compute @workgroup_size(1)
+fn probe_span(@builtin(global_invocation_id) id: vec3<u32>) {
+    let depths = array<f32, 8>(0.0, 20.0, 40.0, 80.0, 120.0, 200.0, 1000.0, 2000.0);
+    let vz = depths[id.x];
+    probe[id.x] = vec4<f32>(contact_span(vz), CONTACT_DEPTH_BIAS * vz);
+}
+"#
+        );
+        let d = &gpu.device;
+        let module = shaders::module(d, "contact-window-probe", &source);
+        let pipeline = d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: Some("contact-window-probe"),
+            layout: None,
+            module: &module,
+            entry_point: Some("probe_span"),
+            compilation_options: Default::default(),
+            cache: None,
+        });
+        let mut values = Params::zeroed();
+        values.contact = [0.6, 0.08, 1.0, 8.0];
+        let params = d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: None,
+            contents: bytemuck::bytes_of(&values),
+            usage: wgpu::BufferUsages::UNIFORM,
+        });
+        let output = d.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: 128,
+            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
+            mapped_at_creation: false,
+        });
+        let readback = d.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: 128,
+            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let groups: Vec<_> = [None, Some(&params), Some(&output)]
+            .into_iter()
+            .enumerate()
+            .map(|(i, buffer)| {
+                let entries: Vec<_> = buffer
+                    .into_iter()
+                    .map(|b| wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: b.as_entire_binding(),
+                    })
+                    .collect();
+                d.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: None,
+                    layout: &pipeline.get_bind_group_layout(i as u32),
+                    entries: &entries,
+                })
+            })
+            .collect();
+        let mut encoder = d.create_command_encoder(&Default::default());
+        {
+            let mut pass = encoder.begin_compute_pass(&Default::default());
+            pass.set_pipeline(&pipeline);
+            for (i, group) in groups.iter().enumerate() {
+                pass.set_bind_group(i as u32, group, &[]);
+            }
+            pass.dispatch_workgroups(8, 1, 1);
+        }
+        encoder.copy_buffer_to_buffer(&output, 0, &readback, 0, 128);
+        gpu.queue.submit([encoder.finish()]);
+        readback.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+        d.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+        let bytes = readback.slice(..).get_mapped_range().unwrap();
+        let spans: &[[f32; 4]] = bytemuck::cast_slice(&bytes);
+        for (span, expected) in spans[..3]
+            .iter()
+            .zip([[0.6, 0.08], [0.84, 0.096], [1.08, 0.112]])
+        {
+            assert!((span[0] - expected[0]).abs() < 1e-5);
+            assert!((span[1] - expected[1]).abs() < 1e-5);
+            assert_eq!(span[2], 0.0, "near contact confidence must be preserved");
+        }
+        for span in &spans[3..] {
+            assert!(span[1] > span[3], "empty depth window: {span:?}");
+            assert!((3.0..=15.0 + 1e-5).contains(&span[0]), "{span:?}");
+            assert!((0.0..=1.0).contains(&span[2]));
+        }
+    }
+
     #[test]
     fn params_match_wgsl() {
         let (size, fields) = crate::shaders::wgsl_struct_layout(&crate::shaders::gi(), "GiParams");

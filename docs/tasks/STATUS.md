@@ -2,6 +2,16 @@
 
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
 
+## T24 冠間遮蔽（進行中，codex-alice，2026-11-17）
+
+**選擇／替代方案**：沿用支柱4的screen-space GI，在既有resolve補足冠間方向性遮蔽，不新增pass、紋理、buffer ABI或voxel格式。原3 m SSAO在2 km投影約0.94個半解析度像素，低於1.5門檻；12 m半徑實測river暗三分位0.098891→0.098850，額外4 m有限厚度亦只有0.098747，皆撤回。現有voxel是逐資產局部體積，沒有世界鄰冠密度場；重用它需世界查找／建構更新。散佈鄰居AO亦需跨geometry／voxel／proxy的新資料契約。這兩者成本與驗收面較大，不自行決定新世界GI架構。**T20共用vs_main／prepass Equal保留**，地形資料／資產／baker未改。
+
+**原因／實作**：既有contact長度最多3 m；遠處下限diff>0.002×視深與上限0.08×(1+0.01×視深)在約67 m後無交集。新增GPU測試執行正式WGSL helper，舊公式80 m回傳厚度0.144<0.160，先紅；新公式通過，40 m內維持原長度／厚度／全遮蔽。40–120 m平順接至15 m（依既有contact_m控制、0停用），厚度至少4 m或0.003×視深，保留cam-relative重建與receiver bias。仍8步沿真正太陽方向查opaque深度，使用幾何／voxel／遠地形共用結果，只遮住直射光，不改冠底色或壓暗環境光。遠處單層深度不代表完整冠體，補充陰影置信度限70%，CSM仍主導。
+
+全強度實測river暗0.07870但亮頂+14.9%（auto-exposure回補），未採用。70%強度＋原曝光時暗0.08478、亮頂+5.65%；僅另量曝光補償−0.04 EV（0.55→0.51，測光演算法與材質不改），得到river暗**0.08121**、亮頂**+2.77%**；mid暗**0.04168**、亮頂**−3.55%**。canopy_occlusion.py直接呼叫T22原量化函式與原ROI，暗≤0.085／亮頂±5%，基準先紅、此版本綠；mask coverage亦保持約99%。已親自讀三張照片、T23-B river／mid三方圖。
+
+**待驗收**：新反射對比在出水口溪面(1519,779)產生1點（深度比1.012，非樹冠剪影），三項湖岸檢查尚未全過，5×5 Gauss同足跡無效、逐樣本Fresnel積分亦無效，已撤回。分類診斷確認是天空fallback與岸反射的角度切換；細溪未解析capillary角分布0.08→0.16（湖0.04不變，同取樣數）後，lake forest 83.05%、cyan4、shore0全過；不改checker。完整五鏡GPU量測、workspace checks、五路動態、交接帶放大與Discord正在驗收。全部探針、失敗及量化out/t24保留。
+
 ## T23 renderer（完成，Claude Fable，2026-11-17）
 
 提交：`fd85ef2` @invariant、`ea09c35` 3D 近／遠分組＋FAR_CROWN_START 單一來源＋註解、`600e88f` 冠材質連續過渡、`21fb967` 樹冠色彩、`5e6c910` 白沫、`8ff8298` 曝光水準。只改 crates/forest-render、`docs/tasks/review-T20-T21.md` 與本段；資產、baker、地形資料、checker 與門檻都沒動。**T20 的 vs_main／prepass Equal 契約保留**，沒有新增需拍板的架構。

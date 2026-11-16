@@ -118,7 +118,9 @@ impl Default for ExposureTuning {
         Self {
             ev100: 13.8,
             auto: true,
-            compensation: 0.55,
+            // Retain sunlit crown brightness after inter-crown shadow visibility
+            // lowers the logarithmic exposure meter (T24 paired-scene check).
+            compensation: 0.51,
             contrast: 1.0,
             saturation: 1.0,
         }
@@ -354,7 +356,7 @@ pub struct GiTuning {
     pub enabled: bool,
     /// 螢幕空間追蹤半徑（公尺）。
     pub radius_m: f32,
-    /// 接觸陰影長度（公尺）。
+    /// 近場接觸陰影基準長度（公尺）；隨視距擴展到冠間尺度，0停用。
     pub contact_m: f32,
 }
 
