@@ -159,7 +159,10 @@ fn vegetation_coverage(a:VegAsset,inst:VegInstance,camera:vec3<f32>,projection:f
     let pixels=extent*projection/max(distance(camera,p),0.1);
     let limits=mix(fade.zw,fade.xy,smoothstep(1.0,3.0,a.height));
     let population=smoothstep(limits.x,limits.y,pixels);
-    let far=smoothstep(inst.rank*0.65,inst.rank*0.65+0.35,population);
+    // Narrow per-instance ramp centred where the old 0.35-wide one was: the mean
+    // coverage at a given distance is unchanged, but far fewer instances are
+    // submitted mostly-discarded (each still costs its full triangle count).
+    let far=smoothstep(inst.rank*0.65+0.125,inst.rank*0.65+0.225,population);
     // No camera-proximity fade: a plant the camera stands inside or hovers over
     // must still be drawn (close-up viewing).
     return far;

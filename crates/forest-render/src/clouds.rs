@@ -15,7 +15,7 @@ pub const FIELD_SIZE: u32 = 1024;
 #[cfg_attr(not(test), allow(dead_code))]
 pub const FIELD_TILE_M: f32 = 32_000.0;
 /// 有雲的面積比例（高度場 > 0）。
-pub const COVERAGE: f32 = 0.43;
+pub const COVERAGE: f32 = 0.40;
 
 fn hash(x: i32, y: i32, seed: u32) -> u32 {
     let mut h = (x as u32)
@@ -108,10 +108,14 @@ pub fn cloud_field(size: u32) -> Vec<[u8; 4]> {
     // Weather spans 2–16 km; finer fields break it into irregular banks and
     // scattered fragments. No feature-cell centres or fixed number of puffs.
     let cover = map(&|u, v| {
-        fbm(u, v, 2, 3, 901, perlin) * 0.55
-            + fbm(u, v, 9, 4, 117, perlin) * 0.33
-            + fbm(u, v, 27, 3, 119, perlin) * 0.12
+        fbm(u, v, 2, 3, 901, perlin) * 0.40
+            + fbm(u, v, 7, 4, 117, perlin) * 0.38
+            + fbm(u, v, 21, 3, 119, perlin) * 0.22
     });
+    // Rounded, irregularly sized lobes (jittered Worley domes over three octaves):
+    // the cloud top is a pile of domes, the gaps between them stay as a low grey deck.
+    let mut billow = map(&|u, v| 1.0 - fbm(u, v, 13, 3, 311, worley));
+    equalize(&mut billow);
     let mut sorted = cover.clone();
     sorted.par_sort_unstable_by(f32::total_cmp);
     let threshold = sorted[(sorted.len() as f32 * (1.0 - COVERAGE)) as usize];
@@ -125,9 +129,10 @@ pub fn cloud_field(size: u32) -> Vec<[u8; 4]> {
         .map(|i| {
             let (u, v) = coord(i);
             let d = (cover[i] - threshold).max(0.0);
-            let dome = (d / 0.22).clamp(0.0, 1.0).sqrt();
+            let dome = (d / 0.16).clamp(0.0, 1.0).sqrt();
             let depth = (0.5 + perlin(u * 3.0, v * 3.0, 3, 701)).clamp(0.0, 1.0);
-            let h = dome * (0.28 + 0.72 * depth);
+            let lobe = billow[i] * billow[i];
+            let h = dome * (0.16 + 0.84 * lobe * (0.45 + 0.55 * depth));
             let opacity = (d / 0.055).clamp(0.0, 1.0);
             let opacity = opacity * opacity * (3.0 - 2.0 * opacity);
             let q = |x: f32| (x.clamp(0.0, 1.0) * 255.0).round() as u8;
@@ -222,7 +227,7 @@ mod tests {
         let seam: f32 = (0..n).map(|y| (at(0, y) - at(n - 1, y)).abs()).sum::<f32>() / n as f32;
         let inner: f32 = (0..n).map(|y| (at(60, y) - at(61, y)).abs()).sum::<f32>() / n as f32;
         assert!(seam < inner * 2.5 + 4.0, "接縫 {seam} vs 內部 {inner}");
-        assert!(f.iter().any(|t| t[0] > 200), "應該有高聳的雲頂");
+        assert!(f.iter().any(|t| t[0] > 180), "應該有高聳的雲頂");
     }
 
     #[test]

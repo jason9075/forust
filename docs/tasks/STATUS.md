@@ -1365,3 +1365,50 @@ workspace `cargo fmt --all --check`、`cargo clippy --workspace --all-targets --
 最終native影像／timestamp為out/t15/ground(-300/-2900)、mid、aerial.png/json（由bark-final-*複製）；*-compare.jpg左T14右T15，references.jpg並排009.jpg／topimg01.jpg／in_forest.JPG。已自行看過正式對照：雲團大小／連片不再規則排列，樹幹更暗且裂紋保留；近處大雲仍保有高度場近似的限制。六張並排及數據已用tools/capped -- tools/discord-post送出，HTTP **200**。
 
 已提交：第1項 **88153f6**、第2項 **6581341**。最後ai-usage本帳號Session **7%**、週 **8%**，接近使用者5%／8%停止線；本次先交接已驗證的兩項，第3項明確保留未完成，不把回退試驗宣稱為優化成果。沒有改forest-asset契約、terrain、bake或tools；共用OVERNIGHT.md既存改動未動／未stage。
+
+## T15-B ground 效能與雲調整（Fable，2026-11-16；完成）
+
+擁有renderer/app；未改資產、baked、契約或渲染路徑。全部在tools/capped、DISPLAY=:1；沒有重試T15三個已撤回的試驗。原始資料在out/t15b/（final-*.png/json、*-compare.jpg左T15右T15-B、coverage-final/、dynamic/）。
+
+### 1. ground 效能
+
+參數掃描（out/t15b/base、g22、g30、u60、sd10、sl16…）顯示veg:phase1與主視角三角形數近乎線性（約0.36 ms／百萬），成本在投影14–54 px的遠處小蕨：每株最低LOD仍約2000三角形，且多數處於逐株dither淡出中（付全額頂點／光柵成本、像素大半discard）。直接縮短出現距離（ground_pixels起點26）可到12.87 ms，但540p遮蔽測試300 m帶掉到84.4%，已否決。
+
+採用：(a) `vegetation_coverage`的逐株淡出斜坡由0.35收窄為0.10並置中於原斜坡中點（rank*0.65+0.125..0.225）：同距離的平均覆蓋不變，但不再提交大半被discard的殘株；(b) ground_pixels起點14→18、understory_pixels起點38→46（只收最外圈尾端）；(c) 林下陰影距離18→13 m。
+
+| 視角 | T15 ms | T15-B ms |
+|---|---:|---:|
+| ground | 14.181 | **12.825** |
+| ground-300 | 11.575 | 10.825 |
+| ground-2900 | 13.196 | 12.628 |
+| mid | 12.654 | 12.481 |
+| aerial | 9.677 | 9.594 |
+
+ground：veg:phase1 6.90→約6.1 ms、shadow:veg 1.66→約1.37 ms、主視角三角形1092萬→約878萬。路外近地遮蔽（interior_coverage.py，540p）300／1900／2900：**85.4%／88.8%／87.9%**（T14-B為85.9／89.5／89.0；均≥85%，300 m帶餘裕只有0.4個百分點）。同鏡位ground-compare.jpg已看過，近中景無可辨差異。veg:voxel1（1.88 ms）與喬木陰影三角形（約920萬）未動。
+
+### 2. 雲
+
+條紋根因：侵蝕／warp噪聲的取樣位置隨高度沿固定方向連續位移（每升高1 m水平移約0.9 m），等於把同一張2D噪聲剪切45°，從雲底往上看即成平行斜紋；不是TAA重投影。改為每180 m一層、相鄰兩層獨立偏移後混合（太陽探針只取單層），warp剪切降到原來的15%。
+
+雲場：覆蓋噪聲權重由低頻主導（0.55/0.33/0.12 @2/9/27）改為0.40/0.38/0.22 @2/7/21，覆蓋率0.43→0.40，大雲團拆開並補上大小不一的散雲；雲頂乘上三個octave的抖動Worley圓頂場（等化後平方），成為圓團堆疊、團間留低矮灰底；雲底受光額外衰減形成灰底。遠處mip濾波由2.5降為1.5級，遠方小雲不再被濾成薄霧。地面雲影：雲團拆開後恢復明暗對比，門檻改20–300 m、最暗0.22。新雲場雲像素較多，sky pass在aerial一度+0.2 ms，把march步數由34–100改為30–86抵銷（aerial sky 1.83→1.80 ms）。
+
+### 驗證
+
+`cargo fmt --all --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace -j2 -- --test-threads=1`（112 tests）全過。五條動態路徑0失敗：
+
+| 路徑 | 幀數 | 相鄰MAE平均／最大 RGB8 | 失敗 |
+|---|---:|---:|---:|
+| walk | 1200 | 1.3907 / 2.2510 | 0 |
+| fern | 360 | 0.4653 / 1.0892 | 0 |
+| tree | 360 | 0.4338 / 1.3638 | 0 |
+| sky | 120 | 0.0187 / 0.0223 | 0 |
+| handoff | 1200 | 0.9250 / 1.9065 | 0 |
+
+天空cloud-only相鄰MAE最大0.0424/255（門檻0.30；T15為0.0199，雲像素佔比升至30.7%）。
+
+### 剩餘問題
+
+- ground 12.83 ms離13 ms只有約0.17 ms餘裕；遮蔽率300 m帶餘裕0.4個百分點。根本解仍是蕨類更低的最低LOD（需重烘，非本任務範圍）。
+- 雲仍是2D高度場擠出：仰角大時近處雲偏軟、沒有真正的懸垂／塔狀；圓頂感主要在側看時成立。
+- handoff對無TAA參考的差異檢查本輪未重跑（T15為2.11/255）。
+- 沒有用與out/t15/cloud-compare.jpg完全相同的鏡位重拍，雲的對照以aerial-compare.jpg與sky-probe.jpg（aerial pitch 6°、mid pitch 35°）為準。
