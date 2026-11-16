@@ -1434,3 +1434,50 @@ height_max_m=900
 mean_slope_deg=35.03644964374321
 trail_length_m=839.999
 ```
+
+## T16-C 地形水文（Codex Alice，2026-11-16；地形端完成）
+
+只改 `crates/forest-terrain` 與本段，未動 Fable 的 renderer/app、workspace manifest/lock 或 assets。舊 `generate`／`generate_with_trail`、`Terrain` layout 與既有測試維持相容；**renderer 必須改呼叫 `forest_terrain::water::generate_with_water(&TerrainParams)` 才會啟用水體**，回傳 `(Terrain, Trail, Vec<f32> tread, Water)`。沒有選定新的 GPU／資產格式或難以反悔的架構；水文是可替換的 CPU 生成階段。
+
+### 地形行為與限制
+
+- 以 priority-flood 建有向排水樹，填窪同高度時用偏好低谷的路徑成本排序；單接收者累積集水面積，0.08 km² 起形成溪流，越下游越寬／深。河槽下切、兩側卵石灘與 0.65 m 基岩階梯／跌水；流速是供材質動畫的坡度／集水面積近似，**不是淺水方程模擬**。
+- 原山形有深封閉窪地；早期把填窪面當水面會跨坡畫直線、出現數百米水柱，已撤回。最終只在出口連續、可淺切（中心縱剖下切 ≤8 m）的集水區生成溪流，重算有效集水面積，不讓被排除的窪地在半山冒出溪流。**深封閉集水區保留乾地，不強行挖穿稜線或淹成大水庫**；日後若要全域真實水文／封閉盆地湖群，需另評估地形生成與侵蝕，不把這輪視覺水文當物理解。
+- 在緩流河段拓寬成一個小湖；單一連通凹池、完全水平、有接回下游溪流的開口。預設湖面 1.9499999 m，面積 2120 m²，中心 `(4254,2458,1.95)`，出水口 `(4268,2430,1.95)`。整景水域 298048 m²（約0.44%），最大水深2.85 m，湖面高度範圍0；河流深度≤1.8 m。下切使最低床面由0到-3.1 m，山頂仍900 m，平均幾何坡度35.024°。
+- 水內三個植被通道歸零；樹木再排除一格 halo，避免雙線性密度取樣滲入水內。乾岸輸出濕度、濱溪草蕨與裸卵石，並更新 Terrain 的 moisture／channels／scatter、幾何法線與坡度；山形的植被尺度坡度保留。
+- 步道跨窄溪（含兩岸端點≤16 m）輸出 `Water.crossings`：水平橋面端點、至少1 m淨空，返回 Trail 有坡度≤0.18的抬高引道；水床不填成壩，水上 tread 歸零。**renderer 要依 crossing 與 Trail 高於地面的段落建立橋面／引道支撐幾何**。過寬、缺少兩岸的跨越在岸前終止並清除廢棄 tread。預設路線840 m沒有跨溪，獨立窄溪／寬溪測試已涵蓋橋梁、引道與止步；不是冒稱預設已有一座橋。
+
+### Renderer 接線契約
+
+所有影像層與返回 Terrain **同尺寸、同取樣位置**：預設4096²、2 m/vertex，`i=y*size+x` 對應 `(2x,2y)`，Z-up公尺，原點在一角，最後頂點8190 m（`extent_m()`維持舊8192 m慣例）。Water 採獨立 SoA，非 `repr(C)` GPU struct，不可把整個 Rust `Water` 強轉上傳：
+
+| 欄位 | CPU 佈局／建議 texture | 意義與取樣 |
+|---|---|---|
+| `surface_m` | `Vec<f32>`／R32Float | 絕對世界水面Z，公尺；乾頂點填床高，**不能無遮罩直接雙線性混入岸高** |
+| `depth_m` | `Vec<f32>`／R32Float | 水深m，乾地0；水面幾何只在濕區，與床高重算交線／裁切岸線 |
+| `velocity_mps` | `Vec<[f32;2]>`／Rg32Float | 世界XY速度m/s；長度=流速、除以長度=流向，乾地及湖內0；線性取樣後再 normalize，零向量不可 normalize |
+| `banks` | `Vec<[u8;4]>`／Rgba8Unorm | `[河岸濕度,濱溪植被,裸卵石,急流/跌水]`，0–255，線性取樣 |
+| `lake_id` | `Vec<u16>`／R16Uint | 0非湖，1起對應 `lakes[id-1]`；nearest/load，不可線性過濾 |
+| `lakes` | CPU metadata | 湖的水平Z／面積m²／中心／出水口（世界XYZ） |
+| `crossings` | CPU metadata | 橋面兩岸XYZ與保證最小淨空m；本輪不改renderer建立橋幾何 |
+
+一般層用 worldXY/cell 轉格點座標，texture normalized UV用 `(grid+0.5)/size`、clamp-to-edge。水面用四角 `depth>0` 的權重加權／重新正規化；湖內直接用該 `Lake.surface_m`，維持水平，勿混入乾岸床高。以插值水面減插值床高重算正水深並結合濕區限制繪製岸線；只插值非負depth再鋪滿整格會把水畫到坡上。散佈、遠景 proxy 與水面網格必須使用同一份返回 Terrain，不能混用舊地形 cache／舊proxy。這輪未改GPU路徑，沒有冒列GPU pass改善數據。
+
+建議鏡位（seed1、預設參數，單位m；`forward`為Z-up單位向量，不假設renderer Euler慣例）：
+
+- `river`：position `[2425.5535,5638.447,346.9]`，forward `[-0.7002776,0.70027715,-0.13864787]`。
+- `lake`：position `[4027.7258,2684.2742,129.95]`，forward `[0.7002774,-0.7002774,-0.13864785]`。
+- 入口會動態回傳 `river_camera`／`lake_camera`，更換seed／尺寸勿硬編以上數字；鏡位以地形視線避開遮水的岸脊，約8°俯角、65°水平FOV/16:9，同框保留水面與山景。尚需renderer接水後檢查實際樹冠遮擋。
+
+### 量測、驗證與產物
+
+同機、seed1、8 km／4096²@2 m、release、同時無其他編譯／烘焙；所有cargo／生成／繪圖均包 `tools/agent-scope -- tools/capped -- …`，未提高預設cap。時間包含地形與步道，after包含水文；VmHWM在PNG／raw dump前取樣：
+
+| | 生成秒 | 峰值RSS KiB（MiB） |
+|---|---:|---:|
+| T16-D / before C | 1.3216 | 767440（749.45） |
+| C final | 7.5554 | 1278844（1248.87） |
+
+水文增加啟動時間約6.23 s、峰值約499 MiB；仍低於12 GB cap。採全尺寸排水，沒有為了速度降成粗河網；沒有逐幀CPU工作。最後 `cargo fmt -p forest-terrain --check`、`cargo clippy -p forest-terrain --all-targets -- -D warnings`、`cargo test -p forest-terrain -- --test-threads=1` **26項全過**。新增測試覆蓋集水面積守恆／接收者單調、河網連到圖邊出口、湖連通／水平／出水口、水深與禁樹、可重現與退化尺寸、橋面／引道／過寬止步；舊22項未放寬。
+
+診斷來源 `examples/water_diagnostics.rs`、mmap繪圖／CPU鏡位檢查 `examples/plot_water.py`；產物在 `out/t16-terrain/ship-c/`（原始R32F高度／水深／水面、R16湖ID、metrics.txt、河網／水深／河岸hillshade疊圖、water-overview.jpg、lake-detail.jpg、river-camera.jpg、lake-camera.jpg）。`test-c.log`在上層。早期 after-c／review-c／final-c 是已撤回試作，**只看 ship-c**。已對照參考照片檢查河流沿V谷、分支匯流與水平湖斷面；2 m格點的D8支流近看仍有格網折線，診斷鏡位只有高度場／水面示意，沒有冒充整景GPU渲染截圖。全尺寸連通檢查為22個水體分量，全部接圖邊出口，無孤立水片；`plot-c.log`保留結果。四張最終診斷已用 `tools/discord-post` 傳送，HTTP **200**。交付前 ai-usage 本帳號 Session **77%**、週 **5%**，高於使用者5%／1%停止線。
