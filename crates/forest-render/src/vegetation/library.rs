@@ -607,6 +607,31 @@ fn append_thinned_levels(vertices: &mut Vec<VegVertex>, lods: &mut Vec<(Vec<u32>
     }
 }
 
+// Exact attribute sharing across the selected stored LODs. Quantized levels
+// often repeat vertices; keep the first occurrence and preserve every triangle.
+fn compact_stored_vertices(f: &mut Flattened) {
+    let mut lookup = std::collections::HashMap::<[u32; 8], u32>::new();
+    let mut vertices = Vec::new();
+    let remap: Vec<u32> = f
+        .vertices
+        .iter()
+        .map(|v| {
+            let key = bytemuck::cast::<VegVertex, [u32; 8]>(*v);
+            *lookup.entry(key).or_insert_with(|| {
+                let next = vertices.len() as u32;
+                vertices.push(*v);
+                next
+            })
+        })
+        .collect();
+    for (opaque, masked, _) in &mut f.lods {
+        for index in opaque.iter_mut().chain(masked.iter_mut()) {
+            *index = remap[*index as usize];
+        }
+    }
+    f.vertices = vertices;
+}
+
 /// 找烘焙目錄：明確指定 > `FOREST_BAKED` > `baked/`。
 pub fn default_baked_dir() -> PathBuf {
     std::env::var_os("FOREST_BAKED")
@@ -671,7 +696,10 @@ impl VegLibraryData {
         };
         // 逐一展開（不平行，峰值記憶體 = 單一資產暫存 + 累積結果）。
         for (i, (e, plan)) in accepted.iter().enumerate() {
-            let f = flatten(&plan.path, &e.kind, mat_base[i], tex_base[i])?;
+            let mut f = flatten(&plan.path, &e.kind, mat_base[i], tex_base[i])?;
+            if plan.stored_bytes.is_some() {
+                compact_stored_vertices(&mut f);
+            }
             // 稀疏化等級最多再複製 Σ THIN_FRACTIONS 份葉片頂點。
             debug_assert!(
                 f.vertices.len() as u64 * size_of::<VegVertex>() as u64 <= plan.cpu_bytes()
@@ -729,6 +757,9 @@ impl VegLibraryData {
                 near_lods: f.near_lods,
             });
         }
+        data.vertices.shrink_to_fit();
+        data.indices.shrink_to_fit();
+        data.inner_transforms.shrink_to_fit();
         Ok(data)
     }
 
@@ -816,6 +847,38 @@ mod tests {
             );
         }
         assert!(bytes <= planned, "實際 {bytes} > 估算 {planned}");
+    }
+
+    #[test]
+    fn stored_vertex_sharing_preserves_triangle_attributes() {
+        let a = VegVertex::zeroed();
+        let mut uv = a;
+        uv.uv[0] = 0.5;
+        let mut material = a;
+        material.misc = 3;
+        let mut f = Flattened {
+            vertices: vec![a, uv, a, material, uv],
+            lods: vec![(vec![0, 1, 3], vec![2, 4, 3], 0.0)],
+            materials: vec![],
+            header_bounds: (Vec3::ZERO, Vec3::ONE, [0.0; 4]),
+            inner_transforms: vec![],
+            parts: vec![vec![]],
+            near_lods: 0,
+        };
+        let expanded = |f: &Flattened| {
+            f.lods
+                .iter()
+                .flat_map(|(a, b, _)| a.iter().chain(b).map(|&i| f.vertices[i as usize]))
+                .collect::<Vec<_>>()
+        };
+        let before = expanded(&f);
+        compact_stored_vertices(&mut f);
+        assert_eq!(expanded(&f), before);
+        assert_eq!(
+            f.vertices.len(),
+            3,
+            "UV and material seams must stay distinct"
+        );
     }
 
     #[test]
