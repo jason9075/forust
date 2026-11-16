@@ -14,7 +14,8 @@ const MAPPED: u8 = 3;
 
 /// 目標平均亮度（pre-exposed 線性值；經 ACES 約為中灰）。
 pub const KEY: f32 = 0.21;
-pub const EV_MIN: f32 = 10.0;
+// Dawn under a canopy needs EV 6–10; the former daylight floor crushed it.
+pub const EV_MIN: f32 = 6.0;
 pub const EV_MAX: f32 = 16.0;
 
 /// 由測得的平均 log2 亮度（在 `ev_metered` 下 pre-exposed）算出目標 EV。
@@ -159,6 +160,10 @@ mod tests {
         assert!((target_ev(13.0, KEY.log2(), 0.0) - 13.0).abs() < 1e-5);
         // 太暗（低 2 stop）→ EV 降 2（曝光增加）。
         assert!((target_ev(13.0, KEY.log2() - 2.0, 0.0) - 11.0).abs() < 1e-5);
+        // A dawn forest must be allowed to expose below the former daylight floor.
+        assert!((target_ev(10.0, KEY.log2() - 1.5, 0.0) - 8.5).abs() < 1e-5);
+        assert!((target_ev(10.0, KEY.log2(), 1.5) - 8.5).abs() < 1e-5);
+        assert_eq!(target_ev(10.0, -100.0, 0.0), EV_MIN);
         // 夾在範圍內。
         assert_eq!(target_ev(13.0, 20.0, 0.0), EV_MAX);
     }
