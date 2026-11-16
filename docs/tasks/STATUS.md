@@ -25,12 +25,12 @@
 - SSR粗步進命中後先做6次二分再測厚度，消除跳過窄命中區造成的黑色等高線條帶；`shore-lake`→`ssr-lake`已目視，對岸樹冠反射可讀。仍是screen-space反射，離畫面fallback天空。
 - 同1440p舊step2→本項：ground13.1957→13.1388、mid10.5790→10.6206、aerial6.4347→6.4943、river6.1198→6.1360、lake8.8508→8.8775 ms。scoped clippy -D warnings及96 tests通過；河岸10 m根部排除仍0違例。湖左自然陡壁的岩質明暗仍由第5項改善，不能把它稱為已消失的地形。
 
-### 4 遠山深色波浪帶（候選修正；尚未提交）
+### 4 遠山深色波浪帶（完成）
 
 - 真正有效的隔離：完整起霧toml、不傳`--weather`，分別shadow_strength=0／mist.density=0／valley.density=0；雲影或山嵐關掉都去除黑帶，谷霧關掉仍在。注意`--weather`在調參檔之後覆寫天氣組，早期fog-no-*檔案探針無效，不可作為證據。最小有效圖在true-{shadow,mist,valley}-off。
-- 遠雲距離淡出嘗試無效，已撤回。候選只改air.wgsl：取地高改成與遠景地形同樣MirrorRepeat（原本linear_clamp造成邊界高度的假平臺），再把末段欠解析的42 m薄山嵐平順交給大氣霾（reach的25–70%）。近谷霧保留。before→mirror→far圖已目視，黑帶大幅消退；尚需最終門檻／其他天氣與動態驗收，不宣稱完成。
-- 同shore-scene／1440p foggy mid：11.3793→11.5866（mirror）→11.6044 ms（候選完整），52 renderer tests通過，log tests-mist-far。工作樹僅air.wgsl此項變更；第5項尚未動。
-- 2026-11-16約13:21 Session剩5%，按使用者要求保留進度並在低於5%時停工，**16:41重置後自己接續**。依序完成4並獨立commit→5岩質與森林碎邊→改善river亮帶／湖左岩壁的整合畫面→workspace fmt/clippy/test、五條動態、最終五鏡位與天氣、Discord及milestones。前三項實作commit為23e634e／de04a47／2a8f74f，總驗收尚未完成。
+- 遠雲距離淡出嘗試無效，已撤回。候選只改air.wgsl：取地高改成與遠景地形同樣MirrorRepeat（原本linear_clamp造成邊界高度的假平臺），再把末段欠解析的42 m薄山嵐平順交給大氣霾（reach的25–70%）。近谷霧保留。before→mirror→far圖已目視，黑帶大幅消退；固定1440p地平線中性暗帶像素3075→24（門檻200），mist_ribbon.py前紅後綠；最終其他天氣與動態仍待總驗收。
+- 同shore-scene／1440p foggy mid：11.3793→11.5866（mirror）→11.6044 ms（候選完整），52 renderer tests通過，log tests-mist-far。本項只改air.wgsl與視覺回歸檢查，未改雲影強度或關閉山嵐。
+- 2026-11-16約13:21 Session剩5%，按使用者要求保留進度並在低於5%時停工，**16:41已重置並自行接續**。依序完成4並獨立commit→5岩質與森林碎邊→改善river亮帶／湖左岩壁的整合畫面→workspace fmt/clippy/test、五條動態、最終五鏡位與天氣、Discord及milestones。前三項實作commit為23e634e／de04a47／2a8f74f，總驗收尚未完成。
 - 進度並排`out/t18/review-progress.jpg`與三張台灣參考`reference-progress.jpg`已親自看過：河道缺口擴大但崖面與反光仍不足以稱亮帶，湖面藍點已消除且有倒影；第5項要改善仍過平／過黑的崖面。不要將進度圖當最終完成圖。
 
 ## T17 renderer（完成；2026-11-16）

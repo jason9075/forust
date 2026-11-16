@@ -24,7 +24,11 @@ fn air_view_ray(uv: vec2<f32>) -> vec3<f32> {
 
 fn air_ground(xy: vec2<f32>) -> f32 {
     let uv = (xy / frame.world.z + 0.5) / frame.world.w;
-    return textureSampleLevel(height_tex, linear_clamp, uv, 1.0).r;
+    // Distant terrain repeats with MirrorRepeat. Clamping here instead creates
+    // a fictitious flat ridge at the edge height, with mist/cloud shadow bands
+    // floating in front of the mirrored mountains.
+    let mirrored = 1.0 - abs(fract(uv * 0.5) * 2.0 - 1.0);
+    return textureSampleLevel(height_tex, linear_clamp, mirrored, 1.0).r;
 }
 
 // 太陽可見度：依視深選 cascade，一個硬體比較樣本（光束的柔邊來自步進抖動與 TAA）。
@@ -139,7 +143,10 @@ fn march(@builtin(global_invocation_id) gid: vec3<u32>) {
         if volumes && p.z > ground {
             valley = valley_density(p);
         }
-        let mist = slope_mist(p, ground);
+        // Beyond the resolved terrain wisps, blend into aerial haze. A 42 m
+        // surface layer cannot remain a dark opaque contour at the last coarse
+        // march intervals, composited in front of distant aerial perspective.
+        let mist = slope_mist(p, ground) * (1.0-smoothstep(reach*0.25, reach*0.70, t));
         var cloud = 0.0;
         if low_clouds && p.z > ground {
             let lod = clamp(log2(max((t1 - t0) / 31.25, 1.0)) - 0.5, 0.0, 6.0);
