@@ -353,6 +353,14 @@ fn temporal_coverage(in:VsOut, wood:bool) {
     }
 
 }
+// Grey-brown weathered bark: retain the authored fissures, reduce its warm
+// chroma and modulate reflectance downwards rather than lifting dark texels.
+fn bark_reflectance(base:vec3<f32>, mottling:f32)->vec3<f32> {
+    let mineral=luminance(base)*vec3<f32>(1.05,1.0,0.90);
+    let grey_brown=mix(base,mineral,0.62);
+    return grey_brown*mix(0.35,0.80,smoothstep(0.35,0.65,mottling));
+}
+
 fn leaf_alpha_coverage(alpha:f32,cutoff:f32,pixel:vec2<f32>) {
     let w=max(fwidth(alpha),1e-4);
     var threshold=cutoff;
@@ -431,7 +439,10 @@ fn shade(in: VsOut, front: bool, masked: bool) -> GOut {
         moss = smoothstep(0.52, 0.78, patchy * 0.75 + low * mix(0.36, 0.52, belt) + side * 0.16 + max(ng.z, 0.0) * 0.45);
         let fine = vnoise3(in.world * 40.0);
         let vine_top = 2.5 + 7.0 * fract(seed * 9.1);
-        // Bark textures are calibrated linear reflectance; preserve their dark fissures.
+        // Metre-scale damp/dry patches supplement the existing bark texture.
+        // World space and the per-tree seed avoid a repeating UV checkerboard.
+        let broad=vnoise3(in.world*vec3<f32>(0.55,0.55,1.2)+seed*13.7);
+        albedo=bark_reflectance(albedo,patchy*0.8+broad*0.2);
         albedo *= 0.96 + 0.04 * fine;
         let lichen = smoothstep(0.60, 0.70, vnoise3(in.world * vec3<f32>(7.0, 7.0, 3.5) + 31.7)) * (1.0 - moss);
         albedo = mix(albedo, vec3<f32>(0.075, 0.085, 0.055) * (0.8 + 0.4 * fine), lichen * 0.25);

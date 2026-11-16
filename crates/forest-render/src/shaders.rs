@@ -167,6 +167,95 @@ mod tests {
     }
 
     #[test]
+    fn bark_recolour_preserves_dark_fissures_and_never_lifts_calibrated_luminance() {
+        let Ok(gpu) = crate::gpu::Gpu::headless() else {
+            return;
+        };
+        // Execute the actual production helper in isolation. Asset BC7 audits
+        // cannot catch a renderer reintroducing a gain or a dark-texel floor.
+        let draw = include_str!("shaders/veg_draw.wgsl");
+        let start = draw.find("fn bark_reflectance(").unwrap();
+        let end = start + draw[start..].find("\n}").unwrap() + 2;
+        let source = format!(
+            "{}\n{}\n{}",
+            super::COMMON_TYPES,
+            &draw[start..end],
+            r#"
+@group(0) @binding(0) var<storage, read_write> result:array<vec4<f32>>;
+@compute @workgroup_size(64)
+fn audit_bark(@builtin(local_invocation_index) i:u32) {
+    let colours=array<vec3<f32>,4>(vec3<f32>(0.126,0.078,0.030),
+        vec3<f32>(0.075),vec3<f32>(0.001,0.002,0.003),vec3<f32>(0.0));
+    let c=bark_reflectance(colours[i/16u],f32(i%16u)/15.0);
+    result[i]=vec4<f32>(c,luminance(c));
+}
+"#
+        );
+        let d = &gpu.device;
+        let module = super::module(d, "bark-reflectance-audit", &source);
+        let pipeline = d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: None,
+            layout: None,
+            module: &module,
+            entry_point: Some("audit_bark"),
+            compilation_options: Default::default(),
+            cache: None,
+        });
+        let output = d.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: 1024,
+            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
+            mapped_at_creation: false,
+        });
+        let readback = d.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: 1024,
+            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let group = d.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: None,
+            layout: &pipeline.get_bind_group_layout(0),
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: output.as_entire_binding(),
+            }],
+        });
+        let mut encoder = d.create_command_encoder(&Default::default());
+        {
+            let mut pass = encoder.begin_compute_pass(&Default::default());
+            pass.set_pipeline(&pipeline);
+            pass.set_bind_group(0, &group, &[]);
+            pass.dispatch_workgroups(1, 1, 1);
+        }
+        encoder.copy_buffer_to_buffer(&output, 0, &readback, 0, 1024);
+        gpu.queue.submit([encoder.finish()]);
+        readback.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+        d.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+        let bytes = readback.slice(..).get_mapped_range().unwrap();
+        let rows: &[[f32; 4]] = bytemuck::cast_slice(&bytes);
+        let source_y = [
+            0.126 * 0.2126 + 0.078 * 0.7152 + 0.030 * 0.0722,
+            0.075,
+            0.001 * 0.2126 + 0.002 * 0.7152 + 0.003 * 0.0722,
+            0.0,
+        ];
+        for (i, row) in rows.iter().enumerate() {
+            assert!(row.iter().all(|x| x.is_finite() && *x >= 0.0));
+            assert!(
+                row[3] <= source_y[i / 16] * 0.86 + 1e-7,
+                "bark gain/floor: {row:?}"
+            );
+        }
+        assert!(rows[15][3] > rows[0][3] * 1.5, "mottling lost its contrast");
+        assert!(
+            rows[15][0] / rows[15][2] < 2.0,
+            "bark remains yellow/orange"
+        );
+        assert!(rows[48..].iter().all(|row| *row == [0.0; 4]));
+    }
+
+    #[test]
     fn shaders_validate() {
         validate("atmosphere_luts", &super::atmosphere_luts());
         validate("sky", &super::sky());
