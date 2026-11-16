@@ -320,6 +320,14 @@ fn contact_shadow(p: vec3<f32>, n: vec3<f32>, vz: f32, px: vec2<f32>) -> f32 {
     return 1.0;
 }
 
+fn near_ambient_visibility(ao: f32, vz: f32) -> f32 {
+    // A single depth layer treats stacked thin leaves as closed opaque walls.
+    // Ease that near-field visibility loss before multi-bounce, retaining exact
+    // zero/open visibility and the original far canopy/CSM/contact response.
+    let near = 1.0 - smoothstep(8.0, 30.0, vz);
+    return mix(ao, sqrt(clamp(ao, 0.0, 1.0)), near);
+}
+
 fn multi_bounce(ao: f32, albedo: vec3<f32>) -> vec3<f32> {
     let a = 2.0404 * albedo - 0.3324;
     let b = -4.7951 * albedo + 0.6417;
@@ -371,7 +379,7 @@ fn fs_resolve(in: VsOut) -> @location(0) vec4<f32> {
     let albedo = alb.rgb;
     let sky_vis = max(alb.a, gp.misc.z);
     let cs = contact_shadow(view_ray(in.uv) * vz, n, vz, in.pos.xy);
-    let e_sky = sky_irradiance(n) * sky_vis * multi_bounce(ao, albedo);
+    let e_sky = sky_irradiance(n) * sky_vis * multi_bounce(near_ambient_visibility(ao, vz), albedo);
     let e_ind = gi.rgb * gp.trace.z;
     let ambient = albedo / PI * (e_sky + e_ind) * pre_exposure();
     return vec4<f32>(ambient, cs);

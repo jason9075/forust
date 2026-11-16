@@ -267,6 +267,9 @@ fn probe_span(@builtin(global_invocation_id) id: vec3<u32>) {
     let depths = array<f32, 8>(0.0, 20.0, 40.0, 80.0, 120.0, 200.0, 1000.0, 2000.0);
     let vz = depths[id.x];
     probe[id.x] = vec4<f32>(contact_span(vz), CONTACT_DEPTH_BIAS * vz);
+    let ao = array<f32, 8>(0.02, 0.10, 0.25, 0.50, 0.0, 1.0, 0.10, 0.10)[id.x];
+    let near_depth = array<f32, 8>(0.0, 8.0, 15.0, 25.0, 5.0, 5.0, 40.0, 2000.0)[id.x];
+    probe[8u+id.x] = vec4<f32>(near_ambient_visibility(ao, near_depth), ao, near_depth, 0.0);
 }
 "#
         );
@@ -289,13 +292,13 @@ fn probe_span(@builtin(global_invocation_id) id: vec3<u32>) {
         });
         let output = d.create_buffer(&wgpu::BufferDescriptor {
             label: None,
-            size: 128,
+            size: 256,
             usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
             mapped_at_creation: false,
         });
         let readback = d.create_buffer(&wgpu::BufferDescriptor {
             label: None,
-            size: 128,
+            size: 256,
             usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -326,7 +329,7 @@ fn probe_span(@builtin(global_invocation_id) id: vec3<u32>) {
             }
             pass.dispatch_workgroups(8, 1, 1);
         }
-        encoder.copy_buffer_to_buffer(&output, 0, &readback, 0, 128);
+        encoder.copy_buffer_to_buffer(&output, 0, &readback, 0, 256);
         gpu.queue.submit([encoder.finish()]);
         readback.slice(..).map_async(wgpu::MapMode::Read, |_| {});
         d.poll(wgpu::PollType::wait_indefinitely()).unwrap();
@@ -340,10 +343,21 @@ fn probe_span(@builtin(global_invocation_id) id: vec3<u32>) {
             assert!((span[1] - expected[1]).abs() < 1e-5);
             assert_eq!(span[2], 0.0, "near contact confidence must be preserved");
         }
-        for span in &spans[3..] {
+        for span in &spans[3..8] {
             assert!(span[1] > span[3], "empty depth window: {span:?}");
             assert!((3.0..=15.0 + 1e-5).contains(&span[0]), "{span:?}");
             assert!((0.0..=1.0).contains(&span[2]));
+        }
+        // Thin foreground leaves must retain some multi-bounce sky visibility,
+        // without changing contact shadows or far crown gaps. Execute the actual
+        // resolve helper: source material audits cannot catch this black crush.
+        for row in &spans[8..11] {
+            assert!(row[0] > row[1] * 1.1, "foreground AO crush: {row:?}");
+            assert!(row[0] <= 1.0);
+        }
+        assert!(spans[11][0] > spans[11][1]);
+        for row in &spans[12..] {
+            assert_eq!(row[0], row[1], "zero/open/far visibility changed: {row:?}");
         }
     }
 
