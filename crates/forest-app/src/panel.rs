@@ -429,6 +429,16 @@ impl Panel {
                         false,
                     );
                 });
+                sub(
+                    ui,
+                    "體積霧取樣品質",
+                    &mut t.volume,
+                    d.volume,
+                    |ui, v| {
+                        slider(ui, "最遠距離", &mut v.reach_m, 500.0..=32000.0, " m", true);
+                        ui.add(egui::Slider::new(&mut v.steps, 16..=128).text("步進樣本數"));
+                    },
+                );
                 sub(ui, "濕度", &mut t.weather, d.weather, |ui, w| {
                     slider(ui, "濕度", &mut w.wetness, 0.0..=1.0, "", false)
                         .on_hover_text("雨後感：地表與葉面變暗、變亮澤");

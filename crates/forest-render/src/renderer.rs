@@ -397,6 +397,12 @@ impl Renderer {
                 t.mist.windward.clamp(0.0, 1.0),
                 t.mist.patchiness.clamp(0.0, 1.0),
             ],
+            volume: [
+                self.terrain_gpu.min_height,
+                self.terrain_gpu.max_height,
+                t.volume.reach_m.clamp(500.0, 32000.0),
+                t.volume.steps.clamp(16, 128) as f32,
+            ],
             mist2: [
                 mist_wind.1,
                 mist_wind.0,

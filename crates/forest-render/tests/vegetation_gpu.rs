@@ -463,3 +463,75 @@ fn steep_bank_lighting_is_stable_while_walking() {
         );
     }
 }
+
+/// Low clouds must affect geometry and an inside-cloud camera, then disappear fully on reset.
+#[test]
+fn weather_volumes_occlude_geometry_and_reset_without_stale_fog() {
+    let Ok(gpu) = Gpu::headless() else {
+        return;
+    };
+    let terrain = forest_terrain::generate(&forest_terrain::TerrainParams {
+        size: 32,
+        meters_per_texel: 64.0,
+        relief_m: 0.0,
+        ..Default::default()
+    });
+    let mut settings = RenderSettings {
+        fixed_time_step: Some(0.0),
+        ..Default::default()
+    };
+    settings.tuning.exposure.auto = false;
+    settings.tuning.exposure.ev100 = 10.0;
+    settings.tuning.taa = false;
+    settings.tuning.gi.enabled = false;
+    settings.tuning.air.enabled = false;
+    settings.tuning.clouds.enabled = false;
+    let mut renderer = Renderer::new(gpu, (W, H), &terrain, settings).unwrap();
+    let mut camera = Camera {
+        position: glam::Vec3::new(1024.0, 1024.0, 120.0),
+        ..Default::default()
+    };
+    camera.look_at(glam::Vec3::new(1800.0, 1024.0, 0.0));
+    let clear = render(&mut renderer, &camera);
+    let difference = |pixels: &[u8]| {
+        // Lower third contains geometry, so changing only sky cannot pass.
+        let start = (W * H * 2 / 3 * 4) as usize;
+        clear[start..]
+            .iter()
+            .zip(&pixels[start..])
+            .enumerate()
+            .filter(|(i, _)| i % 4 != 3)
+            .map(|(_, (a, b))| a.abs_diff(*b) as f64)
+            .sum::<f64>()
+            / (W * (H / 3) * 3) as f64
+    };
+    renderer.settings.tuning.valley_fog.density_per_km = 30.0;
+    renderer.settings.tuning.valley_fog.top_m = 280.0;
+    assert!(
+        difference(&render(&mut renderer, &camera)) > 2.0,
+        "valley fog must obscure terrain"
+    );
+    renderer.settings.tuning = settings.tuning;
+    renderer.settings.tuning.mist.density_per_km = 40.0;
+    renderer.settings.tuning.mist.height_m = 150.0;
+    renderer.settings.tuning.mist.windward = 0.0;
+    assert!(
+        difference(&render(&mut renderer, &camera)) > 2.0,
+        "slope mist must obscure terrain"
+    );
+    renderer.settings.tuning = settings.tuning;
+    renderer.settings.tuning.clouds.enabled = true;
+    renderer.settings.tuning.clouds.base_m = 20.0;
+    renderer.settings.tuning.clouds.depth_m = 2000.0;
+    renderer.settings.tuning.clouds.coverage = 1.0;
+    renderer.settings.tuning.clouds.density_per_km = 20.0;
+    assert!(
+        difference(&render(&mut renderer, &camera)) > 2.0,
+        "inside-cloud camera must obscure terrain"
+    );
+    renderer.settings.tuning = settings.tuning;
+    assert!(
+        difference(&render(&mut renderer, &camera)) < 0.5,
+        "reset must remove all weather volumes"
+    );
+}

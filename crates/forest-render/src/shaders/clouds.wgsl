@@ -4,6 +4,16 @@
 const CLOUD_TILE: f32 = 32000.0; // 高度場的平鋪週期（m），= clouds.rs FIELD_TILE_M
 // 最高的雲頂相對雲底（m）與消光係數（1/m）來自調參：frame.clouds.zw。
 
+// 低於山脊、或相機已進入／高於雲層時，由半解析度 air pass 共用消光積分。
+fn cloud_air_weight() -> f32 {
+    if frame.clouds.x < 0.5 { return 0.0; }
+    if frame.clouds.y <= frame.volume.y { return 1.0; }
+    // 在相機碰到雲底前連續交接，穿越雲底不切換成另一張硬邊畫面。
+    return smoothstep(frame.clouds.y - 300.0, frame.clouds.y - 50.0, frame.camera_pos.z);
+}
+
+fn cloud_in_air() -> bool { return cloud_air_weight() > 0.0; }
+
 fn cloud_uv(xy: vec2<f32>) -> vec2<f32> {
     return (xy - frame.cloud_shape.xy) / CLOUD_TILE;
 }
@@ -67,7 +77,7 @@ fn cloud_hg(c: f32, g: f32) -> f32 {
 fn cloud_march(dir: vec3<f32>, noise: f32) -> vec4<f32> {
     let cam = frame.camera_pos.xyz;
     let base = frame.clouds.y;
-    if frame.clouds.x < 0.5 || dir.z < 0.012 || cam.z >= base {
+    if frame.clouds.x < 0.5 || cloud_air_weight() >= 1.0 || dir.z < 0.012 || cam.z >= base {
         return vec4<f32>(0.0, 0.0, 0.0, 1.0);
     }
     let t0 = (base - cam.z) / dir.z;
@@ -133,7 +143,7 @@ fn cloud_march(dir: vec3<f32>, noise: f32) -> vec4<f32> {
         let silver = 1.0 + 0.35 * (1.0-dens) * pow(max(cos_t,0.0),8.0);
         // Sunlight reaching the flat base has crossed the whole column: grey underside.
         let lum = e_sun * phase * sun_t * silver * mix(0.55, 1.0, smoothstep(0.0, 0.32, hrel)) + amb * 1.05;
-        let alpha = 1.0 - exp(-dens * frame.clouds.w * seg);
+        let alpha = 1.0 - exp(-dens * frame.clouds.w * seg * (1.0 - cloud_air_weight()));
         radiance += trans * alpha * lum;
         trans *= 1.0 - alpha;
         if trans < 0.02 {

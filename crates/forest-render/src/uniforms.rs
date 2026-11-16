@@ -51,6 +51,8 @@ pub struct FrameUniforms {
     pub mist: [f32; 4],
     /// xy = 風向，z = 1/霧團尺度，w = 累積飄移（m）。
     pub mist2: [f32; 4],
+    /// 地形高度範圍（m）、體積積分最遠距離（m）、樣本數。
+    pub volume: [f32; 4],
 }
 
 /// Cascaded shadow map 參數。`@group(0) @binding(1)`。
@@ -141,6 +143,7 @@ mod tests {
             ("valley2", std::mem::offset_of!(FrameUniforms, valley2)),
             ("mist", std::mem::offset_of!(FrameUniforms, mist)),
             ("mist2", std::mem::offset_of!(FrameUniforms, mist2)),
+            ("volume", std::mem::offset_of!(FrameUniforms, volume)),
         ];
         assert_eq!(members.len(), expect.len());
         for ((wn, wo), (rn, ro)) in members.iter().zip(expect) {

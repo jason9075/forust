@@ -1,6 +1,5 @@
-// ---- 林下空氣：貼地的薄霧與穿過樹冠縫隙的光束。前面接 FRAME_PRELUDE。----
-// 半解析度，每像素沿視線取 AIR_STEPS 個樣本，每個樣本讀一次既有的 CSM（沒有新的體積資料結構）。
-// 霧只存在於地表上方一個樹冠高度內，所以高空視角整條視線都碰不到霧，直接輸出「沒有霧」。
+// ---- 半解析度共用介質：林下空氣、谷霧、山嵐、與山相交的低雲。----
+// 晴天保留 20 樣本短距離路徑；體積天氣取可調的平方分佈樣本，讀既有地形與 CSM。
 // 輸出 rgb = 內散射（pre-exposed），a = 透射率；由 sky.wgsl 的合成 pass 深度感知上採樣。
 
 struct AirParams {
@@ -85,8 +84,9 @@ fn march(@builtin(global_invocation_id) gid: vec3<u32>) {
     let px = vec2<i32>(gid.xy);
     let cam = frame.camera_pos.xyz;
     let scale_h = air.fog.y;
-    let volumes = frame.valley.x > 0.0 || frame.mist.x > 0.0;
-    let reach = select(air.fog.z, 16000.0, volumes);
+    let low_clouds = cloud_in_air();
+    let volumes = frame.valley.x > 0.0 || frame.mist.x > 0.0 || low_clouds;
+    let reach = select(air.fog.z, frame.volume.z, volumes);
     // 霧林帶（櫟林到鐵杉雲杉，~1400–3300 m）最濃，低海拔與高山只剩一點水氣。
     let elev = frame.zone.x + cam.z;
     let belt = smoothstep(1400.0, 1700.0, elev) * (1.0 - smoothstep(2400.0, 2850.0, elev));
@@ -114,7 +114,8 @@ fn march(@builtin(global_invocation_id) gid: vec3<u32>) {
     let g = 0.65;
     let hg = (1.0 - g * g) / (4.0 * PI * pow(max(1.0 + g * g - 2.0 * g * cos_sun, 1e-3), 1.5));
     let phase = mix(1.0 / (4.0 * PI), hg, 0.5);
-    let sun = sun_illuminance() * cloud_transmittance(cam) * phase;
+    let raw_sun = sun_illuminance() * phase;
+    let sun = raw_sun * cloud_transmittance(cam);
     // 樹冠下的天空光只剩一部分；霧的環境散射取它的各向同性項。
     let ambient = sky_irradiance(vec3<f32>(0.0, 0.0, 1.0)) * (0.18 / (4.0 * PI));
     let jitter = representation_noise(vec2<f32>(px));
@@ -122,7 +123,7 @@ fn march(@builtin(global_invocation_id) gid: vec3<u32>) {
     var light = vec3<f32>(0.0);
     var trans = 1.0;
     var t0 = 0.0;
-    let steps = select(AIR_STEPS, 64u, volumes);
+    let steps = select(AIR_STEPS, u32(frame.volume.w), volumes);
     let ambient_volume = sky_irradiance(vec3<f32>(0.0, 0.0, 1.0)) * (0.3 / PI);
     for (var i = 0u; i < steps; i++) {
         // 樣本往近處集中（平方分佈）：近處的光束窄，遠處只剩平均的霧色。
@@ -138,7 +139,11 @@ fn march(@builtin(global_invocation_id) gid: vec3<u32>) {
             valley = valley_density(p);
         }
         let mist = slope_mist(p, ground);
-        let sigma = near_sigma + valley + mist;
+        var cloud = 0.0;
+        if low_clouds && p.z > ground {
+            cloud = cloud_density(p.xy, p.z - frame.clouds.y, 1.0) * frame.clouds.w * cloud_air_weight();
+        }
+        let sigma = near_sigma + valley + mist + cloud;
         let seg = t1 - t0;
         t0 = t1;
         if sigma * seg < 1e-5 {
@@ -149,9 +154,21 @@ fn march(@builtin(global_invocation_id) gid: vec3<u32>) {
         // 一段均勻介質的內散射解析積分：S · (1 − e^{−σΔ})。
         let optical_depth = valley * max(frame.valley.y - p.z, 0.0) / max(sun_dir.z, 0.15);
         let self_vis = mix(1.0, exp(-optical_depth * 0.35), frame.valley2.w);
+        var cloud_vis = 1.0;
+        if cloud > 0.0 {
+            let q1 = p + sun_dir * 160.0;
+            let q2 = p + sun_dir * 480.0;
+            let od = cloud * 80.0 + frame.clouds.w * (
+                cloud_density_at(q1.xy, q1.z - frame.clouds.y, 2.0, false) * 240.0
+                + cloud_density_at(q2.xy, q2.z - frame.clouds.y, 3.0, false) * 160.0);
+            cloud_vis = exp(-od) * 0.65 + exp(-od * 0.2) * 0.35;
+        }
+        var volume_sun = sun;
+        if volumes { volume_sun = raw_sun * cloud_transmittance(p) * cloud_vis; }
         let source = ((sun * vis + ambient) * near_sigma
-            + (sun * vis * self_vis + ambient_volume) * valley
-            + (sun * vis + ambient_volume) * mist) / max(sigma, 1e-8);
+            + (volume_sun * vis * self_vis + ambient_volume) * valley
+            + (volume_sun * vis + ambient_volume) * mist
+            + (raw_sun * vis * cloud_vis * 2.4 + ambient_volume) * cloud) / max(sigma, 1e-8);
         light += trans * source * (1.0 - step_tr);
         trans *= step_tr;
         if trans < 0.005 { break; }

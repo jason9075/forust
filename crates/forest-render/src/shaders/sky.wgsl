@@ -141,6 +141,9 @@ fn fs_composite(in: VsOut) -> FsOut {
         let air = air_sample(in.pos.xy, depth);
         let col = (lum * fog.tr + fog.inscatter) * exposure * air.a + air.rgb;
         o.color = vec4<f32>(min(col, vec3<f32>(60000.0)), 0.0);
+        if u32(frame.zone.z) == 4u {
+            o.color = vec4<f32>(vec3<f32>(1.0 - cloud.a * fog.tr * air.a), 0.0);
+        }
         return o;
     }
     let p = world_from_depth(frame.inv_view_proj, in.uv, depth);
@@ -155,5 +158,8 @@ fn fs_composite(in: VsOut) -> FsOut {
     let air = air_sample(in.pos.xy, depth);
     let col = (fog.inscatter * ap_tr + ap_in) * exposure * air.a + air.rgb;
     o.color = vec4<f32>(col, fog.tr * ap_tr * air.a);
+    if u32(frame.zone.z) == 4u {
+        o.color = vec4<f32>(vec3<f32>(1.0 - fog.tr * air.a), 0.0);
+    }
     return o;
 }

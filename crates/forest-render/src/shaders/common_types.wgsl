@@ -26,6 +26,7 @@ struct FrameUniforms {
     valley2: vec4<f32>,        // xy 流動位移（m），z 1/起伏尺度（1/m），w 自陰影強度
     mist: vec4<f32>,           // 山嵐：x 消光（1/m），y 離地厚度（m），z 迎風偏好，w 破碎程度
     mist2: vec4<f32>,          // xy 風向（單位向量），z 1/霧團尺度（1/m），w 累積飄移（m）
+    volume: vec4<f32>, // terrain min/max z, volume reach (m), sample count
 };
 
 // Local 0.25 m distance field of the terrain's finite polyline; bounds in metres.

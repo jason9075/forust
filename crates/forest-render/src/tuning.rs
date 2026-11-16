@@ -409,6 +409,23 @@ impl DebugView {
     }
 }
 
+/// 半解析度體積霧的取樣品質；不配置 froxel 或逐棵資料。
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct VolumeTuning {
+    pub reach_m: f32,
+    pub steps: u32,
+}
+
+impl Default for VolumeTuning {
+    fn default() -> Self {
+        Self {
+            reach_m: 16000.0,
+            steps: 64,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct RenderTuning {
@@ -418,6 +435,7 @@ pub struct RenderTuning {
     pub haze: HazeTuning,
     pub valley_fog: ValleyFogTuning,
     pub mist: MistTuning,
+    pub volume: VolumeTuning,
     /// 林下薄霧與光束。
     pub air: AirSettings,
     pub atmosphere: AtmosphereTuning,
@@ -440,6 +458,7 @@ impl Default for RenderTuning {
             haze: HazeTuning::default(),
             valley_fog: ValleyFogTuning::default(),
             mist: MistTuning::default(),
+            volume: VolumeTuning::default(),
             air: AirSettings::default(),
             atmosphere: AtmosphereTuning::default(),
             vegetation: VegetationTuning::default(),
