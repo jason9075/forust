@@ -208,6 +208,11 @@ fn eval_site(layer: u32, tx: u32, ty: u32, origin: vec2<f32>, c: u32) -> Site {
     let dhx = textureSampleLevel(height_tex,lin,uv+du,0.0).r - textureSampleLevel(height_tex,lin,uv-du,0.0).r;
     let dhy = textureSampleLevel(height_tex,lin,uv+du.yx,0.0).r - textureSampleLevel(height_tex,lin,uv-du.yx,0.0).r;
     let ground_normal = normalize(vec3<f32>(-dhx, -dhy, 2.0*params.m_per_texel));
+    // Broad vegetation slopes keep ordinary steep mountains forested, but
+    // cannot support tree roots on the newly carved, nearly vertical face.
+    // Fade actual root support from 61 to 80 degrees, rather than leaving
+    // isolated voxel crowns suspended across that exposed wall.
+    if layer == LAYER_TREE { layer_mask *= smoothstep(0.18,0.48,ground_normal.z); }
     let slope = select(acos(clamp(ground_normal.z, 0.0, 1.0)), aux.w * 1.5707963, layer == LAYER_TREE);
 
     // Fixed class densities precede variant choice; adding variants never adds layers.

@@ -158,7 +158,12 @@ fn classify(@builtin(global_invocation_id) id: vec3<u32>) {
     if view.mode != 0u && a.voxel_bucket != INVALID {
         let volume=a.voxel_bucket+min(u32(max(dist-view.voxel_origin,0.0)/view.voxel_step),3u);
         let far_distance=distance(view.camera.xyz,center)+radius;
-        if dist>=view.representations.y { b=volume; }
+        if dist>=view.representations.y {
+            b=volume;
+            if distance(view.camera.xyz,instance_pos(inst))<900.0 {
+                second=a.voxel_bucket+4u;
+            }
+        }
         else if far_distance>view.representations.x { second=volume; }
     }
     if view.mode!=0u && second==INVALID && b<a.bucket_base+a.lod_count && lod>0u && lod_state.y<1.0 {

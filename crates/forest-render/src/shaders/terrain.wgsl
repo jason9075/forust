@@ -618,11 +618,16 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     let sun_e = sun_illuminance() * cloud_transmittance(in.world) * mix(nl, nl_canopy, max(far_canopy, 0.7 * open_meadow)) * vis * smoothstep(-0.05, 0.1, geo_nl) * mix(1.0, micro_ao, 0.5);
     // 樹下：天空被樹冠遮住（直射光的遮蔽由 CSM 提供）。
     let crown_ao = mix(1.0, mix(0.35, 1.15, crown.x), crown_fade);
-    let canopy_ao = crown_ao * mix(1.0, 0.6, smoothstep(0.2, 0.9, masks.x) * zone_trees) * (1.0 - 0.5 * far_canopy) * (1.0 - 0.3 * under);
+    let canopy_ao = crown_ao * mix(1.0, 0.6, smoothstep(0.2, 0.9, masks.x) * zone_trees * crown_slope) * (1.0 - 0.5 * far_canopy) * (1.0 - 0.3 * under);
     // Material AO replaces micro AO on textured floor; avoid multiplying two
     // estimates of the same leaf crevices. SSAO remains in GI resolve.
     let surface_ao = mix(micro_ao, max(floor_ao, 0.72), floor_cover);
-    let ao = max(mix(clamp(cavity, 0.0, 1.0), 1.0, 0.7 * canopy_like) * surface_ao * canopy_ao, floor_cover * 0.58);
+    let floor_ambient_ao = max(mix(clamp(cavity, 0.0, 1.0), 1.0, 0.7 * canopy_like) * surface_ao * canopy_ao, floor_cover * 0.58);
+    // A heightfield/root-density estimate is not visibility of a vertical
+    // exposed face. There, leave crevice occlusion to the screen-space pass
+    // and retain only weak micro occlusion; CSM still shadows direct sunlight.
+    let open_cliff = (1.0-crown_slope) * max(rock_w,exposure.g);
+    let ao = mix(floor_ambient_ao,0.9+0.1*surface_ao,open_cliff);
     let filtered_sky = sky_irradiance(vec3<f32>(0.0,0.0,1.0)) * vec3<f32>(0.10,0.18,0.025) * floor_cover;
     // Canopy-filtered diffuse transmission complements the open-sky SH term
     // in GI resolve. It preserves shaded brown leaves without raising exposure.

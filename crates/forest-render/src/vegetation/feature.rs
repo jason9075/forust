@@ -478,6 +478,29 @@ impl VegetationFeature {
                     bucket_tris.push(12);
                     bucket_assets.push(asset_index);
                 }
+                // Reuse the coarsest authored woody geometry below a voxel
+                // crown. Thin stems otherwise vanish at the volume cutoff.
+                // This bucket follows the four volume distance bands.
+                let l = lods.last().expect("voxel asset has geometry");
+                let first_part = parts.len() as u32;
+                parts.extend(l.parts.iter().filter(|p| p.masked == 0).copied());
+                let part_count = parts.len() as u32 - first_part;
+                buckets.push(BucketGpu {
+                    opaque_first: l.opaque_first,
+                    opaque_count: l.opaque_count,
+                    first_part,
+                    part_count,
+                    ..Default::default()
+                });
+                bucket_tris.push(
+                    (l.opaque_count as u64
+                        + parts[first_part as usize..]
+                            .iter()
+                            .map(|p| p.index_count as u64 * p.inner_count as u64)
+                            .sum::<u64>())
+                        / 3,
+                );
+                bucket_assets.push(asset_index);
             }
         }
         let bucket_count = buckets.len() as u32;

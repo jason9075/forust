@@ -127,7 +127,9 @@ impl TerrainMaps {
                 let hc = h[y * n + x];
                 let occ = (mean(x, y, r_small) - hc).max(0.0) * 0.06
                     + (mean(x, y, r_large) - hc).max(0.0) * 0.015;
-                let ao = 1.0 - occ.clamp(0.0, 0.6);
+                // Vertical height residuals exaggerate occlusion on cliffs. Convert
+                // to distance along the receiving surface normal first.
+                let ao = 1.0 - (occ * nrm.z).clamp(0.0, 0.6);
                 normals.push([nrm.x, nrm.y, nrm.z, ao]);
             }
         }
@@ -1225,6 +1227,26 @@ mod tests {
         assert_eq!(f32_to_f16(0.0), 0);
         assert_eq!(f32_to_f16(0.5), 0x3800);
         assert_eq!(f32_to_f16(1.0e6), 0x7c00);
+    }
+
+    #[test]
+    fn steep_surface_cavity_is_measured_along_its_normal() {
+        let mut t = forest_terrain::generate(&forest_terrain::TerrainParams {
+            size: 64,
+            meters_per_texel: 1.0,
+            relief_m: 0.0,
+            ..Default::default()
+        });
+        // A shallow groove on a steep plane, not a deep horizontal pit.
+        for (i, h) in t.heights.iter_mut().enumerate() {
+            *h = 4.0 * (i % 64) as f32 + 0.8 * ((i / 64) as f32 - 32.0).abs();
+        }
+        let m = TerrainMaps::build(&t);
+        let ao = m.normal_mips[0][32 * 64 + 32][3];
+        assert!(
+            ao > 0.9,
+            "shallow cliff groove has excessive cavity occlusion: {ao}"
+        );
     }
 
     #[test]

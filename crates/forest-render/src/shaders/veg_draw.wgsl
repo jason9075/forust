@@ -143,7 +143,8 @@ fn pose(vid: u32, iid: u32, draw:u32) -> Posed {
     o.tint = inst.tint;
     o.layer = a.layer;
     let temporal=instance_temporal[visible[outer]];
-    o.lod=info.bucket-a.bucket_base;
+    o.lod=select(info.bucket-a.bucket_base,MAX_VEG_LODS,
+        a.voxel_bucket!=INVALID && info.bucket==a.voxel_bucket+4u);
     o.temporal=temporal.x | (select(0u,1u,info.bucket-a.bucket_base!=temporal.y)<<31u);
     o.uv = vec2<f32>(v.u, v.v);
     // 樹冠近似成中心在 55% 高度的橢球：法線取橢球面法線（垂直方向壓扁，頂部受光面較大）。
@@ -327,19 +328,21 @@ struct GOut {
     @location(2) normal: vec4<f32>,
 };
 
-fn temporal_coverage(in:VsOut) {
+fn temporal_coverage(in:VsOut, wood:bool) {
     let visibility=f32(in.temporal&63u)/63.0;
     let geometry=f32((in.temporal>>6u)&255u)/255.0;
     let proxy=f32((in.temporal>>14u)&255u)/255.0;
     let coarse=f32((in.temporal>>22u)&255u)/255.0;
     if visibility<1.0 && representation_noise(in.pos.xy)>=visibility { discard; }
-    if (in.temporal>>31u)!=0u {
+    if in.lod==MAX_VEG_LODS {
+        if representation_noise(in.pos.xy)<smoothstep(650.0,900.0,distance(frame.camera_pos.xyz,in.world)) { discard; }
+    } else if (in.temporal>>31u)!=0u {
         if coarse>=0.99999 || (coarse>0.0 && representation_noise(in.pos.xy+vec2<f32>(313.0,211.0))<coarse) { discard; }
     } else if coarse<0.99999 {
         if coarse<=0.0 || representation_noise(in.pos.xy+vec2<f32>(313.0,211.0))>=coarse { discard; }
     }
     if in.layer==LAYER_TREE {
-        if (in.temporal&(1u<<30u))!=0u && geometry>0.0 {
+        if !wood && (in.temporal&(1u<<30u))!=0u && geometry>0.0 {
             if geometry>=1.0 || representation_noise(in.pos.xy)<geometry { discard; }
         }
         if proxy>0.0 && representation_noise(in.pos.xy)<proxy { discard; }
@@ -355,10 +358,10 @@ fn leaf_alpha_coverage(alpha:f32,cutoff:f32,pixel:vec2<f32>) {
     if alpha<threshold { discard; }
 }
 fn shade(in: VsOut, front: bool, masked: bool) -> GOut {
-    temporal_coverage(in);
+    let mat = materials[in.material];
+    temporal_coverage(in,(mat.flags & MAT_LEAF)==0u);
     let dx = dpdx(in.uv);
     let dy = dpdy(in.uv);
-    let mat = materials[in.material];
     var base = mat.base_color;
     // Texels per pixel: below one the texture is magnified (close-up); far above one the
     // maps are minified to a few texels per leaf. There the normal / ORM maps are their
