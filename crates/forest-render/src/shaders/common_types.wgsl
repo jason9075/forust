@@ -16,7 +16,6 @@ struct FrameUniforms {
     camera_forward: vec4<f32>, // xyz 相機前方，w 垂直 fov
     unjittered_view_proj: mat4x4<f32>,
     prev_view_proj: mat4x4<f32>, // 上一幀（無 jitter）
-    canopy: vec4<f32>,         // geometry fade start/end, proxy fade start/end (0 disables proxy)
     clouds: vec4<f32>,         // x 開關，y 雲底 z（m），z 雲層厚度（m），w 消光（1/m）
     taa: vec4<f32>,            // xy UV jitter，z 上一幀時間，w TAA enabled
     trail: vec4<f32>,          // 小徑距離圖：xy origin，zw size (m)
@@ -138,7 +137,7 @@ fn stand_tint(c: f32) -> vec3<f32> {
 }
 
 
-// ---- T20 林相坡向與成塊色（散佈逐棵 tint、地形外圈樹冠、proxy 共用同一個函式，交界不跳色）----
+// ---- T20 林相坡向與成塊色（散佈逐棵 tint、地形外圈樹冠、地形殼共用同一個函式，交界不跳色）----
 // 向陽方位固定為南南東（東 +X、北 +Y），等於預設晴天太陽方位 290°；
 // 是植被本身的色差（向陽坡新葉黃綠、背陽坡與溝谷墨綠），不隨當下太陽移動，散佈快取才一致。
 const CANOPY_SUNNY_ASPECT: vec2<f32> = vec2<f32>(0.342, -0.940);
@@ -170,7 +169,7 @@ fn canopy_mood(xy: vec2<f32>, n: vec3<f32>, hollow: f32) -> vec3<f32> {
     // The negative-aspect endpoint is unchanged; wood never reads this tint.
     return mix(mix(vec3<f32>(1.12, 1.12, 1.0), shade, smoothstep(0.0, 1.0, -s)), sunny, smoothstep(0.0, 1.0, s));
 }
-// 個別樹冠亮頂暗底（t：0 冠底 → 1 冠頂）；平均約 1，幾何、voxel、proxy 一致。
+// 個別樹冠亮頂暗底（t：0 冠底 → 1 冠頂）；平均約 1，幾何、voxel、地形殼一致。
 fn crown_top_tint(t: f32) -> f32 {
     return mix(0.62, 1.22, smoothstep(0.05, 0.95, t));
 }
@@ -225,7 +224,7 @@ fn zone_ground(e: f32) -> vec3<f32> {
     return mix(c, ZONE_GROUND_5, zone_step(e, ZONE_EDGE_4));
 }
 
-// 代表冠高（公尺）：遠景 proxy 的樹冠包絡用。
+// 代表冠高（公尺）：遠景地形殼的樹冠包絡用。
 fn zone_height(e: f32) -> f32 {
     var h = mix(ZONE_HEIGHT_0, ZONE_HEIGHT_1, zone_step(e, ZONE_EDGE_0));
     h = mix(h, ZONE_HEIGHT_2, zone_step(e, ZONE_EDGE_1));
@@ -319,7 +318,7 @@ fn zone_meadow(e: f32, field: f32) -> f32 {
     return smoothstep(2650.0, 3000.0, e) * smoothstep(0.42, 0.62, field);
 }
 
-// 喬木覆蓋倍數（0 = 沒有喬木）。散佈、地形遠景樹冠、proxy 共用，三者才一致。
+// 喬木覆蓋倍數（0 = 沒有喬木）。散佈、地形遠景樹冠、地形殼共用，三者才一致。
 fn zone_tree_cover(e: f32, field: f32) -> f32 {
     return zone_treeline(e) * (1.0 - 0.94 * zone_meadow(e, field));
 }

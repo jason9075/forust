@@ -17,7 +17,7 @@ struct Output {
     if d<=0.0 { discard; }
     let transition=textureLoad(color,at,0).a;
     let noise=representation_noise(p.xy);
-    if noise>=min(transition,1.0) || noise<max(transition-1.0,0.0) { discard; }
+    if noise>=transition { discard; }
     let xy=p.xy*0.5-0.5;let base=vec2<i32>(floor(xy));let f=fract(xy);
     var c=vec4<f32>(0.0);var a=vec4<f32>(0.0);var weights=0.0;
     for(var i=0;i<4;i++) {

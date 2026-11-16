@@ -98,7 +98,7 @@ struct CullView {
     shadow_understory_distance:f32,
     work:vec4<u32>, // count, regional tree slots, global understory base, tree slots/tile (0=identity)
     region:vec4<u32>, // min tile x/y, width, full terrain tile width
-    representations:vec4<f32>, // geometry fade start/end, proxy fade start/end
+    geometry_fade:vec2<f32>, // geometry/voxel transition start/end; density aligned to 16 bytes
     density:vec4<f32>, // retained fractions: tree, understory, groundcover
 };
 

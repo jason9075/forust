@@ -346,7 +346,6 @@ impl Renderer {
                     v.camera.proj(w as f32 / h as f32) * v.view
                 })
                 .to_cols_array_2d(),
-            canopy: [110.0, 180.0, 0.0, 0.0],
             clouds: [
                 f32::from(t.clouds.enabled),
                 t.clouds.base_m,

@@ -335,7 +335,6 @@ struct GOut {
 fn temporal_coverage(in:VsOut, wood:bool) {
     let visibility=f32(in.temporal&63u)/63.0;
     let geometry=f32((in.temporal>>6u)&255u)/255.0;
-    let proxy=f32((in.temporal>>14u)&255u)/255.0;
     let coarse=f32((in.temporal>>22u)&255u)/255.0;
     if visibility<1.0 && representation_noise(in.pos.xy)>=visibility { discard; }
     if (in.keep_wood&2u)!=0u {
@@ -349,7 +348,6 @@ fn temporal_coverage(in:VsOut, wood:bool) {
         if !wood && (in.temporal&(1u<<30u))!=0u && geometry>0.0 {
             if geometry>=1.0 || representation_noise(in.pos.xy)<geometry { discard; }
         }
-        if proxy>0.0 && representation_noise(in.pos.xy)<proxy { discard; }
     }
 
 }

@@ -1649,20 +1649,11 @@ impl VegetationFeature {
             work,
             region,
             density: [self.density[0], self.density[1], self.density[2], 0.0],
-            representations: [
-                crate::forest_proxy::GEOMETRY_FADE_START,
-                crate::forest_proxy::GEOMETRY_FADE_END,
-                if ctx.shared.proxy_enabled {
-                    crate::forest_proxy::PROXY_FADE_START
-                } else {
-                    0.0
-                },
-                if ctx.shared.proxy_enabled {
-                    crate::forest_proxy::PROXY_FADE_END
-                } else {
-                    0.0
-                },
+            geometry_fade: [
+                crate::representations::GEOMETRY_FADE_START,
+                crate::representations::GEOMETRY_FADE_END,
             ],
+            _geometry_fade_padding: [0.0; 2],
         }
     }
 

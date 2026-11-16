@@ -182,7 +182,6 @@ pub struct Shared {
     cloud_texture: wgpu::Texture,
     cloud_source: crate::clouds::CloudSource,
     cloud_coverage: f32,
-    pub proxy_enabled: bool,
     cascade_buffers: Vec<wgpu::Buffer>,
     /// 不透明 / 後製 pass 的 `@group(0)`（見 `shaders/frame_bindings.wgsl`）。
     pub frame_layout: wgpu::BindGroupLayout,
@@ -463,7 +462,6 @@ impl Shared {
             cloud_texture,
             cloud_source,
             cloud_coverage: crate::clouds::COVERAGE,
-            proxy_enabled: false,
             cascade_buffers,
             frame_layout,
             frame_bind_group,

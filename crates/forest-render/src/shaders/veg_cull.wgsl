@@ -163,14 +163,14 @@ fn classify(@builtin(global_invocation_id) id: vec3<u32>) {
     if view.mode != 0u && a.voxel_bucket != INVALID {
         let volume=a.voxel_bucket+min(u32(max(dist-view.voxel_origin,0.0)/view.voxel_step),3u);
         let far_distance=distance(view.camera.xyz,center)+radius;
-        if dist>=view.representations.y {
+        if dist>=view.geometry_fade.y {
             b=volume;
             if distance(view.camera.xyz,instance_pos(inst))<900.0
                 && decode_oct(inst.terrain_normal).z<0.65 {
                 second=a.voxel_bucket+4u;
             }
         }
-        else if far_distance>view.representations.x { second=volume; }
+        else if far_distance>view.geometry_fade.x { second=volume; }
     }
     if view.mode!=0u && second==INVALID && b<a.bucket_base+a.lod_count && lod>0u && lod_state.y<1.0 {
         second=a.bucket_base+u32(lod_state.z);
@@ -259,9 +259,8 @@ fn compact(@builtin(global_invocation_id) id: vec3<u32>) {
         // Picks have been compacted. Reuse this scratch buffer as per-instance
         // draw metadata, saving repeated vertex calculations and another buffer.
         let coverage=vegetation_coverage(a,inst,view.camera.xyz,view.camera.w,vec4<f32>(view.lod.zw,view.fade.xy));
-        let geometry=smoothstep(view.representations.x,view.representations.y,root_distance);
-        let proxy=select(0.0,smoothstep(view.representations.z,view.representations.w,root_distance),view.representations.w>view.representations.z);
-        let packed=u32(round(coverage*63.0)) | (u32(round(geometry*255.0))<<6u) | (u32(round(proxy*255.0))<<14u) | (u32(round(coarse*255.0))<<22u) | (select(0u,1u,a.voxel_bucket!=INVALID)<<30u);
+        let geometry=smoothstep(view.geometry_fade.x,view.geometry_fade.y,root_distance);
+        let packed=u32(round(coverage*63.0)) | (u32(round(geometry*255.0))<<6u) | (u32(round(coarse*255.0))<<22u) | (select(0u,1u,a.voxel_bucket!=INVALID)<<30u);
         picks[i]=vec4<u32>(packed,lod,0u,0u);
     }
 }
