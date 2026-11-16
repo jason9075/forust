@@ -136,7 +136,7 @@ fn mesh(
                     .zip(surface_weights)
                     .map(|(c, k)| c.position[2] * k)
                     .sum::<f32>();
-                if wet.len() == 4 {
+                if wet.len() == 4 && wet.iter().any(|&i| w.lake_id[i] == 0) {
                     out.position[2] = out.position[2].max(bed + 0.025);
                 }
                 out.kind = corners[nearest].kind;
@@ -520,7 +520,7 @@ mod tests {
             ..Default::default()
         });
         t.heights = vec![0.0, 900.0, 900.0, 900.0];
-        let w = forest_terrain::water::Water {
+        let mut w = forest_terrain::water::Water {
             surface_m: vec![2.0, 900.0, 900.0, 900.0],
             depth_m: vec![2.0, 0.0, 0.0, 0.0],
             velocity_mps: vec![[0.0; 2]; 4],
@@ -539,6 +539,16 @@ mod tests {
         let v = mesh(&t, &w, &[]);
         assert_eq!(v.len(), 6);
         assert!(v.iter().all(|v| (v.position[2] - 2.015).abs() < 1e-5));
+        t.heights.fill(1.999);
+        w.surface_m.fill(2.0);
+        w.depth_m.fill(0.001);
+        w.lake_id.fill(1);
+        assert!(
+            mesh(&t, &w, &[])
+                .iter()
+                .all(|v| (v.position[2] - 2.015).abs() < 1e-5),
+            "thin lake water must stay horizontal, without a river clearance lift"
+        );
     }
     #[test]
     fn sloping_water_clears_the_bed_between_wet_vertices() {
