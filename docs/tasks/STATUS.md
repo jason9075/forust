@@ -1,6 +1,27 @@
-# 現況交接（2026-11-16 T19-B 後）
+# 現況交接（2026-11-16 T20 後）
 
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
+
+## T20 樹冠色彩與遠景剪影（Claude Opus，2026-11-16）
+
+提交 **e1b4a17**（色彩＋遠景剪影）、**26bfe70**（無 prepass 路徑修正）。只改 crates/forest-render；沒有改資產、baker、地形資料或 checker 門檻。
+
+1. **中景樹冠色彩**：common_types.wgsl 新增共用 `canopy_mood(xy, ~22 m 法線, 溝谷度)`：向陽坡（固定南南東 = 預設晴天太陽方位 290°）黃綠偏亮、背陽坡與溝谷（比 128 m 平滑地形低者）墨綠，再加 85 m／31 m 兩尺度的黃綠／墨綠成塊。散佈逐棵 tint（geometry 與 voxel 都讀它）、地形外圈樹冠、proxy（經 shade_terrain）用同一個函式，交界不跳色。`crown_top_tint` 給個別樹冠亮頂暗底（幾何葉用 crown.x、voxel 用體積高度、proxy 用 dome、遠景殼用 crown_cells），平均約 1。方位刻意固定、不隨即時太陽：散佈結果有快取，跟太陽走會與地形不一致。
+2. **遠景樹冠輪廓**：預設路徑的 forest.fproxy 仍是 stale recipe fallback（proxy 沒畫），所以 2.6 km 外其實只有地形。改在地形做：proxy 停用時，2400→3000 m 間地形頂點抬到冠頂殼（tree_cover×zone_tree_cover×陡坡×0.8 zone_height），片元沿掠射視線走 12 m crown_cells 樹冠球場；越過稜線還沒碰到樹冠、且後方 40／100 m 仍是遠處非水域的視線才在 **depth prepass** 丟棄成缺口。主 terrain pass 改 **Equal 比對、不寫深度、不 discard**（保留 early-Z）；view 0 節點近／遠排序，只有碰到殼帶的節點用帶 fragment 的 depth pipeline。沒有 prepass 的路徑（無植被）另有普通深度 pipeline，那時殼完整、不切缺口。起點 2400 m 在樹實例上限 2600 m 內，殼由 0 漸升，未見交接帶。
+   - 架構註記（難反悔程度低，但請首腦知悉）：terrain shading 依賴 prepass 深度 Equal；之後若改 terrain 頂點或 prepass，兩者必須同一個 vs_main。重新烘 proxy 後此殼自動關閉（frame.canopy.w>z），由 proxy 的新殼＋視線切割接手（proxy.wgsl 已同步改為殼＋march，但本輪無有效 proxy 可驗證）。
+3. **1440p 預設晴天**（RTX3080Ti／Vulkan、同 T19 pins、同 out/t19b/accepted-scene.bin、同場次先後跑）：
+
+| 鏡位 | T19-B binary ms | T20 ms | 上限 ms |
+|---|---:|---:|---:|
+| ground | 13.2215 | **13.6784** | 14.4 |
+| mid | 12.6750 | **14.0023** | 15.3 |
+| aerial | 8.4360 | **9.8231** | 10.3 |
+| river | — | 8.6321 | — |
+| lake | — | 11.9602 | — |
+
+   成本幾乎全在地形：mid terrain 0.73→1.11、terrain:depth 0.20→1.10；aerial 1.28→2.02、0.17→0.88（out/t20/gpu-timestamps.csv）。本機同一 binary 前後兩次量測可差 ~0.5 ms，aerial 餘裕只剩 ~0.5 ms。
+4. **驗證**：fmt --check、clippy --workspace --all-targets -D warnings、workspace tests（app9／asset12／bake18／render59／GPU9／terrain28）全過（out/t20/{fmt,clippy,tests}.log）。中途抓到 weather_volumes GPU 測試在無 prepass 路徑失敗，26bfe70 修正。動態五路結果見下一行。
+5. **畫面**：out/t20/compare-{mid,aerial}.jpg（另存 out/t19b/t20-compare-*.jpg）、reference-t20.jpg（topimg01／009 並排）、silhouette-zoom.jpg，均已親自目視。殘留：整體仍比 topimg01 暗、黃綠新葉不夠亮（曝光／基準 albedo 未動）；遠稜缺口是 12 m 規則場，極遠處略像鋸齒；湖岸遠處偶有 1–2 px 亮點（缺口後方檢查已壓到幾乎沒有）。
 
 ## T19-B renderer 收尾（實作與本輪驗收完成，2026-11-16）
 
