@@ -173,10 +173,22 @@ struct WaterOut { @location(0) direct:vec4<f32>, @location(1) albedo:vec4<f32>, 
         // a uniform incline is reflective water, not an evenly spaced rapid.
         let foam_q=q*0.22+vec2<f32>(sin(q.y*0.071),cos(q.x*0.093))*1.8;
         let pattern=edge_noise(foam_q)+0.35*edge_noise(q*0.71+vec2<f32>(8.3,2.1));
+        // Metre-scale cells alone read as white slabs. While the pixel still
+        // resolves them, break each patch into flow-aligned streaks and
+        // sub-metre flecks; farther away keep the same mean cover.
+        let foam_foot=max(length(world_dx.xy),length(world_dy.xy));
+        let fine_w=clamp(0.45/max(foam_foot,1e-3)-0.5,0.0,1.0);
+        let side=vec2<f32>(-direction.y,direction.x);
+        let streak=edge_noise(vec2<f32>(dot(q,direction)*0.6,dot(q,side)*3.4)+vec2<f32>(5.2,1.3));
+        let fleck=edge_noise(q*4.3+vec2<f32>(2.7,9.1));
+        let fine=smoothstep(0.30,0.80,streak*0.65+fleck*0.35);
         let foam_cover=smoothstep(0.48,0.92,pattern);
+        // Applied after the saturating clamp below: strong rapids otherwise
+        // stay a solid slab whatever the fine pattern does.
+        let foam_break=mix(0.72,0.25+0.95*fine,fine_w);
         let foam=water.optical.z*in.foam*foam_cover*(1.0-lake);
         let whitewater=(sky+sunlight*max(sun_direction().z,0.0)/PI)*pre_exposure()*0.8;
-        color=mix(color,whitewater,clamp(foam,0.0,0.85));
+        color=mix(color,whitewater,clamp(foam,0.0,0.85)*foam_break);
         // A metre-wide wet wedge can be smaller than one distant pixel.
         // Integrate its coverage over the depth footprint before mixing a
         // high-contrast sky reflection with the opaque bank beneath it.
