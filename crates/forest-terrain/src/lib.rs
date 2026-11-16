@@ -653,7 +653,16 @@ fn generate_ungraded(params: &TerrainParams) -> Terrain {
                     let broad_slope = sample(&broad_slopes, c, u, v);
                     vegetation_slope_row[x] = broad_slope;
                     let wetness = moisture[i];
-                    let river = smooth(0.25, 0.82, sample(&broad_channel, c, u, v));
+                    let drainage = sample(&broad_channel, c, u, v);
+                    // Broken, progressively sparse forest margins around dry
+                    // erosion scars. Preserve the exact empty/full endpoints;
+                    // actual Water root clearances are applied after this.
+                    let px = x as f32 * params.meters_per_texel;
+                    let py = y as f32 * params.meters_per_texel;
+                    let edge_noise = noise(px / 29.0, py / 29.0, params.seed ^ 431) * 0.7
+                        + noise(px / 113.0, py / 113.0, params.seed ^ 791) * 0.3;
+                    let edge = drainage + edge_noise * 0.4 * 4.0 * drainage * (1.0 - drainage);
+                    let river = smooth(0.15, 0.95, edge);
                     let opening = clearing_openness[i];
                     let clearing = smooth(0.25, 0.72, opening);
                     let edge = 4.0 * clearing * (1.0 - clearing);

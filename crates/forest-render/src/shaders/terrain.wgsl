@@ -280,8 +280,10 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     // 溪溝的邊界用噪聲打碎（與散佈端的 bank 類似），兩岸植被壓到石縫。
     // Erosion channels on cliffs are exposed rock, not wet alluvial beds.
     // Only true Water bars, or gently sloping legacy channels, use cobbles.
-    let bed_w = max(banks.b, smoothstep(0.30, 0.66, aux.y + detail.x * 0.10 + patches.x * 0.06)
-        * (1.0-smoothstep(0.20,0.42,slope)));
+    // Only Water identifies an alluvial bar. Legacy drainage/exposure is
+    // often a dry landslide face, even on a moderate 35-degree slope.
+    let bed_w = banks.b;
+    let dry_channel = smoothstep(0.25,0.80,aux.y) * (1.0-banks.r);
     // 空地（草生地 / 高草灌叢）：0 林內 … 1 空地中央；fringe 是林緣過渡帶。
     let clearing = clearing_core(aux.z);
     let fringe = 4.0 * clearing * (1.0 - clearing);
@@ -289,7 +291,7 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     // 林下的陡坡（含步道上切邊坡）是土、苔與腐植質，不是裸岩：林內要到 ~68° 以上才露岩。
     // 森林界線以上相反，緩坡也是岩屑。
     let wooded = smoothstep(0.06, 0.3, max(masks.x, masks.y)) * (1.0 - alpine);
-    let rock_w = (1.0 - bed_w) * max(exposure.r, smoothstep(mix(0.30, 0.62, wooded), mix(0.45, 0.80, wooded),
+    let rock_w = (1.0 - bed_w) * max(max(exposure.r,dry_channel), smoothstep(mix(0.30, 0.62, wooded), mix(0.45, 0.80, wooded),
         slope + macro_n.x * 0.08 + detail.x * 0.04 + bare * 0.25));
     // 空地的坡面長滿高草，不露土（只留零星的裸土斑）。
     let dirt_w = (1.0 - rock_w) * smoothstep(0.14, 0.26, slope + macro_n.x * 0.06 + detail.x * 0.05 + patches.x * 0.04)
@@ -332,20 +334,21 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     var rock_relief = vec3<f32>(0.0);
     var stone = 0.5;
     var joints = 0.0;
-    let exposed = max(rock_w, exposure.g);
+    let scree_exposure = max(exposure.g,dry_channel*(1.0-smoothstep(0.25,0.45,slope)));
+    let exposed = max(rock_w, scree_exposure);
     if exposed > 0.01 {
         let weights0 = pow(abs(n_geo), vec3<f32>(4.0));
         let weights = weights0 / max(dot(weights0,vec3<f32>(1.0)),1e-4);
-        let a = fbm(in.world.yz+vec2<f32>(21.3,8.2),0.045,4,footprint);
-        let b = fbm(in.world.zx+vec2<f32>(3.4,41.1),0.045,4,footprint);
-        let c = fbm(in.world.xy,0.045,4,footprint);
+        let a = fbm(in.world.yz+vec2<f32>(21.3,8.2),0.00625,4,footprint);
+        let b = fbm(in.world.zx+vec2<f32>(3.4,41.1),0.00625,4,footprint);
+        let c = fbm(in.world.xy,0.00625,4,footprint);
         let strata = a*weights.x+b*weights.y+c*weights.z;
-        stone = clamp(0.5+strata.x*1.8+macro_n.x*0.22,0.0,1.0);
+        stone = clamp(0.5+strata.x*2.2+macro_n.x*0.22,0.0,1.0);
         joints = (1.0-smoothstep(0.015,0.10,abs(strata.x))) * clamp(4.0/footprint-0.3,0.0,1.0);
         rock_relief = vec3<f32>(0.0,a.y,a.z)*weights.x
             + vec3<f32>(b.z,0.0,b.y)*weights.y + vec3<f32>(c.y,c.z,0.0)*weights.z;
     }
-    let rock = mix(vec3<f32>(0.105,0.118,0.116),vec3<f32>(0.30,0.285,0.245),stone)
+    let rock = mix(vec3<f32>(0.15,0.165,0.16),vec3<f32>(0.40,0.39,0.34),stone)
         * (1.0-joints*0.5);
     // 溪床：濕潤的暗色岩石。大小不一的石塊（每顆有自己的色調，只有一部分是凸出的大石），
     // 其間是礫石與砂；水線附近最暗最濕，邊緣與石面長苔。不是整片等大、發亮的圓球。
@@ -382,7 +385,7 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     // 地形外：沒有樹實例，完全以樹冠色代表；地形內遠處：填補稀疏化 LOD 之間的縫隙（地面本來就看不到）。
     let outside = in.world.x < 0.0 || in.world.y < 0.0 || in.world.x > frame.world.x || in.world.y > frame.world.x;
     // 小溪溝藏在樹冠下；只有夠寬的河道才在遠處露出來。
-    let stream_gap = 1.0 - smoothstep(0.68, 0.98, aux.y + patches.x*0.18 + macro_n.x*0.08);
+    let stream_gap = channel_forest_cover(aux.y,in.world.xy);
     let open_wide = textureSampleLevel(aux_tex, material_sampler, uv, 3.5).z;
     // The forest-edge reconstruction must not regrow a crown over a cleared bank.
     let bank_open = smoothstep(0.1,0.7,banks.b + banks.r*(1.0-smoothstep(0.05,0.4,masks.x)));
@@ -586,7 +589,7 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     n_light = normalize(mix(n_light,face_n,rock_w*(1.0-canopy_like)*0.6));
     let rock_grad = rock_relief - n_light*dot(rock_relief,n_light);
     let base_n = normalize(n_light + vec3<f32>(-mix(grad,crown_grad,far_canopy),0.0)
-        - rock_grad * exposed * (1.0-canopy_like) * 1.3);
+        - rock_grad * exposed * (1.0-canopy_like) * 24.0);
     let tangent = normalize(vec3<f32>(1.0, 0.0, 0.0) - base_n * base_n.x);
     let bitangent = cross(base_n, tangent);
     let n = normalize(base_n + (tangent * floor_nm.x + bitangent * floor_nm.y) * floor_cover);
@@ -601,8 +604,8 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
         vis = sun_shadow(in.world + vec3<f32>(0.0, 0.0, 12.0 * canopy_like), n_light);
     }
     let talus = mix(vec3<f32>(0.095,0.10,0.096),rock*0.88,0.45+0.35*stone)
-        * (0.85+0.3*detail.x);
-    albedo = mix(albedo,talus,exposure.g*(1.0-far_canopy)*0.85);
+        * (0.65+0.65*stone+0.15*detail.x);
+    albedo = mix(albedo,talus,scree_exposure*(1.0-far_canopy)*0.85);
     albedo = mix(albedo, albedo * vec3<f32>(0.65,0.83,0.6), banks.g * (1.0 - bed_w) * 0.35);
     albedo *= mix(1.0, 0.62, banks.r * (1.0-banks.b*0.85) * (1.0 - far_canopy));
     // 雨後（frame.zone.y）：地表變暗、粗糙度下降，遠處樹冠不受影響。

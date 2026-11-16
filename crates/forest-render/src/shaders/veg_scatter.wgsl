@@ -199,7 +199,7 @@ fn eval_site(layer: u32, tx: u32, ty: u32, origin: vec2<f32>, c: u32) -> Site {
     // 河床不長，但溪溝兩岸的植被要壓到水邊（邊界用噪聲打散）：樹冠蓋住窄溪，蕨長到石縫。
     let bank = aux.y + (value_noise(p / 5.0, 977u) - 0.5) * 0.22;
     if layer == LAYER_TREE {
-        layer_mask *= 1.0 - smoothstep(0.32, 0.72, bank);
+        layer_mask *= channel_forest_cover(aux.y,p);
     } else {
         layer_mask *= 1.0 - smoothstep(0.50, 0.85, bank);
     }
