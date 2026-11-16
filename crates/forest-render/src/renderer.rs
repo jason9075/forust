@@ -207,21 +207,6 @@ impl Renderer {
         self.features.push(feature);
     }
 
-    /// Load the optional baked macro canopy. Missing/stale data keeps terrain fallback.
-    pub fn load_forest_proxy(
-        &mut self,
-        path: &std::path::Path,
-        params: &forest_terrain::TerrainParams,
-    ) {
-        if let Err(error) = self
-            .terrain_feature
-            .load_forest_proxy(&self.gpu, path, params)
-        {
-            eprintln!("forest proxy fallback: {error}");
-        }
-        self.shared.proxy_enabled = self.terrain_feature.proxy_enabled();
-    }
-
     /// 載入植被並加進幀流程（在地形之後）。
     pub fn add_vegetation(
         &mut self,
@@ -361,20 +346,7 @@ impl Renderer {
                     v.camera.proj(w as f32 / h as f32) * v.view
                 })
                 .to_cols_array_2d(),
-            canopy: [
-                crate::forest_proxy::GEOMETRY_FADE_START,
-                crate::forest_proxy::GEOMETRY_FADE_END,
-                if self.shared.proxy_enabled {
-                    crate::forest_proxy::PROXY_FADE_START
-                } else {
-                    0.0
-                },
-                if self.shared.proxy_enabled {
-                    crate::forest_proxy::PROXY_FADE_END
-                } else {
-                    0.0
-                },
-            ],
+            canopy: [110.0, 180.0, 0.0, 0.0],
             clouds: [
                 f32::from(t.clouds.enabled),
                 t.clouds.base_m,
@@ -583,7 +555,6 @@ impl Renderer {
             for f in &mut features {
                 f.opaque(&mut ctx);
             }
-            self.terrain_feature.proxy(&mut ctx);
             if terrain_prepass {
                 self.terrain_feature.opaque(&mut ctx);
             }

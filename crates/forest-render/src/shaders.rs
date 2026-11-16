@@ -30,13 +30,11 @@ pub fn terrain() -> String {
     [
         FRAME_PRELUDE,
         &format!(
-            "const PROXY_GRID_N:u32={}u;\nconst SHADOW_GRID_N:u32={}u;\nconst FAR_CROWN_START:f32={:?};\n",
-            crate::terrain::PROXY_GRID_N,
+            "const SHADOW_GRID_N:u32={}u;\nconst FAR_CROWN_START:f32={:?};\n",
             crate::terrain::SHADOW_GRID_N,
             crate::terrain::FAR_CROWN_START
         ),
         include_str!("shaders/terrain.wgsl"),
-        include_str!("shaders/proxy.wgsl"),
     ]
     .concat()
 }
@@ -295,26 +293,6 @@ fn audit_bark(@builtin(local_invocation_index) i:u32) {
                 }))
             )),
             "terrain vs_main position lost @invariant: Equal depth can drop pixels"
-        );
-    }
-    #[test]
-    fn proxy_exports_hit_depth_instead_of_the_envelope_depth() {
-        let module = naga::front::wgsl::parse_str(&super::terrain()).unwrap();
-        let entry = module
-            .entry_points
-            .iter()
-            .find(|e| e.name == "fs_proxy")
-            .unwrap();
-        let result = entry.function.result.as_ref().unwrap();
-        let naga::TypeInner::Struct { members, .. } = &module.types[result.ty].inner else {
-            panic!("proxy outputs");
-        };
-        assert!(
-            members.iter().any(|m| matches!(
-                m.binding,
-                Some(naga::Binding::BuiltIn(naga::BuiltIn::FragDepth))
-            )),
-            "proxy writes envelope depth while shading a displaced hit"
         );
     }
 }

@@ -18,7 +18,6 @@ use crate::uniforms::SHADOW_CASCADES;
 // this main-view tessellation budget.
 pub const GRID_N: u32 = 128;
 pub const SHADOW_GRID_N: u32 = 64;
-pub const PROXY_GRID_N: u32 = 64;
 /// 主地形外鏡像延伸幾圈（每圈一個地形邊長）。
 pub const RINGS: i32 = 4;
 const MAX_LODS: usize = 16;
@@ -686,12 +685,9 @@ pub struct TerrainFeature {
     quad_indices: std::ops::Range<u32>,
     shadow_full_indices: std::ops::Range<u32>,
     shadow_quad_indices: std::ops::Range<u32>,
-    proxy_full_indices: std::ops::Range<u32>,
-    proxy_quad_indices: std::ops::Range<u32>,
     node_buffer: wgpu::Buffer,
     bind_group: wgpu::BindGroup,
     floor: crate::forest_floor::ForestFloor,
-    proxy: crate::forest_proxy::ForestProxy,
     pipeline: wgpu::RenderPipeline,
     depth_pipeline: wgpu::RenderPipeline,
     /// Shading without a depth prepass (no vegetation features): ordinary depth
@@ -704,7 +700,6 @@ pub struct TerrainFeature {
     depth_far_pipeline: wgpu::RenderPipeline,
     /// Main view: leading full / quad nodes entirely inside FAR_CROWN_START.
     near_counts: [u32; 2],
-    proxy_pipeline: wgpu::RenderPipeline,
     shadow_pipeline: wgpu::RenderPipeline,
     selection: Selection,
     /// 每個 view：(full 起點, full 數量, quad 起點, quad 數量)。
@@ -751,7 +746,6 @@ impl TerrainFeature {
         });
         pass.set_bind_group(0, &ctx.shared.frame_bind_group, &[]);
         pass.set_bind_group(2, &self.floor.group, &[]);
-        pass.set_bind_group(3, &self.proxy.group, &[]);
         let [fs, fc, qs, qc] = self.view_ranges[0];
         let [nf, nq] = [self.near_counts[0].min(fc), self.near_counts[1].min(qc)];
         pass.set_bind_group(1, &self.bind_group, &[]);
@@ -771,15 +765,6 @@ impl TerrainFeature {
                 pass.draw_indexed(self.quad_indices.clone(), 0, q);
             }
         }
-    }
-
-    pub fn load_forest_proxy(
-        &mut self,
-        gpu: &Gpu,
-        path: &std::path::Path,
-        params: &forest_terrain::TerrainParams,
-    ) -> anyhow::Result<()> {
-        self.proxy.load(gpu, path, params)
     }
 
     pub fn load_forest_floor(&mut self, gpu: &Gpu, baked: &std::path::Path) -> anyhow::Result<()> {
@@ -806,12 +791,6 @@ impl TerrainFeature {
         let shadow_quad_start = indices.len() as u32;
         indices.extend(grid_indices(SHADOW_GRID_N, SHADOW_GRID_N / 2));
         let shadow_quad_indices = shadow_quad_start..indices.len() as u32;
-        let proxy_full_start = indices.len() as u32;
-        indices.extend(grid_indices(PROXY_GRID_N, PROXY_GRID_N));
-        let proxy_full_indices = proxy_full_start..indices.len() as u32;
-        let proxy_quad_start = indices.len() as u32;
-        indices.extend(grid_indices(PROXY_GRID_N, PROXY_GRID_N / 2));
-        let proxy_quad_indices = proxy_quad_start..indices.len() as u32;
         let index_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("terrain-indices"),
             contents: bytemuck::cast_slice(&indices),
@@ -952,14 +931,12 @@ impl TerrainFeature {
 
         let module = shaders::module(device, "terrain", &shaders::terrain());
         let floor = crate::forest_floor::ForestFloor::new(gpu);
-        let proxy = crate::forest_proxy::ForestProxy::new(gpu);
         let main_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("terrain"),
             bind_group_layouts: &[
                 Some(&shared.frame_layout),
                 Some(&layout),
                 Some(&floor.layout),
-                Some(&proxy.layout),
             ],
             immediate_size: 0,
         });
@@ -1017,30 +994,6 @@ impl TerrainFeature {
             multiview_mask: None,
             cache: None,
         });
-        let proxy_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("proxy"),
-            layout: Some(&main_layout),
-            vertex: wgpu::VertexState {
-                module: &module,
-                entry_point: Some("vs_proxy"),
-                compilation_options: Default::default(),
-                buffers: &[],
-            },
-            primitive: wgpu::PrimitiveState {
-                cull_mode: Some(wgpu::Face::Back),
-                ..Default::default()
-            },
-            depth_stencil: Some(shared.opaque_depth_state()),
-            multisample: Default::default(),
-            fragment: Some(wgpu::FragmentState {
-                module: &module,
-                entry_point: Some("fs_proxy"),
-                compilation_options: Default::default(),
-                targets: &crate::frame::OPAQUE_TARGETS,
-            }),
-            multiview_mask: None,
-            cache: None,
-        });
         let depth_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("terrain:depth"),
             layout: Some(&main_layout),
@@ -1090,7 +1043,6 @@ impl TerrainFeature {
                 Some(&shared.shadow_pass_layout),
                 Some(&layout),
                 Some(&floor.layout),
-                Some(&proxy.layout),
             ],
             immediate_size: 0,
         });
@@ -1123,19 +1075,15 @@ impl TerrainFeature {
             quad_indices,
             shadow_full_indices,
             shadow_quad_indices,
-            proxy_full_indices,
-            proxy_quad_indices,
             node_buffer,
             bind_group,
             floor,
-            proxy,
             pipeline,
             depth_pipeline,
             pipeline_no_prepass,
             prepass_done: false,
             depth_far_pipeline,
             near_counts: [0; 2],
-            proxy_pipeline,
             shadow_pipeline,
             selection: Selection::default(),
             view_ranges: [[0; 4]; VIEWS],
@@ -1151,26 +1099,6 @@ impl TerrainFeature {
         self.view_ranges[0][1] + self.view_ranges[0][3]
     }
 
-    pub fn proxy_enabled(&self) -> bool {
-        self.proxy.enabled
-    }
-    pub fn proxy(&self, ctx: &mut FrameCtx) {
-        if !self.proxy.enabled {
-            return;
-        }
-        let shared = ctx.shared;
-        let mut pass = ctx.begin_opaque("proxy");
-        pass.set_pipeline(&self.proxy_pipeline);
-        pass.set_bind_group(0, &shared.frame_bind_group, &[]);
-        pass.set_bind_group(2, &self.floor.group, &[]);
-        pass.set_bind_group(3, &self.proxy.group, &[]);
-        self.draw_ranges(
-            &mut pass,
-            0,
-            self.proxy_full_indices.clone(),
-            self.proxy_quad_indices.clone(),
-        );
-    }
     fn draw(&self, pass: &mut wgpu::RenderPass<'_>, view: usize) {
         self.draw_ranges(
             pass,
@@ -1207,7 +1135,6 @@ impl RenderFeature for TerrainFeature {
     }
 
     fn stats(&self, out: &mut Vec<(String, f64)>) {
-        out.push(("forest_proxy_enabled".into(), f64::from(self.proxy.enabled)));
         let [_, fc, _, qc] = self.view_ranges[0];
         out.push(("terrain_nodes_main".into(), (fc + qc) as f64));
         let shadow: u32 = self.view_ranges[1..].iter().map(|r| r[1] + r[3]).sum();
@@ -1221,25 +1148,15 @@ impl RenderFeature for TerrainFeature {
         let node_bytes = size_of::<TerrainNodeGpu>() as u64;
         for v in 0..VIEWS {
             let planes = if v == 0 {
-                ctx.view.frustum.map(|mut plane| {
-                    if self.proxy.enabled {
-                        plane.w += 24.0;
-                    }
-                    plane
-                })
+                ctx.view.frustum
             } else {
                 ctx.view.cascades[v - 1].planes
             };
             self.selection.clear();
             self.lod.select(cam, &planes, &mut self.selection);
             if v == 0 {
-                // Near-first so the depth prepass can skip fs_depth for nodes that
-                // never reach the far crown band (it is off while the proxy draws).
-                let reach = if self.proxy.enabled {
-                    f32::INFINITY
-                } else {
-                    FAR_CROWN_START
-                };
+                // Near-first: only nodes reaching the crown band need fs_depth.
+                let reach = FAR_CROWN_START;
                 let lod = &self.lod;
                 let near = |n: &TerrainNodeGpu| lod.node_within(n, cam, reach);
                 self.selection.full.sort_by_key(|n| !near(n));
@@ -1273,7 +1190,6 @@ impl RenderFeature for TerrainFeature {
         pass.set_pipeline(&self.shadow_pipeline);
         pass.set_bind_group(0, shared.shadow_bind_group(cascade), &[]);
         pass.set_bind_group(2, &self.floor.group, &[]);
-        pass.set_bind_group(3, &self.proxy.group, &[]);
         // Nearby cut banks need the same surface in the receiver and caster;
         // coarser shadow triangles otherwise cast false self-shadow on them.
         if cascade == 0 {
@@ -1299,7 +1215,6 @@ impl RenderFeature for TerrainFeature {
         pass.set_pipeline(pipeline);
         pass.set_bind_group(0, &shared.frame_bind_group, &[]);
         pass.set_bind_group(2, &self.floor.group, &[]);
-        pass.set_bind_group(3, &self.proxy.group, &[]);
         self.draw(&mut pass, 0);
     }
 }
