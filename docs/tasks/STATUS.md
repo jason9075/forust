@@ -21,6 +21,11 @@
 - 固定fixture的4列水平亮度跳變門檻25 RGB8：舊46.53（RED），起伏0控制46.33（RED），修後18.84（GREEN）；`crates/forest-app/tests/cloud_horizon.py`可重跑。`out/t17/before-cloudy-aerial.png`／`after-cloudy-aerial.png`已目視，雲底變成起伏團塊，未見原先橫跨全幅的硬直線。
 - 同快取／選集／1440p：cloudy aerial 5.770→6.275 ms，cloudy mid12.778→12.540 ms（逐pass JSON）；renderer52 tests含shader layout與GPU render通過。
 
+### 2(b) 起霧 mid 白塊（完成）
+
+- 對照 `fog-clouds-only.png`／`fog-no-clouds.png`，白塊確定來自760 m厚低雲，而非深度上採樣。起霧改為1700 m雲底，谷霧330 m頂／150 m起伏，山嵐離地42 m、240 m尺度、95%破碎且偏迎風坡；各參數仍可從面板獨立調整，非關閉霧。
+- 同鏡位 `before-foggy-mid.png`→`after-foggy-mid.png`已目視：近稜線清楚，谷間分層、坡上有局部霧縷，不再一團白幕；1440p11.932→12.676 ms，逐pass JSON在out/t17。最小探針與設定保留out/t17/fog-*。
+
 ## T16-A 調參面板（2026-11-16，renderer 接手）
 
 - F1 顯示／隱藏面板；右鍵拖曳轉相機、WASD 移動、E/Space 上升、Q/Ctrl 下降、Shift 加速、滾輪調速；1/2/3/4 = ground/mid/aerial/closeup，方向鍵調太陽，-/= 調曝光。面板上的滑鼠操作不控制相機，輸入數值時不移動，失焦會清除按住狀態。

@@ -598,18 +598,25 @@ impl Weather {
                 t.weather.wetness = 0.35;
             }
             Self::Foggy => {
-                t.clouds.coverage = 0.85;
-                t.clouds.base_m = 760.0;
+                // Keep opaque cumulus above the ridges; visibility between ridges
+                // comes from valley fog and thin, terrain-relative windward wisps.
+                t.clouds.coverage = 0.6;
+                t.clouds.base_m = 1700.0;
                 t.clouds.depth_m = 700.0;
                 t.clouds.erosion = 0.7;
-                t.clouds.shadow_strength = 0.9;
+                t.clouds.shadow_strength = 0.75;
                 t.haze.density_per_km = 0.3;
-                t.valley_fog.density_per_km = 9.0;
-                t.valley_fog.top_m = 420.0;
-                t.valley_fog.soft_m = 160.0;
-                t.mist.density_per_km = 3.5;
-                t.mist.height_m = 75.0;
-                t.mist.patchiness = 0.45;
+                t.valley_fog.density_per_km = 6.0;
+                t.valley_fog.top_m = 330.0;
+                t.valley_fog.soft_m = 120.0;
+                t.valley_fog.billow_m = 150.0;
+                t.valley_fog.billow_scale_m = 1200.0;
+                t.mist.density_per_km = 7.0;
+                t.mist.height_m = 42.0;
+                t.mist.patchiness = 0.95;
+                t.mist.scale_m = 240.0;
+                t.mist.windward = 0.8;
+                t.mist.outside_belt = 0.65;
                 t.weather.wetness = 0.8;
             }
             Self::SeaOfClouds => {
