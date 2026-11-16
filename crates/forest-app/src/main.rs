@@ -56,6 +56,8 @@ pub struct Args {
     pub air: bool,
     pub capture_frames: bool,
     pub capture_path: Option<capture_path::Kind>,
+    /// Fixed world-space diagnostic target, independent of scattering changes.
+    pub capture_target: Option<glam::Vec3>,
     pub scene_cache: Option<String>,
     pub walk_distance: Option<f32>,
     /// Metres along the walk path where `--walk-distance` begins.
@@ -75,7 +77,7 @@ pub struct Args {
 }
 
 const USAGE: &str = "用法: forest-app [--headless] [--camera ground|mid|aerial|closeup|river|lake] [--size WxH] \
-[--tuning FILE.toml] [--weather clear|cloudy|foggy|sea-of-clouds] [--frames N] [--out x.png] [--timings x.json] [--depth-out x.f32] [--sun-azimuth 度] [--sun-elevation 度] [--ev100 EV] [--seed N] [--baked DIR] [--manifest TOML] [--no-veg] [--no-hiz] [--voxels] [--proxy] [--no-clouds] [--no-shadow-tiles] [--no-main-tiles] [--freeze-time] [--no-wind] [--no-air] [--no-auto-exposure] [--no-terrain-prepass] [--no-taa] [--no-gi] [--motion-test] [--capture-frames] [--capture-path walk|fern|tree|sky|handoff] [--scene-cache FILE] [--walk-distance METRES] [--walk-start METRES] [--base-elevation METRES] [--pos X,Y,Z] [--look X,Y,Z] [--yaw 度] [--pitch 度] [--lod-px N]";
+[--tuning FILE.toml] [--weather clear|cloudy|foggy|sea-of-clouds] [--frames N] [--out x.png] [--timings x.json] [--depth-out x.f32] [--sun-azimuth 度] [--sun-elevation 度] [--ev100 EV] [--seed N] [--baked DIR] [--manifest TOML] [--no-veg] [--no-hiz] [--voxels] [--proxy] [--no-clouds] [--no-shadow-tiles] [--no-main-tiles] [--freeze-time] [--no-wind] [--no-air] [--no-auto-exposure] [--no-terrain-prepass] [--no-taa] [--no-gi] [--motion-test] [--capture-frames] [--capture-path walk|fern|tree|sky|handoff] [--capture-target X,Y,Z] [--scene-cache FILE] [--walk-distance METRES] [--walk-start METRES] [--base-elevation METRES] [--pos X,Y,Z] [--look X,Y,Z] [--yaw 度] [--pitch 度] [--lod-px N]";
 
 fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args> {
     let mut a = Args {
@@ -114,6 +116,7 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args> {
         air: true,
         capture_frames: false,
         capture_path: None,
+        capture_target: None,
         scene_cache: None,
         walk_distance: None,
         walk_start: 0.0,
@@ -145,6 +148,7 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args> {
             }
             "--no-wind" => a.no_wind = true,
             "--no-air" => a.air = false,
+            "--capture-target" => a.capture_target = Some(parse_vec3(&val()?)?.into()),
             "--capture-path" => a.capture_path = Some(capture_path::Kind::parse(&val()?)?),
             "--frames" => a.frames = val()?.parse()?,
             "--out" => a.out = Some(val()?),
@@ -464,6 +468,14 @@ mod tests {
         assert_eq!(a.look, Some([1.0, 2.0, 3.0]));
         assert!(parse("--pos 1,2").is_err());
         assert!(parse("--pos a,b,c").is_err());
+        let a =
+            parse("--capture-path handoff --capture-target 4666.3657,3986.8948,563.7218").unwrap();
+        assert_eq!(a.capture_path, Some(capture_path::Kind::Handoff));
+        assert_eq!(
+            a.capture_target,
+            Some(glam::Vec3::new(4666.3657, 3986.8948, 563.7218))
+        );
+        assert!(parse("--capture-target 1,2").is_err());
     }
 
     #[test]

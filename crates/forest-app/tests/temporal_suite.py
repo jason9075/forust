@@ -13,7 +13,8 @@ import argparse,json,os,subprocess
 from pathlib import Path
 import cv2
 import numpy as np
-GATES={'flow_mae_max':14.,'spike_delta':6.,'spike_ratio':2.,'draw_drop':.35,'sky_mae_max':.30,'reference_mae_max':12.}
+cv2.setNumThreads(1)
+GATES={'handoff_mae_max':7.5,'flow_mae_max':14.,'spike_delta':6.,'spike_ratio':2.,'draw_drop':.35,'sky_mae_max':.30,'reference_mae_max':12.}
 COUNTS={'walk':1200,'fern':360,'tree':360,'sky':120,'handoff':1200}
 
 
@@ -52,6 +53,7 @@ def check(directory,kind,reference=None):
             spike=mae>median+GATES['spike_delta'] and mae>median*GATES['spike_ratio']
             if drop>GATES['draw_drop'] and before>100:count_events.append(row)
             if kind=='sky' and i>8 and max(mae,cloud_errors[-1])>GATES['sky_mae_max']:failures.append((i,'cloud flicker',max(mae,cloud_errors[-1])))
+            if kind=='handoff' and mae>GATES['handoff_mae_max']:failures.append((i,'handoff popping',mae))
             if kind!='sky' and (mae>GATES['flow_mae_max'] or (spike and drop>GATES['draw_drop'])):failures.append((i,'temporal spike',mae))
         if kind in ['fern','tree']:
             species=trace[i]['species'];submitted=trace[i]['stats'].get('veg_triangles:'+species,0)
