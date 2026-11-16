@@ -247,6 +247,7 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     let masks = textureSample(mask_tex, material_sampler, uv);
     let aux = textureSample(aux_tex, material_sampler, uv);
     let banks = textureSampleLevel(banks_tex, linear_clamp, uv, 0.0);
+    let water_depth = textureSampleLevel(water_depth_tex, linear_clamp, uv, 0.0).r;
     // A small world-space footprint softens the exposure edge before noise
     // breaks it up; the CPU mask still supplies the actual cliff/talus sites.
     let ex_step = vec2<f32>(8.0 / (frame.world.z * frame.world.w), 0.0);
@@ -365,8 +366,11 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     // 四成的大 cell 是露出的大石，其餘是礫灘；卵石的大小（圓頂範圍）逐顆不同。
     let boulder_w = step(0.6, boulder_id) * smoothstep(0.66, 0.82 + 0.3 * (boulder_id - 0.6), boulder.x) * boulder_fade;
     let cobble_w = smoothstep(0.64 + 0.12 * cobble_id, 0.90, cobble.x) * step(0.25, cobble_id) * cobble_fade * (1.0 - boulder_w);
-    let wet_core = max(banks.r, smoothstep(0.80, 0.97, aux.y + detail.x * 0.05));
-    let gravel = vec3<f32>(0.060, 0.055, 0.047) * (0.75 + 0.5 * clamp(0.5 + fine.x * 1.2, 0.0, 1.0));
+    // Moist bank soils are not an entirely soaked gravel beach. Water depth
+    // keeps submerged cobbles dark; the exposed bar dries to a pale stone grey.
+    let wet_core = max(banks.r*(1.0-banks.b*0.85),smoothstep(0.02,0.25,water_depth));
+    let gravel = mix(vec3<f32>(0.16,0.157,0.14),vec3<f32>(0.060,0.055,0.047),wet_core)
+        * (0.75+0.5*clamp(0.5+fine.x*1.2,0.0,1.0));
     var bed = mix(gravel, vec3<f32>(0.090, 0.086, 0.078) * mix(0.55, 1.25, cobble_id), cobble_w);
     bed = mix(bed, vec3<f32>(0.075, 0.072, 0.066) * mix(0.7, 1.2, fract(boulder_id * 7.3)) * mix(0.75, 1.1, boulder.x), boulder_w);
     bed *= mix(1.0, 0.45, wet_core) * mix(0.8, 1.0, clamp(0.5 + macro_n.x + patches.x * 0.5, 0.0, 1.0));
@@ -599,14 +603,14 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
         * (0.85+0.3*detail.x);
     albedo = mix(albedo,talus,exposure.g*(1.0-far_canopy)*0.85);
     albedo = mix(albedo, albedo * vec3<f32>(0.65,0.83,0.6), banks.g * (1.0 - bed_w) * 0.35);
-    albedo *= mix(1.0, 0.62, banks.r * (1.0 - far_canopy));
+    albedo *= mix(1.0, 0.62, banks.r * (1.0-banks.b*0.85) * (1.0 - far_canopy));
     // 雨後（frame.zone.y）：地表變暗、粗糙度下降，遠處樹冠不受影響。
     let wet = frame.zone.y * (1.0 - far_canopy);
     albedo *= mix(1.0, 0.68, wet);
     let rough = mix(mix(mix(0.9, 0.7, rock_w), mix(0.62, 0.38, wet_core), bed_w), clamp(floor_rough, 0.3, 1.0), floor_cover) * mix(1.0, 0.45, wet);
     // Submerged stones have no air/stone interface: their sharp air Fresnel
     // highlights otherwise leak through refraction as cyan pinpoints.
-    let submerged = smoothstep(0.02, 0.20, textureSampleLevel(water_depth_tex, linear_clamp, uv, 0.0).r);
+    let submerged = smoothstep(0.02, 0.20, water_depth);
     let spec = (1.0-submerged) * min(ggx_spec(n, v, l, rough, 0.04), 4.0) * clamp(dot(n_geo, v) * 4.0, 0.0, 1.0);
     // 遠景樹冠：與幾何樹 / voxel 相同的 wrap 漫射 + 葉片透光，亮度才接得上。
     let nl_canopy = max(nl * 0.8 + 0.2, 0.0) + 0.12;

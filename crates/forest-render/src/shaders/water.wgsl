@@ -93,8 +93,8 @@ struct WaterOut { @location(0) direct:vec4<f32>, @location(1) albedo:vec4<f32>, 
         color+=sun_illuminance()*cloud_transmittance(in.world)*pre_exposure()*glint*0.16;
         let pattern=sin(q.x*8.0+sin(q.y*5.0))*sin(q.y*11.0-time*2.0)*0.5+0.5;
         let footprint=max(length(dpdx(q)),length(dpdy(q)));
-        let foam_cover=mix(smoothstep(0.5,0.9,pattern),0.30,smoothstep(0.08,0.35,footprint));
-        let foam=water.optical.z*(in.foam*0.7+smoothstep(1.7,4.0,speed)*0.4)*foam_cover*(1.0-clamp(in.kind,0.0,1.0));
+        let foam_cover=mix(smoothstep(0.5,0.9,pattern),0.40,smoothstep(0.08,0.35,footprint));
+        let foam=water.optical.z*(in.foam*0.7+smoothstep(0.6,1.9,speed)*1.3)*foam_cover*(1.0-clamp(in.kind,0.0,1.0));
         color=mix(color,sky*pre_exposure()*0.8,clamp(foam,0.0,0.85));
         let shore=smoothstep(0.0,max(water.optical.w,0.01),depth);
         color=mix(textureSampleLevel(scene_color,linear_clamp,uv,0.0).rgb,color,shore);
