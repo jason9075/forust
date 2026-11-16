@@ -1,6 +1,49 @@
-# 現況交接（2026-11-17 T28 完成，待畫面驗收）
+# 現況交接（2026-11-17 T29 完成，待畫面驗收）
 
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
+
+## T29 Ground 效能餘裕／樹幹分組（實作／驗證完成，待首腦畫面驗收；codex-jason，2026-11-17）
+
+T28 已由首腦驗收通過，本輪補足量測雜訊下的效能餘裕。提交：**`522c87e` 初步地被可視範圍**、**`5f52ccb` 重測後增加餘裕**、**`7ef03c0` 種子群聚／粗細分布**；最終渲染來源7ef03c0。只改forest-render與本段；assets／baker／地形資料未變。保留proxy=false、T24冠殼、T20地形共用vs_main／prepass Equal，T26真正近溪2m地形折面仍交使用者決定。本輪沒有新增pass、GPU欄位、永久格式或難以反悔的架構選擇。
+
+**定位成本**：歷史同鏡timestamp（`historical-timestamps.json`保留原JSON）：ground `veg:phase1` T26→T27→T28為 **5.8785→6.3457→6.5596ms**；T27主繪製增加0.4672ms、cull兩階段合計約0.1084ms。T28 ground voxel1 **1.3257→1.5891ms**，mid voxel1 **5.1823→5.9815ms**；冠尺度增大帶來覆蓋成本。ground ambient resolve **0.2293→0.2349ms**僅約0.006ms，並非主要成本，未撤回T28暗部修正。
+
+1. **效能：優先減少隱蔽的遠處小地被提交**。最終ground pixel fade **[18,54]→[34,92]px**，tuning與VegetationSettings預設同步，面板重設亦採新值；T27 understory [32,84]、中層適性、樹密度／LOD、T28近場ambient與全部材質細節路徑保持。照片並排 `performance-reference.jpg`：T28凍結binary＋`--tuning out/t29/reserve.toml`，等效隔離5f52ccb的單項設定；同600幀 **12.7506ms**，沒有混入樹幹群聚。最終source的近距離葉片／樹皮shader也沒有採用貼圖簡化候選。
+
+   - 本輪同場before→final：主phase **6.5652→5.1827ms**、cull **0.4587→0.4367ms**，ambient resolve **0.2346→0.2343ms**。只改地被設定時，提交實例9962→8462、三角8.3207M→5.8056M；這是含LOD重疊的繪製統計，不是少種1500棵樹。最終含群聚為8492／5.7484M。遠處地被減少，近中層灌叢仍保留；未把main成本移給mid／aerial。
+
+   - **重測失敗如實保留**：初版[26,72]與寬尺寸候選單次13.2882ms，重測卻 **13.7220／13.7256ms>13.6**，不可交付。提交數相同，主phase5.7150→6.0981ms貢獻主要變動；未證明其底層排程／時脈原因，不假稱已修量測雜訊。`wide-*`與`mixed-app`保留失敗原圖／timings。最終再收地被取得真實餘裕，不挑最好的一次。
+
+   - 其他未採用：貼圖細節切換4.5–7.5→2–4 texels/pixel僅到14.04ms，已撤回；只收understory [46,108]約13.56ms餘裕仍小，且不如保留中層；understory＋地被同收可到12.77ms，但畫面取捨較大。只調小地被已足夠，不降低中景樹冠品質。
+2. **種子群聚／粗細**：T28的probability thinning會抽掉支撐頂冠的根，天空回升到6.10%且暗部變差。本輪先試保留根位置的成熟度偏置，雖通過數值但目視主要是冠變大，未改善間距，`age-*`候選未採用。
+
+   - 最終以原8×8樹候選網格的 **2×2（約8m）小片區**為單位，固定seed產生中心，各候選依片區權重向中心收攏 **0–35%**；近步道3–7m漸退，所有點保持在原tile內。**不改0.027/m²目標密度／候選數**，不是再靠刪除成員製造群聚；新位置之後才重新取高度、坡度、遮罩、水深與物種，附生host共用eval_site。最終通過的根數仍由真實棲地遮罩決定，未虛稱前後逐棵完全相同。
+
+   - 成熟非針葉樹的尺寸範圍寬度×1.6；保留均勻尺寸分布的 **E[scale²]**，避免單純提高平均冠面積。常見舊範圍0.99–1.32改約 **0.8849–1.4129**，範圍中心降低約0.5%；CPU cull bounds／GPU scatter／host一致，無新transform格式。這只約束預期面積，不保證每鏡overdraw完全相同，仍以timestamp驗證。固定中點的擴寬會增加E[scale²]，其mid對照曾+0.038ms（仍在雜訊內）；最終改保期望冠面積，不把尺寸分組虛稱為保證零成本。
+
+   - 已目視 `final-reference.jpg`（照片／T28／T29）與 `final-cohorts-detail.jpg`（同600幀、只收地被／再加群聚）。局部幹距與粗細已有差異，仍是鬆散小群，不宣稱已重現照片的全部天然林齡層次。沒有新增或變造資產。
+
+**固定畫面閘門**：`metrics.py accepted`以T28原圖先紅（14.1746>13.6），最終 `metrics.py before final`與`report.py`通過；原T28同ROI／view-depth定義，不改量測區域。正式600幀上方30% sky-depth像素 **4.0523%→3.8089%≤6%**；左側(.015,.43,.245,.82) display-linear Y p20 **0.018147→0.021228**，高於T27 **0.014937**。ROI混合植被／地面，群聚改變日照斑，這不是新增ambient／曝光提亮的證據；曝光／tone curve未調。原照片只裁白邊，不調色。
+
+**1440p GPU timestamp**：RTX3080Ti／Vulkan、晴天、TAA／GI／auto exposure、proxy=false；相同 `out/t19b/accepted-scene.bin`＋water、`out/t19/manifest.toml`、T19 pins，串行各600幀／30暖機／570平均。下表為首輪完整五鏡原值，非挑最好重測值：
+
+| 鏡位 | T28重測 ms | T29 ms | 本輪上限 ms |
+|---|---:|---:|---:|
+| ground | 14.1451 | **12.7459** | **13.6** |
+| mid | 13.9853 | **13.9461** | 不退步／15.3 |
+| aerial | 9.3885 | **9.3197** | 不退步／10.3 |
+| river | 10.5888 | **10.5713** | — |
+| lake | 13.5216 | **13.3772** | — |
+
+**量測雜訊驗證**：ground兩次before **14.1451／14.2293**（均14.1872），最終三次 **12.7459／12.8329／12.8317**（均12.8035），全部≤13.6；這些是各次570幀平均，並非逐幀最壞值。mid兩次before **13.9853／13.9972**（均13.9913），after **13.9461／13.9724**（均13.9593）；差值小於雜訊，不宣稱mid加速，未見退步。`repeat-timings.json`保留全部樣本並assert ground最大平均≤13.6、mid平均不退、aerial不退。逐pass `gpu-timestamps.csv`，`timing-summary.json`，完整pins／來源／binary／scene＋water／manifest／照片／checker hashes在`measurement.json`。最終`final-app`凍結7ef03c0；`run.py`固定同場景與原相機，before-*／final-*／repeat*留原圖、depth及JSON。
+
+**完整驗證通過**：fmt --all --check；clippy --workspace --all-targets -D warnings；workspace **145 tests**（app9／asset13／bake19／render66／GPU10／terrain28），實際資產GPU10跑44.72秒、0 ignored；`verification.log`／fmt／clippy／tests.log。所有cargo／資產執行包tools/capped、編譯前pgrep rustc、單一編譯、DISPLAY=:1。
+
+- 原五路動態＋no-TAA reference **4440幀、0失敗**：walk1200 max4.1112、fern360 0.9085、tree360 8.8732、sky120 whole0.03270／cloud0.03819<0.30、handoff1200 **11.8539<14**，reference1200 **8.5256<12**。checker／門檻未改，`dynamic-summary.json`／`dynamic/`留完整資料。handoff最大差比T28高，已目視frame79／80（目標中心距約40m，`handoff-worst.jpg`），不宣稱既有近樹冠LOD／取樣變化已全部消除。
+- T24冠間原量化：**river暗Y0.079133≤0.085**、亮頂ratio0.99220；mid暗0.036786、亮頂1.01035，皆在原±5%；`canopy-final-audit.json`／`canopy-audit.log`。
+- 湖岸原三check：森林 **84.12%≥75%**、cyan **5<150**、孤立岸反射 **0**（忽略樹冠候選0）；`lake-checks.json`及原logs。樹皮 **27材質、0失敗、最高Y0.135082<0.25**，`bark-final-audit.json`；正式樹皮helper GPU測試亦過。
+
+**重跑／交付**：`DISPLAY=:1 tools/capped -- python3 out/t29/run.py out/t29/final-app replay ground,mid,aerial,river,lake 600`；動態 `DISPLAY=:1 tools/capped -- python3 crates/forest-app/tests/temporal_suite.py run --app out/t29/final-app --out out/t29/dynamic --scene-cache out/t19b/accepted-scene.bin`。親自看過in_forest與三張山景照片、各項ground並排、最終幹群放大、mid／aerial參考並排、river／lake前後與handoff最大差幀。圖及可重跑量化在`out/t29/`不入git。已用tools/discord-post傳7張對照圖，HTTP200（discord.log）；末查codex-jason Session22%／weekly42%，未觸停止線。
 
 ## T28 頂冠閉合／近景暗葉（實作／驗證完成，待首腦畫面驗收；codex-jason，2026-11-17）
 
