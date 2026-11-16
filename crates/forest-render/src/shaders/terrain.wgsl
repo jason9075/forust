@@ -331,6 +331,9 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     let dirt = mix(vec3<f32>(0.13, 0.098, 0.066), vec3<f32>(0.17, 0.135, 0.095), clamp(dry + fine.x * 0.4, 0.0, 1.0));
     // Three world-space projections retain metre-sized joints on steep walls.
     // Filter octaves by the pixel footprint, so distant scree does not sparkle.
+    let rock_distant = smoothstep(2.0,8.0,footprint);
+    let rock_frequency = mix(0.045,0.00625,rock_distant);
+    let rock_relief_scale = mix(1.3,24.0,rock_distant);
     var rock_relief = vec3<f32>(0.0);
     var stone = 0.5;
     var joints = 0.0;
@@ -339,9 +342,9 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     if exposed > 0.01 {
         let weights0 = pow(abs(n_geo), vec3<f32>(4.0));
         let weights = weights0 / max(dot(weights0,vec3<f32>(1.0)),1e-4);
-        let a = fbm(in.world.yz+vec2<f32>(21.3,8.2),0.00625,4,footprint);
-        let b = fbm(in.world.zx+vec2<f32>(3.4,41.1),0.00625,4,footprint);
-        let c = fbm(in.world.xy,0.00625,4,footprint);
+        let a = fbm(in.world.yz+vec2<f32>(21.3,8.2),rock_frequency,4,footprint);
+        let b = fbm(in.world.zx+vec2<f32>(3.4,41.1),rock_frequency,4,footprint);
+        let c = fbm(in.world.xy,rock_frequency,4,footprint);
         let strata = a*weights.x+b*weights.y+c*weights.z;
         stone = clamp(0.5+strata.x*2.2+macro_n.x*0.22,0.0,1.0);
         joints = (1.0-smoothstep(0.015,0.10,abs(strata.x))) * clamp(4.0/footprint-0.3,0.0,1.0);
@@ -589,7 +592,7 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     n_light = normalize(mix(n_light,face_n,rock_w*(1.0-canopy_like)*0.6));
     let rock_grad = rock_relief - n_light*dot(rock_relief,n_light);
     let base_n = normalize(n_light + vec3<f32>(-mix(grad,crown_grad,far_canopy),0.0)
-        - rock_grad * exposed * (1.0-canopy_like) * 24.0);
+        - rock_grad * exposed * (1.0-canopy_like) * rock_relief_scale);
     let tangent = normalize(vec3<f32>(1.0, 0.0, 0.0) - base_n * base_n.x);
     let bitangent = cross(base_n, tangent);
     let n = normalize(base_n + (tangent * floor_nm.x + bitangent * floor_nm.y) * floor_cover);
