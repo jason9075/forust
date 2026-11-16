@@ -333,7 +333,9 @@ impl Default for VegetationTuning {
             lod_px: 96.0,
             shadow_lod_scale: 8.0,
             understory_px: [32.0, 84.0],
-            ground_px: [18.0, 54.0],
+            // Tiny distant ground plants are mostly hidden by the retained understory.
+            // Cull those submissions before spending full leaf overdraw on them.
+            ground_px: [26.0, 72.0],
             understory_shadow_m: 13.0,
             tree_max_m: 2600.0,
             wind_dir_deg: 36.87,
