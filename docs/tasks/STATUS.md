@@ -1,6 +1,37 @@
-# 現況交接（2026-11-17 T27 完成，待畫面驗收）
+# 現況交接（2026-11-17 T28 完成，待畫面驗收）
 
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
+
+## T28 頂冠閉合／近景暗葉（實作／驗證完成，待首腦畫面驗收；codex-jason，2026-11-17）
+
+T27 已由首腦驗收通過。T28 分項提交 **`91ed3c2` 頂冠尺度分布**、**`4602c51` 近場環境遮蔽**；渲染來源 4602c51。只改 forest-render 與本段；assets／baker／地形資料沒有變。保留 proxy=false、T24 地形冠殼、T20 共用 vs_main／prepass Equal；沒有新增 pass、buffer ABI、永久格式或難以反悔的架構選擇。T26 近溪真正 2 m 地形折面仍交使用者拍板，未動。
+
+先讀 AGENTS／look-target／STATUS，親自看 in_forest.JPG 與三張山景照片、T27 對照；採固定 accepted scene／相機的深度與色彩量測。`out/t28/metrics.py accepted control` 在相同 T27 圖上因天空缺口未減少先紅，修後 `metrics.py before final` 通過；門檻是固定上方30% sky-depth像素減少≥20%、左側ROI暗部p20增加≥15%，屬本輪改善量，不是把不同構圖照片的亮葉當天空標定。
+
+1. **頂冠閉合**：既有 Tree、非針葉（leaf_tint=1）、原高>8 m 的尺度上下界乘 **1.10**；以原 GPU 決定性散佈／物種選擇／根位置生成，未增加株密度／新資產。調在 species bounds，tile／frustum padding、附生植物 host 與 geometry／voxel 使用同一分布，不做相機靠近才膨脹。正式600幀 ground 上方30%天空深度像素 **10.8615%→4.0523%（減62.7%）**；不是以白色亮葉充當覆蓋率。分項與照片並排 `canopy-reference.jpg`；最終 `final-reference.jpg`。
+   - 候選明確撤回：LOD96→48 使 ground15.03ms超限、天空13.72%；密度0.027→0.031使ground14.09ms但天空10.84%幾乎不變；成熟冠尺度+15%天空1.76%但ground14.25ms餘裕過小。保留+10%候選，未把低效密度或高成本LOD混入。
+2. **近景暗葉**：單關 contact shadow 只能小幅改善；關近場GI後更明顯，確認近距環境遮蔽亦有貢獻。既有單層opaque深度把薄葉堆疊當封閉幾何；沿用resolve，在環境 multi_bounce 前，8 m內 AO visibility 以sqrt減弱遮蔽，8–30 m smoothstep回原式；**30 m外完全原值**，0／1可見度保持，原材質AO、天空SH、SSIL、contact_span／contact_shadow、CSM、曝光、tone curve都不改。這是既有SSAO的近場強度修正，並非新世界GI或完整薄葉追蹤；共用resolve因此近處岩石／樹幹環境項也會受影響，沒有只宣稱葉材質獨享。
+   - 同幾何120幀 canopy→ambient：固定左側ROI (.015,.43,.245,.82) display-linear Y **p20 0.014727→0.018240（+23.9%）**、median0.025568→0.029102；`shadow-detail.jpg` 放大圖、`ambient-reference.jpg` 照片並排已目視。正式600幀 T27→final p20 **0.014937→0.018147（+21.5%）**。閉冠後日照斑減少，該ROI平均值仍下降，不能把它寫成全林陰影普遍提亮；全幅Y0.2218→0.2168。曝光未另調來掩蓋效果。
+   - 擴充原正式WGSL GPU測試，identity舊式在visibility=.02先紅（`near-visibility-red.log`），修後綠：檢查近景鬆綁、zero/open/far精確保留，並同測原contact窗口／近場全遮蔽不變。`near-visibility-green.log`；workspace亦實跑通過。
+3. **樹幹成簇（嘗試後未採用）**：試過步道周圍8 m靜態recruitment patches、固定平均密度／根候選不移位；ground14.06ms但天空從4.05%回升6.10%、左側暗部p20降到0.013416。候選全部撤回，未提交散佈改動，`clump-*`圖／binary／log保留。這輪優先保住前兩項；樹幹間距規則感仍是殘留。
+
+**1440p GPU timestamp**：RTX3080Ti／Vulkan，預設晴天、TAA／GI／auto exposure、proxy=false；`out/t19b/accepted-scene.bin`＋同water、`out/t19/manifest.toml`、原T19 pins，同場次串行各600幀、30暖機／570平均，T27凍結來源61b3ce1對4602c51：
+
+| 鏡位 | T27 ms | T28 ms | 上限 ms |
+|---|---:|---:|---:|
+| ground | 13.6458 | **14.1746** | 14.4 |
+| mid | 13.0641 | **13.9891** | 15.3 |
+| aerial | 9.1540 | **9.3894** | 10.3 |
+| river | 9.9472 | **10.5775** | — |
+| lake | 12.4539 | **13.5257** | — |
+
+ground餘裕約0.23ms，沒有再提高密度。逐pass `gpu-timestamps.csv`、`timing-summary.json`；來源／binary／accepted scene＋water／manifest／照片／checker hashes與完整pins `measurement.json`。`final-app`與已目視的ambient-app逐位元相同；`run.py`可重跑固定鏡位，原圖／depth／JSON留在before-*／final-*。例：`DISPLAY=:1 tools/capped -- python3 out/t28/run.py out/t28/final-app replay ground,mid,aerial,river,lake 600`。
+
+**T24冠間暗部保護**：原 `canopy_occlusion.py`／ROI／T22量化函式／門檻不變；正式600幀 **river暗Y=0.081370≤0.085**、亮三分位ratio **0.98769**，mid暗 **0.038796**、亮ratio **1.00659**，皆在±5%。`canopy-final-audit.json`。遠山大氣／霧未改，mid／aerial已與topimg01／009並排目視；`landscape-air.json`，3–5／5–8 km B/G變化≤0.0014，2–3km mid因樹冠幾何覆蓋變化0.8201→0.8017，未將這段虛稱完全相同。
+
+**已通過的驗證**：fmt --all --check；clippy --workspace --all-targets -D warnings；workspace **145 tests**（app9／asset13／bake19／render66／GPU10／terrain28），GPU資產10實跑43.98秒、無skip。`verification.log`／fmt／clippy／tests.log。所有cargo／資產執行包tools/capped、編譯前pgrep rustc、同時僅一編譯，DISPLAY=:1。湖岸三項：森林 **85.33%≥75%**、cyan **4<150**、孤立岸反射 **0**（原checker忽略樹冠剪影2），`lake-checks.json`。樹皮審核 **27材質、0失敗、最高Y=0.135082<0.25**，`bark-final-audit.json`／`bark-audit.log`；正式樹皮helper GPU回歸亦過。原五路動態／no-TAA reference 共 **4440幀、0失敗**：walk1200 max3.7389、fern360 1.3850、tree360 7.0693、sky120 whole0.03270／cloud0.03819<0.30、handoff1200 9.5893<14；handoff/no-TAA1200 max7.7973<12。原checker／所有門檻未改；dynamic-summary.json／dynamic/留原幀、telemetry與報告。handoff最大相鄰差比T27高，已目視frame60／61（handoff-worst.jpg），沒有將它宣稱成動態指標全面改善。重跑：`DISPLAY=:1 tools/capped -- python3 crates/forest-app/tests/temporal_suite.py run --app out/t28/final-app --out out/t28/dynamic --scene-cache out/t19b/accepted-scene.bin`。
+
+**交付／殘留**：`out/t28/`含各分項照片並排、final-reference、shadow-detail、landscape-{mid,aerial}、water-validation，已親自看過。照片頂冠／枝幹形態仍有差距，成簇候選未採用；T26地形架構未動。已用tools/discord-post傳7張對照圖（discord.log）；最新codex-jason Session51%／weekly47%，未觸停止線。
 
 ## T27 林內地面對照（實作／驗證完成，待首腦畫面驗收；codex-jason，2026-11-17）
 
