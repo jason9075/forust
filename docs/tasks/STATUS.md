@@ -1,6 +1,24 @@
-# 現況交接（2026-11-17 T25 後）
+# 現況交接（2026-11-17 T26 進行中）
 
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
+
+## T26 近水折線（修正與驗證進行中；codex-jason，2026-11-17）
+
+渲染來源 `2c6ea7d`；分項 `396e27f` 水面連續頂點／格內重建、`89577d8` 近岸材質法線、`3ef2909` 近水SSR深度重建、`97d75a5` 重現工具、`fdd4817` 保留遠水、`2c6ea7d` 極淺湖水平回歸。只改 renderer／app及本段，未動assets／baker／地形資料。預設proxy=false，T20地形prepass／shading仍共用原vs_main及Equal測試；沒有新增pass、永久格式或資產契約。
+
+**重現**：`DISPLAY=:1 tools/capped -- python3 crates/forest-app/tests/near_water.py --app out/t26/final-app --out out/t26/near-final --scene-cache out/t19b/accepted-scene.bin --manifest out/t19/manifest.toml`。固定1440p、120幀、freeze-time／TAA；工具用mmap先查地面與水位，拒絕埋地或不在水上5–50m的相機。river pos=(2423.757359,5575.757359,57.488781)，look=(2431.535534,5583.535534,50.488781)，距水5.8776m；lake pos=(4254,2500,11.641729)，look=(4254,2458,1.641729)，距水10m。`near-before/`同參數用T25凍結binary；`*-zoom-before-after.jpg`是原圖固定crop，不修圖。最早lake y=2600鏡位埋入岸坡，已排除，不能用它作驗收。
+
+**分類／證據**：
+- 水網格：原4×細分完全在2m母三角面上，且乾角點用「當前quad濕角點平均」補值，鄰patch同位置會差25cm。`cargo test -p forest-render --lib dry_shore_vertices`先紅（1.14／0.89m），後綠。改為頂點自身的濕鄰域補值、格內雙線性高度、全濕溪段保留實際三角床的薄層clearance；乾岸高度不混入水位、lake_id仍nearest。保留原三角形流向／foam插值；150–250m平順回原高度，避免遠水細亮點。沿用32-byte頂點，原未使用depth欄改存原高度，木橋不作這個LOD混合。極淺1mm湖也必須水平：加強既有湖測試先紅後綠，lake不套溪流clearance。
+- SSR：32步二次距離march、最近點深度及6次細分，連續斜岸的深度跳階會令命中厚度切換。單獨6→12次不能消除溪床大三角；近湖「連續深度＋細分」才明顯改善岸反射尖角。近水用四點reciprocal depth插值、12次細分，深度比>1.10或天空邊界維持nearest，150–250m平順回既有遠路徑。遠湖／溪的capillary積分保留，不靠關SSR／清空反射過關。
+- 岸覆蓋：目前雙線性bed與光柵三角地表不同。`raster-water.wgsl`探針用opaque depth限水深，沒有改善主要三角形，已撤回；原shore_m與fwidth抗鋸齒保持。`mask-close-river.png`顯示幾何／覆蓋的鋸齒，不能把純色診斷當自然岸線已完成。
+- 另有真實地形折面：關水後仍見溪床大三角；關GI、停用地形CSM也未消失。近岸用連續normal場替代face-normal材質分類／光照，改善湖邊陡壁平面明暗，遠岩坡保留face校正；但**近溪仍可見2m地形本體折面，尚未達到所有近岸完全無規則折線的目標**。不將這項算成SSR已修。白沫仍沿用T23碎沫，本輪未擴充。
+
+**湖岸閘門**：第一版600幀shore=1，未交付；遠水高度與流向插值恢復後，同600幀shore=0、cyan4<150、湖坡森林83.05%≥75%。未修改checker／門檻。最終來源正在重跑五鏡600幀、workspace檢查與4440幀動態，結果待下段補齊；所有失敗與候選out/t26保留。
+
+**架構待議／殘留**：要移除真正2m岸坡遮擋輪廓，可比較「局部近水地形細分＋平滑重建」（須共用prepass／shading網格、評估根高度一致性／成本）與「獨立岸帶幾何」（會新增接縫／材質與深度責任）；本輪未自行選新pass或新地形資料契約。單純繼續細分仍在母三角面上的水網格無效；也不能只模糊反射掩蓋它。現階段是部分改善，待首腦檢視殘留後決定後續範圍。
+
+額度末查本帳號Session8%／weekly56%，未觸<5%停止線；02:44重置。編譯前查rustc，所有cargo／資產執行包tools/capped。最後驗證／數據／Discord結果待補。
 
 ## T25 M6 proxy 有效路徑（比較／修正完成，正式預設未上線；codex-alice，2026-11-17）
 
