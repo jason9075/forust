@@ -102,7 +102,7 @@ impl Default for VegetationSettings {
             shadow_lod_scale: 8.0,
             understory_pixels: (32.0, 84.0),
             understory_shadow_distance: 13.0,
-            ground_pixels: (26.0, 72.0),
+            ground_pixels: (34.0, 92.0),
             tree_max_distance: 2600.0,
             shadow_cascades: 2,
             wind: [0.8, 0.6, 1.0],
