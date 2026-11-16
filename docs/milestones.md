@@ -314,3 +314,8 @@ Renderer 接線（之後）：`--voxels` 讀 `.fvox` 做 GPU 剔除 + 半解析�
 - 湖岸0.12 m淺灘漸深、20 m乾岸過渡與不規則岸線，湖3.63 ha；水下石頭不再計空氣界面鏡面，湖面cyan點3684→1，SSR二分交點保留對岸倒影。霧地高與鏡射遠山對齊，欠解析遠山嵐交給大氣霾，暗帶3075→25。陡侵蝕溝退出濕床誤分類，三向岩質／碎石與噪聲森林邊緣，固定岩塊細節RMS0.572→2.385 RGB8。
 - 同T17鏡位／選集、1440p、120幀（24暖機）：ground13.1781→13.5083、mid10.6131→11.2412、aerial6.4591→7.3157、river6.2227→6.6350、lake9.1675→9.2884 ms，三晴天上限全通過。逐pass前後CSV、原始JSON與binary／場景hash在out/t18。
 - workspace fmt／clippy all-targets -D warnings／127 tests全過，五路動態及no-TAA共4440幀0失敗、六畫面／資料回歸全過；未放寬既有門檻。五晴天視角、四天氣mid、同鏡位對照與三張台灣參考並排已目視，兩批Discord HTTP200。極近2 m溪面與程序白沫的限制、剛性石灘平面支撐限制如實記STATUS，沒有自行新增不可逆水文架構。
+
+
+## T19 renderer 進度（2026-11-16；未完成驗收）
+
+水面連續化、陡岸AO／根部三角面取高與真木質補畫、乾侵蝕溝岩質／漸稀林緣均已提交，正式程式d834a94。1440p晴天ground13.0834／mid11.6556／aerial7.6380／river7.1873／lake9.8344 ms；前後逐pass、固定相機與hash在out/t19/。workspace fmt／clippy／131 tests通過；tree動態路徑第340–342幀葉面距離檢查失敗，handoff未完成。Session4%依停止線停工，接續與圖像限制詳見docs/tasks/STATUS.md的T19段。
