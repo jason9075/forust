@@ -9,9 +9,14 @@ struct WaterVertex {
     @location(0) world:vec3<f32>, @location(1) flow:vec2<f32>,
     @location(2) foam:f32, @location(3) kind:f32,
 };
-@vertex fn vs_main(@location(0) position:vec3<f32>, @location(1) depth:f32,
+@vertex fn vs_main(@location(0) position:vec3<f32>, @location(1) parent_height:f32,
     @location(2) flow:vec2<f32>, @location(3) foam:f32, @location(4) kind:f32)->WaterVertex {
-    var o:WaterVertex; o.world=position; o.clip=frame.view_proj*vec4<f32>(position,1.0);
+    // The extra scalar was previously an unused vertex depth. Keep the
+    // accepted routed triangles at distance; reconstruct only resolved water.
+    let near=1.0-smoothstep(150.0,250.0,distance(frame.camera_pos.xyz,position));
+    var p=position;
+    if kind<1.5 { p.z=mix(parent_height,position.z,near); }
+    var o:WaterVertex; o.world=p; o.clip=frame.view_proj*vec4<f32>(p,1.0);
     o.flow=flow; o.foam=foam; o.kind=kind; return o;
 }
 // Interpolate reciprocal view depth on continuous surfaces. Nearest depth

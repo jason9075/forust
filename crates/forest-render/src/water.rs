@@ -13,7 +13,7 @@ use wgpu::util::DeviceExt;
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct Vertex {
     position: [f32; 3],
-    depth: f32,
+    parent_height: f32,
     flow: [f32; 2],
     foam: f32,
     kind: f32,
@@ -46,6 +46,7 @@ fn mesh(
                 continue;
             }
             // Dry bed elevations never enter the surface interpolation. Lake IDs are integer loads.
+            let level = wet.iter().map(|&i| w.surface_m[i]).sum::<f32>() / wet.len() as f32;
             // Extend wet elevations to a dry grid vertex using its own stencil,
             // never the current quad. Adjacent patches must share the same z.
             let shore_level = |i: usize| {
@@ -77,7 +78,11 @@ fn mesh(
                 };
                 Vertex {
                     position: [(i % n) as f32 * cell, (i / n) as f32 * cell, z + 0.015],
-                    depth: w.depth_m[i],
+                    parent_height: if id > 0 || w.depth_m[i] > 0.0 {
+                        z + 0.015
+                    } else {
+                        level + 0.015
+                    },
                     flow: w.velocity_mps[i],
                     foam: w.banks[i][3] as f32 / 255.0,
                     kind: f32::from(id > 0),
@@ -112,7 +117,7 @@ fn mesh(
                 // Bilinear reconstruction removes its diagonal height kink;
                 // retain a thin clearance above the actual triangulated bed
                 // in fully wet saddles where a bilinear patch could cut it.
-                let weights = [(1.0 - u) * (1.0 - v), u * (1.0 - v), u * v, (1.0 - u) * v];
+                let surface_weights = [(1.0 - u) * (1.0 - v), u * (1.0 - v), u * v, (1.0 - u) * v];
                 let nearest = usize::from(u >= 0.5) + 2 * usize::from(v >= 0.5);
                 let nearest = [0, 1, 3, 2][nearest];
                 let mut out = Vertex::zeroed();
@@ -120,12 +125,17 @@ fn mesh(
                     for axis in 0..3 {
                         out.position[axis] += c.position[axis] * weight;
                     }
-                    out.depth += c.depth * weight;
+                    out.parent_height += c.parent_height * weight;
                     for axis in 0..2 {
                         out.flow[axis] += c.flow[axis] * weight;
                     }
                     out.foam += c.foam * weight;
                 }
+                out.position[2] = corners
+                    .iter()
+                    .zip(surface_weights)
+                    .map(|(c, k)| c.position[2] * k)
+                    .sum::<f32>();
                 if wet.len() == 4 {
                     out.position[2] = out.position[2].max(bed + 0.025);
                 }
@@ -241,7 +251,7 @@ fn wood_quad(v: &mut Vec<Vertex>, q: [Vec3; 4]) {
     for k in [0, 1, 2, 0, 2, 3] {
         v.push(Vertex {
             position: q[k].to_array(),
-            depth: 0.0,
+            parent_height: q[k].z,
             flow: [0.0; 2],
             foam: 0.0,
             kind: 2.0,
