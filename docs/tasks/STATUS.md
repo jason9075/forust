@@ -1,8 +1,10 @@
-# 現況交接（2026-11-17 T23 後）
+# 現況交接（2026-11-17 T24 後）
 
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
 
-## T24 冠間遮蔽（進行中，codex-alice，2026-11-17）
+## T24 冠間遮蔽（完成，codex-alice，2026-11-17）
+
+實作提交 `d981c04`（共用contact visibility＋GPU回歸＋量化check）、`59fcbae`（細溪反射角分布）。只改renderer／app與本段；前後資產與accepted scene相同，hash見`out/t24/measurement.json`。
 
 **選擇／替代方案**：沿用支柱4的screen-space GI，在既有resolve補足冠間方向性遮蔽，不新增pass、紋理、buffer ABI或voxel格式。原3 m SSAO在2 km投影約0.94個半解析度像素，低於1.5門檻；12 m半徑實測river暗三分位0.098891→0.098850，額外4 m有限厚度亦只有0.098747，皆撤回。現有voxel是逐資產局部體積，沒有世界鄰冠密度場；重用它需世界查找／建構更新。散佈鄰居AO亦需跨geometry／voxel／proxy的新資料契約。這兩者成本與驗收面較大，不自行決定新世界GI架構。**T20共用vs_main／prepass Equal保留**，地形資料／資產／baker未改。
 
@@ -10,7 +12,25 @@
 
 全強度實測river暗0.07870但亮頂+14.9%（auto-exposure回補），未採用。70%強度＋原曝光時暗0.08478、亮頂+5.65%；僅另量曝光補償−0.04 EV（0.55→0.51，測光演算法與材質不改），得到river暗**0.08121**、亮頂**+2.77%**；mid暗**0.04168**、亮頂**−3.55%**。canopy_occlusion.py直接呼叫T22原量化函式與原ROI，暗≤0.085／亮頂±5%，基準先紅、此版本綠；mask coverage亦保持約99%。已親自讀三張照片、T23-B river／mid三方圖。
 
-**待驗收**：新反射對比在出水口溪面(1519,779)產生1點（深度比1.012，非樹冠剪影），三項湖岸檢查尚未全過，5×5 Gauss同足跡無效、逐樣本Fresnel積分亦無效，已撤回。分類診斷確認是天空fallback與岸反射的角度切換；細溪未解析capillary角分布0.08→0.16（湖0.04不變，同取樣數）後，lake forest 83.05%、cyan4、shore0全過；不改checker。完整五鏡GPU量測、workspace checks、五路動態、交接帶放大與Discord正在驗收。全部探針、失敗及量化out/t24保留。
+**湖岸修正／驗證**：新反射對比曾在出水口溪面(1519,779)產生1點（深度比1.012，非樹冠剪影）。5×5 Gauss同足跡無效、逐樣本Fresnel積分亦無效，已撤回。分類診斷確認是天空fallback與岸反射的角度切換；細溪未解析capillary角分布0.08→0.16（湖0.04不變，同取樣數）後，lake forest 83.05%、cyan4、shore0全過；不改checker。正式五鏡與workspace **138 tests**（app9／asset12／bake18／render62／GPU9／terrain28）全過；GPU資產環境用絕對路徑，沒有略過。fmt --all --check與clippy --workspace --all-targets -D warnings過；五路動態＋no-TAA **4440幀、0失敗**，checker與門檻未改：walk 4.2458、fern 1.8122、tree 6.5754、sky雲區0.03812<0.30、handoff 6.4783；對無TAA參考7.5174<12。見`out/t24/dynamic-summary.json`／`dynamic/`，最差walk與handoff相鄰幀已目視。全部探針、失敗及量化out/t24保留。
+
+**1440p GPU timestamp**：RTX3080Ti Vulkan，預設晴天／固定T19 pins，`out/t19b/accepted-scene.bin`＋`.water`，前T23-B／後T24，同場次串行各600幀、30暖機／570平均；逐pass `out/t24/gpu-timestamps.csv`。
+
+| 鏡位 | 前 ms | 後 ms | 上限 ms |
+|---|---:|---:|---:|
+| ground | 13.1828 | **13.0271** | 14.4 |
+| mid | 13.0311 | **12.9533** | 15.3 |
+| aerial | 9.0218 | **9.0285** | 10.3 |
+| river | 9.6909 | **9.6543** | — |
+| lake | 12.1553 | **12.1039** | — |
+
+GI resolve ground 0.2318→0.2288、mid 0.1785→0.1814、aerial 0.1498→0.1518、river 0.2238→0.2275 ms；其餘總耗時差異在跨場次雜訊內，不宣稱加速。原T22腳本／原ROI輸出`out/t24/color-final`，final river 暗0.098891→**0.081208**、亮0.325955→**0.334976（+2.77%）**；mid 暗0.060694→**0.041677**、亮0.336097→**0.324182（−3.55%）**。綠色mask coverage river 99.19→99.18%、mid 99.99→99.99%，非剔除暗像素。
+
+**畫面／限制**：已親自看river／mid／aerial前後、冠層細節、照片並排、110–180 m視深與2400–3000 m遠殼附近放大，未見AO色帶；crop是視深導引，真正LOD依root歐式距離，另已目視handoff在110／180／1800／2400／2600 m附近的相鄰幀，`out/t24/handoff-transitions.jpg`。共用opaque depth涵蓋geometry／voxel／遠地形，但**不是世界voxel光傳播**：屏外與深度後方遮蔽仍無資料，遠處亞像素冠縫也無法恢復。既有proxy stale recipe fallback仍在，無有效proxy可以驗收；不宣稱已驗有效proxy。近水SSR／幾何折線未解，本輪遠溪角分布修正只改善遠岸孤立反射，非近水網格修復。
+
+**選做近水診斷**：重拍T22 `water-close-pose.json`同一鏡位，T23-B／T24／關SSR三方`out/t24/close-diagnostic.jpg`。關SSR後岸面反射折線消失，但岸緣幾何折面仍在，兩部分需分別處理；近場仍用原單ray，未在本輪加重近水追蹤或變更水網格。後續先在這個pose分離SSR crossing／幾何岸緣誤差，再決定局部修復，不預先選新pass或改地形資料。
+
+**交付**：10張並排／冠層／照片／交接帶／湖岸／近水圖已由`tools/discord-post`傳送，HTTP200（`out/t24/discord.log`）。前後固定scene／manifest／binary SHA256在`measurement.json`；量測與動態的`final-app`與最終來源只差水shader說明註解，渲染相同。所有資產執行與cargo build／clippy／test均包`tools/capped`與獨立agent scope，編譯前查rustc。額度末次codex-alice Session68%、weekly81%，未觸停止線。下一輪殘留：近水幾何／SSR折線、有效proxy重烘後的真實交接驗收，以及屏外／世界voxel遮蔽方案（需另評估契約與成本）。
 
 ## T23 renderer（完成，Claude Fable，2026-11-17）
 
