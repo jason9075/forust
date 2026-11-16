@@ -553,7 +553,8 @@ impl Weather {
                 t.clouds.depth_m = 900.0;
                 t.clouds.shadow_strength = 0.85;
                 t.haze.density_per_km = 0.16;
-                t.mist.density_per_km = 3.0;
+                t.mist.density_per_km = 0.8;
+                t.mist.height_m = 60.0;
                 t.weather.wetness = 0.35;
             }
             Self::Foggy => {
@@ -566,8 +567,8 @@ impl Weather {
                 t.valley_fog.density_per_km = 9.0;
                 t.valley_fog.top_m = 420.0;
                 t.valley_fog.soft_m = 160.0;
-                t.mist.density_per_km = 14.0;
-                t.mist.height_m = 110.0;
+                t.mist.density_per_km = 3.5;
+                t.mist.height_m = 75.0;
                 t.mist.patchiness = 0.45;
                 t.weather.wetness = 0.8;
             }
@@ -578,12 +579,15 @@ impl Weather {
                 t.clouds.coverage = 0.16;
                 t.clouds.base_m = 3600.0;
                 t.haze.density_per_km = 0.07;
-                t.valley_fog.density_per_km = 26.0;
+                t.valley_fog.density_per_km = 20.0;
                 t.valley_fog.top_m = 430.0;
-                t.valley_fog.soft_m = 45.0;
-                t.valley_fog.billow_m = 85.0;
+                t.valley_fog.soft_m = 60.0;
+                t.valley_fog.self_shadow = 0.45;
+                t.valley_fog.billow_m = 170.0;
+                t.valley_fog.billow_scale_m = 1400.0;
                 t.valley_fog.flow_speed = 1.2;
-                t.mist.density_per_km = 2.0;
+                t.mist.density_per_km = 0.35;
+                t.mist.height_m = 55.0;
                 t.weather.wetness = 0.55;
             }
         }

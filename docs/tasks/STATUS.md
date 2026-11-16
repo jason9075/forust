@@ -6,10 +6,10 @@
 
 - F1 顯示／隱藏面板；右鍵拖曳轉相機、WASD 移動、E/Space 上升、Q/Ctrl 下降、Shift 加速、滾輪調速；1/2/3/4 = ground/mid/aerial/closeup，方向鍵調太陽，-/= 調曝光。面板上的滑鼠操作不控制相機，輸入數值時不移動，失焦會清除按住狀態。
 - 群組可收合，滑桿帶單位、有效範圍，點數字可直接輸入，每組「重設本組」。頂部路徑預設 `out/tuning.toml`，可存檔／載入／全部重設；`--tuning FILE.toml` 在視窗與 headless 共用，命令列明確值覆寫檔案。植物帶海拔須存檔並重啟，三層密度為 GPU 保留比例（0–1），不增加散佈容量、也不改極遠景 proxy。
-- 太陽／天空、曝光／色調、雲、大氣、植被／風、植物帶、GI／AO／陰影、TAA、cascade／海拔／濕度除錯與 GPU 計時圖已接線。谷霧／山嵐／天氣參數先提供共同 TOML 契約，體積霧待 B；水、overdraw、LOD 色檢視尚未接線，未放假控制項。
+- 太陽／天空、曝光／色調、雲、大氣、植被／風、植物帶、GI／AO／陰影、TAA、cascade／海拔／濕度除錯與 GPU 計時圖已接線。谷霧／山嵐／天氣參數先提供共同 TOML 契約，體積霧由下方 B1–B4 完成；水、overdraw、LOD 色檢視尚未接線，未放假控制項。
 - 關閉時不跑 egui input/build/paint、不建立 UI pass；開啟時 `ui` timestamp **0.033 ms**（`out/t16/panel.json`）。已用 Xephyr 建立 DISPLAY=:1 實際開視窗，截圖 `out/t16/panel.png` 已傳 Discord。Xephyr 的 present 限速不作效能基準。
 - RTX 3080 Ti / Vulkan / 2560×1440 / 120 幀（24 warm-up + 96 平均），固定 `out/t13c/scene.bin`：改前→關閉面板 ground **12.7756→12.6927**、mid **11.7455→11.5166**、aerial **7.5997→7.3179 ms**。逐 pass JSON：`out/t16/{before,panel-closed}-{ground,mid,aerial}.json`。此舊快取不含 T16-D/C 地形；proxy hash 過期而 fallback，前後同條件，不混用新版地形推論效能。
-- scoped fmt／clippy -D warnings／Rust tests（app 8 + renderer 50 + GPU 8）通過；五路動態驗證見 `out/t16/dynamic/`（walk 1200／fern 360／tree 360／sky 120／handoff 1200，含 no-TAA 對照，全數 0 失敗）。接著做 B：谷霧→山嵐→低雲與山相交→天氣驗收，每項獨立 commit。
+- scoped fmt／clippy -D warnings／Rust tests（app 8 + renderer 50 + GPU 8）通過；五路動態驗證見 `out/t16/dynamic/`（walk 1200／fern 360／tree 360／sky 120／handoff 1200，含 no-TAA 對照，全數 0 失敗）。B1–B3 已各自提交，B4 驗收見下方。
 
 ## 畫面與效能
 
@@ -31,7 +31,7 @@ RTX 3080 Ti、1440p、預設參數（voxel 與 proxy 預設開；T15-B `out/t15b
 | mid | 12.48 | 15.3 |
 | aerial | 9.59 | 10.3 |
 
-voxel／proxy 交接帶有連續幀檢查但仍未正式驗收。**待使用者決定**：資產契約加幹軸 metadata（高位附生與長藤需要）、林下霧是否改 froxel 體積霧、路床精確寬度（2 m 高度圖的限制）。
+voxel／proxy 交接帶有連續幀檢查但仍未正式驗收。**待使用者決定**：資產契約加幹軸 metadata（高位附生與長藤需要）、路床精確寬度（2 m 高度圖的限制）。
 
 ## Milestone 完成度
 
@@ -1499,9 +1499,36 @@ trail_length_m=839.999
 
 ### T16-B2 山嵐
 
-同一半解析度積分加入貼地指數密度；沿風向24 m地形差分判定迎風坡／凸稜，連續霧團隨風與高度剪切飄移，等效海拔1500–2500 m偏濃，帶外倍率可調。與谷霧以總消光、加權光源一次積分，沒有兩層透明面交線。`out/t16/mist-mid.{png,json}`（18/km、100 m、迎風0.9、破碎0.65）12.385 ms，目視近樹冠清晰、低坡半隱；預設山嵐濃度0不啟用長距離路徑。所有視覺參數在面板「山嵐」與 TOML 中。
+同一半解析度積分加入貼地指數密度；沿風向24 m地形差分判定迎風坡／凸稜，連續霧團隨風與高度剪切飄移，等效海拔1500–2500 m偏濃，帶外倍率可調。與谷霧以總消光、加權光源一次積分，沒有兩層透明面交線。`out/t16/mist-mid.{png,json}`（18/km、100 m、迎風0.9、破碎0.65）12.385 ms，此高濃度診斷已把近冠與遠坡都蓋住，正式預設改為較淡的山嵐；預設山嵐濃度0不啟用長距離路徑。所有視覺參數在面板「山嵐」與 TOML 中。
 
 
 ### T16-B3 雲與山相交
 
 低於地形最高點的雲與谷霧／山嵐在同一 air pass 積分；高雲在相機接近雲底前250 m連續交接，天空不再重複畫同一層低雲。幾何深度截斷體積，雲內相機可見度隨路徑消光，雲底本身仍用原有連續侵蝕密度。共享日光、CSM與天空光，兩個太陽方向體積探針產生雲內自陰影。面板加入體積取樣距離／步數，霧雲不透明度除錯已接線。新增實際GPU測試分別驗證谷霧、山嵐、雲內相機改變地形像素及重設後無殘留，通過；50項renderer lib tests通過。`out/t16/low-cloud-mid.{png,json}`（雲底520 m／覆蓋0.85）12.181 ms，已目視雲層穿山、近樹冠依深度保留。
+
+
+### T16-B4 天氣預設與最終驗收（2026-11-16）
+
+- `--weather clear|cloudy|foggy|sea-of-clouds`，面板頂部「晴／多雲／起霧／雲海清晨」共用同一組預設。切換太陽、雲、藍霾、谷霧、山嵐、濕度與曝光補償，其餘組不變。霧與雲海的高度相對地形最低處（雲底則為世界z）；品質在「霧與雲海→體積霧取樣品質」，預設64樣本／16 km，晴天只有原20樣本短距離路徑。
+- 雲海加入兩尺度起伏、太陽方向自陰影探針、頂面／深處天空遮蔽；遠低雲依步長取mip並在積分距離末段漸淡。所有天氣的濕度會使地表與葉面變暗、變亮澤。使用既有半解析度 air、深度、地形高度與CSM，沒有硬體光追、額外體積配置或逐棵CPU工作。
+- **同新地形的前後測**：`out/t16/scene-current.bin` 由目前地形生成，舊／新binary共用，RTX3080Ti / Vulkan / 2560×1440 / 120幀（24暖機＋96平均），proxy hash過期而fallback，前後相同。逐pass原始JSON `out/t16/current-before-{camera}.json`、`weather-clear-{camera}.json`，完整比較表 `out/t16/performance.md`。
+
+| 預設晴天 | 改前GPU ms | 改後GPU ms | 增量 | 上限 |
+|---|---:|---:|---:|---:|
+| ground | 13.2953 | 13.5052 | +0.2099 | 14.4 |
+| mid | 11.2801 | 11.4356 | +0.1555 | 15.3 |
+| aerial | 6.0525 | 6.1564 | +0.1039 | 10.3 |
+
+最大增量0.2099 ms，通過0.6 ms及三視角上限。非預設天氣的完整長距離體積積分有額外成本，air約0.86–1.76 ms（上限要求針對預設天氣）。
+
+| 天氣 GPU ms | ground | mid | aerial |
+|---|---:|---:|---:|
+| clear | 13.5052 | 11.4356 | 6.1564 |
+| cloudy | 14.4203 | 12.7775 | 5.7784 |
+| foggy | 14.3737 | 11.9104 | 5.8770 |
+| sea-of-clouds | 14.0810 | 12.2650 | 6.5657 |
+
+- **畫面**：`out/t16/weather-{clear,cloudy,foggy,sea-of-clouds}-{ground,mid,aerial}.png` 12張；`weather-review.jpg` 與三張參考照片並排，已目視。霧與山相交、林內雨後暗濕、雲海露峰、遠山藍色層次可辨；仍保留既有植被粗LOD與過渡帶的畫面限制。面板圖、對照圖及12張原圖已透過discord-post傳送，HTTP200。
+- **重現**：`--tuning out/t16/foggy-replay.toml` 與foggy預設的完整tuning相同；固定曝光RGB8平均差0.00000407、最大1，自動曝光平均差0.00029，並非位元完全相同。結果 `out/t16/replay-check.json`，CLI覆寫、部分TOML、存載往返測試通過。
+- **驗證**：scoped fmt、clippy all-targets -D warnings、cargo test（app8＋renderer50＋GPU9）全過，`out/t16/tests-final.log`。最終五路 `out/t16/dynamic-final/`：walk1200／fern360／tree360／sky120／handoff1200（另有no-TAA1200對照），全數0失敗；相同舊地形快取使路徑與前測一致。最後只調整非預設天氣的雲海／遠低雲積分，晴天路徑不變。
+- A、B1、B2、B3各自已提交，B4為本段與最後預設／畫面修整；未改forest-terrain、資產或C的水renderer。使用者已授權雲霧，既有「等待froxel決定」已解除；本輪沿用半解析度ray march。交付時本帳號Session67%、週2%，高於5%／1%停止線。水、LOD色與overdraw除錯仍依前段限制，未宣稱實作。

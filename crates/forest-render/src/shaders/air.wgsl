@@ -53,7 +53,8 @@ fn air_sun(world: vec3<f32>, depth: f32) -> f32 {
 fn valley_density(p: vec3<f32>) -> f32 {
     let uv = (p.xy - frame.valley2.xy) * frame.valley2.z / 8.0;
     let n = textureSampleLevel(cloud_field, linear_repeat, uv, 1.0).gb;
-    let top = frame.valley.y + ((n.x + n.y) - 1.0) * frame.valley.w;
+    let detail = textureSampleLevel(cloud_field, linear_repeat, uv * 2.7, 1.0).b;
+    let top = frame.valley.y + ((n.x + n.y) - 1.0 + (detail - 0.5) * 0.35) * frame.valley.w;
     return frame.valley.x * smoothstep(-0.5 * frame.valley.z, 0.5 * frame.valley.z, top - p.z);
 }
 
@@ -141,7 +142,9 @@ fn march(@builtin(global_invocation_id) gid: vec3<u32>) {
         let mist = slope_mist(p, ground);
         var cloud = 0.0;
         if low_clouds && p.z > ground {
-            cloud = cloud_density(p.xy, p.z - frame.clouds.y, 1.0) * frame.clouds.w * cloud_air_weight();
+            let lod = clamp(log2(max((t1 - t0) / 31.25, 1.0)) - 0.5, 0.0, 6.0);
+            cloud = cloud_density(p.xy, p.z - frame.clouds.y, lod) * frame.clouds.w * cloud_air_weight()
+                * (1.0 - smoothstep(reach * 0.65, reach, t));
         }
         let sigma = near_sigma + valley + mist + cloud;
         let seg = t1 - t0;
@@ -152,8 +155,15 @@ fn march(@builtin(global_invocation_id) gid: vec3<u32>) {
         let step_tr = exp(-sigma * seg);
         let vis = air_sun(p, t * fwd);
         // 一段均勻介質的內散射解析積分：S · (1 − e^{−σΔ})。
-        let optical_depth = valley * max(frame.valley.y - p.z, 0.0) / max(sun_dir.z, 0.15);
-        let self_vis = mix(1.0, exp(-optical_depth * 0.35), frame.valley2.w);
+        var self_vis = 1.0;
+        var valley_ambient = ambient_volume;
+        if valley > 0.0 {
+            let od = valley * 40.0 + valley_density(p + sun_dir * 120.0) * 120.0
+                + valley_density(p + sun_dir * 400.0) * 240.0;
+            self_vis = mix(1.0, exp(-od) * 0.65 + exp(-od * 0.2) * 0.35, frame.valley2.w);
+            // 雲海頂面收到完整天空光，深處逐漸遮蔽；不是全層同色的平面。
+            valley_ambient *= mix(0.6, 3.0, exp(-max(frame.valley.y - p.z, 0.0) / (frame.valley.z * 2.0 + 40.0)));
+        }
         var cloud_vis = 1.0;
         if cloud > 0.0 {
             let q1 = p + sun_dir * 160.0;
@@ -166,7 +176,7 @@ fn march(@builtin(global_invocation_id) gid: vec3<u32>) {
         var volume_sun = sun;
         if volumes { volume_sun = raw_sun * cloud_transmittance(p) * cloud_vis; }
         let source = ((sun * vis + ambient) * near_sigma
-            + (volume_sun * vis * self_vis + ambient_volume) * valley
+            + (volume_sun * vis * self_vis + valley_ambient) * valley
             + (volume_sun * vis + ambient_volume) * mist
             + (raw_sun * vis * cloud_vis * 2.4 + ambient_volume) * cloud) / max(sigma, 1e-8);
         light += trans * source * (1.0 - step_tr);

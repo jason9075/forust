@@ -284,3 +284,10 @@ Renderer 接線（之後）：`--voxels` 讀 `.fvox` 做 GPU 剔除 + 半解析�
 - DISPLAY=:1 實際視窗截圖 `out/t16/panel.png` 已傳 Discord；`ui` timestamp 0.032768 ms，關閉後完全不送 UI pass。
 - 同 `out/t13c/scene.bin`／RTX 3080 Ti／1440p／120 幀：改前→面板關閉 ground 12.7756→12.6927、mid 11.7455→11.5166、aerial 7.5997→7.3179 ms，逐 pass JSON 在 `out/t16/`。舊快取 proxy hash fallback 前後一致，非 T16 新地形驗收。
 - scoped fmt、clippy all-targets -D warnings、app 8／renderer 50／GPU 8 Rust tests、五條動態路徑（含 handoff no-TAA 對照）全過。雲霧參數契約已建立，體積霧渲染與天氣畫面由接續 B 完成。
+
+
+## 2026-11-16 — T16-B 雲霧與天氣
+
+- 谷霧／雲海、迎風坡／霧林帶山嵐、低雲穿山及雲內相機，以既有半解析度air讀深度／地形／CSM共同積分；頂面雙尺度起伏、風平移、自陰影與天空遮蔽。高雲在相機接近前連續交接，遠低雲用步長mip與末端淡出。四種天氣、濕表面、體積品質與不透明度除錯進RenderTuning／面板／TOML。
+- 新地形同快取、1440p、120幀：改前→預設晴天 ground13.2953→13.5052、mid11.2801→11.4356、aerial6.0525→6.1564 ms，最大增量0.2099 ms，低於0.6ms及三視角上限。各pass在 `out/t16/performance.md` 與原始JSON；proxy fallback前後相同。非預設體積天氣成本另列STATUS。
+- 面板與四天氣×三視角、參考對照圖均在 `out/t16/`，已目視／Discord傳送。固定曝光TOML重現RGB8平均差0.00000407；scoped fmt／clippy／67 Rust tests、五路動態與handoff no-TAA對照全過。分別提交B1／B2／B3／B4，未更動terrain與水renderer。
