@@ -234,6 +234,9 @@ Hornbeam Forest 01（一般網格、原始 LOD0 **27,858 pixels**）的正式 `o
 
 ### M5/M6 — 2026-11-14（烘焙端首版；renderer 已接線、預設關閉）
 
+**T25 補記（2026-11-17，仍未通過正式預設驗收）**：已統一producer／runtime recipe helper，重烘與accepted-scene相同含水系地形，新的 `baked/forest.fproxy` 1796 chunks／28.10 MiB，0.67 s、峰值295704 KiB。修正proxy內坡短追蹤缺口與hit depth，`--proxy`現在確實載入／繪製；預設改為明確關閉。1440p強制proxy ground16.6487／mid15.8357／aerial11.7294 ms仍超上限，部分遠稜鋸齒較T24明顯，不能把有效烘焙當作M6預設上線通過。正式fallback 13.0923／12.9709／9.0330 ms。詳細圖、逐pass、驗證與提交見`docs/tasks/STATUS.md` T25、`out/t25/`。舊版尺寸／數據保留為以下歷史。
+
+
 - 依 `docs/adr/0004-voxel-and-landscape-proxy-sidecars.md` 新增可選 sidecar 契約；`.fasset` v2 header、table 與 64-byte geometry footer 保持不變。`forest-asset` 提供 `.fvox`／`.fproxy` 的 little-endian header、範圍／溢位／排序驗證、hash 檢查與 mmap view。
 - M5 用整棵樹最細 whole-tree LOD 產生本地 64-cell 長軸、RGBA8 volume；缺少 whole-tree LOD 時才展開來源最低 level 的網格與 prototype transforms，保留四百萬面上限。13 個喬木、竹與棕櫚 sidecar 全數生成於 `baked/*.fvox`，合計 **7.00 MiB**；最後重建 **0.53 秒、最大 RSS 84,512 KiB**，0 swap。RGB 是 material base-color factor 平均，A 是近似光學密度；首版不解 BC7 貼圖或 cutout alpha。
 - M6 `baked/forest.fproxy` 使用 default 4096² @ 2 m、900 m relief，網格 **512×512×57**、cell **16 m**、每 chunk **16³**，只保存非空區塊，共 **1,483 / 4,096 chunks、23.21 MiB**。RGBA = forest character／moisture／tree density／冠層佔據率；無逐棵 transform。生成、序列化、mmap 回讀共 **1.39 秒**，`time -v` 最大 RSS **774,720 KiB**，無 swap；全程 `tools/capped 8 --`。

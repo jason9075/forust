@@ -1,13 +1,34 @@
-# 現況交接（2026-11-17 T24 後）
+# 現況交接（2026-11-17 T25 後）
 
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
 
-## T25 M6 proxy 上線（進行中，codex-alice，2026-11-17）
+## T25 M6 proxy 有效路徑（比較／修正完成，正式預設未上線；codex-alice，2026-11-17）
+
+
+**結論**：有效proxy已能用`--proxy`真正載入／繪製，舊「一直stale hash」問題修掉；**M6畫面／效能正式上線未通過**，預設明確`proxy=false`保留T24地形冠殼。四項依序提交：`dcfed6d` shared hash、`41cdfd7` accepted水系地形重烘、`d7dabb5` B修正／回歸／強制proxy動態入口、`2e55210` 預設決定；最後文件提交補完整驗收。
 
 1. recipe/hash 收斂到公開 `forest_asset::proxy_recipe::proxy_recipe_hash`，baker／renderer共用，刪除runtime私有複本。保留v1 sidecar wire layout／既有load API；recipe內容涵蓋所有terrain模組（水系／trail／mountain／zones），舊版只含lib.rs漏掉子模組。hash變更正常使舊烘焙失效。測試鎖住每個參數與baker sidecar reader匹配；asset／bake tests全過。沿用既有source fingerprint方案，尚未設計新永久格式。macro依地形density，不讀逐棵transform／物種；manifest僅作此次來源稽核，不虛稱輸出有逐資產內容。
 2. 已接accepted-scene mmap輸入與正式`generate_with_water`生成，避免舊baker `generate()`無水。`forest-bake proxy --manifest assets/forest.toml --scene-cache out/t19b/accepted-scene.bin --out baked/forest.fproxy`：85選集項、4096² @2 m，1796 sparse chunks／28.10 MiB，**0.67 s wall／295704 KiB峰值RSS（0.282 GiB）**；只拷貝512² coarse samples，不讀逐棵transform。`out/t25/bake.log`／`bake-resource.txt`。直接地形與mmap重放逐位元相等、截斷cache會拒絕；bake proxy 3 tests過。未改地形資料／assets。
 3. 存疑B已修：新增實際proxy GPU內坡覆蓋測試，原shader只覆蓋54.48%（>95%門檻失敗），修正版通過；正式WGSL的`fs_proxy`輸出frag_depth IR測試亦先紅後綠。有限追蹤終點仍在殼內時保留入口，不discard；深度投影與著色同一命中點。僅掠射剪影追蹤，內坡使用包絡；共用T24不規則冠場，移除重複未過濾tint／self-shadow。加入`forest_proxy_enabled`逐幀telemetry與動態runner `--proxy`，要求每幀有效載入，不能再把fallback當proxy驗收。
-4. **預設決定：proxy關閉、保留T24地形冠殼；有效sidecar可`--proxy`明確開啟**。舊未修aerial12.17 ms；直接修深度後15.84；局部簡化正式600幀ground16.6487／mid15.8357／aerial11.7294（上限14.4／15.3／10.3）仍超限，river13.3116／lake15.9483。不能因hash修好就讓原本默默fallback的預設改成超規路徑。這是任務授權的可撤回設定；**M6正式預設上線未驗收**，不宣稱完成效能目標。完整預設圖／天氣／強制proxy動態正在驗收。舊sidecar已保存`out/t25/stale-forest.fproxy`，T24 binary保存`out/t25/before-app`。先讀AGENTS／look-target／三張參考圖與review B，保持T20 vs_main／prepass Equal。
+4. **預設決定：proxy關閉、保留T24地形冠殼；有效sidecar可`--proxy`明確開啟**。舊未修aerial12.17 ms；直接修深度後15.84；局部簡化正式600幀ground16.6487／mid15.8357／aerial11.7294（上限14.4／15.3／10.3）仍超限，river13.3116／lake15.9483。不能因hash修好就讓原本默默fallback的預設改成超規路徑。這是任務授權的可撤回設定；**M6正式預設上線未驗收**，不宣稱完成效能目標。完整預設圖／天氣／強制proxy動態已驗收，候選畫面／效能的失敗如實保留。舊sidecar已保存`out/t25/stale-forest.fproxy`，T24 binary保存`out/t25/before-app`。先讀AGENTS／look-target／三張參考圖與review B，保持T20 vs_main／prepass Equal。
+
+**1440p GPU timestamp**（RTX3080Ti／Vulkan，預設晴天，`out/t19b/accepted-scene.bin`＋同一water，T19 pins／manifest，同場次串行各600幀／30暖機／570平均）：
+
+| 鏡位 | T24 fallback ms | T25預設 ms | 強制有效proxy ms | 上限 ms |
+|---|---:|---:|---:|---:|
+| ground | 13.1130 | **13.0923** | 16.6487 | 14.4 |
+| mid | 12.9640 | **12.9709** | 15.8357 | 15.3 |
+| aerial | 9.0056 | **9.0330** | 11.7294 | 10.3 |
+| river | 9.6618 | **9.6615** | 13.3116 | — |
+| lake | 12.1457 | **12.1154** | 15.9483 | — |
+
+強制proxy pass ground3.6851／mid3.9220／aerial4.4005 ms。移除地形冠殼省掉部分地形成本，但不足抵銷；frag_depth讓此pass無法沿用原殼頂的early depth，直接修B的naive版曾達mid19.35／aerial15.84。未擅自新增proxy prepass或重設格式以追效能。候選600幀用`shared-app`，與`final-app`渲染相同；後者新增逐幀啟用telemetry與預設false。逐pass `out/t25/gpu-timestamps.csv`，scene／manifest／binary／新sidecar hashes `measurement.json`。`baked/`與`out/`照既有規則不入git，重烘指令見上。
+
+**驗證**：fmt --all --check、clippy --workspace --all-targets -D warnings、workspace **141 tests**（app9／asset13／bake19／render62／GPU10／terrain28）全過，絕對FOREST_BAKED／FOREST_MANIFEST，沒有略過9項原資產GPU測試。預設與強制proxy的湖岸三check皆過：森林83.05／83.06%、cyan4／4<150、shore0／0。T24冠間量化預設維持river0.081207／mid0.041677，亮冠前後比約1.00000。五路＋no-TAA的`--proxy`嚴格驗證共**4440幀、0失敗**；主路徑3240幀每幀`forest_proxy_enabled=1`，參考1200幀亦帶`--proxy`，run.log確認載入成功。walk4.2458／fern1.8122／tree6.5751／sky雲區0.03812<0.30／handoff6.4767，對無TAA參考**7.5188<12**。handoff實際30–3000 m，涵蓋1800–2600 m proxy淡入與2.4–3 km檢查區；`out/t25/dynamic-summary.json`含啟用幀數，`dynamic-proxy/`留逐幀圖／telemetry。所有數值門檻未放寬。
+
+**目視／殘留**：已看有效proxy與T24開關並排、mid／aerial遠稜、2.4–3 km附近放大；內坡覆蓋回歸通過，但部分遠稜的粗三角鋸齒／冠團起伏仍比T24明顯，**不符合「剪影不能退步」**。只因共用冠場就宣稱畫面相同是不實的；兩者仍有64² proxy mesh與128²地形網格及深度路徑差異。此輪保留可選實驗路徑與有效烘焙，未將M6改列正式驗收完成。已目視三天氣（cloudy／foggy／sea-of-clouds，各mid／aerial、120幀）的proxy開關圖，未見額外霧分界；走共用大氣／雲霧合成，深度與著色命中點一致。另看最差handoff連續幀及`handoff-before-proxy.jpg`，與T24逐幀camera完全相同；2.4–3 km沒有突然的固定色帶，但坡面明暗／遠稜形狀仍有差異，非整體視覺無退步。
+
+**交付／下一輪**：`out/t25/`含開關五鏡、兩張遠稜放大、2.4–3 km區域、handoff前後、三種天氣、LOD診斷（遠處確實proxy）與照片並排；10張已由`tools/discord-post`傳送HTTP200（`discord.log`）。`docs/milestones.md` M6只補記有效候選與失敗，未標示正式驗收通過。下一輪先處理proxy pass 3.7–4.4 ms及遠稜鋸齒，再重跑本輪固定scene／五路／天氣後才考慮預設；可比較同pass分離內坡與剪影pipeline（減少昂貴fragment depth覆蓋、但多draw）與額外proxy深度prepass（增加pass／深度契約），**本輪未自行採納新pass／新永久格式**。近水SSR／幾何折線仍為既有殘留。未改assets／terrain資料。所有cargo與資產執行包`tools/capped`／agent scope，編譯前查rustc，無其他編譯／烘焙並行。末次codex-alice Session46%／weekly77%，未觸停止線。
 
 ## T24 冠間遮蔽（完成，codex-alice，2026-11-17）
 
