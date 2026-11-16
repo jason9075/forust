@@ -47,3 +47,13 @@ whole-region and cloud-only differences are reported. The 30 m off-trail ground
 occlusion regression is separate: run interior_coverage.py through tools/capped;
 its 80% gate includes all vegetation, trunks, rocks and logs, and supplements
 rather than replaces native-resolution review of species and sight lines.
+
+Tree diagnostic targets use an outer-crown blade facing an outward radial
+approach, matching the existing close-up camera convention. A most-upward leaf
+normal is not an exterior approach: another blade can sit centimetres above it,
+then disappear at the 2 cm near plane. T19's old tree route hit that occluder at
+frames 340–342. Isolated controls with bilinear root heights and unshared
+vertices both retained the failure and identical target; neither production
+change caused leaf motion. The corrected route still approaches a real blade
+from 5 m to 5 cm and retains every depth/temporal gate above. No failed frames
+are skipped or reclassified by the checker.

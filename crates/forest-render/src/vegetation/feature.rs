@@ -208,6 +208,24 @@ struct LeafAnchor {
     normal: Vec3,
 }
 
+// A leaf normal alone can point back through the crown. Approach an outer
+// blade from outside the crown, favouring blades facing that radial sightline.
+// This only selects deterministic diagnostic cameras; it never moves geometry.
+fn exterior_leaf(anchors: &[LeafAnchor]) -> Option<(LeafAnchor, Vec3)> {
+    anchors
+        .iter()
+        .copied()
+        .map(|a| {
+            let radial = a.position.truncate().normalize_or(glam::Vec2::X);
+            let direction = (radial * 0.9).extend(0.3).normalize();
+            let facing = a.normal.dot(direction).abs();
+            let score = a.position.truncate().length() * facing;
+            (a, direction, score)
+        })
+        .max_by(|a, b| a.2.total_cmp(&b.2))
+        .map(|(a, d, _)| (a, d))
+}
+
 fn closeup_anchors(lib: &VegLibraryData) -> Vec<Vec<LeafAnchor>> {
     const SECTORS: usize = 16;
     const LEAF: u32 = 4;
@@ -1402,15 +1420,22 @@ impl VegetationFeature {
                     super::library::oct_decode(inst.terrain_normal),
                 )
             };
-            let a = anchors
-                .iter()
-                .max_by(|a, b| a.normal.z.total_cmp(&b.normal.z))?;
+            let (a, direction) = if layer == 0 {
+                exterior_leaf(anchors)?
+            } else {
+                let a = *anchors
+                    .iter()
+                    .max_by(|a, b| a.normal.z.total_cmp(&b.normal.z))?;
+                (a, a.normal)
+            };
             let point = root + slope * (rotation * a.position) * inst.scale;
-            let mut normal = (slope * (rotation * a.normal)).normalize_or(Vec3::Z);
-            if normal.z < 0.0 {
-                normal = -normal;
+            let mut normal = (slope * (rotation * direction)).normalize_or(Vec3::Z);
+            if layer != 0 {
+                if normal.z < 0.0 {
+                    normal = -normal;
+                }
+                normal = (normal + Vec3::Z * 0.35).normalize();
             }
-            normal = (normal + Vec3::Z * 0.35).normalize();
             best = Some((
                 score,
                 crate::frame::VegetationTarget {
@@ -1983,4 +2008,31 @@ impl RenderFeature for VegetationFeature {
 #[allow(dead_code)]
 fn _assert_vertex_size() {
     const { assert!(size_of::<VegVertex>() == 32) };
+}
+
+#[cfg(test)]
+mod capture_target_tests {
+    use super::*;
+
+    #[test]
+    fn tree_approach_faces_outside_crown_independently_of_leaf_winding() {
+        let mut anchors = [
+            LeafAnchor {
+                position: Vec3::new(3.0, 0.0, 8.0),
+                normal: Vec3::Z,
+            },
+            LeafAnchor {
+                position: Vec3::new(5.0, 0.0, 7.0),
+                normal: -Vec3::X,
+            },
+        ];
+        let (leaf, direction) = exterior_leaf(&anchors).unwrap();
+        assert_eq!(leaf.position, anchors[1].position);
+        assert!(direction.x > 0.9 && direction.z > 0.0);
+        // Alpha-tested blades are double-sided: winding is not an approach side.
+        anchors[1].normal = -anchors[1].normal;
+        let (flipped, flipped_direction) = exterior_leaf(&anchors).unwrap();
+        assert_eq!(flipped.position, leaf.position);
+        assert_eq!(flipped_direction, direction);
+    }
 }

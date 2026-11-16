@@ -2,6 +2,21 @@
 
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
 
+## T19-B renderer 收尾（進行中，2026-11-16）
+
+Alice 接手；Jason 不再修改 renderer／app。T19 原先的動態卡點已隔離，正在收斂湖坡與重做最終量測；下方 T19 停工段是歷史紀錄，不是目前工作順序。沒有等待使用者確認，沒有選定新架構。
+
+### 1 近葉面動態診斷
+
+- 原 tree 回放穩定重現340–342幀深度約2 cm、最後回到5 cm。只恢復雙線性根高（`out/t19b/bilinear`），以及只停用頂點共享（`expanded`）均保留同一目標／同一失敗；前者只使目標Z改變0.65 mm，後者目標完全相同。排除3d31e60根部錨定與7239ac7頂點共享造成葉面跳動；既有正確的生產改動保留。
+- 舊目標是在外冠候選中選「最朝上」的法線；朝上不代表冠外，接近時先碰到另一片葉，該葉在2 cm near plane裁掉後才看見目標。舊歷史binary通過時挑的是competitive_02，新配置挑competitive_01，不能把跨binary選到不同葉片當成幾何比較。
+- 診斷改選面向冠外視線的外冠葉，沿既有近拍鏡位的徑向／向上方向直線接近。雙面葉不依繞序決定接近側；新增朝冠外及翻轉葉面繞序的回歸。未移動／放縮植被，未改checker或任何門檻，fern原世界法線路徑保留。
+- 外冠 tree360幀0失敗，最後20幀實際／預期深度0.994–1.012，max MAE6.444<14。第一輪完整五路＋no-TAA共4440幀全過（`step1-dynamic`）：walk4.0997、fern1.7906、tree6.4441、sky雲區0.03339<0.30、handoff4.9865、no-TAA對照4.7093<12。最後湖坡收斂後會再以正式binary完整重跑；診斷unit已過。
+
+### 2／3 湖坡、最終截圖與驗證
+
+進行中。所有探針保留在out/t19b；暫未把候選畫面宣稱最終驗收。每個大步驟先ai-usage，編譯先查rustc且僅一個編譯，cargo與資產執行包tools/agent-scope、tools/capped。無資產／baker／持久格式改動。
+
 ## T19 renderer（實作已提交；Session 4%停工，動態驗證未完成，2026-11-16）
 
 正式程式 `d834a94`；固定 binary／選集／場景與相機 SHA256 見 `out/t19/capture-metadata.json`，逐 pass GPU timestamp 見 `gpu-timestamps.csv`。所有截圖使用 DISPLAY=:1、資產執行與 cargo 編譯／測試包 tools/capped，編譯前查 rustc，未提高記憶體上限。未改資產、baker 或持久格式。
