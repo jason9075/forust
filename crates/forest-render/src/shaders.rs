@@ -181,4 +181,30 @@ mod tests {
         validate("veg_hiz", &super::veg_hiz());
         validate("veg_draw", &super::veg_draw(58));
     }
+
+    /// The terrain main pass tests `Equal` against the depth prepass; every
+    /// pipeline built from `vs_main` must therefore emit an invariant position.
+    #[test]
+    fn terrain_prepass_position_is_invariant() {
+        let src = super::terrain();
+        let module = naga::front::wgsl::parse_str(&src).unwrap();
+        let entry = module
+            .entry_points
+            .iter()
+            .find(|e| e.name == "vs_main")
+            .expect("terrain vs_main");
+        let result = entry.function.result.as_ref().expect("vs_main result");
+        let naga::TypeInner::Struct { members, .. } = &module.types[result.ty].inner else {
+            panic!("vs_main must return a struct");
+        };
+        assert!(
+            members.iter().any(|m| matches!(
+                m.binding,
+                Some(naga::Binding::BuiltIn(naga::BuiltIn::Position {
+                    invariant: true
+                }))
+            )),
+            "terrain vs_main position lost @invariant: Equal depth can drop pixels"
+        );
+    }
 }

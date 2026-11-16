@@ -75,7 +75,10 @@ fn terrain_vertex_grid(vid: u32, inst: u32, n:u32) -> TerrainVertex {
 }
 
 struct VsOut {
-    @builtin(position) pos: vec4<f32>,
+    // The main pass tests Equal against the depth prepass. Three pipelines
+    // share vs_main, but only `@invariant` obliges the driver to produce
+    // bit-identical positions when their unused outputs differ.
+    @invariant @builtin(position) pos: vec4<f32>,
     @location(0) world: vec3<f32>,
     @location(1) @interpolate(flat) lod:u32,
     // T20 far crown shell lift above the mesh ground (0 outside the band / for the proxy).
