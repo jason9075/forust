@@ -118,7 +118,7 @@ const CANOPY_ALBEDO: vec3<f32> = vec3<f32>(0.055, 0.130, 0.018);
 fn canopy_reflectance(albedo: vec3<f32>) -> vec3<f32> {
     // The overall level keeps the T22 auto-exposure (sky, cloud and water
     // brightness) unchanged while the deep-green trees lower the canopy mean.
-    return albedo * vec3<f32>(1.64, 1.81, 1.13);
+    return albedo * vec3<f32>(2.12, 1.81, 0.86);
 }
 
 
