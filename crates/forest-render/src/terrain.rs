@@ -14,7 +14,10 @@ use crate::shaders;
 use crate::uniforms::SHADOW_CASCADES;
 
 /// 每個節點每邊的 quad 數。
-pub const GRID_N: u32 = 32;
+// Keep 2 m beds resolved around the river overview; shadow maps do not need
+// this main-view tessellation budget.
+pub const GRID_N: u32 = 128;
+pub const SHADOW_GRID_N: u32 = 64;
 pub const PROXY_GRID_N: u32 = 64;
 /// 主地形外鏡像延伸幾圈（每圈一個地形邊長）。
 pub const RINGS: i32 = 4;
@@ -658,6 +661,8 @@ pub struct TerrainFeature {
     index_buffer: wgpu::Buffer,
     full_indices: std::ops::Range<u32>,
     quad_indices: std::ops::Range<u32>,
+    shadow_full_indices: std::ops::Range<u32>,
+    shadow_quad_indices: std::ops::Range<u32>,
     proxy_full_indices: std::ops::Range<u32>,
     proxy_quad_indices: std::ops::Range<u32>,
     node_buffer: wgpu::Buffer,
@@ -744,6 +749,12 @@ impl TerrainFeature {
         let full_indices = 0..indices.len() as u32;
         indices.extend(grid_indices(GRID_N, GRID_N / 2));
         let quad_indices = full_indices.end..indices.len() as u32;
+        let shadow_start = indices.len() as u32;
+        indices.extend(grid_indices(SHADOW_GRID_N, SHADOW_GRID_N));
+        let shadow_full_indices = shadow_start..indices.len() as u32;
+        let shadow_quad_start = indices.len() as u32;
+        indices.extend(grid_indices(SHADOW_GRID_N, SHADOW_GRID_N / 2));
+        let shadow_quad_indices = shadow_quad_start..indices.len() as u32;
         let proxy_full_start = indices.len() as u32;
         indices.extend(grid_indices(PROXY_GRID_N, PROXY_GRID_N));
         let proxy_full_indices = proxy_full_start..indices.len() as u32;
@@ -1005,6 +1016,8 @@ impl TerrainFeature {
             index_buffer,
             full_indices,
             quad_indices,
+            shadow_full_indices,
+            shadow_quad_indices,
             proxy_full_indices,
             proxy_quad_indices,
             node_buffer,
@@ -1135,7 +1148,12 @@ impl RenderFeature for TerrainFeature {
         pass.set_bind_group(0, shared.shadow_bind_group(cascade), &[]);
         pass.set_bind_group(2, &self.floor.group, &[]);
         pass.set_bind_group(3, &self.proxy.group, &[]);
-        self.draw(&mut pass, 1 + cascade as usize);
+        self.draw_ranges(
+            &mut pass,
+            1 + cascade as usize,
+            self.shadow_full_indices.clone(),
+            self.shadow_quad_indices.clone(),
+        );
     }
 
     fn opaque(&mut self, ctx: &mut FrameCtx) {

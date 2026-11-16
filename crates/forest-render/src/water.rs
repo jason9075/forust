@@ -64,7 +64,15 @@ fn mesh(
                     kind: f32::from(id > 0),
                 }
             });
-            for k in [0, 1, 2, 0, 2, 3] {
+            // Match the terrain's alternating diagonals. On a sloping stream,
+            // opposite triangulations can put the bed above the water between
+            // vertices even though every wet corner has positive depth.
+            let triangles = if (x + y) % 2 == 0 {
+                [0, 1, 2, 0, 2, 3]
+            } else {
+                [0, 1, 3, 1, 2, 3]
+            };
+            for k in triangles {
                 vertices.push(corners[k]);
             }
         }
@@ -417,6 +425,52 @@ mod tests {
         let v = mesh(&t, &w, &[]);
         assert_eq!(v.len(), 6);
         assert!(v.iter().all(|v| (v.position[2] - 2.015).abs() < 1e-5));
+    }
+    #[test]
+    fn sloping_water_clears_the_bed_between_wet_vertices() {
+        let mut t = forest_terrain::generate(&forest_terrain::TerrainParams {
+            size: 3,
+            meters_per_texel: 1.0,
+            relief_m: 0.0,
+            ..Default::default()
+        });
+        // Saddle in the odd cell: using the opposite diagonal would interpolate
+        // water at 0 m through a bed at 4.8 m, despite positive corner depths.
+        let surface = vec![0.0, 0.0, 10.0, 0.0, 10.0, 0.0, 0.0, 0.0, 0.0];
+        t.heights = surface.iter().map(|h| h - 0.2).collect();
+        let w = forest_terrain::water::Water {
+            surface_m: surface,
+            depth_m: vec![0.2; 9],
+            velocity_mps: vec![[0.0; 2]; 9],
+            banks: vec![[0; 4]; 9],
+            lake_id: vec![0; 9],
+            lakes: vec![],
+            crossings: vec![],
+            river_camera: None,
+            lake_camera: None,
+        };
+        let vertices = mesh(&t, &w, &[]);
+        let p = glam::Vec2::new(1.5, 0.5);
+        let mut samples = 0;
+        for triangle in vertices[6..12].chunks_exact(3) {
+            let a = Vec3::from_array(triangle[0].position);
+            let b = Vec3::from_array(triangle[1].position);
+            let c = Vec3::from_array(triangle[2].position);
+            let e = b.truncate() - a.truncate();
+            let f = c.truncate() - a.truncate();
+            let q = p - a.truncate();
+            let u = q.perp_dot(f) / e.perp_dot(f);
+            let v = e.perp_dot(q) / e.perp_dot(f);
+            if u >= 0.0 && v >= 0.0 && u + v <= 1.0 {
+                let z = a.z + (b.z - a.z) * u + (c.z - a.z) * v;
+                assert!(
+                    z > t.height_at(p.x, p.y),
+                    "water intersects the bed between wet vertices"
+                );
+                samples += 1;
+            }
+        }
+        assert!(samples > 0);
     }
     #[test]
     fn params_match_shader() {
