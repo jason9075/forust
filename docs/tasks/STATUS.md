@@ -1,17 +1,29 @@
-# 現況交接（2026-11-16 T21 進行中）
+# 現況交接（2026-11-16 T21 後）
 
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
 
-## T21 renderer（進行中，codex-alice，2026-11-16）
+## T21 renderer（實作與驗收完成，codex-alice，2026-11-16）
 
-接續順序：第1項地形成本優化已實作，接著葉冠亮度、不規則遠冠、湖岸亮點，最後 workspace 與五路動態驗收。只改 renderer／app 與本段；資產、baker、terrain 資料與 accepted-scene 均未更動。T20 的共用 vs_main／prepass Equal 契約保留，未選定新架構。
+四項各自提交：**a3f85b2** 效能、**a337943** 嫩葉、**1ee3243** 不規則遠冠、**b4d8a02** 湖岸覆蓋／反射足跡。只改 renderer／app 與本段；assets、baker、terrain 資料與 accepted-scene 均未更動。**T20 共用 vs_main／prepass Equal 契約保留**，沒有自行選定難以反悔的新架構。本輪無待跑驗收；下一步供首腦按out/t21並排圖審閱。下方T20為歷史。
 
-- 第1項：主著色不再重走 coverage ray march，改在原地面錨點著色；亮頂係數共用材質已濾波的 crown，避免第二次未濾波九鄰域。depth 用冠高上下界及終點必要條件略過不可能的運算，缺口條件不變。fbm 遇像素足跡已完全濾掉的 octave 就結束；遠冠為零時不取 mood。節點排序對照沒有改善，已撤回。
-- 同 out/t19b/accepted-scene.bin、out/t19/manifest.toml、完整精度 T19 pins、1440p 預設晴天、RTX3080Ti。初始120幀基準 ground13.5474／mid13.8209／aerial9.9084 ms；複測 T20 ground13.8164／mid14.2158。600幀第1項 ground**13.4373**／mid**13.4633**／aerial**9.0323** ms（30暖機＋570平均）；同600幀 T20 aerial**9.8765**／ground**13.3039**／mid**13.5994**；ground +0.1334 ms尚需最終交錯複測，不宣稱完全沒有退步。一次短測8.8483、另次9.6314的波動均保留，不只採最快值。out/t21/*json、gpu-timestamps.csv 保存逐pass與各探針；input-sha256.json 記錄固定輸入。silhouette-step1.jpg 已親自目視，保留原缺口／細冠輪廓。
-- 第2項：共用 canopy_mood 的中性葉色乘數由1升至(1.12,1.12,1.0)，向陽嫩葉端(1.20,1.12,0.74)→(1.68,1.50,0.74)，背陰端(0.70,0.80,0.90)不變；geometry 葉／voxel 冠層／遠地形共用。保留全局曝光、太陽、GI與近景木質材質；避免用全局曝光把地面／樹幹抬亮。color-reference-{mid,aerial}.jpg 已與親自讀過的topimg01並排目視：向陽黃綠更明顯，谷底與陰坡仍墨綠，尚有比照片暗的林影與偏稀冠隙，未宣稱照片匹配。短測mid12.8356／aerial8.7808／lake11.6706 ms，最終效能仍待同600幀重驗。
-- 第3項：原12 m jitter cell仍有相同半徑／峰高；新增只供遠冠的九鄰域場，中心固定世界座標雜湊，半徑7.2–11.64 m、相對峰高0.65–1.0，取重疊圓頂最大值。半徑小於一格，跨cell邊界的3×3搜尋完整，不會漏掉會貢獻高度的鄰居；未引入時間／螢幕雜訊。保留近處、卵石及灌叢的原場。材質與剪影同場，材質沿用足跡濾波。silhouette-step3.jpg 已親自目視，峰高、寬度與缺口尺度不再一致；短測aerial8.7979／mid12.8723 ms。五路動態將在第4項後以最終binary一次完整驗收，未預先宣稱通過。
-- 第4項：固定lake在(1560,798)、(819–820,1066)可重現3個cyan亮點。新增shore_reflections.py沿用原water_pinpoints的色彩／局部對比定義，針對兩處岸裁切要求0，原正式binary先紅。反射權重0時0點；no-TAA增至219，SSR停用仍有岸緣問題。GPU診斷證實近岸是亞像素濕楔形；以fwidth(水深)濾波岸緣覆蓋後3→1。剩餘點不是顏色bilinear tap或原地形深度的問題（各自對照無效，皆撤回），單純位置／視向四射線仍1點；加入漣漪法線的像素導數、以2×2固定Gauss取樣積分反射錐後**0點**。250–350 m平順交接，近水面保留原反射；無時間／隨機抖動。SSR、折射、天空反射與曝光都保留。shader探針已移除，失敗對照與shore-footprint-diagnostic.jpg留out/t21；最終完整驗證待下列補記。
-- fmt --check 已過；完整 clippy／workspace tests／五路動態與最終 Discord 尚待所有分項完成。
+1. **地形成本**：主著色不再重走 coverage ray march，回原地面錨點著色，亮頂共用材質已濾波的 crown，省去第二次未濾波九鄰域。depth 用冠高上下界及終點必要條件略過不可能的運算，缺口條件不變。fbm 遇像素足跡完全濾掉的 octave 就結束；遠冠為零時不取 mood。節點排序對照無改善已撤回。第1項600幀 aerial **9.0323 ms**，剪影放大圖親自目視無退化。
+2. **葉冠色彩**：共用 canopy_mood 中性葉色乘數1→(1.12,1.12,1.0)，向陽嫩葉端(1.20,1.12,0.74)→(1.68,1.50,0.74)，背陰端(0.70,0.80,0.90)不變。geometry 葉／voxel 冠層／遠地形共用，保留全局曝光、太陽、GI與近景木質材質。已親自讀topimg01／009／20240527_001，並以topimg01與最終mid／aerial並排目視；向陽黃綠更明顯，谷底與陰坡仍墨綠，沒有把地面與樹幹一起抬亮。
+3. **不規則遠冠**：12 m jitter cell的中心原本已隨機，但半徑／峰高相同。新增只供遠冠的九鄰域場，固定世界座標雜湊，半徑7.2–11.64 m、相對球場峰高0.65–1.0，取重疊圓頂最大值。半徑小於一格，3×3搜尋跨cell邊界完整；無時間／螢幕隨機量。近處、卵石及灌叢保留原場。材質／剪影同場，材質保留足跡濾波；遠稜放大已目視，峰高、寬度與缺口尺度不再一致。
+4. **湖岸亮點**：固定lake的(1560,798)、(819–820,1066)重現3個cyan亮點。新增shore_reflections.py沿用原water_pinpoints的色彩／局部對比定義，兩處岸裁切要求**0**，正式舊版先紅。反射權重0時0點，no-TAA增至219；SSR停用仍有岸緣問題。GPU診斷確認近岸亞像素濕楔形，用fwidth(水深)濾波覆蓋後3→1。單純bilinear色彩tap、rasterized bank深度、只改位置／視向的四射線對照皆無法消除最後一點，已撤回。加入漣漪法線的像素導數，以2×2固定Gauss取樣積分反射錐後**0點**；250–350 m平順交接，近水保留原反射。保留SSR、折射、天空反射，沒有裁亮色或改曝光；探針已移除，失敗對照保留out/t21。最終600幀圖：新岸緣回歸0點，原全圖cyan檢查也0點，湖左森林覆蓋**83.98%≥75%**。
+
+**1440p 預設晴天**：RTX3080Ti／Vulkan，同out/t19b/accepted-scene.bin與.water、out/t19/manifest.toml、完整精度T19 pins。前後各600幀，30暖機＋570平均；T20固定final-app對照T21固定final-app。
+
+| 鏡位 | T20 ms | T21 第1項 ms | T21 最終 ms | 上限 ms |
+|---|---:|---:|---:|---:|
+| ground | 13.3039 | 13.4373 | **13.0450** | 14.4 |
+| mid | 13.5994 | 13.4633 | **13.0251** | 15.3 |
+| aerial | 9.8765 | 9.0323 | **9.2925** | 10.3（目標9.3） |
+| river | — | — | 8.8415 | — |
+| lake | — | — | 12.1818 | — |
+
+- aerial terrain **2.0217→1.5680**、terrain:depth **0.9005→0.6934 ms**；mid **1.1144→0.9314**、depth **1.0932→0.8077**；ground兩個地形pass約不變。aerial水pass **0.3693→0.3992 ms**。總幀仍有量測間隔／排程雜訊，中途120幀 aerial8.8483與9.6314等讀值均保留，沒有只留下最快數字；最終三鏡位均低於同600幀基準。全部逐pass與探針在gpu-timestamps.csv，capture-metadata.json／input-sha256.json保留source、binary、選集、cache、水文、原checker SHA、解析度與pose。
+- **fmt --check、clippy --workspace --all-targets -D warnings、workspace 135 tests全過**（app9／asset12／bake18／render59／GPU9／terrain28）。tests.log使用絕對FOREST_BAKED與FOREST_MANIFEST載入正式85資產，GPU9實際執行86.4秒；早期relative-paths log只留作對照。**最終五路＋no-TAA共4440幀，0失敗**：walk1200 **4.0674**、fern360 **1.8132**、tree360 **6.6264**、sky120雲區 **0.03846<0.30**、handoff1200 **4.7990**，全部0失敗，handoff對1200幀no-TAA參考最大差**5.3245<12**；walk／handoff最差相鄰幀也已目視。dynamic-summary.json與各route/report.json、全部PNG保留。沒有改既有checker或放寬門檻。
+- final-reference-{mid,aerial}.jpg、silhouette-step1／step3／final-zoom.jpg、shore-final-zoom.jpg、五鏡原PNG與timings均在out/t21，已親自目視。殘留：林影仍比topimg01局部更暗，中景可見冠隙／樹幹；沿用stale baked proxy fallback，未改baker或聲稱驗過重烘proxy路徑；SSR畫面外仍依天空fallback。無待拍板的新架構。六張最終並排／放大／動態圖已tools/discord-post傳送，HTTP200（discord.log）。全部cargo與資產執行包tools/capped，編譯前查rustc、無並行編譯；每大步先查ai-usage，最後本帳號Session剩9%／週86%，未觸停止線。
 
 ## T20 樹冠色彩與遠景剪影（Claude Opus，2026-11-16）
 
