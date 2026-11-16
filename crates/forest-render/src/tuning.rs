@@ -197,10 +197,11 @@ pub struct HazeTuning {
 impl Default for HazeTuning {
     fn default() -> Self {
         Self {
-            // Humid mountain air remains visible above the 900 m ridges.
-            // sky.wgsl integrates it beyond the clear local crown zone.
-            density_per_km: 0.28,
-            scale_height_m: 1800.0,
+            // Dense valley air has a short vertical column: long mountain
+            // sightlines turn blue while overhead clouds retain contrast.
+            // sky.wgsl integrates beyond the clear local crown zone.
+            density_per_km: 0.65,
+            scale_height_m: 800.0,
             base_height_m: None,
             max_opacity: 0.93,
         }
