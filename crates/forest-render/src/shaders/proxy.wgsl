@@ -54,6 +54,16 @@ fn proxy_crowns(xy:vec2<f32>,belt:vec3<f32>)->vec4<f32> {
     } }
     return vec4<f32>(mix(ground,best.x,cover),best.yz*cover,best.w);
 }
+// Upper crown envelope: a smooth surface at roughly the crown tops (the
+// crown field's lower domes and gaps lie below it).
+fn proxy_shell(xy:vec2<f32>,belt:vec3<f32>)->f32 {
+    let block_data=proxy_at(xy);
+    let ground=height_at(xy,0.0);
+    let cover=smoothstep(0.05,0.35,block_data.w)*belt.x;
+    let terrain_n=textureSampleLevel(normal_tex,material_sampler,terrain_uv(xy),0.0).xyz;
+    let grade=length(terrain_n.xy)/max(terrain_n.z,0.15);
+    return ground+cover*(6.0+(8.0+block_data.y*2.5)*belt.z+grade*4.0);
+}
 @vertex
 fn vs_proxy(@builtin(vertex_index) vid:u32,@builtin(instance_index) inst:u32)->VsOut {
     let node=nodes[inst];
@@ -63,8 +73,10 @@ fn vs_proxy(@builtin(vertex_index) vid:u32,@builtin(instance_index) inst:u32)->V
         var culled:VsOut;culled.pos=vec4<f32>(0.0,0.0,0.0,1.0);culled.world=vec3<f32>(0.0);return culled;
     }
     let v=terrain_vertex_grid(vid,inst,PROXY_GRID_N);
-    let crown=proxy_crowns(v.world.xy,proxy_zone(v.world.xy,v.world.z));
-    var out:VsOut;out.world=vec3<f32>(v.world.xy,crown.x);
+    // T20: the 64² node grid cannot sample 12 m crowns 2 km away, so vertices
+    // form a shell at crown-top level and fs_proxy cuts the crown silhouettes out.
+    let shell=proxy_shell(v.world.xy,proxy_zone(v.world.xy,v.world.z));
+    var out:VsOut;out.world=vec3<f32>(v.world.xy,shell);
     out.pos=frame.view_proj*vec4<f32>(out.world,1.0);return out;
 }
 @fragment
@@ -75,8 +87,28 @@ fn fs_proxy(in:VsOut)->GOut {
     let belt=proxy_zone(in.world.xy,ground_z);
     let weight=proxy_weight(dist)*smoothstep(0.05,0.35,block_data.w)*belt.x;
     if representation_noise(in.pos.xy)>=weight { discard; }
-    let crown=proxy_crowns(in.world.xy,belt);
-    let surface=vec3<f32>(in.world.xy,crown.x+0.25);
+    // March the view ray from the shell into the crown field: the first point
+    // under a crown top is the visible leaf surface; a ray that slips between
+    // crowns is discarded, so distant ridges get a broken crown silhouette.
+    let ray=normalize(in.world-frame.camera_pos.xyz);
+    let step_t=3.5/max(length(ray.xy),0.25);
+    var p=in.world;
+    var crown=proxy_crowns(p.xy,belt);
+    var prev_gap=p.z-crown.x;
+    var hit=prev_gap<=0.0;
+    for(var i=0;i<6 && !hit;i++) {
+        let q=p+ray*step_t;
+        let c=proxy_crowns(q.xy,belt);
+        let gap=q.z-c.x;
+        if gap<=0.0 {
+            p=mix(p,q,clamp(prev_gap/max(prev_gap-gap,1e-3),0.0,1.0));
+            crown=proxy_crowns(p.xy,belt);
+            hit=true;
+        } else { p=q;prev_gap=gap; }
+    }
+    if !hit { discard; }
+    var hit_in=in;hit_in.world=vec3<f32>(p.xy,max(p.z,crown.x-0.5));
+    let surface=vec3<f32>(p.xy,crown.x+0.25);
     let l=sun_direction();
     var self_shadow=1.0;
     if l.z>0.05 {
@@ -88,8 +120,10 @@ fn fs_proxy(in:VsOut)->GOut {
         }
     }
     // Keep the accepted terrain crown-ball material on the displaced proxy.
-    var out=shade_terrain(in,ground_z);
+    var out=shade_terrain(hit_in,height_at(p.xy,0.0));
     if u32(frame.zone.z)==5u {out.direct=vec4<f32>(debug_lod_color(7u)*2.5,1.0);out.albedo=vec4<f32>(0.0,0.0,0.0,1.0);return out;}
-    out.direct=vec4<f32>(out.direct.rgb*self_shadow,1.0);
+    let top=crown_top_tint(crown.w);
+    out.direct=vec4<f32>(out.direct.rgb*self_shadow*top,1.0);
+    out.albedo=vec4<f32>(out.albedo.rgb*top,out.albedo.a);
     return out;
 }

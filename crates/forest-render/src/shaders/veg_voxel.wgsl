@@ -86,7 +86,7 @@ fn fs_voxel(in:VoxelVertex,@builtin(front_facing) front:bool)->VoxelOutput {
         albedo=CANOPY_ALBEDO;
     }
     let tint=vec3<f32>(f32(inst.tint&255u),f32((inst.tint>>8u)&255u),f32((inst.tint>>16u)&255u))/128.0;
-    albedo*=tint;
+    albedo*=tint*crown_top_tint(uv.z);
     let sunlight=sun_illuminance()*cloud_transmittance(world)*sun_shadow(world,n);
     // Wrapped diffuse plus leaf transmission, matching the geometry crowns' brightness.
     let radiance=albedo/PI*sunlight*(max(dot(n,sun_direction())*0.8+0.2,0.0)+albedo_trans(n));

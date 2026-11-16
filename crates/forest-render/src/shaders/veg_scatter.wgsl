@@ -470,6 +470,13 @@ fn scatter(@builtin(workgroup_id) wg: vec3<u32>, @builtin(num_workgroups) groups
                 tint = vec3<f32>(1.45, 1.28, 0.70) * (0.9 + 0.2 * bright);
             }
             tint *= zone_canopy(site.elev) / ZONE_CANOPY_1 * sp.leaf_tint;
+            // T20 坡向／溝谷／成塊色：與地形外圈樹冠、proxy 同一個 canopy_mood（~22 m 法線、~128 m 溝谷）。
+            let d8 = 8.0 / params.texels;
+            let bx = textureSampleLevel(height_tex,lin,site.uv+vec2<f32>(d8,0.0),3.5).r - textureSampleLevel(height_tex,lin,site.uv-vec2<f32>(d8,0.0),3.5).r;
+            let by = textureSampleLevel(height_tex,lin,site.uv+vec2<f32>(0.0,d8),3.5).r - textureSampleLevel(height_tex,lin,site.uv-vec2<f32>(0.0,d8),3.5).r;
+            let broad_n = normalize(vec3<f32>(-bx, -by, 16.0 * params.m_per_texel));
+            let hollow = clamp((textureSampleLevel(height_tex,lin,site.uv,6.0).r - textureSampleLevel(height_tex,lin,site.uv,0.0).r) / 25.0, 0.0, 1.0);
+            tint *= canopy_mood(p, broad_n, hollow);
         } else {
             // 林下是深綠為主：整體壓暗、去黃，幾公尺的片區之間有深淺，少數新葉較亮。
             let patch_v = value_noise(p / 6.0, 911u);

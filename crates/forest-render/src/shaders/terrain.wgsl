@@ -78,12 +78,38 @@ struct VsOut {
     @builtin(position) pos: vec4<f32>,
     @location(0) world: vec3<f32>,
     @location(1) @interpolate(flat) lod:u32,
+    // T20 far crown shell lift above the mesh ground (0 outside the band / for the proxy).
+    @location(2) lift: f32,
 };
+
+// ---- T20 遠景樹冠殼（proxy 停用時）：樹實例範圍外，地形頂點抬到冠頂，
+// 片元沿視線走進 12 m 樹冠球場；越過稜線還沒碰到樹冠的視線丟棄，稜線剪影才有一顆顆樹冠。----
+const FAR_CROWN_START: f32 = 2400.0;
+const FAR_CROWN_END: f32 = 3000.0;
+fn far_crown_weight(world: vec3<f32>) -> f32 {
+    if frame.canopy.w > frame.canopy.z { return 0.0; }
+    return smoothstep(FAR_CROWN_START, FAR_CROWN_END, distance(frame.camera_pos.xyz, world));
+}
+// 該處的冠頂高度（相對地面，已乘覆蓋率與距離權重）。
+fn far_crown_height(xy: vec2<f32>, ground: f32, w: f32) -> f32 {
+    let uv = terrain_uv(xy);
+    let mask = textureSampleLevel(mask_tex, material_sampler, uv, 3.0).x;
+    let zone = textureSampleLevel(zone_tex, material_sampler, uv, 0.0).rg;
+    let elev = frame.zone.x + ground + zone.x;
+    let n = textureSampleLevel(normal_tex, material_sampler, uv, 3.0).xyz;
+    let steep = smoothstep(0.34202015, 0.5, n.z);
+    return tree_cover(mask) * zone_tree_cover(elev, zone.y) * steep * zone_height(elev) * 0.8 * w;
+}
 
 @vertex
 fn vs_main(@builtin(vertex_index) vid: u32, @builtin(instance_index) inst: u32) -> VsOut {
-    let v = terrain_vertex_grid(vid, inst, u32(tp.grid.x));
+    var v = terrain_vertex_grid(vid, inst, u32(tp.grid.x));
+    let fw = far_crown_weight(v.world);
+    var lift = 0.0;
+    if fw > 0.0 { lift = far_crown_height(v.world.xy, v.world.z, fw); }
+    v.world.z += lift;
     var o: VsOut;
+    o.lift = lift;
     o.pos = frame.view_proj * vec4<f32>(v.world, 1.0);
     o.world = v.world;
     o.lod = nodes[inst].lod;
@@ -406,11 +432,17 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
         vec3<f32>(0.90, 0.94, 0.98), conifer * 0.75) * zone_canopy_tint(elev);
     let dist = distance(cam, in.world);
     let far_canopy = canopy_cover * select(0.92 * smoothstep(70.0, 260.0, dist), 1.0, outside);
+    var mood = vec3<f32>(1.0);
+    if canopy_cover > 0.0 {
+        let mood_n = normalize(textureSampleLevel(normal_tex, material_sampler, uv, 3.5).xyz);
+        let hollow = clamp((height_at(in.world.xy, 6.0) - height_at(in.world.xy, 0.0)) / 25.0, 0.0, 1.0);
+        mood = canopy_mood(in.world.xy, mood_n, hollow);
+    }
     // 外圈沒有真實樹冠的自遮蔽，用較暗、變化較大的顏色接近遠處實際樹冠的平均亮度。
     // Forest-floor pixels near the camera have no far canopy: skip its lookups.
     if far_canopy > 0.0 {
         let proxy = proxy_at(in.world.xy);
-        let canopy_col = CANOPY_ALBEDO * stand * (0.8 + 0.3 * clamp(0.5+macro_n.x*1.5 + (proxy.z-0.5)*0.4*proxy_params.grid.w,0.0,1.0));
+        let canopy_col = CANOPY_ALBEDO * stand * mood * (0.8 + 0.3 * clamp(0.5+macro_n.x*1.5 + (proxy.z-0.5)*0.4*proxy_params.grid.w,0.0,1.0));
         albedo = mix(albedo, canopy_col * (0.82 + 0.36 * clamp(0.5 + macro_n.x + patches.x * 0.6 + detail.x * 0.3, 0.0, 1.0)), far_canopy);
     }
     // 沒有喬木的林地遮罩（箭竹草原、森林界線以上）：遠看是成片的箭竹與矮盤灌叢。
@@ -697,5 +729,67 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
 }
 
 
+// 視線走進樹冠場。回傳 xyz = 命中點（xy 用於著色），w = 樹冠球面高度；w < 0 表示剪影缺口。
+// 深度預先 pass 與主 pass 用同一個函式，結果逐像素一致。
+fn far_crown_grazing(in: VsOut) -> bool {
+    let ray = normalize(in.world - frame.camera_pos.xyz);
+    let broad_n = textureSampleLevel(normal_tex, material_sampler, terrain_uv(in.world.xy), 3.0).xyz;
+    return dot(-ray, broad_n) < 0.22;
+}
+// 只在掠射視線（可能是稜線剪影）呼叫；俯看坡面直接取該點。
+fn far_crown_trace(in: VsOut, lift: f32) -> vec4<f32> {
+    let ray = normalize(in.world - frame.camera_pos.xyz);
+    let step_t = 4.5 / max(length(ray.xy), 0.25);
+    var p = in.world;
+    for (var i = 0; i < 5; i++) {
+        let g = height_at(p.xy, 0.0);
+        let c = crown_cells(p.xy / CROWN_CELL).x;
+        if p.z <= g + lift * (0.55 + 0.45 * c) { return vec4<f32>(p, c); }
+        p += ray * step_t;
+    }
+    // 仍在殼內（迎面坡）就當作命中；越過殼頂（稜線外）且終點仍是森林才是缺口。
+    // 林緣（湖岸、空地）不切：同一片三角形後面沒有別的表面，切了會露出破洞。
+    let g_end = height_at(p.xy, 0.0);
+    if p.z > g_end + lift && far_crown_height(p.xy, g_end, 1.0) > 0.6 * lift / max(far_crown_weight(in.world), 1e-3) {
+        // 缺口後面必須真的有遠處的表面：再往前 40／100 m 視線仍在地面上、且不是水域
+        // （湖盆背向坡被剔除、水面只靠深度判斷，缺口會變成白洞）。
+        var behind = true;
+        for (var k = 1; k <= 2; k++) {
+            let q = p + ray * (f32(k * k) * 25.0 + 15.0) / max(length(ray.xy), 0.25);
+            let uq = terrain_uv(q.xy);
+            let wet = textureSampleLevel(water_depth_tex, linear_clamp, uq, 0.0).r;
+            if q.z < height_at(q.xy, 0.0) + lift || wet > 0.0 { behind = false; }
+        }
+        if behind { return vec4<f32>(p, -1.0); }
+    }
+    return vec4<f32>(p, crown_cells(p.xy / CROWN_CELL).x);
+}
+
 @fragment
-fn fs_main(in: VsOut) -> GOut { return shade_terrain(in, in.world.z); }
+fn fs_depth(in: VsOut) {
+    if in.lift < 0.5 || !far_crown_grazing(in) { return; }
+    if far_crown_trace(in, in.lift).w < 0.0 { discard; }
+}
+
+// 主 pass 以 Equal 比對預先 pass 的深度，缺口像素不會進來，這裡不 discard（保留 early-Z）。
+@fragment
+fn fs_main(in: VsOut) -> GOut {
+    if in.lift < 0.5 { return shade_terrain(in, in.world.z - in.lift); }
+    let fw = far_crown_weight(in.world);
+    // 著色點放回該處地面（與原本地形同一套材質／林冠著色），只有剪影形狀來自樹冠場。
+    var t = vec4<f32>(in.world, 0.0);
+    var ground_mesh = in.world.z - in.lift;
+    if far_crown_grazing(in) {
+        t = far_crown_trace(in, in.lift);
+        ground_mesh += height_at(t.xy, 0.0) - height_at(in.world.xy, 0.0);
+    } else {
+        t.w = crown_cells(in.world.xy / CROWN_CELL).x;
+    }
+    var hit_in = in;
+    hit_in.world = vec3<f32>(t.xy, ground_mesh);
+    var o = shade_terrain(hit_in, ground_mesh);
+    let top = mix(1.0, crown_top_tint(max(t.w, 0.0)), fw);
+    o.direct = vec4<f32>(o.direct.rgb * top, o.direct.a);
+    o.albedo = vec4<f32>(o.albedo.rgb * top, o.albedo.a);
+    return o;
+}

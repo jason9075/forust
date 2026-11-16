@@ -126,6 +126,41 @@ fn stand_tint(c: f32) -> vec3<f32> {
 }
 
 
+// ---- T20 林相坡向與成塊色（散佈逐棵 tint、地形外圈樹冠、proxy 共用同一個函式，交界不跳色）----
+// 向陽方位固定為南南東（東 +X、北 +Y），等於預設晴天太陽方位 290°；
+// 是植被本身的色差（向陽坡新葉黃綠、背陽坡與溝谷墨綠），不隨當下太陽移動，散佈快取才一致。
+const CANOPY_SUNNY_ASPECT: vec2<f32> = vec2<f32>(0.342, -0.940);
+fn canopy_hash(c: vec2<i32>) -> f32 {
+    var h = bitcast<u32>(c.x) * 0x8da6b343u ^ bitcast<u32>(c.y) * 0xd8163841u;
+    h = (h ^ (h >> 15u)) * 0x2c1b3c6du;
+    h = (h ^ (h >> 12u)) * 0x297a2d39u;
+    return f32(h ^ (h >> 15u)) / 4294967296.0;
+}
+fn canopy_vnoise(p: vec2<f32>) -> f32 {
+    let i = vec2<i32>(floor(p));
+    let f = fract(p);
+    let u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(canopy_hash(i), canopy_hash(i + vec2<i32>(1, 0)), u.x),
+        mix(canopy_hash(i + vec2<i32>(0, 1)), canopy_hash(i + vec2<i32>(1, 1)), u.x), u.y);
+}
+// n：約 30 m 尺度的地形法線；hollow：溝谷程度 0..1（比周圍平滑地形低多少）。
+// 回傳樹冠 albedo 乘數，全場平均約 1。
+fn canopy_mood(xy: vec2<f32>, n: vec3<f32>, hollow: f32) -> vec3<f32> {
+    // 百公尺級黃綠／嫩綠／墨綠成塊交錯（兩個尺度，不是均勻顆粒）。
+    let blot = canopy_vnoise(xy / 85.0 + vec2<f32>(17.3, 5.1)) * 0.65 + canopy_vnoise(xy / 31.0 + vec2<f32>(3.7, 41.2)) * 0.35;
+    let b = smoothstep(0.22, 0.78, blot) * 2.0 - 1.0;
+    let slope = clamp((1.0 - n.z) * 4.0, 0.0, 1.0);
+    let facing = dot(n.xy / max(length(n.xy), 1e-4), CANOPY_SUNNY_ASPECT) * slope;
+    let s = clamp(facing * 0.9 + b * 0.55 - hollow * 1.2, -1.0, 1.0);
+    let sunny = vec3<f32>(1.20, 1.12, 0.74);
+    let shade = vec3<f32>(0.70, 0.80, 0.90);
+    return mix(mix(vec3<f32>(1.0), shade, smoothstep(0.0, 1.0, -s)), sunny, smoothstep(0.0, 1.0, s));
+}
+// 個別樹冠亮頂暗底（t：0 冠底 → 1 冠頂）；平均約 1，幾何、voxel、proxy 一致。
+fn crown_top_tint(t: f32) -> f32 {
+    return mix(0.74, 1.20, smoothstep(0.05, 0.95, t));
+}
+
 // ---- T10 植物帶（等效海拔，公尺）。數值逐項對應 assets/zones/belts.toml，
 // 由 zones.rs 的 palette_matches_belts_toml 測試鎖住；改一邊就改另一邊。----
 // 等效海拔 = frame.zone.x + 地形高度 + zone_tex.r；zone_tex.g 是草原場（稜線曝露 + 噪聲）。

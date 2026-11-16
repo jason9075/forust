@@ -24,6 +24,8 @@ pub const RINGS: i32 = 4;
 const MAX_LODS: usize = 16;
 /// morph 從選擇半徑的這個比例開始。搭配 lod_ratio ≥ 4 保證 L 與 L+1 的接縫上 L+1 尚未開始 morph
 /// （條件：2·MORPH_START·R_L ≥ R_L + 節點 3D 對角線）。
+/// T20: distance where the far crown shell starts (matches terrain.wgsl FAR_CROWN_START).
+pub const FAR_CROWN_START: f32 = 2400.0;
 pub const MORPH_START: f32 = 0.8;
 const MAX_NODES_PER_VIEW: usize = 4096;
 const VIEWS: usize = 1 + SHADOW_CASCADES;
@@ -673,6 +675,11 @@ pub struct TerrainFeature {
     proxy: crate::forest_proxy::ForestProxy,
     pipeline: wgpu::RenderPipeline,
     depth_pipeline: wgpu::RenderPipeline,
+    /// T20: depth prepass for nodes reaching the far crown band (fs_depth discards
+    /// silhouette gaps); nearer nodes keep the fragment-less pipeline.
+    depth_far_pipeline: wgpu::RenderPipeline,
+    /// Main view: leading full / quad nodes entirely inside FAR_CROWN_START.
+    near_counts: [u32; 2],
     proxy_pipeline: wgpu::RenderPipeline,
     shadow_pipeline: wgpu::RenderPipeline,
     selection: Selection,
@@ -717,11 +724,28 @@ impl TerrainFeature {
             occlusion_query_set: None,
             multiview_mask: None,
         });
-        pass.set_pipeline(&self.depth_pipeline);
         pass.set_bind_group(0, &ctx.shared.frame_bind_group, &[]);
         pass.set_bind_group(2, &self.floor.group, &[]);
         pass.set_bind_group(3, &self.proxy.group, &[]);
-        self.draw(&mut pass, 0);
+        let [fs, fc, qs, qc] = self.view_ranges[0];
+        let [nf, nq] = [self.near_counts[0].min(fc), self.near_counts[1].min(qc)];
+        pass.set_bind_group(1, &self.bind_group, &[]);
+        pass.set_index_buffer(self.index_buffer.slice(..), wgpu::IndexFormat::Uint16);
+        for (pipeline, f, q) in [
+            (&self.depth_pipeline, fs..fs + nf, qs..qs + nq),
+            (&self.depth_far_pipeline, fs + nf..fs + fc, qs + nq..qs + qc),
+        ] {
+            if f.is_empty() && q.is_empty() {
+                continue;
+            }
+            pass.set_pipeline(pipeline);
+            if !f.is_empty() {
+                pass.draw_indexed(self.full_indices.clone(), 0, f);
+            }
+            if !q.is_empty() {
+                pass.draw_indexed(self.quad_indices.clone(), 0, q);
+            }
+        }
     }
 
     pub fn load_forest_proxy(
@@ -927,7 +951,13 @@ impl TerrainFeature {
                 cull_mode: Some(wgpu::Face::Back),
                 ..Default::default()
             },
-            depth_stencil: Some(shared.opaque_depth_state()),
+            // T20: the depth prepass owns far-crown silhouette discards; shading
+            // tests Equal against it, so fs_main never discards and keeps early-Z.
+            depth_stencil: Some(wgpu::DepthStencilState {
+                depth_write_enabled: Some(false),
+                depth_compare: Some(wgpu::CompareFunction::Equal),
+                ..shared.opaque_depth_state()
+            }),
             multisample: Default::default(),
             fragment: Some(wgpu::FragmentState {
                 module: &module,
@@ -981,6 +1011,30 @@ impl TerrainFeature {
             multiview_mask: None,
             cache: None,
         });
+        let depth_far_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("terrain:depth-far"),
+            layout: Some(&main_layout),
+            vertex: wgpu::VertexState {
+                module: &module,
+                entry_point: Some("vs_main"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            primitive: wgpu::PrimitiveState {
+                cull_mode: Some(wgpu::Face::Back),
+                ..Default::default()
+            },
+            depth_stencil: Some(shared.opaque_depth_state()),
+            multisample: Default::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &module,
+                entry_point: Some("fs_depth"),
+                compilation_options: Default::default(),
+                targets: &[],
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
         let shadow_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("terrain-shadow"),
             bind_group_layouts: &[
@@ -1028,6 +1082,8 @@ impl TerrainFeature {
             proxy,
             pipeline,
             depth_pipeline,
+            depth_far_pipeline,
+            near_counts: [0; 2],
             proxy_pipeline,
             shadow_pipeline,
             selection: Selection::default(),
@@ -1124,6 +1180,24 @@ impl RenderFeature for TerrainFeature {
             };
             self.selection.clear();
             self.lod.select(cam, &planes, &mut self.selection);
+            if v == 0 {
+                // Near-first so the depth prepass can skip fs_depth for nodes that
+                // never reach the far crown band (it is off while the proxy draws).
+                let reach = if self.proxy.enabled {
+                    f32::INFINITY
+                } else {
+                    FAR_CROWN_START
+                };
+                let near = |n: &TerrainNodeGpu| {
+                    let c = Vec2::new(n.origin[0], n.origin[1]) + n.size * 0.5;
+                    c.distance(cam.truncate()) + n.size * std::f32::consts::FRAC_1_SQRT_2 < reach
+                };
+                self.selection.full.sort_by_key(|n| !near(n));
+                self.selection.quads.sort_by_key(|n| !near(n));
+                let nf = self.selection.full.iter().take_while(|n| near(n)).count();
+                let nq = self.selection.quads.iter().take_while(|n| near(n)).count();
+                self.near_counts = [nf as u32, nq as u32];
+            }
             // 每個 view 放在固定 slot：[full..., quads...]。
             let base = v * MAX_NODES_PER_VIEW;
             let fc = self.selection.full.len().min(MAX_NODES_PER_VIEW);
