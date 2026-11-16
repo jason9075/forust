@@ -51,3 +51,4 @@
 - 07:03 p2 交付 T14-B（d686ca1、0dfe098、a07b286、0c806a7）：首腦看過 out/t14/belts.jpg 與 mountains-vs-photos.jpg，林下加密與三帶林內區分驗收通過；退件：雲仍是陣列排列的棉花球、2900 針葉樹幹粉白、ground 14.08 ms 貼近上限（Codex 回報 mid 12.68／aerial 9.64、112 tests、五條動態路徑通過）。派 T15 給 p2（雲、幹色根因與防再犯測試、ground 降到 13 ms 以下）。codex-jason 週 14%。
 - 07:29 p2 T15 進行中，已 commit 雲（88153f6）與幹色根因＋樹皮審核（6581341），正在做 ground 效能。codex-jason 週 10%（8% 會自行停）。wV 出現新的 p5（Claude，非首腦開的），未碰。
 - 08:03 p2 因 codex-jason 額度（5h 7%、週 8%）停工，T15 部分完成（88153f6、6581341、c041df3）：首腦看過 out/t15/ 並排圖，2900 針葉樹幹已是灰褐、幹色驗收通過（含樹皮亮度防再犯檢查）；雲不再是棉花球陣列，但變成帶條紋的平板雲，未通過；ground 14.18 ms 未達 <13。兩個 Codex 帳號週額度都在 8–9%，今天不再派 Codex。派小任務 T15-B 給 Fable p4（ground 效能、雲的條紋），做完後 Claude 週額度預計降到約 10%，之後不再派工。
+- 08:29 p4 Fable 交付 T15-B（9a3c275）：首腦看過 out/t15b/aerial-compare.jpg，雲的條紋消失、成為大小不一的圓團積雲、地面雲影恢復，驗收通過；Fable 回報 ground 12.83／mid 12.48／aerial 9.59 ms、112 tests、五條動態路徑 0 失敗。三個帳號週額度皆低（Claude 17%、codex-jason 8%、codex-alice 9%），整夜值班結束、停止排程；STATUS.md 開頭已更新為現況。
