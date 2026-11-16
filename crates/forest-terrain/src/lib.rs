@@ -5,6 +5,7 @@
 
 use rayon::prelude::*;
 
+pub mod mountain;
 pub mod trail;
 pub mod zones;
 
@@ -53,7 +54,7 @@ pub struct Terrain {
     /// about 4–5% of the mountain above 0.5, before channel and steep-slope
     /// exposure are added.
     pub clearing_openness: Vec<f32>,
-    /// Vegetation-scale slope in radians, from heights filtered over ~12 m.
+    /// Vegetation-scale slope in radians, from heights filtered over ~24 m.
     /// Geometric `slopes` and rendering normals retain their original detail.
     pub vegetation_slopes: Vec<f32>,
     /// Large-scale forest-character selector, 0..=1, with patches a few
@@ -451,12 +452,25 @@ fn generate_ungraded(params: &TerrainParams) -> Terrain {
             let center = 0.49 + 0.14 * (wy * 6.4 + 0.5).sin() + 0.035 * (wy * 15.0).sin();
             let distance = (wx - center).abs();
             // A narrow V-shaped trunk valley separates folded, densely forested ridges.
-            let valley = 1.0 - (-((distance / 0.115).powf(1.1))).exp();
-            let spurs = fbm(wx * 8.0 + 3.7, wy * 8.0 + 7.4, seed.wrapping_add(27), 5);
-            let ridge = (1.0
-                - (2.0 * noise(wx * 4.0 + 4.3, wy * 4.0 + 8.1, seed.wrapping_add(44)) - 1.0).abs())
-            .powi(2);
-            let mountain = valley * (0.70 + 0.34 * spurs + 0.18 * ridge);
+            let valley = 1.0 - (-(distance / 0.075)).exp();
+            // A connected zero-contour crest, rather than rounded noise maxima.
+            // The second fold branches the crest at half the catchment scale;
+            // a meandering trunk valley cuts through both without a flat shelf.
+            let fold = |frequency, offset, salt| {
+                (1.0 - (2.0
+                    * noise(
+                        wx * frequency + offset,
+                        wy * frequency + 8.1,
+                        seed.wrapping_add(salt),
+                    )
+                    - 1.0)
+                    .abs())
+                .max(0.0)
+                .powf(1.4)
+            };
+            let ridge = fold(5.0, 4.3, 44);
+            let spurs = fold(10.0, 7.7, 27);
+            let mountain = valley * (0.12 + 0.68 * ridge + 0.17 * spurs);
             *value = params.relief_m
                 * (mountain
                     + 0.13 * wy
@@ -483,8 +497,8 @@ fn generate_ungraded(params: &TerrainParams) -> Terrain {
             }
             if total > 0.0 {
                 let drop = (h[i] - target / total).max(0.0);
-                let k = 0.10 * (d.flow[i] * cell * cell).sqrt() / cell;
-                h[i] -= (drop * k / (1.0 + k)).min(params.relief_m * 0.018);
+                let k = 0.22 * (d.flow[i] * cell * cell).sqrt() / cell;
+                h[i] -= (drop * k / (1.0 + k)).min(params.relief_m * 0.028);
             }
         }
         let mut delta = vec![0.0; h.len()];
@@ -496,7 +510,7 @@ fn generate_ungraded(params: &TerrainParams) -> Terrain {
                     if y + 1 < c { i + c } else { i },
                 ] {
                     let diff = h[i] - h[j];
-                    let transfer = (diff.abs() - cell * 0.65).max(0.0) * 0.16 * diff.signum();
+                    let transfer = (diff.abs() - cell * 1.1).max(0.0) * 0.16 * diff.signum();
                     delta[i] -= transfer;
                     delta[j] += transfer;
                 }
@@ -509,7 +523,7 @@ fn generate_ungraded(params: &TerrainParams) -> Terrain {
     let d = drainage(&h, c);
     let wet = moisture_layer(&h, &d, c, cell);
     let mut broad_height = h.clone();
-    spatial_blur(&mut broad_height, c, (5.0 / cell).ceil() as usize, 3);
+    spatial_blur(&mut broad_height, c, (12.0 / cell).ceil() as usize, 3);
     let mut channel: Vec<_> = d
         .flow
         .iter()
@@ -638,7 +652,7 @@ fn generate_ungraded(params: &TerrainParams) -> Terrain {
                     let broad_slope = sample(&broad_slopes, c, u, v);
                     vegetation_slope_row[x] = broad_slope;
                     let wetness = moisture[i];
-                    let river = smooth(0.12, 0.7, sample(&broad_channel, c, u, v));
+                    let river = smooth(0.25, 0.82, sample(&broad_channel, c, u, v));
                     let opening = clearing_openness[i];
                     let clearing = smooth(0.25, 0.72, opening);
                     let edge = 4.0 * clearing * (1.0 - clearing);

@@ -1414,3 +1414,23 @@ ground：veg:phase1 6.90→約6.1 ms、shadow:veg 1.66→約1.37 ms、主視角�
 - 雲仍是2D高度場擠出：仰角大時近處雲偏軟、沒有真正的懸垂／塔狀；圓頂感主要在側看時成立。
 - handoff對無TAA參考的差異檢查本輪未重跑（T15為2.11/255）。
 - 沒有用與out/t15/cloud-compare.jpg完全相同的鏡位重拍，雲的對照以aerial-compare.jpg與sky-probe.jpg（aerial pitch 6°、mid pitch 35°）為準。
+
+## T16-D 山形地形（Codex Alice，2026-11-16）
+
+只改 forest-terrain 與本段；未動 assets／renderer／app。主谷收窄、連續折脊與次級支稜、stream-power下切加強，保持0–900m落差。捨棄會產生多角錐面的坡度包絡方案，最終採原有heightfield／侵蝕流程的可逆參數及形狀修改；沒有新增難以反悔的架構選擇。對照009.jpg與topimg01.jpg看過hillshade及立體圖：主谷V形更集中、兩側有連續尖脊／深支谷；遠山變藍屬renderer，本次未處理。
+
+8km／4096²@2m、seed1，同一release診斷example、12GB cap：before生成1.2246s、VmHWM766004KiB；D生成數字見下方原始紀錄（包含步道，不含PNG）。平均幾何坡度26.82→35.04°，5°直方圖眾數25–30→35–40°，35–45°面積約17.84→24.9%；不是宣稱所有坡面都達35–45°。額外rock／scree由 `mountain::exposure_layers(&Terrain) -> Vec<[u8;2]>` 提供，與terrain同解析度／row-major，UNORM8 [裸岩,碎石]，線性取樣；岩壁依52–67°坡度、碎石依33–62°及河谷暴露，不改既有Terrain/GPU布局。既有scatter仍依植被尺度坡度排除過陡面，山坡森林不被整片清空。
+
+步道新增格點支撐檢查、短路線在附近緩坡重新選起點，挖填1.5m上限／路床坡度門檻不變；既有測試全部原封通過，包含各seed步道、密度遮罩、濕度守恆、等效海拔可重現與迎風北坡帶界。植被坡度濾波尺度改約24m，幾何法線／坡度保留銳稜細節。fmt／clippy(all-targets,-D warnings)／22項terrain tests通過。新山形本身不需要新renderer接線；要顯示碎石／裸岩材質再上傳exposure層。診斷在out/t16-terrain/{before,after-d}/、hillshade-before-after.jpg、slope-histogram-before-after.png、ridge-perspective.png（立體圖有垂直誇張，只比較同尺度兩欄）。來源example：mountain_diagnostics；全部生成／測試／繪圖包tools/capped。
+
+D最終原始量測：
+```text
+size=4096
+cell_m=2
+generation_s=1.2694
+VmHWM:	  766484 kB
+height_min_m=0
+height_max_m=900
+mean_slope_deg=35.03644964374321
+trail_length_m=839.999
+```

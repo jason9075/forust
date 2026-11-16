@@ -86,6 +86,39 @@ fn route(t: &Terrain, seed: u32) -> Trail {
         return Trail::default();
     }
     let anchor = ground_anchor(t);
+    let mut best = route_from(t, seed, anchor);
+    let length = |trail: &Trail| {
+        trail
+            .points
+            .windows(2)
+            .map(|p| Vec2::new(p[1][0] - p[0][0], p[1][1] - p[0][1]).length())
+            .sum::<f32>()
+    };
+    // A smooth isolated saddle may have no sufficiently long walkable exit.
+    // Retry nearby gentle starts, preserving every grade/earthwork constraint.
+    if length(&best) < 80.0_f32.min(t.extent_m() * 0.2) {
+        for k in 0..16 {
+            let a = k as f32 * std::f32::consts::FRAC_PI_4;
+            let p = anchor + Vec2::from_angle(a) * if k < 8 { 32.0 } else { 64.0 };
+            if p.min_element() < 4.0
+                || p.max_element() > t.extent_m() - 4.0
+                || gradient(t, p, 2.0).length() > 0.45
+            {
+                continue;
+            }
+            let candidate = route_from(t, seed, p);
+            if length(&candidate) > length(&best) {
+                best = candidate;
+            }
+            if length(&best) > 80.0 {
+                break;
+            }
+        }
+    }
+    best
+}
+
+fn route_from(t: &Terrain, seed: u32, anchor: Vec2) -> Trail {
     let grad = gradient(t, anchor, 6.0);
     let mut dir = if grad.length() > 1e-5 {
         grad.perp().normalize()
@@ -98,8 +131,9 @@ fn route(t: &Terrain, seed: u32) -> Trail {
     }
     // Start at the old benchmark curve at s=0. Consumers should use the
     // returned polyline for the camera: re-scoring after earthworks can move it.
-    let offset = 9.0 * 0.7_f32.sin() + 4.0 * 2.1_f32.sin() + 1.2 * 4.0_f32.sin();
-    let center = anchor + dir.perp() * offset.min(t.extent_m() * 0.02);
+    // Keep the selected gentle site: a fixed side offset can land across a
+    // newly sharpened ridge and invalidate the route's earthwork assumptions.
+    let center = anchor;
     let local_gradient = gradient(t, center, 1.0);
     if local_gradient.length() > 1e-5 {
         let tangent = local_gradient.perp().normalize();
@@ -162,6 +196,9 @@ fn route(t: &Terrain, seed: u32) -> Trail {
                 if !allow_steep && cross > PREFERRED_CROSS_SLOPE {
                     continue;
                 }
+                if !allow_steep && !supports_tread(t, q, v, z) {
+                    continue;
+                }
                 // Prefer gentler traverses. An unavoidable steep reach remains
                 // banked by the earthwork cap, rather than excavating a wall.
                 let bank_cost = (cross - PREFERRED_CROSS_SLOPE).max(0.0).powi(2)
@@ -186,6 +223,28 @@ fn route(t: &Terrain, seed: u32) -> Trail {
     backward.reverse();
     backward.extend_from_slice(&forward[1..]);
     Trail { points: backward }
+}
+
+// A gentle centreline derivative alone misses a sharp crest inside a bilinear
+// support cell. Reject these steps before the earthwork clamp leaves a tilted bed.
+fn supports_tread(t: &Terrain, p: Vec2, heading: Vec2, z: f32) -> bool {
+    let n = t.size as usize;
+    for offset in [-BED_HALF_WIDTH, 0.0, BED_HALF_WIDTH] {
+        let q = (p + heading.perp() * offset) / t.meters_per_texel;
+        let x = (q.x.floor().max(0.0) as usize).min(n - 2);
+        let y = (q.y.floor().max(0.0) as usize).min(n - 2);
+        for i in [
+            y * n + x,
+            y * n + x + 1,
+            (y + 1) * n + x,
+            (y + 1) * n + x + 1,
+        ] {
+            if (t.heights[i] - z).abs() > MAX_EARTHWORK - 0.1 {
+                return false;
+            }
+        }
+    }
+    true
 }
 
 pub(crate) fn carve(t: &mut Terrain, seed: u32) -> (Trail, Vec<f32>) {
