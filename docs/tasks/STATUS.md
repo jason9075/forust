@@ -2,6 +2,14 @@
 
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
 
+## T22（codex-jason，進行中，2026-11-16）
+
+- 範圍只含 renderer/app、量化腳本與本段紀錄；不改資產、baker、地形或快取。保留 T20 地形 shading/prepass 共用 `vs_main`、Equal depth 契約。
+- **1 空氣透視**：解析高度霧基準濃度 0.11→0.28 /km、高度尺度 800→1800 m；從視線 400 m 後開始積分，保護近冠原色。霧內散射取更高仰角天空藍，低不透明度減少白色地平線混合；低處視線的高度積分自然較濃，不新增體積步進或地形輪廓遮罩。mid/aerial 已目視有遠近藍色層次，谷地較淡。
+- 基準與 step1：RTX 3080 Ti/Vulkan、2560×1440、600 幀去頭30平均570、`out/t19b/accepted-scene.bin` 與 `.water`、`out/t19/manifest.toml`、T19 固定完整 pose。ground **13.7639→13.3972**、mid **13.7427→13.0927**、aerial **9.5368→8.9641 ms**（上限14.4/15.3/10.3）。原始各 pass timestamp 在 `out/t22/{before,air600}-*.json`；差值含排程／GPU時脈波動，不能視為霧改動帶來的加速。
+- 基準 river 8.9512、lake 11.7306 ms；river 基準載入時曾與已終止的短探針重疊，最終會另做隔離重測，不以此數值宣稱效能改善。
+- 下一步：樹冠色調量化與校正、溪床 shader、視額度處理近水漣漪；最後完成 workspace 與動態驗證、同鏡位比較、Discord。
+
 ## T21 renderer（實作與驗收完成，codex-alice，2026-11-16）
 
 四項各自提交：**a3f85b2** 效能、**a337943** 嫩葉、**1ee3243** 不規則遠冠、**b4d8a02** 湖岸覆蓋／反射足跡。只改 renderer／app 與本段；assets、baker、terrain 資料與 accepted-scene 均未更動。**T20 共用 vs_main／prepass Equal 契約保留**，沒有自行選定難以反悔的新架構。本輪無待跑驗收；下一步供首腦按out/t21並排圖審閱。下方T20為歷史。

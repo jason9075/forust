@@ -71,12 +71,17 @@ fn height_fog(dir: vec3<f32>, dist: f32) -> Fog {
     if density <= 0.0 {
         return f;
     }
-    let k = falloff * dir.z * dist;
-    var integral = dist;
+    // The local 400 m retain leaf colour. Integrate the exponential medium
+    // from that point, rather than tinting nearby crowns with a screen wash.
+    let start = min(dist, 400.0);
+    let segment = dist - start;
+    let start_z = cam.z + dir.z * start;
+    let k = falloff * dir.z * segment;
+    var integral = segment;
     if abs(k) > 1e-4 {
         integral = (1.0 - exp(-k)) / (falloff * dir.z);
     }
-    let od = density * exp(-falloff * (cam.z - base)) * integral;
+    let od = density * exp(-falloff * (start_z - base)) * integral;
     let opacity = min(1.0 - exp(-od), frame.fog.w);
     f.tr = 1.0 - opacity;
     // 霧色取同方位地平線的天空亮度（霧與遠方天空自然銜接），再加太陽方向的前向散射光暈。
@@ -86,12 +91,12 @@ fn height_fog(dir: vec3<f32>, dist: f32) -> Fog {
     let horizon = textureSampleLevel(skyview_tex, linear_clamp, skyview_lookup_uv(horizon_dir, sun_direction(), cam_r), 0.0).rgb
         * frame.sun_dir.w;
     // 濕潤空氣的藍霾：內散射色取仰角較高處的天空藍（比地平線的白霾更藍、更暗），遠山才會一層層變藍而不是變白。
-    let blue_dir = normalize(vec3<f32>(hd, 0.22));
+    let blue_dir = normalize(vec3<f32>(hd, 0.40));
     let blue = textureSampleLevel(skyview_tex, linear_clamp, skyview_lookup_uv(blue_dir, sun_direction(), cam_r), 0.0).rgb
         * frame.sun_dir.w;
     let c = dot(dir, sun_direction());
     let glow = sun_illuminance() * henyey_greenstein(c, 0.6) * 0.05;
-    f.inscatter = (mix(blue * 1.15, horizon * 1.3, 0.35 + 0.65 * opacity * opacity) + glow) * opacity;
+    f.inscatter = (mix(blue * 1.15, horizon * 1.3, 0.08 + 0.72 * opacity * opacity) + glow) * opacity;
     return f;
 }
 
