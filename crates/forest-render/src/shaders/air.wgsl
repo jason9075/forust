@@ -58,6 +58,24 @@ fn valley_density(p: vec3<f32>) -> f32 {
     return frame.valley.x * smoothstep(-0.5 * frame.valley.z, 0.5 * frame.valley.z, top - p.z);
 }
 
+// 迎風坡與稜線的貼地霧。風向上的地形差分同時提供坡向與凸稜偏好。
+fn slope_mist(p: vec3<f32>, ground: f32) -> f32 {
+    let h = max(p.z - ground, 0.0);
+    if frame.mist.x <= 0.0 || p.z < ground || h > frame.mist.y * 6.0 { return 0.0; }
+    let wind = frame.mist2.xy;
+    let up = air_ground(p.xy + wind * 24.0);
+    let down = air_ground(p.xy - wind * 24.0);
+    let facing = smoothstep(0.02, 0.5, (up - down) / 48.0);
+    let ridge = smoothstep(0.5, 5.0, 2.0 * ground - up - down);
+    let windward = mix(1.0, max(facing, ridge) * 0.9 + 0.1, frame.mist.z);
+    let uv = (p.xy - wind * (frame.mist2.w - h * 1.5)) * frame.mist2.z / 8.0;
+    let noise = textureSampleLevel(cloud_field, linear_repeat, uv, 1.0).gb;
+    let patches = mix(1.0, smoothstep(0.25, 0.8, noise.x * 0.65 + noise.y * 0.35), frame.mist.w);
+    let elevation = frame.zone.x + ground;
+    let belt = smoothstep(1400.0, 1600.0, elevation) * (1.0 - smoothstep(2400.0, 2600.0, elevation));
+    return frame.mist.x * exp(-h / frame.mist.y) * windward * patches * mix(frame.zone.w, 1.0, belt);
+}
+
 @compute @workgroup_size(8, 8)
 fn march(@builtin(global_invocation_id) gid: vec3<u32>) {
     let hs = vec2<u32>(air.size.xy);
@@ -67,7 +85,7 @@ fn march(@builtin(global_invocation_id) gid: vec3<u32>) {
     let px = vec2<i32>(gid.xy);
     let cam = frame.camera_pos.xyz;
     let scale_h = air.fog.y;
-    let volumes = frame.valley.x > 0.0;
+    let volumes = frame.valley.x > 0.0 || frame.mist.x > 0.0;
     let reach = select(air.fog.z, 16000.0, volumes);
     // 霧林帶（櫟林到鐵杉雲杉，~1400–3300 m）最濃，低海拔與高山只剩一點水氣。
     let elev = frame.zone.x + cam.z;
@@ -119,7 +137,8 @@ fn march(@builtin(global_invocation_id) gid: vec3<u32>) {
         if volumes && p.z > ground {
             valley = valley_density(p);
         }
-        let sigma = near_sigma + valley;
+        let mist = slope_mist(p, ground);
+        let sigma = near_sigma + valley + mist;
         let seg = t1 - t0;
         t0 = t1;
         if sigma * seg < 1e-5 {
@@ -131,7 +150,8 @@ fn march(@builtin(global_invocation_id) gid: vec3<u32>) {
         let optical_depth = valley * max(frame.valley.y - p.z, 0.0) / max(sun_dir.z, 0.15);
         let self_vis = mix(1.0, exp(-optical_depth * 0.35), frame.valley2.w);
         let source = ((sun * vis + ambient) * near_sigma
-            + (sun * vis * self_vis + ambient_volume) * valley) / max(sigma, 1e-8);
+            + (sun * vis * self_vis + ambient_volume) * valley
+            + (sun * vis + ambient_volume) * mist) / max(sigma, 1e-8);
         light += trans * source * (1.0 - step_tr);
         trans *= step_tr;
         if trans < 0.005 { break; }
