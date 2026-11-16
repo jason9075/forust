@@ -685,7 +685,11 @@ fn generate_ungraded(params: &TerrainParams) -> Terrain {
                         + 0.12 * edge
                         + 0.10 * smooth(42.0_f32.to_radians(), 62.0_f32.to_radians(), broad_slope))
                         * (1.0 - river);
-                    let bare = (river * 0.65).max(1.0 - suitable).max(clearing);
+                    // Rock exposure retains its calibrated area. The noisy
+                    // tree fringe must not enlarge the bare-ground budget.
+                    let bare = (smooth(0.25, 0.82, drainage) * 0.65)
+                        .max(1.0 - suitable)
+                        .max(clearing);
                     mask_row[x] = [trees, shrubs, grass, bare]
                         .map(|value| (value.clamp(0.0, 1.0) * 255.0).round() as u8);
                 }
