@@ -74,6 +74,24 @@ fn tex_uv(p: vec2<f32>) -> vec2<f32> {
     return (p / params.m_per_texel + 0.5) / params.texels;
 }
 
+// Match the near terrain rasterizer's alternating diagonals. Bilinear height
+// can lie metres above a steep saddle's actual triangle and float a tree root.
+fn ground_height(p:vec2<f32>)->f32 {
+    let grid=p/params.m_per_texel;
+    let cell=clamp(vec2<i32>(floor(grid)),vec2<i32>(0),vec2<i32>(i32(params.texels)-2));
+    let f=clamp(grid-vec2<f32>(cell),vec2<f32>(0.0),vec2<f32>(1.0));
+    let a=textureLoad(height_tex,cell,0).r;
+    let b=textureLoad(height_tex,cell+vec2<i32>(1,0),0).r;
+    let c=textureLoad(height_tex,cell+vec2<i32>(1,1),0).r;
+    let d=textureLoad(height_tex,cell+vec2<i32>(0,1),0).r;
+    if (cell.x+cell.y)%2==0 {
+        if f.y<=f.x {return a*(1.0-f.x)+b*(f.x-f.y)+c*f.y;}
+        return a*(1.0-f.y)+c*f.x+d*(f.y-f.x);
+    }
+    if f.x+f.y<=1.0 {return a*(1.0-f.x-f.y)+b*f.x+d*f.y;}
+    return b*(1.0-f.y)+c*(f.x+f.y-1.0)+d*(1.0-f.x);
+}
+
 fn hash3(a: u32, b: u32, c: u32) -> u32 {
     return hash_u32(a ^ hash_u32(b ^ hash_u32(c + params.seed)));
 }
@@ -163,7 +181,7 @@ fn eval_site(layer: u32, tx: u32, ty: u32, origin: vec2<f32>, c: u32) -> Site {
     let uv = tex_uv(p);
     let m = textureSampleLevel(mask_tex, lin, uv, 0.0);
     let aux = textureSampleLevel(aux_tex, lin, uv, 0.0); // moisture, channel, clearing, veg slope/(π/2)
-    let height = textureSampleLevel(height_tex, lin, uv, 0.0).r;
+    let height = ground_height(p);
     let banks = textureSampleLevel(banks_tex, lin, uv, 0.0);
     let water_depth = textureSampleLevel(water_depth_tex, lin, uv, 0.0).r;
     if layer == LAYER_TREE && (m.x < 0.001 || water_depth > 0.0) { return site; }
@@ -238,7 +256,7 @@ fn eval_site(layer: u32, tx: u32, ty: u32, origin: vec2<f32>, c: u32) -> Site {
         var hi = height;
         for (var k=0u;k<4u;k++) {
             let offset=(vec2<f32>(f32(k&1u),f32(k>>1u))*2.0-1.0)*1.5;
-            let z=textureSampleLevel(height_tex,lin,tex_uv(p+offset),0.0).r;
+            let z=ground_height(p+offset);
             lo=min(lo,z);hi=max(hi,z);
         }
         if (bank_group == 1u && hi-lo>0.2) || hi-lo>2.0 { return site; }
