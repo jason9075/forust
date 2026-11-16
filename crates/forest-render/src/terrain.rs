@@ -826,6 +826,7 @@ impl TerrainFeature {
                 tex(9),
                 tex(10),
                 tex(11),
+                tex(12),
             ],
         });
         let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -879,6 +880,10 @@ impl TerrainFeature {
                 wgpu::BindGroupEntry {
                     binding: 11,
                     resource: wgpu::BindingResource::TextureView(&data.exposure_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 12,
+                    resource: wgpu::BindingResource::TextureView(&data.water_depth_view),
                 },
             ],
         });

@@ -307,7 +307,7 @@ fn carve(t: &mut Terrain) -> Water {
                         let bench = z + 0.15 + (dist - radius).max(0.0) * 0.04;
                         let join = smooth(radius + beach * 0.35, radius + beach, dist);
                         let grade = bench * (1.0 - join) + original[k] * join;
-                        t.heights[k] = t.heights[k].min(grade);
+                        t.heights[k] = t.heights[k].min(grade.max(original[k] - 4.0));
                     }
                     w.banks[k][2] = w.banks[k][2].max(
                         (cobble * (1.0 - smooth(2.0, 7.0, (t.heights[k] - z).max(0.0))) * 255.0)
@@ -451,7 +451,9 @@ fn widen_lake(t: &mut Terrain, w: &mut Water, i: usize, next: &[u32]) {
         let p = Vec2::new((k % n) as f32, (k / n) as f32) * cell - center;
         let d =
             ((p.dot(axis) / radius).powi(2) + (p.dot(axis.perp()) / (radius * 0.7)).powi(2)).sqrt();
-        if d > 1.0 || t.heights[k] > level + 4.0 {
+        // Low-frequency coves break the ellipse without disconnected pools.
+        let coves = 0.035 * (p.x * 0.019).sin() + 0.025 * (p.y * 0.027 + p.x * 0.009).sin();
+        if d > 1.0 + coves || t.heights[k] > level + 4.0 {
             continue;
         }
         let bed = level - (0.35 + 7.5 * (1.0 - d * d));
@@ -475,6 +477,60 @@ fn widen_lake(t: &mut Terrain, w: &mut Water, i: usize, next: &[u32]) {
     }
     if count == 0 {
         return;
+    }
+    // Distance from the actual irregular shoreline, rather than the ellipse,
+    // controls the shallow shelf and the dry transition back to the old slope.
+    let mut shore_distance = vec![u16::MAX; n * n];
+    let mut shore_queue = std::collections::VecDeque::new();
+    for &k in &visited {
+        if w.lake_id[k] == 0 {
+            continue;
+        }
+        let edge = NEIGHBORS.iter().any(|&(dx, dy, _)| {
+            let (x, y) = ((k % n) as isize + dx, (k / n) as isize + dy);
+            x < 0
+                || y < 0
+                || x >= n as isize
+                || y >= n as isize
+                || w.lake_id[y as usize * n + x as usize] == 0
+        });
+        if edge {
+            shore_distance[k] = 0;
+            shore_queue.push_back(k);
+        }
+    }
+    while let Some(k) = shore_queue.pop_front() {
+        let distance = shore_distance[k] as f32 * cell;
+        if w.lake_id[k] > 0 {
+            let depth = (0.12 + distance * 0.12).min(7.85);
+            t.heights[k] = t.heights[k].max(level - depth);
+            w.depth_m[k] = level - t.heights[k];
+            w.banks[k][2] = ((1.0 - smooth(0.0, 8.0, distance)) * 255.0) as u8;
+        } else {
+            if distance > 20.0 {
+                continue;
+            }
+            let blend = smooth(0.0, 20.0, distance);
+            let shelf = level + 0.12 + distance * 0.14;
+            // Do not change other wet channels or close the downstream outlet.
+            if w.depth_m[k] == 0.0 {
+                t.heights[k] = t.heights[k].min(shelf * (1.0 - blend) + t.heights[k] * blend);
+                w.banks[k][0] = w.banks[k][0].max(((1.0 - blend) * 255.0) as u8);
+                w.banks[k][2] =
+                    w.banks[k][2].max(((1.0 - smooth(2.0, 9.0, distance)) * 210.0) as u8);
+            }
+        }
+        for &(dx, dy, _) in &NEIGHBORS {
+            let (x, y) = ((k % n) as isize + dx, (k / n) as isize + dy);
+            if x < 0 || y < 0 || x >= n as isize || y >= n as isize {
+                continue;
+            }
+            let j = y as usize * n + x as usize;
+            if shore_distance[j] == u16::MAX {
+                shore_distance[j] = shore_distance[k] + 1;
+                shore_queue.push_back(j);
+            }
+        }
     }
     // Damp, bare transition ring without a hard vegetation edge.
     for dy in -r - 8..=r + 8 {
@@ -631,6 +687,20 @@ mod tests {
                 count += 1;
                 assert_eq!(w.surface_m[i], lake.surface_m);
                 assert_eq!(w.velocity_mps[i], [0.0; 2]);
+                let shore = NEIGHBORS.iter().any(|&(dx, dy, _)| {
+                    let (x, y) = ((i % 512) as isize + dx, (i / 512) as isize + dy);
+                    x < 0
+                        || y < 0
+                        || x >= 512
+                        || y >= 512
+                        || w.lake_id[y as usize * 512 + x as usize] == 0
+                });
+                if shore {
+                    assert!(
+                        w.depth_m[i] <= 0.121,
+                        "shore must grade through a shallow shelf"
+                    );
+                }
             }
         }
         assert!(count > 1);

@@ -40,6 +40,7 @@ const CROWN_CELL: f32 = 12.0;
 
 @group(1) @binding(10) var banks_tex: texture_2d<f32>;
 @group(1) @binding(11) var exposure_tex: texture_2d<f32>;
+@group(1) @binding(12) var water_depth_tex: texture_2d<f32>;
 
 fn terrain_uv(xy: vec2<f32>) -> vec2<f32> {
     return (xy / tp.grid.w + 0.5) / tp.grid.z;
@@ -563,7 +564,10 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     let wet = frame.zone.y * (1.0 - far_canopy);
     albedo *= mix(1.0, 0.68, wet);
     let rough = mix(mix(mix(0.9, 0.7, rock_w), mix(0.62, 0.38, wet_core), bed_w), clamp(floor_rough, 0.3, 1.0), floor_cover) * mix(1.0, 0.45, wet);
-    let spec = min(ggx_spec(n, v, l, rough, 0.04), 4.0) * clamp(dot(n_geo, v) * 4.0, 0.0, 1.0);
+    // Submerged stones have no air/stone interface: their sharp air Fresnel
+    // highlights otherwise leak through refraction as cyan pinpoints.
+    let submerged = smoothstep(0.02, 0.20, textureSampleLevel(water_depth_tex, linear_clamp, uv, 0.0).r);
+    let spec = (1.0-submerged) * min(ggx_spec(n, v, l, rough, 0.04), 4.0) * clamp(dot(n_geo, v) * 4.0, 0.0, 1.0);
     // 遠景樹冠：與幾何樹 / voxel 相同的 wrap 漫射 + 葉片透光，亮度才接得上。
     let nl_canopy = max(nl * 0.8 + 0.2, 0.0) + 0.12;
     let sun_e = sun_illuminance() * cloud_transmittance(in.world) * mix(nl, nl_canopy, max(far_canopy, 0.7 * open_meadow)) * vis * smoothstep(-0.05, 0.1, geo_nl) * mix(1.0, micro_ao, 0.5);
