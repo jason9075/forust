@@ -452,7 +452,7 @@ mod tests {
         let vertices = mesh(&t, &w, &[]);
         let p = glam::Vec2::new(1.5, 0.5);
         let mut samples = 0;
-        for triangle in vertices[6..12].chunks_exact(3) {
+        for triangle in vertices[6..12].as_chunks::<3>().0 {
             let a = Vec3::from_array(triangle[0].position);
             let b = Vec3::from_array(triangle[1].position);
             let c = Vec3::from_array(triangle[2].position);

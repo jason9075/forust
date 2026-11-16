@@ -1148,12 +1148,18 @@ impl RenderFeature for TerrainFeature {
         pass.set_bind_group(0, shared.shadow_bind_group(cascade), &[]);
         pass.set_bind_group(2, &self.floor.group, &[]);
         pass.set_bind_group(3, &self.proxy.group, &[]);
-        self.draw_ranges(
-            &mut pass,
-            1 + cascade as usize,
-            self.shadow_full_indices.clone(),
-            self.shadow_quad_indices.clone(),
-        );
+        // Nearby cut banks need the same surface in the receiver and caster;
+        // coarser shadow triangles otherwise cast false self-shadow on them.
+        if cascade == 0 {
+            self.draw(&mut pass, 1);
+        } else {
+            self.draw_ranges(
+                &mut pass,
+                1 + cascade as usize,
+                self.shadow_full_indices.clone(),
+                self.shadow_quad_indices.clone(),
+            );
+        }
     }
 
     fn opaque(&mut self, ctx: &mut FrameCtx) {

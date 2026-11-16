@@ -92,7 +92,8 @@ fn vs_main(@builtin(vertex_index) vid: u32, @builtin(instance_index) inst: u32) 
 
 @vertex
 fn vs_shadow(@builtin(vertex_index) vid: u32, @builtin(instance_index) inst: u32) -> @builtin(position) vec4<f32> {
-    let v = terrain_vertex_grid(vid, inst, SHADOW_GRID_N);
+    let n = select(SHADOW_GRID_N,u32(tp.grid.x),cascade.index==0u);
+    let v = terrain_vertex_grid(vid, inst, n);
     return shadow.view_proj[cascade.index] * vec4<f32>(v.world, 1.0);
 }
 
