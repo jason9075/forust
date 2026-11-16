@@ -349,7 +349,12 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     let open_wide = textureSampleLevel(aux_tex, material_sampler, uv, 3.5).z;
     // The forest-edge reconstruction must not regrow a crown over a cleared bank.
     let bank_open = smoothstep(0.1,0.7,banks.b + banks.r*(1.0-smoothstep(0.05,0.4,masks.x)));
-    let canopy_cover = forest_edge_cover(masks.x, open_wide, in.world.xy) * stream_gap * zone_trees * (1.0-bank_open);
+    // The crown surrogate is projected in XY: it cannot represent a vertical
+    // cliff. Reject it using both the heightfield and actual rasterized slope;
+    // otherwise a single crown cell paints a tall green curtain down the wall.
+    let face_up = abs(normalize(cross(dpdx(in.world), dpdy(in.world))).z);
+    let crown_slope = smoothstep(0.35, 0.65, min(n_geo.z, face_up));
+    let canopy_cover = forest_edge_cover(masks.x, open_wide, in.world.xy) * stream_gap * zone_trees * (1.0-bank_open) * crown_slope;
     // 針葉林沒有闊葉新葉的黃綠色塊：林相色調往冷色收。
     let stand = mix(stand_tint(textureSample(character_tex, material_sampler, uv).r + macro_n.x * 0.25),
         vec3<f32>(0.90, 0.94, 0.98), conifer * 0.75) * zone_canopy_tint(elev);
