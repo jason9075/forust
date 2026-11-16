@@ -207,6 +207,13 @@ pub fn run(args: &Args) -> Result<()> {
         save_png(&renderer, &target, Path::new(out))?;
         eprintln!("截圖 → {out}");
     }
+    if let Some(path) = &args.depth_out {
+        // Raw reversed-Z of the last frame (little-endian f32 rows, z = near /
+        // view distance): geometric evidence for image checkers.
+        let depth = read_depth(&renderer)?;
+        write_file(Path::new(path), bytemuck::cast_slice(&depth))?;
+        eprintln!("深度 → {path}");
+    }
     if let Some(path) = &args.timings {
         let json = timings_json(
             args,
@@ -365,11 +372,21 @@ pub(crate) fn save_png(renderer: &Renderer, texture: &wgpu::Texture, path: &Path
 }
 
 fn centre_depth(renderer: &Renderer, near: f32) -> Result<f32> {
+    let texture = &renderer.targets().depth;
+    let z = read_depth(renderer)?
+        [(texture.width() * (texture.height() / 2) + texture.width() / 2) as usize];
+    Ok(near / z.max(1e-9))
+}
+
+/// Reversed-Z depth of the last rendered frame, row-major.
+fn read_depth(renderer: &Renderer) -> Result<Vec<f32>> {
     let gpu = renderer.gpu();
     let texture = &renderer.targets().depth;
+    let (w, h) = (texture.width() as usize, texture.height() as usize);
+    let row = (w * 4).div_ceil(256) * 256;
     let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("sequence-depth"),
-        size: (texture.width() * 4).div_ceil(256) as u64 * 256 * texture.height() as u64,
+        size: (row * h) as u64,
         usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
     });
@@ -385,8 +402,8 @@ fn centre_depth(renderer: &Renderer, near: f32) -> Result<f32> {
             buffer: &buffer,
             layout: wgpu::TexelCopyBufferLayout {
                 offset: 0,
-                bytes_per_row: Some((texture.width() * 4).div_ceil(256) * 256),
-                rows_per_image: Some(texture.height()),
+                bytes_per_row: Some(row as u32),
+                rows_per_image: Some(h as u32),
             },
         },
         texture.size(),
@@ -397,11 +414,16 @@ fn centre_depth(renderer: &Renderer, near: f32) -> Result<f32> {
     let bytes = buffer
         .slice(..)
         .get_mapped_range()
-        .context("capture centre depth")?;
-    let offset = (((texture.width() * 4).div_ceil(256) * 256) * (texture.height() / 2)
-        + texture.width() / 2 * 4) as usize;
-    let z = f32::from_le_bytes(bytes[offset..offset + 4].try_into()?);
-    Ok(near / z.max(1e-9))
+        .context("capture depth")?;
+    let mut out = Vec::with_capacity(w * h);
+    for y in 0..h {
+        out.extend(
+            bytes[y * row..y * row + w * 4]
+                .chunks_exact(4)
+                .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])),
+        );
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
