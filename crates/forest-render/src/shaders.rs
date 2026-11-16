@@ -30,9 +30,10 @@ pub fn terrain() -> String {
     [
         FRAME_PRELUDE,
         &format!(
-            "const PROXY_GRID_N:u32={}u;\nconst SHADOW_GRID_N:u32={}u;\n",
+            "const PROXY_GRID_N:u32={}u;\nconst SHADOW_GRID_N:u32={}u;\nconst FAR_CROWN_START:f32={:?};\n",
             crate::terrain::PROXY_GRID_N,
-            crate::terrain::SHADOW_GRID_N
+            crate::terrain::SHADOW_GRID_N,
+            crate::terrain::FAR_CROWN_START
         ),
         include_str!("shaders/terrain.wgsl"),
         include_str!("shaders/proxy.wgsl"),

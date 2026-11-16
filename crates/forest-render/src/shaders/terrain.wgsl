@@ -87,8 +87,9 @@ struct VsOut {
 
 // ---- T20 遠景樹冠殼（proxy 停用時）：樹實例範圍外，地形頂點抬到冠頂，
 // 片元沿視線走進 12 m 樹冠球場；越過稜線還沒碰到樹冠的視線丟棄，稜線剪影才有一顆顆樹冠。----
-const FAR_CROWN_START: f32 = 2400.0;
-const FAR_CROWN_END: f32 = 3000.0;
+// FAR_CROWN_START comes from terrain.rs (shaders::terrain() injects it): the
+// CPU near / far node split and this shell must use the same distance.
+const FAR_CROWN_END: f32 = FAR_CROWN_START + 600.0;
 fn far_crown_weight(world: vec3<f32>) -> f32 {
     if frame.canopy.w > frame.canopy.z { return 0.0; }
     return smoothstep(FAR_CROWN_START, FAR_CROWN_END, distance(frame.camera_pos.xyz, world));

@@ -24,9 +24,10 @@ pub const RINGS: i32 = 4;
 const MAX_LODS: usize = 16;
 /// morph 從選擇半徑的這個比例開始。搭配 lod_ratio ≥ 4 保證 L 與 L+1 的接縫上 L+1 尚未開始 morph
 /// （條件：2·MORPH_START·R_L ≥ R_L + 節點 3D 對角線）。
-/// T20: distance where the far crown shell starts (matches terrain.wgsl FAR_CROWN_START).
-pub const FAR_CROWN_START: f32 = 2400.0;
 pub const MORPH_START: f32 = 0.8;
+/// T20: 3D camera distance where the far crown shell starts. Single source:
+/// `shaders::terrain()` injects it into terrain.wgsl.
+pub const FAR_CROWN_START: f32 = 2400.0;
 const MAX_NODES_PER_VIEW: usize = 4096;
 const VIEWS: usize = 1 + SHADOW_CASCADES;
 
@@ -572,6 +573,24 @@ impl TerrainLod {
         } else {
             [self.global[0] - 1.0, self.global[1] + 1.0]
         }
+    }
+
+    /// True when every vertex of `n` is closer than `reach` to `cam` in 3D,
+    /// the metric `far_crown_weight` uses in terrain.wgsl. A planar test
+    /// misclassifies nodes below a high camera: their vertices are already
+    /// lifted into the crown shell, yet they would skip the gap-cutting
+    /// depth pipeline.
+    pub fn node_within(&self, n: &TerrainNodeGpu, cam: Vec3, reach: f32) -> bool {
+        let o = Vec2::from(n.origin);
+        // Quad entries cover only half of `size`; the full square is conservative.
+        let far = (cam.truncate() - o)
+            .abs()
+            .max((cam.truncate() - (o + Vec2::splat(n.size))).abs());
+        // Quad origins sit on the half grid: floor to the containing node.
+        let cell = ((o + Vec2::splat(1e-3)) / n.size).floor() * n.size;
+        let [z0, z1] = self.node_height(cell, n.lod.min(self.top_level));
+        let dz = (cam.z - z0).abs().max((cam.z - z1).abs());
+        far.length_squared() + dz * dz < reach * reach
     }
 
     pub fn morph_params(&self) -> [[f32; 4]; MAX_LODS] {
@@ -1220,10 +1239,8 @@ impl RenderFeature for TerrainFeature {
                 } else {
                     FAR_CROWN_START
                 };
-                let near = |n: &TerrainNodeGpu| {
-                    let c = Vec2::new(n.origin[0], n.origin[1]) + n.size * 0.5;
-                    c.distance(cam.truncate()) + n.size * std::f32::consts::FRAC_1_SQRT_2 < reach
-                };
+                let lod = &self.lod;
+                let near = |n: &TerrainNodeGpu| lod.node_within(n, cam, reach);
                 self.selection.full.sort_by_key(|n| !near(n));
                 self.selection.quads.sort_by_key(|n| !near(n));
                 let nf = self.selection.full.iter().take_while(|n| near(n)).count();
@@ -1371,6 +1388,51 @@ mod tests {
             assert!((l - 1.0).abs() < 1e-3 && n[2] > 0.0);
             assert!((0.39..=1.0).contains(&n[3]));
         }
+    }
+
+    /// Nodes classified near skip the gap-cutting depth pipeline, so none of
+    /// their vertices may reach the 3D distance where the crown shell starts.
+    #[test]
+    fn near_nodes_stay_inside_the_3d_crown_distance() {
+        let t = small_terrain();
+        let lod = TerrainLod::new(&t, TerrainSettings::default().lod_ratio);
+        let all = [Vec4::new(0.0, 0.0, 0.0, 1.0); 6];
+        let top = t.heights.iter().copied().fold(f32::MIN, f32::max);
+        let reach = 560.0;
+        let cam = Vec3::new(10.0, 10.0, top + 300.0);
+        let mut sel = Selection::default();
+        lod.select(cam, &all, &mut sel);
+        let mut near = 0;
+        for (n, quad) in sel
+            .full
+            .iter()
+            .map(|n| (n, false))
+            .chain(sel.quads.iter().map(|n| (n, true)))
+        {
+            let o = Vec2::from(n.origin);
+            let side = if quad { n.size * 0.5 } else { n.size };
+            if o.min_element() < 0.0 || (o + side).max_element() > t.extent_m() {
+                continue;
+            }
+            if lod.node_within(n, cam, reach) {
+                near += 1;
+                for iy in 0..=8 {
+                    for ix in 0..=8 {
+                        let p = o + Vec2::new(ix as f32, iy as f32) * side / 8.0;
+                        let d = cam.distance(p.extend(t.height_at(p.x, p.y)));
+                        assert!(d < reach, "near node reaches {d} m");
+                    }
+                }
+            }
+        }
+        assert!(near > 0, "test camera classifies no node as near");
+        // The old planar rule: a node straight below a high camera counted as
+        // near although all of its vertices are beyond the reach.
+        let below = sel.full.iter().find(|n| n.origin == [0.0, 0.0]).unwrap();
+        let high = Vec3::new(10.0, 10.0, top + reach + 1.0);
+        let planar = (Vec2::from(below.origin) + below.size * 0.5).distance(high.truncate())
+            + below.size * std::f32::consts::FRAC_1_SQRT_2;
+        assert!(planar < reach && !lod.node_within(below, high, reach));
     }
 
     /// 選出的節點互不重疊且完整覆蓋所有鏡像圈（不做剔除時）。
