@@ -2,6 +2,12 @@
 
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
 
+## T25 M6 proxy 上線（進行中，codex-alice，2026-11-17）
+
+1. recipe/hash 收斂到公開 `forest_asset::proxy_recipe::proxy_recipe_hash`，baker／renderer共用，刪除runtime私有複本。保留v1 sidecar wire layout／既有load API；recipe內容涵蓋所有terrain模組（水系／trail／mountain／zones），舊版只含lib.rs漏掉子模組。hash變更正常使舊烘焙失效。測試鎖住每個參數與baker sidecar reader匹配；asset／bake tests全過。沿用既有source fingerprint方案，尚未設計新永久格式。macro依地形density，不讀逐棵transform／物種；manifest僅作此次來源稽核，不虛稱輸出有逐資產內容。
+2. 正在接accepted-scene的mmap輸入及正式含水系生成，避免舊baker `generate()`無水而runtime已有水。目標直接用`out/t19b/accepted-scene.bin`／`.water`，不改地形資料／assets。
+3. proxy存疑B、正式圖／效能／動態驗證與預設判定待做。舊sidecar已保存`out/t25/stale-forest.fproxy`，T24 binary保存`out/t25/before-app`。先讀AGENTS／look-target／三張參考圖與review B，保持T20 vs_main／prepass Equal。
+
 ## T24 冠間遮蔽（完成，codex-alice，2026-11-17）
 
 實作提交 `d981c04`（共用contact visibility＋GPU回歸＋量化check）、`59fcbae`（細溪反射角分布）。只改renderer／app與本段；前後資產與accepted scene相同，hash見`out/t24/measurement.json`。

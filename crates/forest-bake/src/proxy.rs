@@ -1,13 +1,12 @@
 //! M6 chunked forest-envelope proxy generated from terrain layers only.
 
 use anyhow::{Context, Result, bail};
+use forest_asset::proxy_recipe::proxy_recipe_hash;
 use forest_asset::representation::{ProxyChunkWriteData, ProxyWriteData, encode_forest_proxy};
 use forest_terrain::{Terrain, TerrainParams, generate};
-use sha2::{Digest, Sha256};
 
 const CELL_SIZE_M: f32 = 16.0;
 const CHUNK_CELLS: u32 = 16;
-const GENERATOR_SIGNATURE: &[u8] = b"forest-bake-landscape-proxy-2026-11-14-v1";
 
 #[derive(Clone, Copy)]
 struct SurfaceSample {
@@ -132,16 +131,12 @@ fn smooth(start: f32, end: f32, value: f32) -> f32 {
 }
 
 fn terrain_hash(params: &TerrainParams) -> [u8; 32] {
-    let mut hash = Sha256::new();
-    hash.update(GENERATOR_SIGNATURE);
-    hash.update(include_bytes!("../../forest-terrain/src/lib.rs"));
-    hash.update(include_bytes!("../../forest-asset/src/representation.rs"));
-    hash.update(include_bytes!("proxy.rs"));
-    hash.update(params.seed.to_le_bytes());
-    hash.update(params.size.to_le_bytes());
-    hash.update(params.meters_per_texel.to_le_bytes());
-    hash.update(params.relief_m.to_le_bytes());
-    hash.finalize().into()
+    proxy_recipe_hash(
+        params.seed,
+        params.size,
+        params.meters_per_texel,
+        params.relief_m,
+    )
 }
 
 #[cfg(test)]

@@ -2,9 +2,9 @@
 use crate::gpu::Gpu;
 use anyhow::Result;
 use bytemuck::{Pod, Zeroable};
+use forest_asset::proxy_recipe::proxy_recipe_hash;
 use forest_asset::representation::MappedForestProxy;
 use forest_terrain::TerrainParams;
-use sha2::{Digest, Sha256};
 use std::path::Path;
 use wgpu::util::DeviceExt;
 pub(crate) const GEOMETRY_FADE_START: f32 = 110.0;
@@ -137,7 +137,12 @@ impl ForestProxy {
         let map = MappedForestProxy::open(path).map_err(|e| anyhow::anyhow!("{e}"))?;
         let view = map.view().map_err(|e| anyhow::anyhow!("{e}"))?;
         anyhow::ensure!(
-            view.matches_input(&source_hash(params)),
+            view.matches_input(&proxy_recipe_hash(
+                params.seed,
+                params.size,
+                params.meters_per_texel,
+                params.relief_m
+            )),
             "stale terrain recipe/source hash"
         );
         let h = view.header();
@@ -206,20 +211,6 @@ impl ForestProxy {
         Ok(())
     }
 }
-// The v1 producer hashes its own sources as part of the recipe. Mirror that
-// exact documented producer recipe until it exposes a shared public helper.
-fn source_hash(params: &TerrainParams) -> [u8; 32] {
-    let mut hash = Sha256::new();
-    hash.update(b"forest-bake-landscape-proxy-2026-11-14-v1");
-    hash.update(include_bytes!("../../forest-terrain/src/lib.rs"));
-    hash.update(include_bytes!("../../forest-asset/src/representation.rs"));
-    hash.update(include_bytes!("../../forest-bake/src/proxy.rs"));
-    hash.update(params.seed.to_le_bytes());
-    hash.update(params.size.to_le_bytes());
-    hash.update(params.meters_per_texel.to_le_bytes());
-    hash.update(params.relief_m.to_le_bytes());
-    hash.finalize().into()
-}
 #[cfg(test)]
 mod tests {
     #[test]
@@ -228,12 +219,5 @@ mod tests {
             crate::shaders::wgsl_struct_layout(&crate::shaders::terrain(), "ProxyParams");
         assert_eq!(size as usize, size_of::<super::Params>());
         assert_eq!(fields.iter().map(|(_, o)| *o).collect::<Vec<_>>(), [0, 16]);
-    }
-    #[test]
-    fn recipe_hash_rejects_other_seeds() {
-        let mut p = forest_terrain::TerrainParams::default();
-        let a = super::source_hash(&p);
-        p.seed += 1;
-        assert_ne!(a, super::source_hash(&p));
     }
 }
