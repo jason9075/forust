@@ -41,7 +41,6 @@ pub struct Args {
     pub lod_px: Option<f32>,
     pub hiz: bool,
     pub voxels: bool,
-    pub proxy: bool,
     pub terrain_prepass: bool,
     pub clouds: bool,
     pub shadow_tiles: bool,
@@ -79,7 +78,7 @@ pub struct Args {
 }
 
 const USAGE: &str = "用法: forest-app [--headless] [--camera ground|mid|aerial|closeup|river|lake] [--size WxH] \
-[--tuning FILE.toml] [--weather clear|cloudy|foggy|sea-of-clouds] [--frames N] [--out x.png] [--timings x.json] [--depth-out x.f32] [--sun-azimuth 度] [--sun-elevation 度] [--ev100 EV] [--seed N] [--baked DIR] [--manifest TOML] [--no-veg] [--no-hiz] [--voxels] [--proxy] [--no-clouds] [--no-shadow-tiles] [--no-main-tiles] [--freeze-time] [--no-wind] [--no-air] [--no-auto-exposure] [--no-terrain-prepass] [--no-taa] [--no-gi] [--motion-test] [--capture-frames] [--capture-path walk|fern|tree|sky|handoff|shrub] [--capture-target X,Y,Z] [--capture-species ID前綴] [--scene-cache FILE] [--walk-distance METRES] [--walk-start METRES] [--base-elevation METRES] [--pos X,Y,Z] [--look X,Y,Z] [--yaw 度] [--pitch 度] [--lod-px N]";
+[--tuning FILE.toml] [--weather clear|cloudy|foggy|sea-of-clouds] [--frames N] [--out x.png] [--timings x.json] [--depth-out x.f32] [--sun-azimuth 度] [--sun-elevation 度] [--ev100 EV] [--seed N] [--baked DIR] [--manifest TOML] [--no-veg] [--no-hiz] [--voxels] [--no-clouds] [--no-shadow-tiles] [--no-main-tiles] [--freeze-time] [--no-wind] [--no-air] [--no-auto-exposure] [--no-terrain-prepass] [--no-taa] [--no-gi] [--motion-test] [--capture-frames] [--capture-path walk|fern|tree|sky|handoff|shrub] [--capture-target X,Y,Z] [--capture-species ID前綴] [--scene-cache FILE] [--walk-distance METRES] [--walk-start METRES] [--base-elevation METRES] [--pos X,Y,Z] [--look X,Y,Z] [--yaw 度] [--pitch 度] [--lod-px N]";
 
 fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args> {
     let mut a = Args {
@@ -102,9 +101,6 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args> {
         lod_px: None,
         hiz: true,
         voxels: true,
-        // T25: valid sidecar is opt-in until it matches the accepted T24
-        // fallback image and GPU budget. --proxy still exercises the real path.
-        proxy: false,
         terrain_prepass: true,
         clouds: true,
         shadow_tiles: true,
@@ -171,8 +167,6 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args> {
             "--no-hiz" => a.hiz = false,
             "--voxels" => a.voxels = true,
             "--no-voxels" => a.voxels = false,
-            "--proxy" => a.proxy = true,
-            "--no-proxy" => a.proxy = false,
             "--clouds" => a.clouds = true,
             "--no-clouds" => a.clouds = false,
             "--no-shadow-tiles" => a.shadow_tiles = false,
@@ -271,9 +265,6 @@ pub fn add_vegetation(renderer: &mut forest_render::Renderer, args: &Args) -> Re
         return Ok(());
     }
     let t0 = std::time::Instant::now();
-    if args.proxy {
-        renderer.load_forest_proxy(&v.baked_dir.join("forest.fproxy"), &terrain_params(args));
-    }
     renderer.add_vegetation(v)?;
     eprintln!("植被載入 {:.2} s", t0.elapsed().as_secs_f32());
     Ok(())
@@ -488,6 +479,8 @@ mod tests {
     #[test]
     fn rejects_bad_arguments() {
         assert!(parse("--camera sideways").is_err());
+        assert!(parse("--proxy").is_err());
+        assert!(parse("--no-proxy").is_err());
         assert!(parse("--size 100").is_err());
         assert!(parse("--frames").is_err());
         assert!(parse("--bogus").is_err());

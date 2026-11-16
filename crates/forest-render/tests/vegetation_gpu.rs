@@ -536,8 +536,6 @@ fn weather_volumes_occlude_geometry_and_reset_without_stale_fog() {
     );
 }
 
-/// A grazing ray can stay inside a flat forest envelope for more than six
-/// steps. It must still cover the ground, rather than punch holes in a slope.
 #[test]
 fn proxy_interior_survives_a_short_grazing_trace() {
     use forest_asset::{proxy_recipe::proxy_recipe_hash, representation::*};

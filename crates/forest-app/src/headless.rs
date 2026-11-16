@@ -287,11 +287,10 @@ fn timings_json(
     let _ = writeln!(s, "  \"gpu_frames_averaged\": {gpu_frames},");
     let _ = writeln!(
         s,
-        "  \"settings\": {{\"taa\": {}, \"gi\": {}, \"voxels\": {}, \"proxy\": {}, \"clouds\": {}, \"terrain_prepass\": {}, \"main_tiles\": {}, \"shadow_tiles\": {}, \"freeze_time\": {}, \"auto_exposure\": {}, \"motion_test\": {}}},",
+        "  \"settings\": {{\"taa\": {}, \"gi\": {}, \"voxels\": {}, \"clouds\": {}, \"terrain_prepass\": {}, \"main_tiles\": {}, \"shadow_tiles\": {}, \"freeze_time\": {}, \"auto_exposure\": {}, \"motion_test\": {}}},",
         args.taa,
         args.gi,
         args.voxels,
-        args.proxy,
         args.clouds,
         args.terrain_prepass,
         args.main_tiles,

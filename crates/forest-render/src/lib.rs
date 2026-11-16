@@ -9,7 +9,9 @@ mod clouds;
 pub mod exposure;
 mod floor_gen;
 mod forest_floor;
-mod forest_proxy;
+mod representations;
+// Temporary name used only by the vegetation wiring owned by T31.
+use representations as forest_proxy;
 pub mod frame;
 mod gi;
 pub mod gpu;
