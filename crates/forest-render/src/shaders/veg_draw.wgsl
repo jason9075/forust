@@ -40,6 +40,7 @@ struct VsOut {
     @location(9) sphere: vec3<f32>,
     @location(10) @interpolate(flat) temporal:u32,
     @location(11) @interpolate(flat) lod:u32,
+    @location(12) @interpolate(flat) keep_wood:u32,
 };
 
 struct Posed {
@@ -47,6 +48,7 @@ struct Posed {
     world_prev: vec3<f32>,
     temporal:u32,
     lod:u32,
+    keep_wood:u32,
     normal: vec3<f32>,
     tangent: vec4<f32>,
     crown: vec2<f32>,
@@ -143,8 +145,9 @@ fn pose(vid: u32, iid: u32, draw:u32) -> Posed {
     o.tint = inst.tint;
     o.layer = a.layer;
     let temporal=instance_temporal[visible[outer]];
-    o.lod=select(info.bucket-a.bucket_base,MAX_VEG_LODS,
-        a.voxel_bucket!=INVALID && info.bucket==a.voxel_bucket+4u);
+    let trunk=a.voxel_bucket!=INVALID && info.bucket==a.voxel_bucket+4u;
+    o.keep_wood=select(0u,1u,decode_oct(inst.terrain_normal).z<0.65) | select(0u,2u,trunk);
+    o.lod=select(info.bucket-a.bucket_base,a.lod_count-1u,trunk);
     o.temporal=temporal.x | (select(0u,1u,info.bucket-a.bucket_base!=temporal.y)<<31u);
     o.uv = vec2<f32>(v.u, v.v);
     // 樹冠近似成中心在 55% 高度的橢球：法線取橢球面法線（垂直方向壓扁，頂部受光面較大）。
@@ -175,6 +178,7 @@ fn vs_main(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32, @
     o.world_prev = p.world_prev;
     o.temporal=p.temporal;
     o.lod=p.lod;
+    o.keep_wood=p.keep_wood;
     o.sphere = p.sphere;
     return o;
 }
@@ -334,7 +338,7 @@ fn temporal_coverage(in:VsOut, wood:bool) {
     let proxy=f32((in.temporal>>14u)&255u)/255.0;
     let coarse=f32((in.temporal>>22u)&255u)/255.0;
     if visibility<1.0 && representation_noise(in.pos.xy)>=visibility { discard; }
-    if in.lod==MAX_VEG_LODS {
+    if (in.keep_wood&2u)!=0u {
         if representation_noise(in.pos.xy)<smoothstep(650.0,900.0,distance(frame.camera_pos.xyz,in.world)) { discard; }
     } else if (in.temporal>>31u)!=0u {
         if coarse>=0.99999 || (coarse>0.0 && representation_noise(in.pos.xy+vec2<f32>(313.0,211.0))<coarse) { discard; }
@@ -359,7 +363,7 @@ fn leaf_alpha_coverage(alpha:f32,cutoff:f32,pixel:vec2<f32>) {
 }
 fn shade(in: VsOut, front: bool, masked: bool) -> GOut {
     let mat = materials[in.material];
-    temporal_coverage(in,(mat.flags & MAT_LEAF)==0u);
+    temporal_coverage(in,(mat.flags & MAT_LEAF)==0u && (in.keep_wood&1u)!=0u);
     let dx = dpdx(in.uv);
     let dy = dpdy(in.uv);
     var base = mat.base_color;

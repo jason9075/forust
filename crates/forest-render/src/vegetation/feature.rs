@@ -121,6 +121,7 @@ pub struct VegStats {
     pub instance_slots: u32,
     pub trees_generated: u64,
     pub asset_triangles_main: Vec<u64>,
+    pub wood_triangles_main: u64,
 }
 
 const STAGE_IDLE: u8 = 0;
@@ -141,6 +142,7 @@ pub struct VegetationFeature {
     bucket_count: u32,
     command_capacity: u32,
     bucket_tris: Vec<u64>,
+    wood_buckets: Vec<usize>,
     bucket_assets: Vec<usize>,
     instance_count: u32,
     density: [f32; 3],
@@ -410,6 +412,7 @@ impl VegetationFeature {
         let mut assets_gpu = Vec::new();
         let mut buckets = Vec::new();
         let mut bucket_tris = Vec::new();
+        let mut wood_buckets = Vec::new();
         let mut bucket_assets = Vec::new();
         let mut parts = Vec::new();
         for (asset_index, a) in lib.assets.iter().enumerate() {
@@ -482,18 +485,39 @@ impl VegetationFeature {
                 // crown. Thin stems otherwise vanish at the volume cutoff.
                 // This bucket follows the four volume distance bands.
                 let l = lods.last().expect("voxel asset has geometry");
+                // Whole-tree LOD indices share the masked range, including
+                // bark. Extract by the actual material flags, not draw class.
+                let mut wood = Vec::new();
+                for (first, count) in [
+                    (l.opaque_first, l.opaque_count),
+                    (l.masked_first, l.masked_count),
+                ] {
+                    for tri in lib.indices[first as usize..(first + count) as usize]
+                        .as_chunks::<3>()
+                        .0
+                    {
+                        let material = (lib.vertices[tri[0] as usize].misc & 0xfff) as usize;
+                        if lib.materials[material].flags & forest_asset::MATERIAL_LEAF == 0 {
+                            wood.extend_from_slice(tri);
+                        }
+                    }
+                }
+                let wood_first = lib.indices.len() as u32;
+                let wood_count = wood.len() as u32;
+                lib.indices.extend(wood);
                 let first_part = parts.len() as u32;
                 parts.extend(l.parts.iter().filter(|p| p.masked == 0).copied());
                 let part_count = parts.len() as u32 - first_part;
+                wood_buckets.push(buckets.len());
                 buckets.push(BucketGpu {
-                    opaque_first: l.opaque_first,
-                    opaque_count: l.opaque_count,
+                    opaque_first: wood_first,
+                    opaque_count: wood_count,
                     first_part,
                     part_count,
                     ..Default::default()
                 });
                 bucket_tris.push(
-                    (l.opaque_count as u64
+                    (wood_count as u64
                         + parts[first_part as usize..]
                             .iter()
                             .map(|p| p.index_count as u64 * p.inner_count as u64)
@@ -1112,6 +1136,7 @@ impl VegetationFeature {
             bucket_count,
             command_capacity,
             bucket_tris,
+            wood_buckets,
             bucket_assets,
             instance_count,
             density: [1.0; 3],
@@ -1719,10 +1744,16 @@ impl VegetationFeature {
                     let counts: &[u32] = bytemuck::cast_slice(&view);
                     let nb = self.bucket_count as usize;
                     self.stats.asset_triangles_main.fill(0);
+                    self.stats.wood_triangles_main = 0;
                     for p in 0..PASSES {
                         let c = &counts[p * nb..(p + 1) * nb];
                         self.stats.instances[p] = c.iter().map(|&x| x as u64).sum();
                         if p < 2 {
+                            self.stats.wood_triangles_main += self
+                                .wood_buckets
+                                .iter()
+                                .map(|&b| c[b] as u64 * self.bucket_tris[b])
+                                .sum::<u64>();
                             for ((&n, &tris), &asset) in
                                 c.iter().zip(&self.bucket_tris).zip(&self.bucket_assets)
                             {
@@ -1904,6 +1935,10 @@ impl RenderFeature for VegetationFeature {
         let s = &self.stats;
         let main_inst = s.instances[0] + s.instances[1];
         let main_tris = s.triangles[0] + s.triangles[1];
+        out.push((
+            "veg_wood_triangles_main".into(),
+            s.wood_triangles_main as f64,
+        ));
         out.push((
             "veg_stream_understory_radius".into(),
             self.understory.radius as f64,

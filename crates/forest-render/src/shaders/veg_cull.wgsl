@@ -160,7 +160,8 @@ fn classify(@builtin(global_invocation_id) id: vec3<u32>) {
         let far_distance=distance(view.camera.xyz,center)+radius;
         if dist>=view.representations.y {
             b=volume;
-            if distance(view.camera.xyz,instance_pos(inst))<900.0 {
+            if distance(view.camera.xyz,instance_pos(inst))<900.0
+                && decode_oct(inst.terrain_normal).z<0.65 {
                 second=a.voxel_bucket+4u;
             }
         }
