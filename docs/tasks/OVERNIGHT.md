@@ -78,3 +78,8 @@
 ## 07:45 磁碟滿與 T31 派工
 - T30-B 驗證在 walk 路徑因磁碟滿（No space left on device）中斷。根因：各任務動態驗證的逐幀 PNG 累積 118 GB。首腦刪除 T30 以前任務 out/*/dynamic*/frame-*.png（保留報告與比較圖），可用空間 34→155 GB。已請 Fable 重跑 T30-B 驗證，並讓 temporal_suite 算完 report 後刪逐幀圖。
 - 使用者回報峽谷溪流近景破圖（水面階梯／條紋、陡壁貼圖拉伸與白霧、落葉與樹長在陡壁上）。派 T31 給 codex-alice（p7）；若根因在地形資料，只寫方案交使用者決定。
+
+## 07:55 使用者拍板兩項架構
+- M6：採用 T20 地形樹冠殼，退役獨立 proxy（ADR 0005，fc5aee9）。派 T32 給 codex-jason（p8）：移除 --proxy／proxy.wgsl／fproxy 烘焙，殼無條件啟用，milestones M6 改寫。
+- 近溪折面：源頭平滑水系雕刻＋近水走廊局部細分平滑重建（ADR 0006）。T31（alice）範圍擴大，加入 forest-terrain；新地形 hash 的 accepted scene 存 out/t31/accepted-scene.bin。
+- AGENTS.md 支柱 2、M6、Workspace、已定技術選擇同步更新。
