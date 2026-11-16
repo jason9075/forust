@@ -409,8 +409,14 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
         rock_relief = vec3<f32>(0.0,a.y,a.z)*weights.x
             + vec3<f32>(b.z,0.0,b.y)*weights.y + vec3<f32>(c.y,c.z,0.0)*weights.z;
     }
-    let rock = mix(vec3<f32>(0.28,0.22,0.14),vec3<f32>(0.55,0.45,0.30),stone)
-        * (1.0-joints*0.5);
+    // Water's bar mask also identifies the exposed cut-bank faces. Reuse
+    // triplanar joints/relief there: a steep bed is not a flat brown beach.
+    let bank_stone = smoothstep(0.08,0.65,banks.b);
+    let damp_face = smoothstep(0.15,0.85,banks.r + patches.x*0.20);
+    let river_rock = mix(vec3<f32>(0.075,0.083,0.078),vec3<f32>(0.32,0.33,0.30),stone)
+        * (1.0-joints*0.65) * mix(1.0,0.38,damp_face);
+    let rock = mix(mix(vec3<f32>(0.16,0.18,0.17),vec3<f32>(0.46,0.47,0.43),stone)
+        * (1.0-joints*0.5),river_rock,bank_stone);
     // 溪床：濕潤的暗色岩石。大小不一的石塊（每顆有自己的色調，只有一部分是凸出的大石），
     // 其間是礫石與砂；水線附近最暗最濕，邊緣與石面長苔。不是整片等大、發亮的圓球。
     var cobble = vec3<f32>(0.0);
@@ -436,8 +442,12 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     let wet_core = max(banks.r*(1.0-banks.b*0.85),smoothstep(0.02,0.25,water_depth));
     let gravel = mix(vec3<f32>(0.16,0.157,0.14),vec3<f32>(0.060,0.055,0.047),wet_core)
         * (0.75+0.5*clamp(0.5+fine.x*1.2,0.0,1.0));
-    var bed = mix(gravel, vec3<f32>(0.090, 0.086, 0.078) * mix(0.55, 1.25, cobble_id), cobble_w);
-    bed = mix(bed, vec3<f32>(0.075, 0.072, 0.066) * mix(0.7, 1.2, fract(boulder_id * 7.3)) * mix(0.75, 1.1, boulder.x), boulder_w);
+    // Cell IDs are world-locked stone centres, independent of the pixel grid.
+    // A range of dry mineral tones survives after subpixel pebbles filter out.
+    let cobble_color = mix(vec3<f32>(0.065,0.071,0.066),vec3<f32>(0.31,0.30,0.27),cobble_id);
+    let boulder_color = mix(vec3<f32>(0.080,0.088,0.082),vec3<f32>(0.34,0.33,0.30),fract(boulder_id*7.3));
+    var bed = mix(gravel, cobble_color * mix(0.55,1.08,cobble.x), cobble_w);
+    bed = mix(bed, boulder_color * mix(0.45,1.12,boulder.x), boulder_w);
     bed *= mix(1.0, 0.45, wet_core) * mix(0.8, 1.0, clamp(0.5 + macro_n.x + patches.x * 0.5, 0.0, 1.0));
     // 水邊與石面上的苔。
     bed = mix(bed, vec3<f32>(0.030, 0.052, 0.018), smoothstep(0.2, 0.7, patches.x * 0.7 + detail.x * 0.4 + (0.6 - bed_w) * 1.2) * 0.65 * (1.0 - wet_core));
@@ -632,7 +642,7 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     var grad = (detail.yz * bump + fine.yz * 0.05) * (1.0 - 0.75 * floor_cover);
     // 草叢的起伏（遠看有明暗，不是平面）；溪床改用石塊本身的凹凸。
     grad += (detail.yz * 0.30 + patches.yz * 0.45) * open_meadow * (1.0 - shrub_w) + shrub.yz * 1.5 * shrub_w * open_meadow;
-    grad = mix(grad, cobble.yz * cobble_w * 0.5 + boulder.yz * boulder_w * 1.1 + fine.yz * 0.04, bed_w);
+    grad = mix(grad, cobble.yz * cobble_w * 0.9 + boulder.yz * boulder_w * 1.5 + fine.yz * 0.04, bed_w);
     // 樹冠球：球頂朝天、側面朝外，縫隙暗。像素涵蓋範圍接近樹冠大小時淡出成平均值。
     let crown_fade = far_canopy * clamp(CROWN_CELL / (footprint * 2.2) - 0.35, 0.0, 1.0);
     var crown = vec3<f32>(1.0, 0.0, 0.0);
