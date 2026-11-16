@@ -347,7 +347,9 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     // 小溪溝藏在樹冠下；只有夠寬的河道才在遠處露出來。
     let stream_gap = 1.0 - smoothstep(0.75, 0.95, aux.y);
     let open_wide = textureSampleLevel(aux_tex, material_sampler, uv, 3.5).z;
-    let canopy_cover = forest_edge_cover(masks.x, open_wide, in.world.xy) * stream_gap * zone_trees;
+    // The forest-edge reconstruction must not regrow a crown over a cleared bank.
+    let bank_open = smoothstep(0.1,0.7,banks.b + banks.r*(1.0-smoothstep(0.05,0.4,masks.x)));
+    let canopy_cover = forest_edge_cover(masks.x, open_wide, in.world.xy) * stream_gap * zone_trees * (1.0-bank_open);
     // 針葉林沒有闊葉新葉的黃綠色塊：林相色調往冷色收。
     let stand = mix(stand_tint(textureSample(character_tex, material_sampler, uv).r + macro_n.x * 0.25),
         vec3<f32>(0.90, 0.94, 0.98), conifer * 0.75) * zone_canopy_tint(elev);

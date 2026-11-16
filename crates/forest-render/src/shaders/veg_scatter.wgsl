@@ -18,6 +18,7 @@ struct Species {
     elev_fade: f32,     // 範圍外側的漸變寬度（公尺）
     mid_layer: f32,     // 1 sparse mid-layer wood; -1 tall herb, low stature at trail edge
     leaf_tint: f32,     // 樹冠亮度倍數：闊葉 1，針葉 ZONE_CONIFER_TINT（墨綠）
+    bank_class: u32,
 };
 
 struct LayerInfo {
@@ -64,6 +65,8 @@ struct TileRequest {
 @group(0) @binding(9) var trail_distance_tex: texture_2d<f32>;
 @group(0) @binding(10) var<storage,read_write> visibility:array<u32>;
 @group(0) @binding(11) var zone_tex: texture_2d<f32>;
+@group(0) @binding(12) var banks_tex: texture_2d<f32>;
+@group(0) @binding(13) var water_depth_tex: texture_2d<f32>;
 
 var<workgroup> tile_count: atomic<u32>;
 
@@ -95,7 +98,17 @@ fn band(x: f32, lo: f32, hi: f32, fade: f32) -> f32 {
 
 // 物種在此處的適性（不含叢聚）：濕度 × 遮蔭 × 坡度 × 等效海拔 × 步道旁的層次。
 // site: x 草原場（稜線曝露），y 空地核心 0..1，zw 世界座標。
-fn suitability(sp: Species, layer: u32, moisture: f32, canopy: f32, slope: f32, elev: f32, trail_d: f32, site: vec4<f32>) -> f32 {
+fn suitability(sp: Species, layer: u32, moisture: f32, canopy: f32, slope: f32, elev: f32, trail_d: f32, site: vec4<f32>, bank_group: u32) -> f32 {
+    let category = select(sp.bank_class, 3u, sp.bank_class >= 3u);
+    if category != bank_group { return 0.0; }
+    if bank_group > 0u {
+        var preference = 1.0;
+        if sp.bank_class == 3u { preference = 0.08 + 1.4 * (1.0-canopy); }
+        if sp.bank_class == 4u { preference = 0.25 + (1.0-canopy); }
+        if sp.bank_class >= 5u { preference = 0.15 + canopy; }
+        return preference * band(elev,sp.elev_lo,sp.elev_hi,sp.elev_fade)
+            * band(moisture,sp.moist_lo,sp.moist_hi,0.15);
+    }
     var suit = band(moisture, sp.moist_lo, sp.moist_hi, 0.15);
     // 空地裡的高草本身就是遮蔭：耐陰的蕨與草本在草地裡仍有一半的適性，空地才不會是裸地。
     let shade = max(canopy, 0.5 * site.y);
@@ -151,6 +164,9 @@ fn eval_site(layer: u32, tx: u32, ty: u32, origin: vec2<f32>, c: u32) -> Site {
     let m = textureSampleLevel(mask_tex, lin, uv, 0.0);
     let aux = textureSampleLevel(aux_tex, lin, uv, 0.0); // moisture, channel, clearing, veg slope/(π/2)
     let height = textureSampleLevel(height_tex, lin, uv, 0.0).r;
+    let banks = textureSampleLevel(banks_tex, lin, uv, 0.0);
+    let water_depth = textureSampleLevel(water_depth_tex, lin, uv, 0.0).r;
+    if layer == LAYER_TREE && (m.x < 0.001 || water_depth > 0.0) { return site; }
     // 植物帶：等效海拔決定物種，森林界線以上與箭竹草原沒有喬木。
     let zone = textureSampleLevel(zone_tex, lin, uv, 0.0).rg;
     let elev = params.zone.x + height + zone.x;
@@ -194,6 +210,35 @@ fn eval_site(layer: u32, tx: u32, ty: u32, origin: vec2<f32>, c: u32) -> Site {
     let ground_normal = normalize(vec3<f32>(-dhx, -dhy, 2.0*params.m_per_texel));
     let slope = select(acos(clamp(ground_normal.z, 0.0, 1.0)), aux.w * 1.5707963, layer == LAYER_TREE);
 
+    // Fixed class densities precede variant choice; adding variants never adds layers.
+    var bank_group = 0u;
+    let candidate = hash_f(h ^ 0x18ba9u);
+    let dry = water_depth <= 0.001;
+    if trail_d > 1.5 && water_depth <= 0.10 {
+        if layer == LAYER_GROUND {
+            let cobbles = min(0.10 * banks.b * cell_area, 0.8);
+            let boulders = 0.008 * smoothstep(0.65,0.9,banks.r) * cell_area;
+            if candidate < cobbles { bank_group = 1u; }
+            else if candidate < cobbles + boulders { bank_group = 2u; }
+        } else if layer == LAYER_UNDERSTORY && dry {
+            let bank_patch = smoothstep(0.25,0.65,value_noise(p/6.0,1891u));
+            if candidate < 0.18 * banks.g * bank_patch * cell_area { bank_group = 3u; }
+        }
+    }
+    if bank_group == 0u && !dry { return site; }
+    if bank_group == 0u && layer != LAYER_TREE { layer_mask *= 1.0-banks.b; }
+    var supported_height = height;
+    if bank_group == 1u || bank_group == 2u {
+        var lo = height;
+        var hi = height;
+        for (var k=0u;k<4u;k++) {
+            let offset=(vec2<f32>(f32(k&1u),f32(k>>1u))*2.0-1.0)*1.5;
+            let z=textureSampleLevel(height_tex,lin,tex_uv(p+offset),0.0).r;
+            lo=min(lo,z);hi=max(hi,z);
+        }
+        if (bank_group == 1u && hi-lo>0.2) || hi-lo>2.0 { return site; }
+        supported_height=lo;
+    }
     let site_v = vec4<f32>(zone.y, open_core, p);
     // 各物種權重：manifest 密度 × 適性 × 叢聚。
     let clump_floor = select(0.06, 0.7, layer == LAYER_TREE);
@@ -201,7 +246,7 @@ fn eval_site(layer: u32, tx: u32, ty: u32, origin: vec2<f32>, c: u32) -> Site {
     var max_w = 0.0;
     for (var s = 0u; s < info.species_count; s++) {
         let sp = species[info.first_species + s];
-        let suit = suitability(sp, layer, aux.x, canopy, slope, elev, trail_d, site_v);
+        let suit = suitability(sp, layer, aux.x, canopy, slope, elev, trail_d, site_v, bank_group);
         let clump = smoothstep(0.25, 0.75, value_noise(p / sp.clump_scale, sp.asset * 131u + 17u));
         total += sp.weight * suit * (clump_floor + (1.0 - clump_floor) * clump);
         max_w = max(max_w, sp.weight);
@@ -222,6 +267,7 @@ fn eval_site(layer: u32, tx: u32, ty: u32, origin: vec2<f32>, c: u32) -> Site {
         let patch_density = 0.75 + 1.1 * community * (0.65 + 0.35 * aux.x);
         prob = min(total * patch_density, info.target_density) * layer_mask * cell_area;
     }
+    if bank_group > 0u { prob = 1.0; }
     let h2 = hash_u32(h ^ 0x51ed27u);
     if hash_f(h2) >= prob {
         return site;
@@ -231,7 +277,7 @@ fn eval_site(layer: u32, tx: u32, ty: u32, origin: vec2<f32>, c: u32) -> Site {
     var chosen = info.first_species;
     for (var s = 0u; s < info.species_count; s++) {
         let sp = species[info.first_species + s];
-        let suit = suitability(sp, layer, aux.x, canopy, slope, elev, trail_d, site_v);
+        let suit = suitability(sp, layer, aux.x, canopy, slope, elev, trail_d, site_v, bank_group);
         let clump = smoothstep(0.25, 0.75, value_noise(p / sp.clump_scale, sp.asset * 131u + 17u));
         let w = sp.weight * suit * (clump_floor + (1.0 - clump_floor) * clump);
         chosen = info.first_species + s;
@@ -254,13 +300,18 @@ fn eval_site(layer: u32, tx: u32, ty: u32, origin: vec2<f32>, c: u32) -> Site {
     }
     site.ok = true;
     site.p = p;
-    site.height = height;
+    site.height = supported_height;
     site.elev = elev;
     site.uv = uv;
     site.species = chosen;
     site.h3 = h3;
     site.scale = scale;
     site.ground_normal = ground_normal;
+    if bank_group > 0u {
+        let xy=ground_normal.xy/max(ground_normal.z,0.001);
+        let limit=select(0.14,0.21256,bank_group==3u);
+        site.ground_normal=normalize(vec3<f32>(xy*min(1.0,limit/max(length(xy),0.001)),1.0));
+    }
     return site;
 }
 
@@ -406,6 +457,10 @@ fn scatter(@builtin(workgroup_id) wg: vec3<u32>, @builtin(num_workgroups) groups
         inst.py = p.y;
         // 石頭有三成埋在土裡，不是擺在地上的球。
         inst.pz = site.height - info.sink * scale - select(0.0, 0.3 * sp.height * scale, sp.floor_detail == 2u);
+        if sp.bank_class > 0u {
+            inst.pz=site.height-select(0.01,mix(0.05,0.15,hash_f(h3)),sp.bank_class==2u);
+            if sp.bank_class==1u {inst.pz=site.height-0.08*hash_f(h3);}
+        }
         inst.scale = scale;
         inst.yaw = hash_f(h3 ^ 0x5555u) * 6.2831853;
         inst.asset = sp.asset;
@@ -419,7 +474,7 @@ fn scatter(@builtin(workgroup_id) wg: vec3<u32>, @builtin(num_workgroups) groups
         }
         instances[base + slot] = inst;
         // A sparse second host class: mountain bird-nest fern on moist moss rocks.
-        if req.layer == LAYER_GROUND && sp.floor_detail == 2u && c % 8u == 0u {
+        if req.layer == LAYER_GROUND && sp.floor_detail == 2u && sp.bank_class == 0u && c % 8u == 0u {
             let ep=attachment_species(4u,site,hash_u32(h3 ^ 0x331u));
             let top=vec3<f32>(p,inst.pz)+site.ground_normal*(sp.height*scale)-vec3<f32>(0.0,0.0,0.045);
             emit_attachment(base,info.capacity,ep,top,1.0,inst.yaw,vec3<f32>(0.0,0.0,1.0),h3);

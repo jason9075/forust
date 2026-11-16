@@ -125,6 +125,8 @@ pub struct SpeciesGpu {
     pub mid_layer: f32,
     /// Crown brightness multiplier: 1 broadleaf, `CONIFER_TINT` conifer.
     pub leaf_tint: f32,
+    /// 0 forest; 1 cobble groups; 2 boulders; 3..6 bank plant roles.
+    pub bank_class: u32,
 }
 
 #[repr(C)]
@@ -289,6 +291,7 @@ mod tests {
                 offset_of!(SpeciesGpu, elev_fade),
                 offset_of!(SpeciesGpu, mid_layer),
                 offset_of!(SpeciesGpu, leaf_tint),
+                offset_of!(SpeciesGpu, bank_class),
             ],
         );
         check::<LayerInfoGpu>(

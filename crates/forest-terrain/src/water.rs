@@ -109,10 +109,13 @@ fn routes(h: &[f32], n: usize, cell: f32) -> (Vec<f32>, Vec<u32>, Vec<f32>, Vec<
     (filled, next, area, order)
 }
 
-fn camera(t: &Terrain, target: Vec3, flow: Vec2) -> Camera {
+fn camera(t: &Terrain, target: Vec3, flow: Vec2, min_distance: f32) -> Camera {
     let mut best = (f32::INFINITY, target + Vec3::Z * 8.0);
     let base = flow.normalize_or_zero();
     for radius in [50.0, 70.0, 180.0, 320.0, 500.0] {
+        if radius < min_distance {
+            continue;
+        }
         for k in 0..32 {
             let side = Vec2::from_angle(k as f32 * std::f32::consts::TAU / 32.0);
             let xy = (target.truncate() + side * radius).clamp(
@@ -169,8 +172,8 @@ fn camera(t: &Terrain, target: Vec3, flow: Vec2) -> Camera {
 }
 
 fn river_radius(area: f32, cell: f32) -> f32 {
-    (1.5 + (area / 80_000.0).sqrt() * 0.65)
-        .min(9.0)
+    (2.5 + (area / 80_000.0).sqrt() * 0.95)
+        .min(11.0)
         .max(cell * 0.72)
 }
 
@@ -274,7 +277,8 @@ fn carve(t: &mut Terrain) -> Water {
         // floors are carved below the monotone routing surface, never raised.
         let z = (filled[i] / 0.65).floor() * 0.65;
         let speed = (0.35 + 4.0 * slope.sqrt()).min(5.0);
-        let r = ((radius + 14.0) / cell).ceil() as isize;
+        let beach = (4.0 + 2.0 * (area[i] / threshold).sqrt()).clamp(6.0, 20.0);
+        let r = ((radius + beach + 12.0) / cell).ceil() as isize;
         for dy in -r..=r {
             for dx in -r..=r {
                 let (x, y) = ((i % n) as isize + dx, (i / n) as isize + dy);
@@ -283,13 +287,13 @@ fn carve(t: &mut Terrain) -> Water {
                 }
                 let k = y as usize * n + x as usize;
                 let dist = (dx as f32).hypot(dy as f32) * cell;
-                let bank = (1.0 - smooth(radius, radius + 14.0, dist))
+                let bank = (1.0 - smooth(radius, radius + beach + 12.0, dist))
                     * (1.0 - smooth(1.0, 9.0, (t.heights[k] - filled[i]).max(0.0)));
                 w.banks[k][0] = w.banks[k][0].max((bank * 255.0) as u8);
-                if dist <= radius + 3.0 {
-                    let cobble = 1.0 - smooth(radius, radius + 3.0, dist);
+                if dist <= radius + beach {
+                    let cobble = 1.0 - smooth(radius, radius + beach, dist);
                     // Narrow channels sit in the bottom, with a dry cobble bench.
-                    if dist <= radius {
+                    if dist <= radius && original[k] - z <= 12.0 {
                         let bed = z - depth * (1.0 - 0.7 * (dist / radius).powi(2));
                         t.heights[k] = t.heights[k].min(bed);
                         if w.depth_m[k] == 0.0 || z < w.surface_m[k] {
@@ -299,9 +303,16 @@ fn carve(t: &mut Terrain) -> Water {
                         w.depth_m[k] = (w.surface_m[k] - t.heights[k]).max(0.0);
                         w.banks[k][3] = (smooth(0.08, 0.45, slope) * 255.0) as u8;
                     } else {
-                        t.heights[k] = t.heights[k].min(z + 0.15 + (dist - radius) * 0.3);
+                        // Dry flood bench: shallow grade, bounded excavation on steep banks.
+                        let bench = z + 0.15 + (dist - radius).max(0.0) * 0.04;
+                        let join = smooth(radius + beach * 0.35, radius + beach, dist);
+                        let grade = bench * (1.0 - join) + original[k] * join;
+                        t.heights[k] = t.heights[k].min(grade);
                     }
-                    w.banks[k][2] = w.banks[k][2].max((cobble * 255.0) as u8);
+                    w.banks[k][2] = w.banks[k][2].max(
+                        (cobble * (1.0 - smooth(2.0, 7.0, (t.heights[k] - z).max(0.0))) * 255.0)
+                            as u8,
+                    );
                 }
             }
         }
@@ -354,16 +365,22 @@ fn carve(t: &mut Terrain) -> Water {
         }
         t.moisture[i] = t.moisture[i].max(w.banks[i][0] as f32 / 255.0);
     }
-    // Clear a one-vertex halo so bilinear tree density cannot leak into wet
-    // cells even when the renderer samples between grid vertices.
+    // Leave room for mature crowns, not just their roots: a 10 m open margin.
+    let clearance = 10.0_f32.max(cell * 1.5);
+    let halo = (clearance / cell).ceil() as isize;
     for i in 0..len {
         if w.depth_m[i] <= 0.0 {
             continue;
         }
-        for (dx, dy, _) in NEIGHBORS {
-            let (x, y) = ((i % n) as isize + dx, (i / n) as isize + dy);
-            if x >= 0 && y >= 0 && x < n as isize && y < n as isize {
-                t.scatter_masks[y as usize * n + x as usize][0] = 0;
+        for dy in -halo..=halo {
+            for dx in -halo..=halo {
+                if (dx as f32).hypot(dy as f32) * cell > clearance {
+                    continue;
+                }
+                let (x, y) = ((i % n) as isize + dx, (i / n) as isize + dy);
+                if x >= 0 && y >= 0 && x < n as isize && y < n as isize {
+                    t.scatter_masks[y as usize * n + x as usize][0] = 0;
+                }
             }
         }
     }
@@ -390,10 +407,11 @@ fn carve(t: &mut Terrain) -> Water {
             t,
             Vec3::new((i % n) as f32 * cell, (i / n) as f32 * cell, w.surface_m[i]),
             v,
+            500.0, // Overview: do not move inside the newly opened channel.
         ));
     }
     if let Some(lake) = w.lakes.first() {
-        w.lake_camera = Some(camera(t, Vec3::from_array(lake.center), Vec2::Y));
+        w.lake_camera = Some(camera(t, Vec3::from_array(lake.center), Vec2::Y, 0.0));
     }
     w
 }

@@ -98,6 +98,7 @@ fn rule(a: &VegAsset) -> SpeciesGpu {
                 && a.height() > 1.8
                 && a.height() < 8.0,
         ),
+        bank_class: 0,
         leaf_tint: if a.layer == Layer::Tree && is_conifer(&a.id) {
             CONIFER_TINT
         } else {
@@ -259,11 +260,22 @@ fn rule(a: &VegAsset) -> SpeciesGpu {
     if let Some([lo, hi]) = a.moisture_preference {
         (s.moist_lo, s.moist_hi) = (lo, hi);
     }
-    // New bank-only sources have a separate placement contract. Until that
-    // scatter pool is wired, keep them out of the general forest, including
-    // kind multipliers above. Reused taro retains its original forest role.
     if a.riparian && a.id.starts_with("riparian_") {
-        s.weight = 0.0;
+        s.bank_class = if a.id.contains("cobbles") {
+            1
+        } else if a.id.contains("boulder") {
+            2
+        } else if a.id.contains("miscanthus") {
+            3
+        } else if a.id.contains("reed") {
+            4
+        } else {
+            5
+        };
+        s.weight = 1.0; // Class density is fixed before picking a variant on the GPU.
+        s.scale_min = 0.9;
+        s.scale_max = 1.0;
+        s.clump_scale = 6.0;
     }
     s
 }
@@ -279,6 +291,13 @@ pub fn build_species(assets: &[VegAsset]) -> (Vec<SpeciesGpu>, [LayerInfoGpu; 3]
                 let mut s = rule(a);
                 s.asset = i as u32;
                 out.push(s);
+                if a.riparian && a.id == "taro_02" {
+                    s.bank_class = 6;
+                    s.weight = 1.0;
+                    s.scale_min = 0.85;
+                    s.scale_max = 1.1;
+                    out.push(s);
+                }
             }
         }
         let c = layer_config(layer);

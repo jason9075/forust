@@ -234,6 +234,8 @@ pub struct TerrainGpu {
     pub height: wgpu::Texture,
     banks: wgpu::Texture,
     pub banks_view: wgpu::TextureView,
+    water_depth: wgpu::Texture,
+    pub water_depth_view: wgpu::TextureView,
     pub exposure_view: wgpu::TextureView,
     pub height_view: wgpu::TextureView,
     /// Rgba16Float：xyz 法線（世界空間），w = cavity AO。
@@ -255,6 +257,19 @@ pub struct TerrainGpu {
 }
 
 impl TerrainGpu {
+    pub fn upload_water_depth(&self, gpu: &Gpu, depth: &[f32]) {
+        assert_eq!(depth.len(), (self.size * self.size) as usize);
+        gpu.queue.write_texture(
+            self.water_depth.as_image_copy(),
+            bytemuck::cast_slice(depth),
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(self.size * 4),
+                rows_per_image: Some(self.size),
+            },
+            self.water_depth.size(),
+        );
+    }
     pub fn upload_banks(&self, gpu: &Gpu, banks: &[[u8; 4]]) {
         assert_eq!(banks.len(), (self.size * self.size) as usize);
         gpu.queue.write_texture(
@@ -377,6 +392,7 @@ impl TerrainGpu {
                 view_formats: &[],
             })
         };
+        let water_depth = layer_texture("water-depth", wgpu::TextureFormat::R32Float);
         let banks = layer_texture("water-banks", wgpu::TextureFormat::Rgba8Unorm);
         let exposure = layer_texture("mountain-exposure", wgpu::TextureFormat::Rg8Unorm);
         let layers = forest_terrain::mountain::exposure_layers(t);
@@ -396,6 +412,8 @@ impl TerrainGpu {
             .fold((f32::MAX, f32::MIN), |(a, b), &h| (a.min(h), b.max(h)));
         Self {
             banks_view: banks.create_view(&Default::default()),
+            water_depth_view: water_depth.create_view(&Default::default()),
+            water_depth,
             exposure_view: exposure.create_view(&Default::default()),
             banks,
             trail_view: trail.upload(gpu),

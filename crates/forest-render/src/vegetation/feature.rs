@@ -738,6 +738,11 @@ impl VegetationFeature {
             label: Some("veg-scatter"),
             layout: &scatter_pipeline.get_bind_group_layout(0),
             entries: &[
+                bge(12, wgpu::BindingResource::TextureView(&terrain.banks_view)),
+                bge(
+                    13,
+                    wgpu::BindingResource::TextureView(&terrain.water_depth_view),
+                ),
                 bge(10, vis_bits.as_entire_binding()),
                 bge(11, wgpu::BindingResource::TextureView(&terrain.zone_view)),
                 bge(9, wgpu::BindingResource::TextureView(&terrain.trail_view)),
