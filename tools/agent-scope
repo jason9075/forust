@@ -1,0 +1,9 @@
+#!/bin/sh
+# 把一個 agent（與它啟動的所有子行程，含沒包 tools/capped 的 cargo）放進自己的 systemd scope：
+#   tools/agent-scope [GB] -- cmd args...（預設 10 GB）
+# 2026-11-16 systemd-oomd 因記憶體壓力殺掉整個終端機 scope（16.4 GB），所有 agent 一起死。
+# 各自一個 scope 後，超量或被 oomd 選中時只會死那一個 agent。
+gb=10
+if [ "${1:-}" != "--" ]; then gb=$1; shift; fi
+shift
+exec systemd-run --user --scope -q -p MemoryMax="${gb}G" -p MemoryHigh="$((gb - 2))G" -p MemorySwapMax=0 "$@"
