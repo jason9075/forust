@@ -1363,6 +1363,7 @@ impl VegetationFeature {
         gpu: &Gpu,
         around: Vec3,
         layer: u32,
+        species: &str,
     ) -> Option<crate::frame::VegetationTarget> {
         let layer = layer as usize;
         let (first, count) = if layer == 0 {
@@ -1403,12 +1404,27 @@ impl VegetationFeature {
             let Some(anchors) = self.closeup_anchors.get(inst.asset as usize) else {
                 continue;
             };
-            if anchors.is_empty() {
+            if !self.asset_ids[inst.asset as usize].starts_with(species) {
                 continue;
             }
             let root = Vec3::from(inst.position);
             let score = root.distance_squared(around);
             if best.as_ref().is_some_and(|b| score >= b.0) {
+                continue;
+            }
+            if anchors.is_empty() {
+                // Assets without leaf anchors can only be requested by name:
+                // aim at the plant itself, a little above its root.
+                if !species.is_empty() {
+                    best = Some((
+                        score,
+                        crate::frame::VegetationTarget {
+                            point: root + Vec3::Z * 1.2,
+                            normal: Vec3::Z,
+                            species: self.asset_ids[inst.asset as usize].clone(),
+                        },
+                    ));
+                }
                 continue;
             }
             let rotation = glam::Quat::from_rotation_z(inst.yaw);
@@ -1832,8 +1848,9 @@ impl RenderFeature for VegetationFeature {
         gpu: &Gpu,
         around: Vec3,
         layer: u32,
+        species: &str,
     ) -> Option<crate::frame::VegetationTarget> {
-        self.probe_target(gpu, around, layer)
+        self.probe_target(gpu, around, layer, species)
     }
     fn sync_stats(&mut self, gpu: &Gpu) {
         self.poll_stats();

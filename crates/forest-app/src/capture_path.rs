@@ -9,6 +9,8 @@ pub enum Kind {
     Tree,
     Sky,
     Handoff,
+    /// Walk-speed approach to one understorey whole-plant asset (`--capture-species`).
+    Shrub,
 }
 impl Kind {
     pub fn parse(s: &str) -> Result<Self> {
@@ -18,6 +20,7 @@ impl Kind {
             "tree" => Self::Tree,
             "sky" => Self::Sky,
             "handoff" => Self::Handoff,
+            "shrub" => Self::Shrub,
             _ => bail!("unknown capture path {s}"),
         })
     }
@@ -28,6 +31,7 @@ impl Kind {
             Self::Tree => "tree",
             Self::Sky => "sky",
             Self::Handoff => "handoff",
+            Self::Shrub => "shrub",
         }
     }
 }
@@ -39,10 +43,11 @@ pub struct Path {
     base: Camera,
 }
 impl Path {
-    pub fn new(kind: Kind, renderer: &Renderer, base: Camera) -> Result<Self> {
-        let (target, normal, species) = if matches!(kind, Kind::Fern | Kind::Tree | Kind::Handoff) {
+    pub fn new(kind: Kind, renderer: &Renderer, base: Camera, species: &str) -> Result<Self> {
+        let (target, normal, species) = if kind != Kind::Walk && kind != Kind::Sky {
+            let understorey = matches!(kind, Kind::Fern | Kind::Shrub);
             let t = renderer
-                .capture_target(base.position, u32::from(kind == Kind::Fern))
+                .capture_target(base.position, u32::from(understorey), species)
                 .ok_or_else(|| anyhow::anyhow!("no leaf target for {}", kind.name()))?;
             (t.point, t.normal, t.species)
         } else {
@@ -81,6 +86,16 @@ impl Path {
                 // as the first metres, instead of accelerating into the near plane.
                 let d = 5.0 * 0.01_f32.powf(f);
                 c.position = self.target + self.normal * d;
+                c.look_at(self.target);
+                (c, d)
+            }
+            Kind::Shrub => {
+                // 14 m -> 1 m at a constant 3.6 cm per frame: every level change of
+                // the plant passes through the view, at eye height above the ground.
+                let d = 14.0 - 13.0 * f;
+                let away = (self.base.position - self.target).truncate();
+                let p = self.target.truncate() + away.normalize_or(glam::Vec2::X) * d;
+                c.position = p.extend(terrain.height_at(p.x, p.y) + 1.5);
                 c.look_at(self.target);
                 (c, d)
             }

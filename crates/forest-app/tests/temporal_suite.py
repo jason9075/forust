@@ -15,7 +15,11 @@ import cv2
 import numpy as np
 cv2.setNumThreads(1)
 GATES={'handoff_mae_max':7.5,'flow_mae_max':14.,'spike_delta':6.,'spike_ratio':2.,'draw_drop':.35,'sky_mae_max':.30,'reference_mae_max':12.}
-COUNTS={'walk':1200,'fern':360,'tree':360,'sky':120,'handoff':1200}
+COUNTS={'walk':1200,'fern':360,'tree':360,'sky':120,'handoff':1200,'bamboo':360,'sapling':360,'shade':360}
+# Optional (--paths bamboo,sapling,shade): a 14 m -> 1 m approach to one understorey whole-plant asset.
+# The camera pushes through neighbouring leaves, so only the general flow gate and target presence apply.
+DEFAULT_PATHS='walk,fern,tree,sky,handoff'
+SHRUBS={'bamboo':'taiwan_arrow_bamboo','sapling':'taiwan_sapling','shade':'taiwan_shade_tree'}
 
 
 def check(directory,kind,reference=None):
@@ -55,16 +59,17 @@ def check(directory,kind,reference=None):
             if kind=='sky' and i>8 and max(mae,cloud_errors[-1])>GATES['sky_mae_max']:failures.append((i,'cloud flicker',max(mae,cloud_errors[-1])))
             if kind=='handoff' and mae>GATES['handoff_mae_max']:failures.append((i,'handoff popping',mae))
             if kind!='sky' and (mae>GATES['flow_mae_max'] or (spike and drop>GATES['draw_drop'])):failures.append((i,'temporal spike',mae))
-        if kind in ['fern','tree']:
+        if kind in ['fern','tree'] or kind in SHRUBS:
             species=trace[i]['species'];submitted=trace[i]['stats'].get('veg_triangles:'+species,0)
             if submitted<=0:failures.append((i,'target disappeared',species))
-            if i>=len(files)-20:
+            if kind not in SHRUBS and i>=len(files)-20:
                 depth=trace[i].get('centre_depth_m',float('inf'));distance=trace[i]['progress_m']
                 if not distance*.4<depth<distance*2:failures.append((i,'camera is not at the intended leaf surface',depth))
         previous=current
     if kind in ['fern','tree']:
         assert abs(trace[0]['progress_m']-5)<.001 and abs(trace[-1]['progress_m']-.05)<.001
     if kind=='walk':assert abs(trace[-1]['progress_m']-200)<.01
+    if kind in SHRUBS:assert abs(trace[0]['progress_m']-14)<.001 and abs(trace[-1]['progress_m']-1)<.001 and trace[0]['species'].startswith(SHRUBS[kind])
     if kind=='handoff':assert trace[0]['progress_m']<110 and trace[-1]['progress_m']>2600
     report={'kind':kind,'frames':len(files),'gates':GATES,'mae_mean':float(np.mean([r['mae'] for r in rows])),'mae_max':max(r['mae'] for r in rows),'worst':sorted(rows,key=lambda r:r['mae'],reverse=True)[:12],'count_events':count_events,'reference_mae_max':max(reference_errors,default=0),'cloud_mae_max':max(cloud_errors,default=0),'cloud_fraction_mean':float(np.mean(cloud_fractions)) if cloud_fractions else 0,'failures':failures}
     (directory/'report.json').write_text(json.dumps(report,indent=2)+'\n');print(kind,len(files),'frames',report['mae_mean'],report['mae_max'],'failures',len(failures),flush=True)
@@ -75,8 +80,9 @@ def run(args):
     args.out.mkdir(parents=True,exist_ok=True)
     for kind in args.paths.split(','):
         directory=args.out/kind;directory.mkdir(exist_ok=True)
-        command=[str(args.app.resolve()),'--headless','--camera','mid' if kind=='sky' else 'ground','--capture-path',kind,'--capture-frames','--size','960x540','--frames',str(COUNTS[kind]),'--scene-cache',str(args.scene_cache or args.out/'scene.bin'),'--no-auto-exposure','--out',str(directory/'frame.png'),'--timings',str(directory/'timing.json')]
+        command=[str(args.app.resolve()),'--headless','--camera','mid' if kind=='sky' else 'ground','--capture-path','shrub' if kind in SHRUBS else kind,'--capture-frames','--size','960x540','--frames',str(COUNTS[kind]),'--scene-cache',str(args.scene_cache or args.out/'scene.bin'),'--no-auto-exposure','--out',str(directory/'frame.png'),'--timings',str(directory/'timing.json')]
         if args.proxy:command+=['--proxy']
+        if kind in SHRUBS:command+=['--capture-species',SHRUBS[kind]]
         if kind!='sky':command+=['--freeze-time','--no-wind']
         with (directory/'run.log').open('w') as log:subprocess.run(['tools/capped','--',*command],env=dict(os.environ,DISPLAY=':1'),stdout=log,stderr=subprocess.STDOUT,check=True)
         if args.proxy:
@@ -94,7 +100,7 @@ def run(args):
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);sub=p.add_subparsers(dest='command',required=True)
-    r=sub.add_parser('run');r.add_argument('--app',type=Path,default=Path('target/release/forest-app'));r.add_argument('--out',type=Path,default=Path('out/t13/dynamic'));r.add_argument('--paths',default=','.join(COUNTS));r.add_argument('--scene-cache',type=Path,help='optional reusable terrain cache; defaults inside output directory')
+    r=sub.add_parser('run');r.add_argument('--app',type=Path,default=Path('target/release/forest-app'));r.add_argument('--out',type=Path,default=Path('out/t13/dynamic'));r.add_argument('--paths',default=DEFAULT_PATHS);r.add_argument('--scene-cache',type=Path,help='optional reusable terrain cache; defaults inside output directory')
     r.add_argument('--proxy',action='store_true',help='require a valid, actually enabled landscape proxy in every frame')
     c=sub.add_parser('check');c.add_argument('directory',type=Path);c.add_argument('--kind',choices=COUNTS,required=True);c.add_argument('--reference',type=Path)
     a=p.parse_args()

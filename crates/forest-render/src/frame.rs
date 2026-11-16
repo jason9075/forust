@@ -55,6 +55,7 @@ pub trait RenderFeature {
         _gpu: &Gpu,
         _around: glam::Vec3,
         _layer: u32,
+        _species: &str,
     ) -> Option<VegetationTarget> {
         None
     }

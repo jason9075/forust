@@ -262,10 +262,11 @@ impl Renderer {
         &self,
         around: glam::Vec3,
         layer: u32,
+        species: &str,
     ) -> Option<crate::frame::VegetationTarget> {
         self.features
             .iter()
-            .find_map(|f| f.capture_target(&self.gpu, around, layer))
+            .find_map(|f| f.capture_target(&self.gpu, around, layer, species))
     }
     pub fn synchronize_statistics(&mut self) {
         for f in &mut self.features {

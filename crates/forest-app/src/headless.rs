@@ -83,11 +83,19 @@ pub fn run(args: &Args) -> Result<()> {
     let diagnostic = if let Some(kind) = args.capture_path {
         renderer.render(&camera, &view, OUTPUT_FORMAT);
         renderer.poll_timings(true);
-        let mut path = crate::capture_path::Path::new(kind, &renderer, camera)?;
+        let mut path = crate::capture_path::Path::new(
+            kind,
+            &renderer,
+            camera,
+            args.capture_species.as_deref().unwrap_or(""),
+        )?;
         if let Some(target) = args.capture_target {
             anyhow::ensure!(
-                kind == crate::capture_path::Kind::Handoff,
-                "--capture-target currently requires handoff"
+                matches!(
+                    kind,
+                    crate::capture_path::Kind::Handoff | crate::capture_path::Kind::Shrub
+                ),
+                "--capture-target requires handoff or shrub"
             );
             path.target = target;
         }
