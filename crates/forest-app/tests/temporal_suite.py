@@ -74,8 +74,12 @@ def run(args):
     for kind in args.paths.split(','):
         directory=args.out/kind;directory.mkdir(exist_ok=True)
         command=[str(args.app.resolve()),'--headless','--camera','mid' if kind=='sky' else 'ground','--capture-path',kind,'--capture-frames','--size','960x540','--frames',str(COUNTS[kind]),'--scene-cache',str(args.scene_cache or args.out/'scene.bin'),'--no-auto-exposure','--out',str(directory/'frame.png'),'--timings',str(directory/'timing.json')]
+        if args.proxy:command+=['--proxy']
         if kind!='sky':command+=['--freeze-time','--no-wind']
         with (directory/'run.log').open('w') as log:subprocess.run(['tools/capped','--',*command],env=dict(os.environ,DISPLAY=':1'),stdout=log,stderr=subprocess.STDOUT,check=True)
+        if args.proxy:
+            trace=[json.loads(line) for line in (directory/'frame.jsonl').read_text().splitlines()]
+            assert all(row['stats'].get('forest_proxy_enabled')==1 for row in trace), 'proxy path fell back during acceptance'
         check(directory,kind)
         if kind=='handoff':
             reference=args.out/'handoff-reference';reference.mkdir(exist_ok=True)
@@ -89,6 +93,7 @@ def run(args):
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);sub=p.add_subparsers(dest='command',required=True)
     r=sub.add_parser('run');r.add_argument('--app',type=Path,default=Path('target/release/forest-app'));r.add_argument('--out',type=Path,default=Path('out/t13/dynamic'));r.add_argument('--paths',default=','.join(COUNTS));r.add_argument('--scene-cache',type=Path,help='optional reusable terrain cache; defaults inside output directory')
+    r.add_argument('--proxy',action='store_true',help='require a valid, actually enabled landscape proxy in every frame')
     c=sub.add_parser('check');c.add_argument('directory',type=Path);c.add_argument('--kind',choices=COUNTS,required=True);c.add_argument('--reference',type=Path)
     a=p.parse_args()
     if a.command=='run':run(a)

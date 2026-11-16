@@ -234,7 +234,7 @@ fn far_crown_cells(p: vec2<f32>, t: f32) -> vec3<f32> {
 }
 // 0 at the start of the shell band, 1 once the shell is a quarter grown.
 fn far_crown_blend(world: vec3<f32>) -> f32 {
-    return clamp(far_crown_weight(world) * 4.0, 0.0, 1.0);
+    return clamp(smoothstep(FAR_CROWN_START, FAR_CROWN_END, distance(frame.camera_pos.xyz, world)) * 4.0, 0.0, 1.0);
 }
 
 // color = albedo；nm = 法線 xy（-1..1）；arh = AO、粗糙度、高度。

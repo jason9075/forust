@@ -1207,6 +1207,7 @@ impl RenderFeature for TerrainFeature {
     }
 
     fn stats(&self, out: &mut Vec<(String, f64)>) {
+        out.push(("forest_proxy_enabled".into(), f64::from(self.proxy.enabled)));
         let [_, fc, _, qc] = self.view_ranges[0];
         out.push(("terrain_nodes_main".into(), (fc + qc) as f64));
         let shadow: u32 = self.view_ranges[1..].iter().map(|r| r[1] + r[3]).sum();

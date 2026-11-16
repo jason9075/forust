@@ -23,46 +23,22 @@ fn proxy_zone(xy:vec2<f32>,ground:f32)->vec3<f32> {
     let elev=frame.zone.x+ground+zone.x;
     return vec3<f32>(zone_tree_cover(elev,zone.y),zone_conifer(elev),zone_height(elev)/ZONE_HEIGHT_1);
 }
-fn proxy_crowns(xy:vec2<f32>,belt:vec3<f32>)->vec4<f32> {
+// The same world-locked, irregular field as the accepted T24 fallback. The
+// baked columns supply macro density; this never reads instance transforms.
+fn proxy_lift(xy: vec2<f32>, belt: vec3<f32>) -> f32 {
     let block_data=proxy_at(xy);
-    let ground=height_at(xy,0.0);
-    // Belts: no crowns above the treeline or in arrow-bamboo meadows; envelope
-    // height and crown shape follow the belt (tall cloud-forest giants, conifer spires).
-    let conifer=belt.y;
-    let stature=belt.z;
-    let cover=smoothstep(0.05,0.35,block_data.w)*belt.x;
-    let terrain_n=textureSampleLevel(normal_tex,material_sampler,terrain_uv(xy),0.0).xyz;
-    let terrain_gradient=-terrain_n.xy/max(terrain_n.z,0.15);
-    var best=vec4<f32>(ground+3.0,0.0,0.0,0.0);
-    let spacing=12.0;let cell=vec2<i32>(floor(xy/spacing));
-    for(var y=-1;y<=1;y++) { for(var x=-1;x<=1;x++) {
-        let c=cell+vec2<i32>(x,y);
-        let bits=pcg2d(bitcast<vec2<u32>>(c));
-        let random=vec2<f32>(bits)/4294967296.0;
-        let center=(vec2<f32>(c)+0.2+random*0.6)*spacing;
-        let radius=spacing*mix(0.58,0.8,random.x)*mix(1.0,0.72,conifer);
-        let delta=(xy-center)/radius;let r2=dot(delta,delta);
-        if r2<1.0 {
-            let dome=mix(sqrt(1.0-r2),1.0-sqrt(r2),conifer*0.8);
-            let height=(7.0+block_data.y*2.5+random.y*2.5)*stature;
-            let z=ground+dot(center-xy,terrain_gradient)+6.0+height*dome;
-            if z>best.x {
-                let gradient=-height*delta/(radius*max(dome,0.15));
-                best=vec4<f32>(z,gradient,dome);
-            }
-        }
-    } }
-    return vec4<f32>(mix(ground,best.x,cover),best.yz*cover,best.w);
+    let n=textureSampleLevel(normal_tex,material_sampler,terrain_uv(xy),3.0).xyz;
+    let cover=smoothstep(0.05,0.35,block_data.w)*belt.x*smoothstep(0.34202015,0.5,n.z);
+    return cover*ZONE_HEIGHT_1*belt.z*0.8;
 }
-// Upper crown envelope: a smooth surface at roughly the crown tops (the
-// crown field's lower domes and gaps lie below it).
-fn proxy_shell(xy:vec2<f32>,belt:vec3<f32>)->f32 {
-    let block_data=proxy_at(xy);
+fn proxy_crowns(xy:vec2<f32>,belt:vec3<f32>)->vec4<f32> {
     let ground=height_at(xy,0.0);
-    let cover=smoothstep(0.05,0.35,block_data.w)*belt.x;
-    let terrain_n=textureSampleLevel(normal_tex,material_sampler,terrain_uv(xy),0.0).xyz;
-    let grade=length(terrain_n.xy)/max(terrain_n.z,0.15);
-    return ground+cover*(6.0+(8.0+block_data.y*2.5)*belt.z+grade*4.0);
+    let c=far_crown_cells(xy/CROWN_CELL,far_crown_blend(vec3<f32>(xy,ground)));
+    let lift=proxy_lift(xy,belt);
+    return vec4<f32>(ground+lift*(0.55+0.45*c.x),c.yz,c.x);
+}
+fn proxy_shell(xy:vec2<f32>,belt:vec3<f32>)->f32 {
+    return height_at(xy,0.0)+proxy_lift(xy,belt);
 }
 @vertex
 fn vs_proxy(@builtin(vertex_index) vid:u32,@builtin(instance_index) inst:u32)->VsOut {
@@ -79,8 +55,18 @@ fn vs_proxy(@builtin(vertex_index) vid:u32,@builtin(instance_index) inst:u32)->V
     var out:VsOut;out.world=vec3<f32>(v.world.xy,shell);
     out.pos=frame.view_proj*vec4<f32>(out.world,1.0);return out;
 }
+struct ProxyOut {
+    @location(0) direct: vec4<f32>,
+    @location(1) albedo: vec4<f32>,
+    @location(2) normal: vec4<f32>,
+    @builtin(frag_depth) depth: f32,
+};
+fn proxy_output(shaded: GOut, hit: vec3<f32>) -> ProxyOut {
+    let clip = frame.view_proj * vec4<f32>(hit, 1.0);
+    return ProxyOut(shaded.direct, shaded.albedo, shaded.normal, clip.z / clip.w);
+}
 @fragment
-fn fs_proxy(in:VsOut)->GOut {
+fn fs_proxy(in:VsOut)->ProxyOut {
     let dist=distance(frame.camera_pos.xyz,in.world);
     let block_data=proxy_at(in.world.xy);
     let ground_z=height_at(in.world.xy,0.0);
@@ -93,37 +79,35 @@ fn fs_proxy(in:VsOut)->GOut {
     let ray=normalize(in.world-frame.camera_pos.xyz);
     let step_t=3.5/max(length(ray.xy),0.25);
     var p=in.world;
-    var crown=proxy_crowns(p.xy,belt);
-    var prev_gap=p.z-crown.x;
-    var hit=prev_gap<=0.0;
-    for(var i=0;i<6 && !hit;i++) {
-        let q=p+ray*step_t;
-        let c=proxy_crowns(q.xy,belt);
-        let gap=q.z-c.x;
-        if gap<=0.0 {
-            p=mix(p,q,clamp(prev_gap/max(prev_gap-gap,1e-3),0.0,1.0));
-            crown=proxy_crowns(p.xy,belt);
-            hit=true;
-        } else { p=q;prev_gap=gap; }
-    }
-    if !hit { discard; }
-    var hit_in=in;hit_in.world=vec3<f32>(p.xy,max(p.z,crown.x-0.5));
-    let surface=vec3<f32>(p.xy,crown.x+0.25);
-    let l=sun_direction();
-    var self_shadow=1.0;
-    if l.z>0.05 {
-        for(var i=1;i<=2;i++) {
-            let t=f32(i)*8.0;
-            let q=surface+l*t;
-            let top=proxy_crowns(q.xy,belt).x;
-            self_shadow=min(self_shadow,smoothstep(-0.5,1.0,q.z-top));
+    // Only silhouette rays need the implicit field. Interior slopes keep
+    // the envelope, just like T24, instead of marching every shaded pixel.
+    let broad_n=textureSampleLevel(normal_tex,material_sampler,terrain_uv(p.xy),3.0).xyz;
+    if dot(-ray,broad_n)<0.22 {
+        var crown=proxy_crowns(p.xy,belt);
+        var prev_gap=p.z-crown.x;
+        var hit=prev_gap<=0.0;
+        for(var i=0;i<6 && !hit;i++) {
+            let q=p+ray*step_t;
+            let c=proxy_crowns(q.xy,belt);
+            let gap=q.z-c.x;
+            if gap<=0.0 {
+                p=mix(p,q,clamp(prev_gap/max(prev_gap-gap,1e-3),0.0,1.0));
+                hit=true;
+            } else { p=q;prev_gap=gap; }
+        }
+        if !hit {
+            let end_ground=height_at(p.xy,0.0);
+            let end_belt=proxy_zone(p.xy,end_ground);
+            if p.z>proxy_shell(p.xy,end_belt) { discard; }
+            // The budget ended inside forest: retain the entry envelope.
+            p=in.world;
         }
     }
+    var hit_in=in;hit_in.world=p;
     // Keep the accepted terrain crown-ball material on the displaced proxy.
     var out=shade_terrain(hit_in,height_at(p.xy,0.0));
-    if u32(frame.zone.z)==5u {out.direct=vec4<f32>(debug_lod_color(7u)*2.5,1.0);out.albedo=vec4<f32>(0.0,0.0,0.0,1.0);return out;}
-    let top=crown_top_tint(crown.w);
-    out.direct=vec4<f32>(out.direct.rgb*self_shadow*top,1.0);
-    out.albedo=vec4<f32>(out.albedo.rgb*top,out.albedo.a);
-    return out;
+    if u32(frame.zone.z)==5u {out.direct=vec4<f32>(debug_lod_color(7u)*2.5,1.0);out.albedo=vec4<f32>(0.0,0.0,0.0,1.0);return proxy_output(out,p);}
+    // Lighting/occlusion stays in the shared terrain crown material and GI;
+    // a second unfiltered crown tint/self-shadow would create an LOD band.
+    return proxy_output(out,p);
 }
