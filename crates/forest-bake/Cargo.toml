@@ -6,7 +6,6 @@ license.workspace = true
 
 [dependencies]
 forest-asset = { path = "../forest-asset" }
-forest-terrain = { path = "../forest-terrain" }
 anyhow.workspace = true
 bytemuck.workspace = true
 image.workspace = true

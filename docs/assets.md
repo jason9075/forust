@@ -68,3 +68,7 @@
 - `~/projects/fly-sim-engine/assets/environments/coast/`、`village/`：程序化生成的場景，植物實例數約 1 萬 / 3.3 萬（見各自的 `*-manifest.json`）。
 
 `~/projects/fly-sim-engine/assets/external/game_assets/*.usda` 只是上述資產庫中 5 個資產的 wrapper，直接用資產庫即可。
+
+## 遠景資料（T32／ADR 0005）
+
+M5 每資產 `.fvox` 維持原格式與烘焙流程。M6 使用執行期地形樹冠殼，不需要額外 sidecar；`forest.fproxy` 的 producer／reader／recipe hash 已退役，舊檔不再載入，不需重烘或轉檔。見 [ADR 0005](adr/0005-m6-terrain-crown-shell.md)。

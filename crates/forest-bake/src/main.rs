@@ -1,6 +1,5 @@
 mod bake;
 mod ground;
-mod proxy;
 mod voxel;
 
 use std::{
@@ -16,7 +15,7 @@ use std::{
 use anyhow::{Context, Result, anyhow, bail};
 use forest_asset::{
     AssetView, FORMAT_VERSION, MappedAsset,
-    representation::{MappedForestProxy, MappedVoxelVolume, ProxyView, VoxelView},
+    representation::{MappedVoxelVolume, VoxelView},
 };
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -140,35 +139,13 @@ fn main() -> Result<()> {
                 &asset_dir.ok_or_else(usage)?,
             )
         }
-        Some("proxy") => {
-            let mut output_path = None;
-            let mut scene_cache = None;
-            let mut manifest = PathBuf::from("assets/forest.toml");
-            while let Some(arg) = args.next() {
-                match arg.as_str() {
-                    "--out" => output_path = args.next().map(PathBuf::from),
-                    "--scene-cache" => scene_cache = args.next().map(PathBuf::from),
-                    "--manifest" => manifest = PathBuf::from(args.next().ok_or_else(usage)?),
-                    _ => bail!("unknown proxy argument `{arg}`"),
-                }
-            }
-            let bytes = fs::read(&manifest).context("proxy manifest")?;
-            let selected: Manifest = toml::from_str(std::str::from_utf8(&bytes)?)?;
-            anyhow::ensure!(!selected.assets.is_empty(), "proxy manifest has no assets");
-            println!(
-                "proxy manifest: {} ({} entries; terrain-mask macro recipe, no instances)",
-                manifest.display(),
-                selected.assets.len()
-            );
-            build_proxy(&output_path.ok_or_else(usage)?, scene_cache.as_deref())
-        }
         _ => Err(usage()),
     }
 }
 
 fn usage() -> anyhow::Error {
     anyhow!(
-        "usage: forest-bake ground --source assets/ground --out baked/ground.fground | forest-bake bake --manifest assets/forest.toml --out baked/ | forest-bake voxelize --manifest assets/forest.toml --assets baked/ | forest-bake proxy --out baked/forest.fproxy [--manifest assets/forest.toml] [--scene-cache accepted-scene.bin] | forest-bake inspect <file>"
+        "usage: forest-bake ground --source assets/ground --out baked/ground.fground | forest-bake bake --manifest assets/forest.toml --out baked/ | forest-bake voxelize --manifest assets/forest.toml --assets baked/ | forest-bake inspect <file>"
     )
 }
 
@@ -420,32 +397,6 @@ fn ensure_tree_voxel(
 
 fn is_tree_kind(kind: &str) -> bool {
     matches!(kind, "hero" | "sapling" | "medium_tree")
-}
-
-fn build_proxy(output_path: &Path, scene_cache: Option<&Path>) -> Result<()> {
-    let started = Instant::now();
-    let bytes = match scene_cache {
-        Some(path) => proxy::build_cached(path),
-        None => proxy::build_default(),
-    }
-    .context("could not generate landscape proxy")?;
-    let view = ProxyView::from_bytes(&bytes)?;
-    let chunk_count = view.chunks().len();
-    atomic_write(output_path, &bytes)?;
-    let mapped = MappedForestProxy::open(output_path)?;
-    let verified = mapped.view()?;
-    if verified.header().file_bytes != bytes.len() as u64 || verified.chunks().len() != chunk_count
-    {
-        bail!("published forest proxy does not match its validated input");
-    }
-    println!(
-        "wrote {}: {} sparse chunks, {:.2} MiB, {:.2}s",
-        output_path.display(),
-        chunk_count,
-        bytes.len() as f64 / (1024.0 * 1024.0),
-        started.elapsed().as_secs_f64()
-    );
-    Ok(())
 }
 
 fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {

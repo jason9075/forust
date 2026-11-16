@@ -7,4 +7,3 @@ license.workspace = true
 [dependencies]
 bytemuck.workspace = true
 memmap2.workspace = true
-sha2.workspace = true

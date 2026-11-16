@@ -10,7 +10,6 @@ use bytemuck::{Pod, Zeroable};
 use memmap2::{Mmap, MmapOptions};
 
 pub mod ground;
-pub mod proxy_recipe;
 pub mod representation;
 
 pub const MAGIC: [u8; 8] = *b"FOREST\0\0";

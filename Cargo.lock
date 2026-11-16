@@ -770,7 +770,6 @@ version = "0.1.0"
 dependencies = [
  "bytemuck",
  "memmap2",
- "sha2",
 ]
 
 [[package]]
@@ -780,7 +779,6 @@ dependencies = [
  "anyhow",
  "bytemuck",
  "forest-asset",
- "forest-terrain",
  "image",
  "intel_tex_2",
  "memmap2",
