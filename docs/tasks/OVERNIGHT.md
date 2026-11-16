@@ -72,3 +72,4 @@
 - 03:48 T28 交付（91ed3c2、4602c51、c269a09，codex-jason）：頂冠天空缺口 10.86%→4.05%、近景暗部 p20 +23.9%、river 冠間暗部 0.0814 仍 ≤0.085；首腦看過 ground 三方並排與 mid 景色，驗收通過。但 ground 14.17／mid 13.99／aerial 9.39 ms，ground 餘裕 0.23 ms 低於量測雜訊；樹幹成簇候選效果差已撤回。派 T29 給 p8：ground 拉回 ≤13.6 ms，餘裕時重試樹幹成簇。
 - 04:27 T29 交付（522c87e、5f52ccb、7ef03c0、bb87a5c，codex-jason）：ground 12.75–12.83 ms（三次）、頂冠缺口 3.81%、暗部 p20 高於 T27、幹群與粗細變化，這些通過。退件點：handoff 最大差 6.77→11.85（門檻 14 內），首腦看 frame 79→80 近景灌叢整片亮黃綠跳暗綠，明顯 popping。派 T29-B：逐幀找根因，修到 ≤7.5 且 ground ≤13.6。
 - 04:47 T29-B 交付（4a68159、47430e6、cf53ce9，codex-jason）：根因是樹冠 LOD 淡出距離過短與交接跳變，改為連續世界距離排序；撤回幹群／尺寸改動。handoff 最大差 11.85→6.21，並在 temporal_suite 新增 handoff_mae_max 7.5 閘門（更嚴、非放寬）。首腦看過 after-adjacent 與 compare-ground，相鄰幀無整片跳色，驗收通過。代價：ground 13.90 ms（未達 13.6 目標，距上限 0.5 ms），取捨已記 STATUS。
+- 05:06 Claude 5h 已重置，codex 兩個 pane 閒置；派 T30（ground ≤13.4 ms 且 handoff ≤7.5、不能 popping）給 Fable 5.2（p4）。
