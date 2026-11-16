@@ -41,6 +41,13 @@ pub fn run(args: &Args) -> Result<()> {
         camera.pitch.to_degrees()
     );
 
+    eprintln!(
+        "camera_pose: position={:?} forward={:?} fov_y={}",
+        camera.position.to_array(),
+        camera.forward().to_array(),
+        camera.fov_y
+    );
+
     let (w, h) = args.size;
     let device = &renderer.gpu().device;
     let target = device.create_texture(&wgpu::TextureDescriptor {
