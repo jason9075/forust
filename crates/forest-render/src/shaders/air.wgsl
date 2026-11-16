@@ -50,6 +50,14 @@ fn air_sun(world: vec3<f32>, depth: f32) -> f32 {
     return textureSampleCompareLevel(shadow_map, shadow_sampler, uv, i32(c), ndc.z);
 }
 
+// 地形上方的谷霧；連續噪聲只平移，頂面可從低谷露出，不以螢幕深度畫平面。
+fn valley_density(p: vec3<f32>) -> f32 {
+    let uv = (p.xy - frame.valley2.xy) * frame.valley2.z / 8.0;
+    let n = textureSampleLevel(cloud_field, linear_repeat, uv, 1.0).gb;
+    let top = frame.valley.y + ((n.x + n.y) - 1.0) * frame.valley.w;
+    return frame.valley.x * smoothstep(-0.5 * frame.valley.z, 0.5 * frame.valley.z, top - p.z);
+}
+
 @compute @workgroup_size(8, 8)
 fn march(@builtin(global_invocation_id) gid: vec3<u32>) {
     let hs = vec2<u32>(air.size.xy);
@@ -59,7 +67,8 @@ fn march(@builtin(global_invocation_id) gid: vec3<u32>) {
     let px = vec2<i32>(gid.xy);
     let cam = frame.camera_pos.xyz;
     let scale_h = air.fog.y;
-    let reach = air.fog.z;
+    let volumes = frame.valley.x > 0.0;
+    let reach = select(air.fog.z, 16000.0, volumes);
     // 霧林帶（櫟林到鐵杉雲杉，~1400–3300 m）最濃，低海拔與高山只剩一點水氣。
     let elev = frame.zone.x + cam.z;
     let belt = smoothstep(1400.0, 1700.0, elev) * (1.0 - smoothstep(2400.0, 2850.0, elev));
@@ -77,7 +86,7 @@ fn march(@builtin(global_invocation_id) gid: vec3<u32>) {
     // 相機離地很高時，視線在 reach 內到不了霧層（6 個高度尺度以上的密度 < 0.3%）。
     let cam_h = cam.z - air_ground(cam.xy);
     let clear = cam_h - 6.0 * scale_h;
-    if sigma0 <= 0.0 || (clear > 0.0 && (dir.z >= 0.0 || clear / -dir.z > t_end)) {
+    if !volumes && (sigma0 <= 0.0 || (clear > 0.0 && (dir.z >= 0.0 || clear / -dir.z > t_end))) {
         textureStore(out_air, px, vec4<f32>(0.0, 0.0, 0.0, 1.0));
         return;
     }
@@ -95,14 +104,22 @@ fn march(@builtin(global_invocation_id) gid: vec3<u32>) {
     var light = vec3<f32>(0.0);
     var trans = 1.0;
     var t0 = 0.0;
-    for (var i = 0u; i < AIR_STEPS; i++) {
+    let steps = select(AIR_STEPS, 64u, volumes);
+    let ambient_volume = sky_irradiance(vec3<f32>(0.0, 0.0, 1.0)) * (0.3 / PI);
+    for (var i = 0u; i < steps; i++) {
         // 樣本往近處集中（平方分佈）：近處的光束窄，遠處只剩平均的霧色。
-        let f1 = f32(i + 1u) / f32(AIR_STEPS);
+        let f1 = f32(i + 1u) / f32(steps);
         let t1 = t_end * f1 * f1;
         let t = mix(t0, t1, jitter);
         let p = cam + dir * t;
-        let h = max(p.z - air_ground(p.xy), 0.0);
-        let sigma = sigma0 * exp(-h / scale_h);
+        let ground = air_ground(p.xy);
+        let h = max(p.z - ground, 0.0);
+        let near_sigma = select(0.0, sigma0 * exp(-h / scale_h), t < air.fog.z);
+        var valley = 0.0;
+        if volumes && p.z > ground {
+            valley = valley_density(p);
+        }
+        let sigma = near_sigma + valley;
         let seg = t1 - t0;
         t0 = t1;
         if sigma * seg < 1e-5 {
@@ -111,8 +128,13 @@ fn march(@builtin(global_invocation_id) gid: vec3<u32>) {
         let step_tr = exp(-sigma * seg);
         let vis = air_sun(p, t * fwd);
         // 一段均勻介質的內散射解析積分：S · (1 − e^{−σΔ})。
-        light += trans * (sun * vis + ambient) * (1.0 - step_tr);
+        let optical_depth = valley * max(frame.valley.y - p.z, 0.0) / max(sun_dir.z, 0.15);
+        let self_vis = mix(1.0, exp(-optical_depth * 0.35), frame.valley2.w);
+        let source = ((sun * vis + ambient) * near_sigma
+            + (sun * vis * self_vis + ambient_volume) * valley) / max(sigma, 1e-8);
+        light += trans * source * (1.0 - step_tr);
         trans *= step_tr;
+        if trans < 0.005 { break; }
     }
     textureStore(out_air, px, vec4<f32>(light * pre_exposure(), trans));
 }

@@ -1490,3 +1490,8 @@ trail_length_m=839.999
 水文增加啟動時間約6.23 s、峰值約499 MiB；仍低於12 GB cap。採全尺寸排水，沒有為了速度降成粗河網；沒有逐幀CPU工作。最後 `cargo fmt -p forest-terrain --check`、`cargo clippy -p forest-terrain --all-targets -- -D warnings`、`cargo test -p forest-terrain -- --test-threads=1` **26項全過**。新增測試覆蓋集水面積守恆／接收者單調、河網連到圖邊出口、湖連通／水平／出水口、水深與禁樹、可重現與退化尺寸、橋面／引道／過寬止步；舊22項未放寬。
 
 診斷來源 `examples/water_diagnostics.rs`、mmap繪圖／CPU鏡位檢查 `examples/plot_water.py`；產物在 `out/t16-terrain/ship-c/`（原始R32F高度／水深／水面、R16湖ID、metrics.txt、河網／水深／河岸hillshade疊圖、water-overview.jpg、lake-detail.jpg、river-camera.jpg、lake-camera.jpg）。`test-c.log`在上層。早期 after-c／review-c／final-c 是已撤回試作，**只看 ship-c**。已對照參考照片檢查河流沿V谷、分支匯流與水平湖斷面；2 m格點的D8支流近看仍有格網折線，診斷鏡位只有高度場／水面示意，沒有冒充整景GPU渲染截圖。全尺寸連通檢查為22個水體分量，全部接圖邊出口，無孤立水片；`plot-c.log`保留結果。四張最終診斷已用 `tools/discord-post` 傳送，HTTP **200**。交付前 ai-usage 本帳號 Session **77%**、週 **5%**，高於使用者5%／1%停止線。
+
+
+### T16-B1 谷霧／雲海
+
+沿用半解析度 air pass；有谷霧時改 64 樣本、16 km 深度截斷步進，與林下霧依消光係數共同積分，地形以下密度為零。連續噪聲頂面隨風平移，日光讀 CSM、自陰影依霧層光學厚度，無新增逐棵 CPU 工作或體積配置。晴天濃度零保留原 20 樣本／160 m 路徑。面板谷霧各控制與 TOML 即時生效。shader validator 通過；`out/t16/valley-mid.{png,json}`（26/km、霧頂430 m、過渡45 m）GPU 11.844 ms，已目視谷底填霧、山頭露出；最終三視角與動態驗收於 B4 一起重跑。
