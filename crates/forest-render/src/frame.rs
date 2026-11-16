@@ -74,6 +74,7 @@ pub trait RenderFeature {
     fn opaque(&mut self, _ctx: &mut FrameCtx) {}
     /// 上一幀的統計（例如畫了幾個節點），寫進 benchmark JSON。
     fn stats(&self, _out: &mut Vec<(String, f64)>) {}
+    fn debug_overdraw(&self, _ctx: &mut FrameCtx) {}
     /// Eye and target for the close-up preset (blocking readback; see vegetation).
     fn closeup(
         &self,
@@ -117,6 +118,7 @@ impl Targets {
             format: HDR_FORMAT,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT
                 | wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_SRC
                 | wgpu::TextureUsages::STORAGE_BINDING,
             view_formats: &[],
         });

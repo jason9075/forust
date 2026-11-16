@@ -567,6 +567,16 @@ impl Panel {
                 });
             });
 
+        group(ui, "水", false, &mut t.water, d.water, |ui, w| {
+            ui.checkbox(&mut w.enabled, "水面與木橋");
+            ui.checkbox(&mut w.ssr, "螢幕空間反射（天空 fallback）");
+            slider(ui, "吸收濃度", &mut w.absorption, 0.1..=4.0, " ×", false);
+            slider(ui, "反射強度", &mut w.reflection, 0.0..=2.0, " ×", false);
+            slider(ui, "白沫強度", &mut w.foam, 0.0..=3.0, " ×", false);
+            slider(ui, "岸邊柔化", &mut w.shore_m, 0.01..=1.0, " m", false);
+            slider(ui, "波紋強度", &mut w.wave_strength, 0.0..=3.0, " ×", false);
+            slider(ui, "流動速度", &mut w.flow_speed, 0.0..=3.0, " ×", false);
+        });
         group(ui, "TAA", false, &mut t.taa, d.taa, |ui, taa| {
             ui.checkbox(taa, "啟用時間性反鋸齒");
         });
@@ -585,6 +595,12 @@ impl Panel {
                             ui.selectable_value(view, v, v.label());
                         }
                     });
+                if *view == DebugView::Overdraw {
+                    ui.label("藍1–2、綠3–5、黃6–10、紅>10；僅已提交植被，不含地形／水／voxel。");
+                }
+                if *view == DebugView::Lod {
+                    ui.label("幾何LOD：綠→黃→紅；voxel紫、proxy藍。地形為四元樹級數。");
+                }
             },
         );
 

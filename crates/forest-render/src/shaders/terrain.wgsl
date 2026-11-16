@@ -38,6 +38,9 @@ struct FloorParams { tile_m: vec4<f32>, controls: vec4<f32>, }
 
 const CROWN_CELL: f32 = 12.0;
 
+@group(1) @binding(10) var banks_tex: texture_2d<f32>;
+@group(1) @binding(11) var exposure_tex: texture_2d<f32>;
+
 fn terrain_uv(xy: vec2<f32>) -> vec2<f32> {
     return (xy / tp.grid.w + 0.5) / tp.grid.z;
 }
@@ -73,6 +76,7 @@ fn terrain_vertex_grid(vid: u32, inst: u32, n:u32) -> TerrainVertex {
 struct VsOut {
     @builtin(position) pos: vec4<f32>,
     @location(0) world: vec3<f32>,
+    @location(1) @interpolate(flat) lod:u32,
 };
 
 @vertex
@@ -81,6 +85,7 @@ fn vs_main(@builtin(vertex_index) vid: u32, @builtin(instance_index) inst: u32) 
     var o: VsOut;
     o.pos = frame.view_proj * vec4<f32>(v.world, 1.0);
     o.world = v.world;
+    o.lod = nodes[inst].lod;
     return o;
 }
 
@@ -240,6 +245,8 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     let cavity = ns.w;
     let masks = textureSample(mask_tex, material_sampler, uv);
     let aux = textureSample(aux_tex, material_sampler, uv);
+    let banks = textureSampleLevel(banks_tex, linear_clamp, uv, 0.0);
+    let exposure = textureSampleLevel(exposure_tex, linear_clamp, uv, 0.0).rg;
     let cam = frame.camera_pos.xyz;
     let v = normalize(cam - in.world);
     let footprint = max(length(fwidth(in.world)), 1e-3);
@@ -259,7 +266,7 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     // 材質權重：岩石（陡坡 / 裸地遮罩），泥土（中坡），植被地表（其餘）。
     // 河床：深色濕泥 / 礫石（河道遮罩），不再把河道的「裸地」當成岩石。
     // 溪溝的邊界用噪聲打碎（與散佈端的 bank 類似），兩岸植被壓到石縫。
-    let bed_w = smoothstep(0.30, 0.66, aux.y + detail.x * 0.10 + patches.x * 0.06);
+    let bed_w = max(banks.b, smoothstep(0.30, 0.66, aux.y + detail.x * 0.10 + patches.x * 0.06));
     // 空地（草生地 / 高草灌叢）：0 林內 … 1 空地中央；fringe 是林緣過渡帶。
     let clearing = clearing_core(aux.z);
     let fringe = 4.0 * clearing * (1.0 - clearing);
@@ -267,8 +274,8 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     // 林下的陡坡（含步道上切邊坡）是土、苔與腐植質，不是裸岩：林內要到 ~68° 以上才露岩。
     // 森林界線以上相反，緩坡也是岩屑。
     let wooded = smoothstep(0.06, 0.3, max(masks.x, masks.y)) * (1.0 - alpine);
-    let rock_w = (1.0 - bed_w) * smoothstep(mix(0.30, 0.62, wooded), mix(0.45, 0.80, wooded),
-        slope + macro_n.x * 0.08 + detail.x * 0.04 + bare * 0.25);
+    let rock_w = (1.0 - bed_w) * max(exposure.r, smoothstep(mix(0.30, 0.62, wooded), mix(0.45, 0.80, wooded),
+        slope + macro_n.x * 0.08 + detail.x * 0.04 + bare * 0.25));
     // 空地的坡面長滿高草，不露土（只留零星的裸土斑）。
     let dirt_w = (1.0 - rock_w) * smoothstep(0.14, 0.26, slope + macro_n.x * 0.06 + detail.x * 0.05 + patches.x * 0.04)
         * (1.0 - 0.88 * clearing);
@@ -326,7 +333,7 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     // 四成的大 cell 是露出的大石，其餘是礫灘；卵石的大小（圓頂範圍）逐顆不同。
     let boulder_w = step(0.6, boulder_id) * smoothstep(0.66, 0.82 + 0.3 * (boulder_id - 0.6), boulder.x) * boulder_fade;
     let cobble_w = smoothstep(0.64 + 0.12 * cobble_id, 0.90, cobble.x) * step(0.25, cobble_id) * cobble_fade * (1.0 - boulder_w);
-    let wet_core = smoothstep(0.80, 0.97, aux.y + detail.x * 0.05);
+    let wet_core = max(banks.r, smoothstep(0.80, 0.97, aux.y + detail.x * 0.05));
     let gravel = vec3<f32>(0.060, 0.055, 0.047) * (0.75 + 0.5 * clamp(0.5 + fine.x * 1.2, 0.0, 1.0));
     var bed = mix(gravel, vec3<f32>(0.090, 0.086, 0.078) * mix(0.55, 1.25, cobble_id), cobble_w);
     bed = mix(bed, vec3<f32>(0.075, 0.072, 0.066) * mix(0.7, 1.2, fract(boulder_id * 7.3)) * mix(0.75, 1.1, boulder.x), boulder_w);
@@ -542,6 +549,9 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     if geo_nl > 0.0 {
         vis = sun_shadow(in.world + vec3<f32>(0.0, 0.0, 12.0 * canopy_like), n_light);
     }
+    albedo = mix(albedo, gravel * (0.75 + 0.5 * fine.x), exposure.g * (1.0 - far_canopy) * 0.8);
+    albedo = mix(albedo, albedo * vec3<f32>(0.65,0.83,0.6), banks.g * (1.0 - bed_w) * 0.35);
+    albedo *= mix(1.0, 0.62, banks.r * (1.0 - far_canopy));
     // 雨後（frame.zone.y）：地表變暗、粗糙度下降，遠處樹冠不受影響。
     let wet = frame.zone.y * (1.0 - far_canopy);
     albedo *= mix(1.0, 0.68, wet);
@@ -571,6 +581,8 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
         var col = debug_cascade_color(in.world);
         if dbg == 2u {
             col = debug_elevation_color(elev);
+        } else if dbg == 5u {
+            col = debug_lod_color(in.lod);
         } else if dbg == 3u {
             col = mix(vec3<f32>(0.75, 0.6, 0.3), vec3<f32>(0.05, 0.3, 1.0), aux.y);
         }

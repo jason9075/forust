@@ -89,6 +89,7 @@ fn fs_proxy(in:VsOut)->GOut {
     }
     // Keep the accepted terrain crown-ball material on the displaced proxy.
     var out=shade_terrain(in,ground_z);
+    if u32(frame.zone.z)==5u {out.direct=vec4<f32>(debug_lod_color(7u)*2.5,1.0);out.albedo=vec4<f32>(0.0,0.0,0.0,1.0);return out;}
     out.direct=vec4<f32>(out.direct.rgb*self_shadow,1.0);
     return out;
 }

@@ -15,10 +15,19 @@ pub enum CameraPreset {
     /// 0.3–0.5 m from a leaf cluster. Needs the scattered trees, so this starts from
     /// the ground camera and `Renderer::closeup_camera` moves it after one frame.
     Closeup,
+    River,
+    Lake,
 }
 
 impl CameraPreset {
-    pub const ALL: [CameraPreset; 4] = [Self::Ground, Self::Mid, Self::Aerial, Self::Closeup];
+    pub const ALL: [CameraPreset; 6] = [
+        Self::Ground,
+        Self::Mid,
+        Self::Aerial,
+        Self::Closeup,
+        Self::River,
+        Self::Lake,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -26,6 +35,8 @@ impl CameraPreset {
             Self::Mid => "mid",
             Self::Aerial => "aerial",
             Self::Closeup => "closeup",
+            Self::River => "river",
+            Self::Lake => "lake",
         }
     }
 
@@ -46,7 +57,7 @@ impl CameraPreset {
         let h = |p: Vec2| t.height_at(p.x, p.y);
         let mut cam = Camera::default();
         match self {
-            Self::Ground | Self::Closeup => {
+            Self::Ground | Self::Closeup | Self::River | Self::Lake => {
                 // 站在小徑上、沿小徑往林內看（構圖對齊 in_forest.JPG）。
                 let s = trail.camera_distance();
                 let p = if trail.source.points.len() > 1 {

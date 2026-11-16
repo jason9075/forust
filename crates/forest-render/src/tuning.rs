@@ -387,15 +387,19 @@ pub enum DebugView {
     Moisture,
     /// 只看霧與雲的不透明度。
     Fog,
+    Lod,
+    Overdraw,
 }
 
 impl DebugView {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 7] = [
         Self::Off,
         Self::Cascade,
         Self::Elevation,
         Self::Moisture,
         Self::Fog,
+        Self::Lod,
+        Self::Overdraw,
     ];
 
     pub fn label(self) -> &'static str {
@@ -405,6 +409,35 @@ impl DebugView {
             Self::Elevation => "等效海拔",
             Self::Moisture => "濕度",
             Self::Fog => "霧／雲不透明度",
+            Self::Lod => "LOD 顏色（綠近、黃中、紅粗、紫voxel）",
+            Self::Overdraw => "植被 overdraw（剔除後、alpha test前片元數）",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WaterTuning {
+    pub enabled: bool,
+    pub absorption: f32,
+    pub reflection: f32,
+    pub foam: f32,
+    pub shore_m: f32,
+    pub wave_strength: f32,
+    pub flow_speed: f32,
+    pub ssr: bool,
+}
+impl Default for WaterTuning {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            absorption: 1.0,
+            reflection: 1.0,
+            foam: 1.0,
+            shore_m: 0.35,
+            wave_strength: 1.0,
+            flow_speed: 1.0,
+            ssr: true,
         }
     }
 }
@@ -436,6 +469,7 @@ pub struct RenderTuning {
     pub valley_fog: ValleyFogTuning,
     pub mist: MistTuning,
     pub volume: VolumeTuning,
+    pub water: WaterTuning,
     /// 林下薄霧與光束。
     pub air: AirSettings,
     pub atmosphere: AtmosphereTuning,
@@ -459,6 +493,7 @@ impl Default for RenderTuning {
             valley_fog: ValleyFogTuning::default(),
             mist: MistTuning::default(),
             volume: VolumeTuning::default(),
+            water: WaterTuning::default(),
             air: AirSettings::default(),
             atmosphere: AtmosphereTuning::default(),
             vegetation: VegetationTuning::default(),

@@ -17,3 +17,6 @@ serde_json.workspace = true
 egui.workspace = true
 egui-wgpu.workspace = true
 egui-winit.workspace = true
+
+serde.workspace = true
+bytemuck.workspace = true

@@ -232,6 +232,9 @@ pub struct TerrainGpu {
     pub max_height: f32,
     /// R32Float，完整 mip chain，公尺。uv = (world / m_per_texel + 0.5) / size。
     pub height: wgpu::Texture,
+    banks: wgpu::Texture,
+    pub banks_view: wgpu::TextureView,
+    pub exposure_view: wgpu::TextureView,
     pub height_view: wgpu::TextureView,
     /// Rgba16Float：xyz 法線（世界空間），w = cavity AO。
     pub normal: wgpu::Texture,
@@ -252,6 +255,19 @@ pub struct TerrainGpu {
 }
 
 impl TerrainGpu {
+    pub fn upload_banks(&self, gpu: &Gpu, banks: &[[u8; 4]]) {
+        assert_eq!(banks.len(), (self.size * self.size) as usize);
+        gpu.queue.write_texture(
+            self.banks.as_image_copy(),
+            bytemuck::cast_slice(banks),
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(self.size * 4),
+                rows_per_image: Some(self.size),
+            },
+            self.banks.size(),
+        );
+    }
     pub fn new(
         gpu: &Gpu,
         t: &forest_terrain::Terrain,
@@ -345,11 +361,43 @@ impl TerrainGpu {
             anisotropy_clamp: 16,
             ..Default::default()
         });
+        let layer_texture = |label, format| {
+            gpu.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some(label),
+                size: wgpu::Extent3d {
+                    width: t.size,
+                    height: t.size,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+            })
+        };
+        let banks = layer_texture("water-banks", wgpu::TextureFormat::Rgba8Unorm);
+        let exposure = layer_texture("mountain-exposure", wgpu::TextureFormat::Rg8Unorm);
+        let layers = forest_terrain::mountain::exposure_layers(t);
+        gpu.queue.write_texture(
+            exposure.as_image_copy(),
+            bytemuck::cast_slice(&layers),
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(t.size * 2),
+                rows_per_image: Some(t.size),
+            },
+            exposure.size(),
+        );
         let (min_height, max_height) = t
             .heights
             .iter()
             .fold((f32::MAX, f32::MIN), |(a, b), &h| (a.min(h), b.max(h)));
         Self {
+            banks_view: banks.create_view(&Default::default()),
+            exposure_view: exposure.create_view(&Default::default()),
+            banks,
             trail_view: trail.upload(gpu),
             trail,
             zone_view: zones.upload(gpu),
@@ -758,6 +806,8 @@ impl TerrainFeature {
                 tex(7),
                 tex(8),
                 tex(9),
+                tex(10),
+                tex(11),
             ],
         });
         let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -803,6 +853,14 @@ impl TerrainFeature {
                 wgpu::BindGroupEntry {
                     binding: 9,
                     resource: wgpu::BindingResource::TextureView(&data.zone_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 10,
+                    resource: wgpu::BindingResource::TextureView(&data.banks_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 11,
+                    resource: wgpu::BindingResource::TextureView(&data.exposure_view),
                 },
             ],
         });

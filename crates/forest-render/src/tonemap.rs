@@ -131,12 +131,12 @@ impl Tonemap {
         ctx: &mut FrameCtx,
         output: &wgpu::TextureView,
         format: wgpu::TextureFormat,
-        grade: [f32; 2],
+        grade: [f32; 3],
     ) {
         ctx.gpu.queue.write_buffer(
             &self.grade,
             0,
-            bytemuck::cast_slice(&[grade[0], grade[1], 0.0, 0.0]),
+            bytemuck::cast_slice(&[grade[0], grade[1], grade[2], 0.0]),
         );
         let mut pass = ctx.begin_output("tonemap", output);
         pass.set_pipeline(&self.pipelines[&format]);

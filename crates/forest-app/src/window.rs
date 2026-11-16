@@ -33,6 +33,7 @@ struct App<'a> {
     args: &'a Args,
     terrain: forest_terrain::Terrain,
     trail: forest_render::trail::Trail,
+    water: Option<forest_terrain::water::Water>,
     state: Option<State>,
     camera: Camera,
     keys: HashSet<KeyCode>,
@@ -101,6 +102,9 @@ impl App<'_> {
             self.trail.clone(),
             &crate::make_zones(self.args, &self.terrain),
         )?;
+        if let Some(w) = &self.water {
+            renderer.add_water(&self.terrain, w);
+        }
         crate::add_vegetation(&mut renderer, self.args)?;
         let panel = crate::panel::Panel::new(
             &window,
@@ -387,6 +391,8 @@ impl ApplicationHandler for App<'_> {
                                 KeyCode::Digit2 => Some(CameraPreset::Mid),
                                 KeyCode::Digit3 => Some(CameraPreset::Aerial),
                                 KeyCode::Digit4 => Some(CameraPreset::Closeup),
+                                KeyCode::Digit5 => Some(CameraPreset::River),
+                                KeyCode::Digit6 => Some(CameraPreset::Lake),
                                 KeyCode::Escape => {
                                     el.exit();
                                     None
@@ -394,7 +400,12 @@ impl ApplicationHandler for App<'_> {
                                 _ => None,
                             };
                             if let Some(p) = preset {
-                                self.camera = p.camera_with_trail(&self.terrain, &self.trail);
+                                self.camera = crate::preset_camera(
+                                    p,
+                                    &self.terrain,
+                                    &self.trail,
+                                    self.water.as_ref(),
+                                );
                                 self.closeup_pending = p == CameraPreset::Closeup;
                             }
                         }
@@ -444,14 +455,15 @@ impl ApplicationHandler for App<'_> {
 }
 
 pub fn run(args: &Args) -> Result<()> {
-    let (terrain, trail) = crate::make_terrain(args);
-    let camera = crate::camera_from(args, &terrain, &trail);
+    let (terrain, trail, water) = crate::make_terrain(args);
+    let camera = crate::camera_from(args, &terrain, &trail, water.as_ref());
     let el = EventLoop::new()?;
     el.set_control_flow(ControlFlow::Poll);
     let mut app = App {
         args,
         terrain,
         trail,
+        water,
         state: None,
         camera,
         keys: HashSet::new(),

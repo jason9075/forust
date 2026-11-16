@@ -95,6 +95,7 @@ fn fs_voxel(in:VoxelVertex,@builtin(front_facing) front:bool)->VoxelOutput {
     // far stores 1+proxy weight. Resolve uses the instance value, not hit depth.
     out.direct=vec4<f32>(radiance*pre_exposure(),in.blend.x+in.blend.y);
     out.albedo=vec4<f32>(albedo,mix(0.3,0.8,uv.z));
+    if u32(frame.zone.z)==5u { out.direct=vec4<f32>(debug_lod_color(6u)*2.5,in.blend.x+in.blend.y);out.albedo=vec4<f32>(0.0,0.0,0.0,1.0); }
     out.normal=vec4<f32>(encode_normal(n),motion_vector(world,world));
     let clip=frame.view_proj*vec4<f32>(world,1.0);out.depth=clip.z/clip.w;
     return out;

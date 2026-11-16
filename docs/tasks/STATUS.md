@@ -2,6 +2,19 @@
 
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
 
+## T17 renderer（進行中；2026-11-16）
+
+### 1 水面／河岸／裸岩／橋梁與除錯（已接線）
+
+- app正式場景改呼叫 `water::generate_with_water`，地形、散佈、地表材質、水面共用返回Terrain；舊proxy hash不合即fallback。診斷快取保留T9地形串流並以同名`.water` sidecar串流存Water SoA與小型metadata；這只是可替換的本機診斷工具，沒有新增引擎資產格式。舊快取無sidecar會明示停用水，避免混用地形。
+- 水面只為濕格生成三角形，乾頂點的岸高不參與水面高度，lake_id逐格整數load，湖內用metadata水平Z；shader以真床高裁切岸線並依正水深柔化。幾何／資料只在載入時建構，無逐幀逐棵CPU工作。河岸banks與mountain::exposure_layers接到濕岸暗帶／濱溪色／卵石床／裸岩與碎石。
+- 水面在GI後、air／大氣／TAA前畫；不透明HDR與深度快照提供32步SSR（約470 m）與折射，未命中取天空；湖面平靜、河流法線沿速度捲動、急流／跌水碎白沫、深水藍綠吸收、淺水保留卵石。`water:copy`與`water`分開timestamp。SSR受畫面可見內容限制，離畫面用天空，不是平面反射或硬體光追。
+- `Water.crossings`建立木板橋、兩岸支柱／欄杆，Trail高於床的鄰接引道補橋面與支撐；預設跨溪數0，不宣稱預設圖內有橋。既有水文橋梁測試與乾岸不混入水面的renderer測試通過。
+- 新 `--camera river|lake` 直接使用Water回傳的動態建議position／forward，65°水平FOV（16:9），鍵5／6切換；原1–4不變。面板「水」可調啟用、SSR、吸收、反射、白沫、岸柔邊、波紋與流速。除錯增加真實幾何LOD色、voxel紫／proxy藍；overdraw計數**僅剔除後、alpha test前已提交植被片元**，不含地形／水／voxel，面板明示範圍與色階。
+- 同水文Terrain快取 `out/t17/water-scene.bin`／1440p／120幀／24暖機96平均：舊T16 binary→本項 ground13.4776→13.8204、mid11.4005→11.5946、aerial6.0229→6.2217 ms；river6.4771、lake9.4465 ms。water繪製0.051–0.068 ms、copy0.109–0.137 ms，均符合預設上限。逐pass在 `out/t17/{before,water}-*.json`；river／lake圖與LOD／overdraw診斷圖已目視，最終與參考並排及Discord於全任務驗收送。
+- 因另一資產工作者同時修改assets/forest.toml，本輪前後測固定 `out/t17/fixed-manifest.toml`（T16選集），不動其工作。後續須另驗工作樹新增資產的整合，不把跨選集數據當同條件比較。
+- scoped fmt／clippy all-targets -D warnings／app9、renderer52、GPU9 tests通過；log `out/t17/tests-water*.log`。接著逐項處理2(a)水平雲邊→2(b)起霧層次→2(c)清晨林內曝光→2(d)針葉比例→3擴湖，最後workspace檢查與五路動態驗收。
+
 ## T16-A 調參面板（2026-11-16，renderer 接手）
 
 - F1 顯示／隱藏面板；右鍵拖曳轉相機、WASD 移動、E/Space 上升、Q/Ctrl 下降、Shift 加速、滾輪調速；1/2/3/4 = ground/mid/aerial/closeup，方向鍵調太陽，-/= 調曝光。面板上的滑鼠操作不控制相機，輸入數值時不移動，失焦會清除按住狀態。

@@ -86,6 +86,10 @@ pub fn veg_draw_with_voxels(texture_count: u32, voxel_count: u32) -> String {
     .replace("VOXEL_COUNT", &voxel_count.max(1).to_string())
 }
 
+pub fn water() -> String {
+    [FRAME_PRELUDE, include_str!("shaders/water.wgsl")].concat()
+}
+
 pub fn air() -> String {
     [FRAME_PRELUDE, include_str!("shaders/air.wgsl")].concat()
 }
@@ -164,6 +168,7 @@ mod tests {
     fn shaders_validate() {
         validate("atmosphere_luts", &super::atmosphere_luts());
         validate("sky", &super::sky());
+        validate("water", &super::water());
         validate("terrain", &super::terrain());
         validate("tonemap", &super::tonemap());
         validate("exposure", &super::exposure());

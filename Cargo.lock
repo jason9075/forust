@@ -749,6 +749,7 @@ name = "forest-app"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "bytemuck",
  "egui",
  "egui-wgpu",
  "egui-winit",
@@ -757,6 +758,7 @@ dependencies = [
  "glam",
  "png 0.17.16",
  "pollster",
+ "serde",
  "serde_json",
  "wgpu",
  "winit",

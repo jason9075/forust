@@ -39,12 +39,14 @@ struct VsOut {
     @location(8) world_prev: vec3<f32>,
     @location(9) sphere: vec3<f32>,
     @location(10) @interpolate(flat) temporal:u32,
+    @location(11) @interpolate(flat) lod:u32,
 };
 
 struct Posed {
     world: vec3<f32>,
     world_prev: vec3<f32>,
     temporal:u32,
+    lod:u32,
     normal: vec3<f32>,
     tangent: vec4<f32>,
     crown: vec2<f32>,
@@ -141,6 +143,7 @@ fn pose(vid: u32, iid: u32, draw:u32) -> Posed {
     o.tint = inst.tint;
     o.layer = a.layer;
     let temporal=instance_temporal[visible[outer]];
+    o.lod=info.bucket-a.bucket_base;
     o.temporal=temporal.x | (select(0u,1u,info.bucket-a.bucket_base!=temporal.y)<<31u);
     o.uv = vec2<f32>(v.u, v.v);
     // 樹冠近似成中心在 55% 高度的橢球：法線取橢球面法線（垂直方向壓扁，頂部受光面較大）。
@@ -170,6 +173,7 @@ fn vs_main(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32, @
     o.layer = p.layer;
     o.world_prev = p.world_prev;
     o.temporal=p.temporal;
+    o.lod=p.lod;
     o.sphere = p.sphere;
     return o;
 }
@@ -558,6 +562,8 @@ fn shade(in: VsOut, front: bool, masked: bool) -> GOut {
             col = debug_elevation_color(frame.zone.x + in.world.z);
         } else if dbg == 3u {
             col = vec3<f32>(0.3);
+        } else if dbg == 5u {
+            col = debug_lod_color(in.lod);
         }
         o.direct = vec4<f32>(col * shade * 2.5, 1.0);
         o.albedo = vec4<f32>(0.0, 0.0, 0.0, 1.0);
@@ -578,3 +584,6 @@ fn fs_opaque(in: VsOut, @builtin(front_facing) front: bool) -> GOut {
 fn fs_masked(in: VsOut, @builtin(front_facing) front: bool) -> GOut {
     return shade(in, front, true);
 }
+
+// Counts submitted triangle fragments before alpha testing. No depth test in this diagnostic pass.
+@fragment fn fs_overdraw(in:VsOut)->@location(0) vec4<f32> { return vec4<f32>(1.0,0.0,0.0,0.0); }

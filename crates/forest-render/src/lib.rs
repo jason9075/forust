@@ -36,3 +36,5 @@ pub use presets::CameraPreset;
 pub use renderer::{RenderSettings, Renderer};
 pub use timing::FrameTimings;
 pub use tuning::{RenderTuning, Weather};
+
+mod water;

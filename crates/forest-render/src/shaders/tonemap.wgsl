@@ -58,6 +58,11 @@ fn fs_tonemap(in: VsOut) -> @location(0) vec4<f32> {
     let at=vec2<i32>(in.pos.xy);
     let size=vec2<i32>(textureDimensions(hdr_tex));
     let center=textureLoad(hdr_tex,at,0).rgb;
+    if grade.z>0.5 {
+        let k=clamp(log2(1.0+center.r)/5.0,0.0,1.0);
+        let color=clamp(vec3<f32>(1.5-abs(k*4.0-3.0),1.5-abs(k*4.0-2.0),1.5-abs(k*4.0-1.0)),vec3<f32>(0.0),vec3<f32>(1.0));
+        return vec4<f32>(select(color,vec3<f32>(0.0),center.r<0.5),1.0);
+    }
     var sum=vec3<f32>(0.0);
     var lo=center;var hi=center;
     let offsets=array<vec2<i32>,4>(vec2<i32>(-1,0),vec2<i32>(1,0),vec2<i32>(0,-1),vec2<i32>(0,1));

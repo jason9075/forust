@@ -181,6 +181,7 @@ pub struct VegetationFeature {
 
     draw_bgs: Vec<wgpu::BindGroup>,
     draw_pass_buffers: Vec<wgpu::Buffer>,
+    overdraw: wgpu::RenderPipeline,
     main_opaque: wgpu::RenderPipeline,
     main_masked: wgpu::RenderPipeline,
     main_voxel: wgpu::RenderPipeline,
@@ -1019,6 +1020,41 @@ impl VegetationFeature {
                 cache: None,
             })
         };
+        let overdraw = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("veg-overdraw"),
+            layout: Some(&main_pl),
+            vertex: wgpu::VertexState {
+                module: &draw_module,
+                entry_point: Some("vs_main"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            primitive: wgpu::PrimitiveState {
+                cull_mode: None,
+                ..Default::default()
+            },
+            depth_stencil: None,
+            multisample: Default::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &draw_module,
+                entry_point: Some("fs_overdraw"),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: crate::frame::HDR_FORMAT,
+                    blend: Some(wgpu::BlendState {
+                        color: wgpu::BlendComponent {
+                            src_factor: wgpu::BlendFactor::One,
+                            dst_factor: wgpu::BlendFactor::One,
+                            operation: wgpu::BlendOperation::Add,
+                        },
+                        alpha: wgpu::BlendComponent::REPLACE,
+                    }),
+                    write_mask: wgpu::ColorWrites::RED,
+                })],
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
         let main_opaque = main_pipe("vs_main", "fs_opaque");
         let main_masked = main_pipe("vs_main", "fs_masked");
         let main_voxel = main_pipe("vs_voxel", "fs_voxel");
@@ -1085,6 +1121,7 @@ impl VegetationFeature {
             draw_bgs,
             draw_pass_buffers,
             main_opaque,
+            overdraw,
             main_masked,
             main_voxel,
             voxel_pass,
@@ -1769,6 +1806,31 @@ impl RenderFeature for VegetationFeature {
             &self.shadow_opaque,
             &self.shadow_masked,
         );
+    }
+
+    fn debug_overdraw(&self, ctx: &mut FrameCtx) {
+        let ts = ctx.timer.render_writes("debug:overdraw");
+        let mut pass = ctx.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("debug:overdraw"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &ctx.targets.hdr_view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: ts,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        pass.set_bind_group(0, &ctx.shared.frame_bind_group, &[]);
+        if self.settings.hiz {
+            self.draw(&mut pass, 0, &self.overdraw, &self.overdraw);
+        }
+        self.draw(&mut pass, 1, &self.overdraw, &self.overdraw);
     }
 
     fn opaque(&mut self, ctx: &mut FrameCtx) {

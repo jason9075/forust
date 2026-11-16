@@ -1,7 +1,7 @@
 //! forest-app：視窗模式（自由相機）與 headless 模式（截圖 + GPU 計時，benchmark 唯一入口）。
 //!
 //! ```text
-//! forest-app [--camera ground|mid|aerial|closeup] [--tuning FILE.toml] [--weather clear|cloudy|foggy|sea-of-clouds] [--pos X,Y,Z] [--look X,Y,Z] [--size WxH]
+//! forest-app [--camera ground|mid|aerial|closeup|river|lake] [--tuning FILE.toml] [--weather clear|cloudy|foggy|sea-of-clouds] [--pos X,Y,Z] [--look X,Y,Z] [--size WxH]
 //! forest-app --headless --camera <ground|mid|aerial> --size 2560x1440 --frames N \
 //!            --out out/x.png --timings out/x.json
 //! ```
@@ -10,6 +10,7 @@ mod capture_path;
 mod headless;
 mod panel;
 mod scene_cache;
+mod water_cache;
 mod window;
 
 use anyhow::{Context, Result, bail};
@@ -71,7 +72,7 @@ pub struct Args {
     pub base_elevation_set: bool,
 }
 
-const USAGE: &str = "用法: forest-app [--headless] [--camera ground|mid|aerial|closeup] [--size WxH] \
+const USAGE: &str = "用法: forest-app [--headless] [--camera ground|mid|aerial|closeup|river|lake] [--size WxH] \
 [--tuning FILE.toml] [--weather clear|cloudy|foggy|sea-of-clouds] [--frames N] [--out x.png] [--timings x.json] [--sun-azimuth 度] [--sun-elevation 度] [--ev100 EV] [--seed N] [--baked DIR] [--manifest TOML] [--no-veg] [--no-hiz] [--voxels] [--proxy] [--no-clouds] [--no-shadow-tiles] [--no-main-tiles] [--freeze-time] [--no-wind] [--no-air] [--no-auto-exposure] [--no-terrain-prepass] [--no-taa] [--no-gi] [--motion-test] [--capture-frames] [--capture-path walk|fern|tree|sky|handoff] [--scene-cache FILE] [--walk-distance METRES] [--walk-start METRES] [--base-elevation METRES] [--pos X,Y,Z] [--look X,Y,Z] [--yaw 度] [--pitch 度] [--lod-px N]";
 
 fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args> {
@@ -264,13 +265,34 @@ pub fn add_vegetation(renderer: &mut forest_render::Renderer, args: &Args) -> Re
     Ok(())
 }
 
+pub fn preset_camera(
+    preset: CameraPreset,
+    terrain: &forest_terrain::Terrain,
+    trail: &forest_render::trail::Trail,
+    water: Option<&forest_terrain::water::Water>,
+) -> forest_render::Camera {
+    let mut c = preset.camera_with_trail(terrain, trail);
+    let recommended = water.and_then(|w| match preset {
+        CameraPreset::River => w.river_camera.as_ref(),
+        CameraPreset::Lake => w.lake_camera.as_ref(),
+        _ => None,
+    });
+    if let Some(v) = recommended {
+        c.fov_y = 2.0 * ((65.0_f32.to_radians() * 0.5).tan() / (16.0 / 9.0)).atan();
+        c.position = v.position.into();
+        c.look_at(c.position + glam::Vec3::from_array(v.forward));
+    }
+    c
+}
+
 /// preset 相機，套用 `--yaw` / `--pitch` 覆寫。
 pub fn camera_from(
     args: &Args,
     terrain: &forest_terrain::Terrain,
     trail: &forest_render::trail::Trail,
+    water: Option<&forest_terrain::water::Water>,
 ) -> forest_render::Camera {
-    let mut c = args.camera.camera_with_trail(terrain, trail);
+    let mut c = preset_camera(args.camera, terrain, trail, water);
     if let Some(p) = args.pos {
         c.position = p.into();
     }
@@ -335,16 +357,32 @@ fn terrain_params(args: &Args) -> forest_terrain::TerrainParams {
     p
 }
 
-pub fn make_terrain(args: &Args) -> (forest_terrain::Terrain, forest_render::trail::Trail) {
+pub fn make_terrain(
+    args: &Args,
+) -> (
+    forest_terrain::Terrain,
+    forest_render::trail::Trail,
+    Option<forest_terrain::water::Water>,
+) {
     let p = terrain_params(args);
     let t0 = std::time::Instant::now();
     if let Some(path) = &args.scene_cache
         && std::path::Path::new(path).exists()
     {
-        return scene_cache::load(std::path::Path::new(path), &p)
-            .expect("load diagnostic scene cache");
+        let (t, trail) =
+            scene_cache::load(std::path::Path::new(path), &p).expect("load diagnostic scene cache");
+        let sidecar = std::path::Path::new(path).with_extension("water");
+        let water = sidecar
+            .exists()
+            .then(|| water_cache::load(&sidecar, t.heights.len()).expect("load water cache"));
+        if water.is_none() {
+            eprintln!(
+                "Legacy diagnostic replay: no water sidecar; water disabled rather than mixing terrain."
+            );
+        }
+        return (t, trail, water);
     }
-    let (t, trail, _) = forest_terrain::generate_with_trail(&p);
+    let (t, trail, _, water) = forest_terrain::water::generate_with_water(&p);
     eprintln!(
         "地形 {}² @ {} m/texel 生成 {:.2} s",
         t.size,
@@ -355,8 +393,10 @@ pub fn make_terrain(args: &Args) -> (forest_terrain::Terrain, forest_render::tra
     if let Some(path) = &args.scene_cache {
         scene_cache::save(std::path::Path::new(path), &p, &t, &trail)
             .expect("save diagnostic scene cache");
+        water_cache::save(&std::path::Path::new(path).with_extension("water"), &water)
+            .expect("save water cache");
     }
-    (t, trail)
+    (t, trail, Some(water))
 }
 
 /// Vegetation belts for `--base-elevation`: one-off CPU pass over the terrain.

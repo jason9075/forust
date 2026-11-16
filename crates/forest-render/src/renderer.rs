@@ -56,6 +56,7 @@ pub struct Renderer {
     timer: GpuTimer,
     atmosphere: Atmosphere,
     air: crate::air::Air,
+    water: Option<crate::water::Water>,
     tonemap: Tonemap,
     taa: crate::taa::Taa,
     gi: crate::gi::Gi,
@@ -138,6 +139,7 @@ impl Renderer {
             timer,
             atmosphere,
             air,
+            water: None,
             tonemap,
             taa,
             gi,
@@ -155,6 +157,22 @@ impl Renderer {
             valley_offset: [0.0; 2],
             mist_drift: 0.0,
         })
+    }
+
+    pub fn add_water(
+        &mut self,
+        terrain: &forest_terrain::Terrain,
+        water: &forest_terrain::water::Water,
+    ) {
+        self.terrain_gpu.upload_banks(&self.gpu, &water.banks);
+        self.water = Some(crate::water::Water::new(
+            &self.gpu,
+            &self.shared,
+            &self.targets,
+            &self.terrain_gpu,
+            terrain,
+            water,
+        ));
     }
 
     pub fn gpu(&self) -> &Gpu {
@@ -277,6 +295,9 @@ impl Renderer {
         }
         self.targets = Targets::new(&self.gpu.device, size);
         self.air.resize(&self.gpu, &self.targets, &self.terrain_gpu);
+        if let Some(w) = &mut self.water {
+            w.resize(&self.gpu, &self.targets, &self.terrain_gpu);
+        }
         self.atmosphere
             .resize(&self.gpu, &self.targets, self.air.view());
         self.taa = crate::taa::Taa::new(&self.gpu, &self.targets);
@@ -561,8 +582,16 @@ impl Renderer {
                 drop(ctx.begin_opaque("opaque:clear"));
             }
             self.gi.record(&mut ctx, &tuning.gi, cut, jitter);
+            if let Some(w) = &self.water {
+                w.record(&mut ctx, &tuning.water);
+            }
             self.air.record(&mut ctx, &tuning.air);
             self.atmosphere.composite(&mut ctx);
+            if tuning.debug_view == crate::tuning::DebugView::Overdraw {
+                for f in &features {
+                    f.debug_overdraw(&mut ctx);
+                }
+            }
             self.taa.record(
                 &mut ctx,
                 previous,
@@ -578,17 +607,21 @@ impl Renderer {
                     cloud_wind[0] * dt,
                     cloud_wind[1] * dt,
                 ],
-                tuning.taa,
+                tuning.taa && tuning.debug_view != crate::tuning::DebugView::Overdraw,
                 cut,
             );
-            if tuning.exposure.auto {
+            if tuning.exposure.auto && tuning.debug_view != crate::tuning::DebugView::Overdraw {
                 self.auto_exposure.record(&mut ctx, self.current_ev);
             }
             self.tonemap.run(
                 &mut ctx,
                 output,
                 format,
-                [tuning.exposure.contrast, tuning.exposure.saturation],
+                [
+                    tuning.exposure.contrast,
+                    tuning.exposure.saturation,
+                    f32::from(tuning.debug_view == crate::tuning::DebugView::Overdraw),
+                ],
             );
             if let Some(overlay) = overlay {
                 overlay(&mut ctx, output);

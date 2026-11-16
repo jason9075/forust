@@ -291,3 +291,10 @@ Renderer 接線（之後）：`--voxels` 讀 `.fvox` 做 GPU 剔除 + 半解析�
 - 谷霧／雲海、迎風坡／霧林帶山嵐、低雲穿山及雲內相機，以既有半解析度air讀深度／地形／CSM共同積分；頂面雙尺度起伏、風平移、自陰影與天空遮蔽。高雲在相機接近前連續交接，遠低雲用步長mip與末端淡出。四種天氣、濕表面、體積品質與不透明度除錯進RenderTuning／面板／TOML。
 - 新地形同快取、1440p、120幀：改前→預設晴天 ground13.2953→13.5052、mid11.2801→11.4356、aerial6.0525→6.1564 ms，最大增量0.2099 ms，低於0.6ms及三視角上限。各pass在 `out/t16/performance.md` 與原始JSON；proxy fallback前後相同。非預設體積天氣成本另列STATUS。
 - 面板與四天氣×三視角、參考對照圖均在 `out/t16/`，已目視／Discord傳送。固定曝光TOML重現RGB8平均差0.00000407；scoped fmt／clippy／67 Rust tests、五路動態與handoff no-TAA對照全過。分別提交B1／B2／B3／B4，未更動terrain與水renderer。
+
+
+## 2026-11-16 — T17-1 水面接線
+
+- 同一水文Terrain接河湖mesh、深度吸收／折射、SSR與天空fallback、沿流速法線／急流白沫、banks與exposure地表材質；crossings與抬高引道生成木橋。river／lake鏡位與面板水群組、真LOD色／明示範圍的植被overdraw完成。
+- 1440p同水文快取與T16選集：ground13.4776→13.8204、mid11.4005→11.5946、aerial6.0229→6.2217 ms；river6.4771／lake9.4465。water draw0.051–0.068、copy0.109–0.137 ms。原始圖／JSON與限制見STATUS和out/t17。
+- scoped fmt／clippy／app9+renderer52+GPU9 tests過；全任務workspace／動態驗收接續執行。未動其他工作者的assets。

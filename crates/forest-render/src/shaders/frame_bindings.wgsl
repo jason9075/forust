@@ -125,3 +125,8 @@ fn motion_vector(world_now: vec3<f32>, world_prev: vec3<f32>) -> vec2<f32> {
     let up = p.xy / max(p.w, 1e-6) * vec2<f32>(0.5, -0.5);
     return up - uc;
 }
+
+fn debug_lod_color(lod:u32)->vec3<f32> {
+    let colors=array<vec3<f32>,8>(vec3<f32>(0.1,1.0,0.15),vec3<f32>(0.35,0.9,0.1),vec3<f32>(0.9,0.9,0.1),vec3<f32>(1.0,0.45,0.05),vec3<f32>(1.0,0.1,0.05),vec3<f32>(0.85,0.05,0.4),vec3<f32>(0.5,0.1,1.0),vec3<f32>(0.15,0.7,1.0));
+    return colors[min(lod,7u)];
+}

@@ -1,0 +1,426 @@
+//! Terrain-bounded water triangles and bridge planks. CPU work occurs only at scene load.
+use crate::{
+    frame::{DEPTH_FORMAT, FrameCtx, HDR_FORMAT, OPAQUE_TARGETS, Shared, Targets},
+    gpu::Gpu,
+    shaders,
+    terrain::TerrainGpu,
+    tuning::WaterTuning,
+};
+use bytemuck::{Pod, Zeroable};
+use glam::Vec3;
+use wgpu::util::DeviceExt;
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct Vertex {
+    position: [f32; 3],
+    depth: f32,
+    flow: [f32; 2],
+    foam: f32,
+    kind: f32,
+}
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct Params {
+    optical: [f32; 4],
+    surface: [f32; 4],
+}
+
+fn mesh(
+    t: &forest_terrain::Terrain,
+    w: &forest_terrain::water::Water,
+    trail: &[[f32; 3]],
+) -> Vec<Vertex> {
+    let n = t.size as usize;
+    let cell = t.meters_per_texel;
+    let mut vertices = Vec::new();
+    for y in 0..n - 1 {
+        for x in 0..n - 1 {
+            let ids = [
+                y * n + x,
+                y * n + x + 1,
+                (y + 1) * n + x + 1,
+                (y + 1) * n + x,
+            ];
+            let wet: Vec<_> = ids.into_iter().filter(|&i| w.depth_m[i] > 0.0).collect();
+            if wet.is_empty() {
+                continue;
+            }
+            // Dry bed elevations never enter the surface interpolation. Lake IDs are integer loads.
+            let level = wet.iter().map(|&i| w.surface_m[i]).sum::<f32>() / wet.len() as f32;
+            let corners = ids.map(|i| {
+                let id = w.lake_id[i];
+                let z = if id > 0 {
+                    w.lakes[id as usize - 1].surface_m
+                } else if w.depth_m[i] > 0.0 {
+                    w.surface_m[i]
+                } else {
+                    level
+                };
+                Vertex {
+                    position: [(i % n) as f32 * cell, (i / n) as f32 * cell, z + 0.015],
+                    depth: w.depth_m[i],
+                    flow: w.velocity_mps[i],
+                    foam: w.banks[i][3] as f32 / 255.0,
+                    kind: f32::from(id > 0),
+                }
+            });
+            for k in [0, 1, 2, 0, 2, 3] {
+                vertices.push(corners[k]);
+            }
+        }
+    }
+    for c in &w.crossings {
+        let a = Vec3::from_array(c.endpoints[0]);
+        let b = Vec3::from_array(c.endpoints[1]);
+        let forward = (b - a).normalize_or_zero();
+        let side = Vec3::new(-forward.y, forward.x, 0.0) * 1.1;
+        let count = ((b - a).length() / 0.28).ceil() as usize;
+        for k in 0..count {
+            let p = a.lerp(b, k as f32 / count as f32);
+            let q = a.lerp(b, ((k as f32 + 0.92) / count as f32).min(1.0));
+            wood_quad(&mut vertices, [p - side, q - side, q + side, p + side]);
+            wood_quad(
+                &mut vertices,
+                [
+                    p - side,
+                    p - side - Vec3::Z * 0.18,
+                    p + side - Vec3::Z * 0.18,
+                    p + side,
+                ],
+            );
+        }
+        // Rails and vertical supports at both banks; the water bed remains unobstructed.
+        for sign in [-1.0, 1.0] {
+            let offset = side * sign;
+            wood_quad(
+                &mut vertices,
+                [
+                    a + offset + Vec3::Z * 0.85,
+                    b + offset + Vec3::Z * 0.85,
+                    b + offset + Vec3::Z * 0.98,
+                    a + offset + Vec3::Z * 0.98,
+                ],
+            );
+            for p in [a, b] {
+                let h = t.height_at(p.x, p.y);
+                let q = p + offset;
+                let r = forward * 0.08;
+                wood_quad(
+                    &mut vertices,
+                    [
+                        q - r + Vec3::Z * (h - p.z),
+                        q + r + Vec3::Z * (h - p.z),
+                        q + r + Vec3::Z * 1.02,
+                        q - r + Vec3::Z * 1.02,
+                    ],
+                );
+            }
+        }
+    }
+    for pair in trail.windows(2) {
+        let a = Vec3::from_array(pair[0]);
+        let b = Vec3::from_array(pair[1]);
+        let mid = (a + b) * 0.5;
+        let elevated = mid.z - t.height_at(mid.x, mid.y) > 0.3;
+        let approach = w.crossings.iter().any(|c| {
+            c.endpoints
+                .iter()
+                .any(|&p| mid.distance(Vec3::from_array(p)) < 40.0)
+        });
+        let on_bridge = w.crossings.iter().any(|c| {
+            let p = Vec3::from_array(c.endpoints[0]);
+            let q = Vec3::from_array(c.endpoints[1]);
+            let v = q - p;
+            let f = (mid - p).dot(v) / v.length_squared().max(1e-5);
+            (0.0..=1.0).contains(&f) && (mid - p - v * f).length() < 2.0
+        });
+        if elevated && approach && !on_bridge {
+            let f = (b - a).normalize_or_zero();
+            let side = Vec3::new(-f.y, f.x, 0.0) * 1.1;
+            wood_quad(&mut vertices, [a - side, b - side, b + side, a + side]);
+            for p in [a, b] {
+                let foot = p.with_z(t.height_at(p.x, p.y));
+                for sign in [-1.0, 1.0] {
+                    let r = side * sign;
+                    let d = f * 0.07;
+                    wood_quad(
+                        &mut vertices,
+                        [foot + r - d, foot + r + d, p + r + d, p + r - d],
+                    );
+                }
+            }
+        }
+    }
+    vertices
+}
+fn wood_quad(v: &mut Vec<Vertex>, q: [Vec3; 4]) {
+    for k in [0, 1, 2, 0, 2, 3] {
+        v.push(Vertex {
+            position: q[k].to_array(),
+            depth: 0.0,
+            flow: [0.0; 2],
+            foam: 0.0,
+            kind: 2.0,
+        });
+    }
+}
+
+pub struct Water {
+    vertices: wgpu::Buffer,
+    count: u32,
+    pipeline: wgpu::RenderPipeline,
+    layout: wgpu::BindGroupLayout,
+    params: wgpu::Buffer,
+    group: wgpu::BindGroup,
+    scene: wgpu::Texture,
+    depth: wgpu::Texture,
+}
+impl Water {
+    pub fn new(
+        gpu: &Gpu,
+        shared: &Shared,
+        targets: &Targets,
+        terrain: &TerrainGpu,
+        t: &forest_terrain::Terrain,
+        w: &forest_terrain::water::Water,
+    ) -> Self {
+        let d = &gpu.device;
+        let data = mesh(t, w, &terrain.trail.source.points);
+        let count = data.len() as u32;
+        eprintln!(
+            "water: {} triangles, {} lakes, {} crossings",
+            count / 3,
+            w.lakes.len(),
+            w.crossings.len()
+        );
+        let fallback = [Vertex::zeroed()];
+        let vertices = d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("water-mesh"),
+            contents: bytemuck::cast_slice(if data.is_empty() { &fallback } else { &data }),
+            usage: wgpu::BufferUsages::VERTEX,
+        });
+        let texture = |binding, sample_type| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            ty: wgpu::BindingType::Texture {
+                sample_type,
+                view_dimension: wgpu::TextureViewDimension::D2,
+                multisampled: false,
+            },
+            count: None,
+        };
+        let layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("water"),
+            entries: &[
+                texture(0, wgpu::TextureSampleType::Float { filterable: true }),
+                texture(1, wgpu::TextureSampleType::Depth),
+                texture(2, wgpu::TextureSampleType::Float { filterable: true }),
+                wgpu::BindGroupLayoutEntry {
+                    binding: 3,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
+            ],
+        });
+        let params = d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("water-params"),
+            contents: bytemuck::bytes_of(&Params::zeroed()),
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        });
+        let (scene, depth, group) = Self::targets(gpu, targets, terrain, &layout, &params);
+        let module = shaders::module(d, "water", &shaders::water());
+        let pipeline_layout = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("water"),
+            bind_group_layouts: &[Some(&shared.frame_layout), Some(&layout)],
+            immediate_size: 0,
+        });
+        let attributes =
+            wgpu::vertex_attr_array![0=>Float32x3,1=>Float32,2=>Float32x2,3=>Float32,4=>Float32];
+        let pipeline = d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("water"),
+            layout: Some(&pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &module,
+                entry_point: Some("vs_main"),
+                compilation_options: Default::default(),
+                buffers: &[Some(wgpu::VertexBufferLayout {
+                    array_stride: size_of::<Vertex>() as u64,
+                    step_mode: wgpu::VertexStepMode::Vertex,
+                    attributes: &attributes,
+                })],
+            },
+            primitive: wgpu::PrimitiveState {
+                cull_mode: None,
+                ..Default::default()
+            },
+            depth_stencil: Some(shared.opaque_depth_state()),
+            multisample: Default::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &module,
+                entry_point: Some("fs_main"),
+                compilation_options: Default::default(),
+                targets: &OPAQUE_TARGETS,
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
+        Self {
+            vertices,
+            count,
+            pipeline,
+            layout,
+            params,
+            group,
+            scene,
+            depth,
+        }
+    }
+    fn targets(
+        gpu: &Gpu,
+        targets: &Targets,
+        terrain: &TerrainGpu,
+        layout: &wgpu::BindGroupLayout,
+        params: &wgpu::Buffer,
+    ) -> (wgpu::Texture, wgpu::Texture, wgpu::BindGroup) {
+        let tex = |format, label| {
+            gpu.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some(label),
+                size: wgpu::Extent3d {
+                    width: targets.size.0,
+                    height: targets.size.1,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format,
+                usage: wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            })
+        };
+        let scene = tex(HDR_FORMAT, "water-scene");
+        let depth = tex(DEPTH_FORMAT, "water-depth");
+        let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("water"),
+            layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(
+                        &scene.create_view(&Default::default()),
+                    ),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(
+                        &depth.create_view(&Default::default()),
+                    ),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::TextureView(&terrain.height_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: params.as_entire_binding(),
+                },
+            ],
+        });
+        (scene, depth, group)
+    }
+    pub fn resize(&mut self, gpu: &Gpu, targets: &Targets, terrain: &TerrainGpu) {
+        (self.scene, self.depth, self.group) =
+            Self::targets(gpu, targets, terrain, &self.layout, &self.params);
+    }
+    pub fn record(&self, ctx: &mut FrameCtx, t: &WaterTuning) {
+        if !t.enabled || self.count == 0 {
+            return;
+        }
+        ctx.gpu.queue.write_buffer(
+            &self.params,
+            0,
+            bytemuck::bytes_of(&Params {
+                optical: [t.absorption, t.reflection, t.foam, t.shore_m],
+                surface: [t.wave_strength, t.flow_speed, f32::from(t.ssr), 0.0],
+            }),
+        );
+        {
+            let ts = if ctx
+                .gpu
+                .features
+                .contains(wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS)
+            {
+                ctx.timer.render_writes("water:copy")
+            } else {
+                None
+            };
+            if let Some(t) = &ts {
+                ctx.encoder
+                    .write_timestamp(t.query_set, t.beginning_of_pass_write_index.unwrap());
+            }
+            ctx.encoder.copy_texture_to_texture(
+                ctx.targets.hdr.as_image_copy(),
+                self.scene.as_image_copy(),
+                self.scene.size(),
+            );
+            ctx.encoder.copy_texture_to_texture(
+                ctx.targets.depth.as_image_copy(),
+                self.depth.as_image_copy(),
+                self.depth.size(),
+            );
+            if let Some(t) = &ts {
+                ctx.encoder
+                    .write_timestamp(t.query_set, t.end_of_pass_write_index.unwrap());
+            }
+        }
+        let shared = ctx.shared;
+        let mut pass = ctx.begin_opaque("water");
+        pass.set_pipeline(&self.pipeline);
+        pass.set_bind_group(0, &shared.frame_bind_group, &[]);
+        pass.set_bind_group(1, &self.group, &[]);
+        pass.set_vertex_buffer(0, self.vertices.slice(..));
+        pass.draw(0..self.count, 0..1);
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn surface_ignores_dry_bank_heights_and_keeps_lakes_level() {
+        let mut t = forest_terrain::generate(&forest_terrain::TerrainParams {
+            size: 2,
+            relief_m: 0.0,
+            ..Default::default()
+        });
+        t.heights = vec![0.0, 900.0, 900.0, 900.0];
+        let w = forest_terrain::water::Water {
+            surface_m: vec![2.0, 900.0, 900.0, 900.0],
+            depth_m: vec![2.0, 0.0, 0.0, 0.0],
+            velocity_mps: vec![[0.0; 2]; 4],
+            banks: vec![[0; 4]; 4],
+            lake_id: vec![1, 0, 0, 0],
+            lakes: vec![forest_terrain::water::Lake {
+                surface_m: 2.0,
+                area_m2: 4.0,
+                center: [0.0; 3],
+                outlet: [0.0; 3],
+            }],
+            crossings: vec![],
+            river_camera: None,
+            lake_camera: None,
+        };
+        let v = mesh(&t, &w, &[]);
+        assert_eq!(v.len(), 6);
+        assert!(v.iter().all(|v| (v.position[2] - 2.015).abs() < 1e-5));
+    }
+    #[test]
+    fn params_match_shader() {
+        let (size, _) = shaders::wgsl_struct_layout(&shaders::water(), "WaterParams");
+        assert_eq!(size as usize, size_of::<Params>());
+    }
+}
