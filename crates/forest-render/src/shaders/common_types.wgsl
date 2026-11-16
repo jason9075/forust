@@ -109,6 +109,13 @@ fn decode_normal(e: vec2<f32>) -> vec3<f32> {
 
 // 闊葉樹冠的基準 albedo（線性）：亮度約 0.10 的黃綠。
 const CANOPY_ALBEDO: vec3<f32> = vec3<f32>(0.055, 0.130, 0.018);
+// Camera-referred canopy calibration against the Taiwan reference. Apply after
+// the packed per-tree tint, so its 0..2 range cannot clip this material gain.
+// Geometry, voxel and the terrain surrogate use the same spectral correction.
+fn canopy_reflectance(albedo: vec3<f32>) -> vec3<f32> {
+    return albedo * vec3<f32>(2.4, 1.65, 0.75);
+}
+
 
 // 樹遮罩 → 實際樹冠覆蓋率：只有遮罩的核心（崩塌地、河床、空地中央）才露地。
 fn tree_cover(mask: f32) -> f32 {

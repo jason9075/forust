@@ -71,9 +71,9 @@ fn height_fog(dir: vec3<f32>, dist: f32) -> Fog {
     if density <= 0.0 {
         return f;
     }
-    // The local 400 m retain leaf colour. Integrate the exponential medium
+    // The local 1.2 km retain leaf colour. Integrate the exponential medium
     // from that point, rather than tinting nearby crowns with a screen wash.
-    let start = min(dist, 400.0);
+    let start = min(dist, 1200.0);
     let segment = dist - start;
     let start_z = cam.z + dir.z * start;
     let k = falloff * dir.z * segment;

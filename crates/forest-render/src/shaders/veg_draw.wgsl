@@ -407,7 +407,10 @@ fn shade(in: VsOut, front: bool, masked: bool) -> GOut {
     }
     albedo *= select(vec3<f32>(1.0), tint, leaf || in.layer != LAYER_TREE);
     // T20 亮頂暗底：與 voxel／proxy 共用 crown_top_tint。
-    if crown_leaf { albedo *= crown_top_tint(in.crown.x); }
+    if crown_leaf {
+        albedo *= crown_top_tint(in.crown.x);
+        albedo = mix(albedo, canopy_reflectance(albedo), 1.0-closeup);
+    }
     let trunk = !leaf && in.layer == LAYER_TREE;
     var moss = 0.0;
     let detail_kind = (in.tint >> 24u) & 7u;

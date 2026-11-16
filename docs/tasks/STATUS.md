@@ -8,7 +8,12 @@
 - **1 空氣透視**：解析高度霧基準濃度 0.11→0.28 /km、高度尺度 800→1800 m；從視線 400 m 後開始積分，保護近冠原色。霧內散射取更高仰角天空藍，低不透明度減少白色地平線混合；低處視線的高度積分自然較濃，不新增體積步進或地形輪廓遮罩。mid/aerial 已目視有遠近藍色層次，谷地較淡。
 - 基準與 step1：RTX 3080 Ti/Vulkan、2560×1440、600 幀去頭30平均570、`out/t19b/accepted-scene.bin` 與 `.water`、`out/t19/manifest.toml`、T19 固定完整 pose。ground **13.7639→13.3972**、mid **13.7427→13.0927**、aerial **9.5368→8.9641 ms**（上限14.4/15.3/10.3）。原始各 pass timestamp 在 `out/t22/{before,air600}-*.json`；差值含排程／GPU時脈波動，不能視為霧改動帶來的加速。
 - 基準 river 8.9512、lake 11.7306 ms；river 基準載入時曾與已終止的短探針重疊，最終會另做隔離重測，不以此數值宣稱效能改善。
-- 下一步：樹冠色調量化與校正、溪床 shader、視額度處理近水漣漪；最後完成 workspace 與動態驗證、同鏡位比較、Discord。
+- **2 亮度與色調**：新增 `tools/canopy-color.py`，明示固定 normalized ROI、綠／黃綠 HSV mask、線性 sRGB luminance、亮／暗 tercile、H/S/Y histogram 與全圖高光截斷比例，輸出 ROI 圖、histograms.png、report.json。這是照片對照的色彩診斷，不是同場景物理反照率估計；同一 ROI 前後不變，另記 mask coverage，避免把霧色／不同構圖當材質真值。
+- 可重跑：`python3 tools/canopy-color.py --sample reference ~/Pictures/taiwan_mountain/topimg01.jpg .02,.32,.48,.88 --sample before-mid out/t22/before-mid.png .35,.60,.92,.94 --sample after-mid out/t22/color3-mid.png .35,.60,.92,.94 --sample before-aerial out/t22/before-aerial.png .10,.74,.90,.96 --sample after-aerial out/t22/color3-aerial.png .10,.74,.90,.96 --out out/t22/color-final`。
+- 幾何 crown leaf（近看1.5–9 m漸回原貼圖）、voxel、地形 surrogate 共用 `canopy_reflectance`，線性 RGB gain=(2.4,1.65,0.75)，在 packed tint 之後套用，**未改 tint binary layout／資產**。自動曝光補償 +0.55 EV；木材、地表與天空材質不套 crown gain。對照 aerial 後把近處無額外藍霾範圍 **400→1200 m**，避免前景山坡被霧洗色，2–8 km仍連續積分；保留原本物理 AP 與林下薄霧。
+- 固定 mid ROI 亮 tercile：照片 Y=**0.3144**、H=**74.77°**、S=**0.7205**；T21 Y=**0.1726**、H=**98.15°**、S=**0.5839**；T22 Y=**0.3238**、H=**74.09°**、S=**0.6808**。暗 tercile Y=0.0327→**0.0623**（照片0.0716），仍明顯暗於向陽冠；暗部色相88.17°略偏黃於照片95.35°，未宣稱完全一致。aerial 亮部 Y=0.1320→0.2618、H=117.53→84.78°，其 ROI 距離較遠且含藍霾，不用近山照片硬配飽和度。兩個 final 全圖任何 channel ≥250 的比例均為**0**，沒有靠截高光提亮。
+- Step2 600幀：ground **13.3161**、mid **13.5963**、aerial **9.3447**、river **8.7055 ms**；`out/t22/color3-*.json`。隔離重測 T21 river **8.9153 ms**（取代上方重疊基準）。
+- 下一步：溪床 shader、近水漣漪；最後完成 workspace 與動態驗證、同鏡位比較、Discord。
 
 ## T21 renderer（實作與驗收完成，codex-alice，2026-11-16）
 

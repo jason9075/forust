@@ -470,7 +470,7 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     // Forest-floor pixels near the camera have no far canopy: skip its lookups.
     if far_canopy > 0.0 {
         let proxy = proxy_at(in.world.xy);
-        let canopy_col = CANOPY_ALBEDO * stand * mood * (0.8 + 0.3 * clamp(0.5+macro_n.x*1.5 + (proxy.z-0.5)*0.4*proxy_params.grid.w,0.0,1.0));
+        let canopy_col = canopy_reflectance(CANOPY_ALBEDO * stand * mood) * (0.8 + 0.3 * clamp(0.5+macro_n.x*1.5 + (proxy.z-0.5)*0.4*proxy_params.grid.w,0.0,1.0));
         albedo = mix(albedo, canopy_col * (0.82 + 0.36 * clamp(0.5 + macro_n.x + patches.x * 0.6 + detail.x * 0.3, 0.0, 1.0)), far_canopy);
     }
     // 沒有喬木的林地遮罩（箭竹草原、森林界線以上）：遠看是成片的箭竹與矮盤灌叢。

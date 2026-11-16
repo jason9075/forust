@@ -118,7 +118,7 @@ impl Default for ExposureTuning {
         Self {
             ev100: 13.8,
             auto: true,
-            compensation: 0.0,
+            compensation: 0.55,
             contrast: 1.0,
             saturation: 1.0,
         }
