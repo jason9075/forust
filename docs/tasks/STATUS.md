@@ -38,6 +38,12 @@
 - 同快取／選集的 `before-mid.png`→`after-canopy-mid.png`已目視，原整片尖塔林回到圓團闊葉冠層；鐵杉＋雲杉**提交三角形**551942→33454（非逐棵數量），紅檜／扁柏／台灣杉仍有零星提交。`after-canopy-2900-mid.png`確認高山仍保留針葉與森林界線。
 - 1440p預設mid11.400→10.653 ms、2900 mid7.631 ms，renderer52 tests含CPU/WGSL過渡契約通過。接著只改terrain湖泊參數，預計拓寬至3–10 ha，再做最終整合驗收。
 
+### 3 湖泊面積（完成）
+
+- 僅改forest-terrain::water的拓湖半徑32→500 m、中心深度係數2.5→7.5 m；保留原本岸高≤湖面+4 m、priority-flood排水／單一連通／下游開口算法。曾試較高岸限的寬池，因出現高直壁撤回，不擴大挖穿山坡。
+- seed1預設4096²@2m實測湖面2120→**35000 m²（3.50 ha）**，水平Z1.95→1.30 m，中心XY不變，出水口(4492,2090,1.30)，整景最大水深7.85 m。metadata與mmap量測在 `out/t17/lake-size.json`，新同場快取 `out/t17/final-scene.bin`＋`.water`；舊快取不會自行升級。
+- 沿谷地的長湖維持自然岸高限制，不能宣稱成為寬圓湖；專用lake鏡位仍直接讀Water建議位置。`valley-lake.png`已目視，1440p9.069 ms。terrain原26 tests全過（含水平、連通、出水口、遮罩與橋梁），log `test-lake-final.log`。
+
 ## T16-A 調參面板（2026-11-16，renderer 接手）
 
 - F1 顯示／隱藏面板；右鍵拖曳轉相機、WASD 移動、E/Space 上升、Q/Ctrl 下降、Shift 加速、滾輪調速；1/2/3/4 = ground/mid/aerial/closeup，方向鍵調太陽，-/= 調曝光。面板上的滑鼠操作不控制相機，輸入數值時不移動，失焦會清除按住狀態。

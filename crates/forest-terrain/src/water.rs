@@ -408,7 +408,9 @@ fn widen_lake(t: &mut Terrain, w: &mut Water, i: usize, next: &[u32]) {
     if axis == Vec2::ZERO {
         return;
     }
-    let radius = 32.0_f32.max(cell * 2.0);
+    // A small valley lake must remain legible from mountain viewpoints.
+    // Bound the widening locally; the existing downstream lip stays open.
+    let radius = 500.0_f32.max(cell * 2.0);
     let mut lip = downstream;
     for _ in 0..n * n {
         let p = Vec2::new((lip % n) as f32, (lip / n) as f32) * cell - center;
@@ -434,7 +436,7 @@ fn widen_lake(t: &mut Terrain, w: &mut Water, i: usize, next: &[u32]) {
         if d > 1.0 || t.heights[k] > level + 4.0 {
             continue;
         }
-        let bed = level - (0.35 + 2.5 * (1.0 - d * d));
+        let bed = level - (0.35 + 7.5 * (1.0 - d * d));
         t.heights[k] = t.heights[k].min(bed);
         w.surface_m[k] = level;
         w.depth_m[k] = level - t.heights[k];
