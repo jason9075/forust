@@ -113,7 +113,7 @@ const CANOPY_ALBEDO: vec3<f32> = vec3<f32>(0.055, 0.130, 0.018);
 // the packed per-tree tint, so its 0..2 range cannot clip this material gain.
 // Geometry, voxel and the terrain surrogate use the same spectral correction.
 fn canopy_reflectance(albedo: vec3<f32>) -> vec3<f32> {
-    return albedo * vec3<f32>(2.4, 1.65, 0.75);
+    return albedo * vec3<f32>(1.95, 1.65, 0.75);
 }
 
 
