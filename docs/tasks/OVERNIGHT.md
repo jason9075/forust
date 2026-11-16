@@ -52,3 +52,4 @@
 - 07:29 p2 T15 進行中，已 commit 雲（88153f6）與幹色根因＋樹皮審核（6581341），正在做 ground 效能。codex-jason 週 10%（8% 會自行停）。wV 出現新的 p5（Claude，非首腦開的），未碰。
 - 08:03 p2 因 codex-jason 額度（5h 7%、週 8%）停工，T15 部分完成（88153f6、6581341、c041df3）：首腦看過 out/t15/ 並排圖，2900 針葉樹幹已是灰褐、幹色驗收通過（含樹皮亮度防再犯檢查）；雲不再是棉花球陣列，但變成帶條紋的平板雲，未通過；ground 14.18 ms 未達 <13。兩個 Codex 帳號週額度都在 8–9%，今天不再派 Codex。派小任務 T15-B 給 Fable p4（ground 效能、雲的條紋），做完後 Claude 週額度預計降到約 10%，之後不再派工。
 - 08:29 p4 Fable 交付 T15-B（9a3c275）：首腦看過 out/t15b/aerial-compare.jpg，雲的條紋消失、成為大小不一的圓團積雲、地面雲影恢復，驗收通過；Fable 回報 ground 12.83／mid 12.48／aerial 9.59 ms、112 tests、五條動態路徑 0 失敗。三個帳號週額度皆低（Claude 17%、codex-jason 8%、codex-alice 9%），整夜值班結束、停止排程；STATUS.md 開頭已更新為現況。
+- 10:09 p7 codex-alice 交付 T16-C（06336d4）：首腦看過 water-overview／lake-detail，河網沿谷底連續成樹枝狀，湖面水平（高差 0），驗收通過；湖只有約 50 m 寬。Codex 回報生成 1.32→7.56 s、峰值 749→1249 MiB、26 tests。renderer 端水面與橋梁未接。Fable 撞到模型額度（23:00 重置），已取消自動接續；面板與雲霧於 10:33 交給 codex-jason 接手。
