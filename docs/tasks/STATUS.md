@@ -20,7 +20,7 @@
 | lake | — | 11.9602 | — |
 
    成本幾乎全在地形：mid terrain 0.73→1.11、terrain:depth 0.20→1.10；aerial 1.28→2.02、0.17→0.88（out/t20/gpu-timestamps.csv）。本機同一 binary 前後兩次量測可差 ~0.5 ms，aerial 餘裕只剩 ~0.5 ms。
-4. **驗證**：fmt --check、clippy --workspace --all-targets -D warnings、workspace tests（app9／asset12／bake18／render59／GPU9／terrain28）全過（out/t20/{fmt,clippy,tests}.log）。中途抓到 weather_volumes GPU 測試在無 prepass 路徑失敗，26bfe70 修正。動態五路結果見下一行。
+4. **驗證**：fmt --check、clippy --workspace --all-targets -D warnings、workspace tests（app9／asset12／bake18／render59／GPU9／terrain28）全過（out/t20/{fmt,clippy,tests}.log）。中途抓到 weather_volumes GPU 測試在無 prepass 路徑失敗，26bfe70 修正。**動態五路＋no-TAA 共 4440 幀 0 失敗**（out/t20/dynamic，正式 final-app、accepted-scene）：walk1200 max MAE 4.0489、fern360 1.8132、tree360 6.3243、sky120 雲區 0.03339<0.30、handoff1200 4.3493；checker 與門檻未改。
 5. **畫面**：out/t20/compare-{mid,aerial}.jpg（另存 out/t19b/t20-compare-*.jpg）、reference-t20.jpg（topimg01／009 並排）、silhouette-zoom.jpg，均已親自目視。殘留：整體仍比 topimg01 暗、黃綠新葉不夠亮（曝光／基準 albedo 未動）；遠稜缺口是 12 m 規則場，極遠處略像鋸齒；湖岸遠處偶有 1–2 px 亮點（缺口後方檢查已壓到幾乎沒有）。
 
 ## T19-B renderer 收尾（實作與本輪驗收完成，2026-11-16）
