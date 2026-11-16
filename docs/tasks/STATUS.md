@@ -1,6 +1,61 @@
-# 現況交接（2026-11-17 T29-B 修正，待畫面驗收）
+# 現況交接（2026-11-17 T30 ground 效能餘裕，待畫面驗收）
 
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
+
+## T30 Ground 效能餘裕（實作／驗證完成，待首腦畫面驗收；Claude Fable，2026-11-17）
+
+提交 `de652a9` 陰影樹 LOD、`e1bd7c4` 相機 LOD 階梯；渲染來源 e1bd7c4（`out/t30/final-app`）。只改 crates/forest-render（兩個 WGSL＋一個 GPU 測試）與本段；assets、baker、地形、checker 與門檻都沒動。沒有新 pass、GPU 欄位、格式或難以反悔的選擇。proxy=false、T20 prepass Equal、T26 近溪待決事項不變。
+
+**結果**：ground **13.86 → 13.05／13.08／13.10 ms**（連三次，目標 ≤13.4）；固定 handoff 路徑最大差 **6.50**、正式五路 handoff **6.40 ≤ 7.5**。沒有縮短任何可視距離，也沒有硬切。
+
+**成本定位**（1440p ground，各版凍結 binary 的同鏡 timestamp；其餘 pass 各版差 <0.05 ms）：
+
+| pass | T26 | T27 | T28 | T29 | T29-B | T30 |
+|---|---:|---:|---:|---:|---:|---:|
+| veg:phase1 | 5.87 | 6.35 | 6.56 | 5.18 | 5.87 | 5.51 |
+| shadow:veg | 1.31 | 1.31 | 1.39 | 1.35 | 1.75 | 1.36 |
+| veg:voxel1 | 1.33 | 1.33 | 1.59 | 1.62 | 1.59 | 1.59 |
+| veg:cull＋cull2 | 0.62 | 0.74 | 0.74 | 0.69 | 0.69 | 0.69 |
+| 整幀 | 13.07 | 13.64 | 14.17 | 12.75 | 13.86 | 13.05 |
+
+T27–T28 的增加是中層植被（phase1 +0.5）與冠尺度 +10%（phase1 +0.2、voxel1 +0.26）；T29 收地被拿回 1.4；T29-B 的 +1.1 幾乎全在 phase1（+0.7～0.95）與 shadow:veg（+0.40）。對比 T26 仍多的是 voxel1 +0.26 與 cull +0.07，這兩項本輪沒動。
+
+T29-B 的成本來自喬木 LOD 階梯（dominant_02、scale 1 為例，距離是到包圍球表面）：L1 →6–12 m→ L2 →12–18→ L3 →18–24→ L4。L3 是第一個整棵 LOD（36k 三角，比 L1 約 21k、L2 15.7k、L4 12k 都多），在這個順序裡只存在於兩段交疊之中，從來沒有單獨顯示過；每段交疊都畫兩份樹。
+
+1. **`de652a9` 陰影不跟相機的淡出順序**：陰影沒有交疊的另一份，T29-B 的順序延後卻把 cascade 0 的近樹留在 36k 那級（64 棵）。改回用陰影自己的誤差預算（`shadow_lod_scale`，T28 以前的行為）。陰影三角 **8.63M → 6.51M**，shadow:veg **1.75 → 1.37 ms**，整幀 13.86 → 13.42。固定 handoff 路徑 6.36 → 6.50。
+   - **這一項不是逐像素不變**：近樹陰影由較粗的整棵 LOD 投出，地面光斑位置改變，同鏡 600 幀與 T29-B 的 MAE 8.0/255，自動曝光 EV100 9.86 → 9.74。樹形、密度、覆蓋率不變；`compare-s1-ground.jpg` 已目視，光斑的型態相同。陰影 LOD 切換本來就是硬切（T28 以前與 T29-B 皆然），這項沒有新增也沒有消除它。
+2. **`e1bd7c4` 相機不畫只存在於交疊裡的級別**：L2..=flags（L2 與 L3）保留在淡出順序裡的位置但不提交，L1 一直顯示到 L4 在原距離淡入；L4 以後各級的距離與 T29-B 完全相同。主畫面三角 **6.70M → 6.13M**，phase1 **5.83 → 5.51 ms**，整幀 13.42 → 13.10。原本顯示 L2／L3 的 6–24 m 環帶改顯示誤差較小的 L1，`ladder-crop.jpg`（上：成品，下：LOD 色）已目視，近樹仍是細葉。
+   - 新增 GPU 測試 `tree_lod_ladder_cross_fades_continuously_and_skips_transitional_levels`：在正式 WGSL 上每 5 cm 取樣，檢查只出現 1/4/5/6 級、每次換級時前一級已全顯而新級從 0 開始且交疊對象正確、L4/L5/L6 起點為 18.0／25.98／52.45 m。
+
+**試過沒採用**：
+- L1 直接接 L4 並提早（L4 在其誤差門檻就淡入）：12.87–12.99 ms，但 12–24 m 的樹換成大片多邊形葉（LOD 色圖確認整棵 LOD 的葉片比 L1/L2 粗），畫面變差，撤回。`crop-s1-s3.jpg`。
+- 繪製命令由近到遠排序（想靠 early-Z 省隱藏葉層的著色）：畫面逐位元相同，phase1 只省 0.06 ms，但 build 的循序迴圈讓 cull 多 0.85 ms，整幀 13.87，撤回。這表示 phase1 的成本不在被擋住的葉層著色。
+- 1/4 像素數（720p、像素門檻同比例縮小）phase1 仍有 3.73 ms：一半以上是三角形數量決定的，不是像素數。
+
+**五鏡 GPU timestamp**（RTX 3080 Ti／Vulkan、1440p、晴天、TAA／GI／auto exposure、proxy=false；`out/t19b/accepted-scene.bin`＋water、`out/t19/manifest.toml`、T19 pins；串行 600 幀／30 暖機／570 平均；逐 pass `out/t30/gpu-timestamps.csv`、`timings.json`）：
+
+| 鏡位 | T29-B ms | T30 ms |
+|---|---:|---:|
+| ground | 13.8619／13.6796 | **13.0457／13.0840／13.0992** |
+| mid | 13.9292 | 13.9441 |
+| aerial | 9.3418 | 9.3370 |
+| river | 10.5298 | 10.5468 |
+| lake | 13.4803 | 13.4687 |
+
+mid／river 的 +0.015 ms 低於同一 binary 重跑的差（ground before 兩次差 0.18），不算退步也不算加速。
+
+**畫面閘門**（T28 的固定 ROI，`out/t30/metrics.py`）：上方 30% 天空像素 5.43% → **5.82% ≤ 6%**（L1 的覆蓋率比整棵 LOD 略低；餘裕只剩 0.18 個百分點，之後動冠層要留意）；左側暗部 p20 0.016681 → **0.018013**（T27 為 0.014937）。T24 冠間：river 暗三分位 **0.081371 ≤ 0.085**、亮 0.330946；mid 暗 0.038797；前後差在第 6 位小數。
+
+**驗證全過**（`out/t30/finish.log` 與各 log）：fmt --all --check；clippy --workspace --all-targets -D warnings；workspace **146 tests**、0 failed、0 ignored（多的一項是上面的階梯測試）。五路＋no-TAA 共 **4440 幀、0 失敗**：walk max 4.3212、fern 1.3850、tree 7.0892、sky 0.0327／雲區 0.0382、handoff **6.3984**，handoff 對 no-TAA 8.9609 < 12。湖岸：森林 85.33% ≥ 75%、cyan 4 < 150、孤立岸反射 0。樹皮 27 材質、0 失敗、最高 Y 0.135082。所有 cargo／資產執行包 tools/capped、編譯前查 rustc、GPU 工作串行、DISPLAY=:1。
+
+**重跑**：`DISPLAY=:1 python3 out/t30/run.py out/t30/final-app final ground,mid,aerial,river,lake 600`；固定 handoff `python3 out/t30/probe.py out/t30/final-app replay`；全套 `python3 out/t30/finish.py`。圖在 `out/t30/`：`compare-final-ground.jpg`、`ladder-crop.jpg`、`handoff-adjacent.jpg`（T29-B／T30 的 22→23、73→74 相鄰幀與差）、`ground-reference.jpg`。
+
+**瓶頸與下一步**（phase1 5.5 ms 仍佔四成）：
+- 主畫面 6.1M 三角裡，L6（2000 三角）喬木 901 棵 1.8M、箭竹 L6 1392 叢 0.71M、蕨類約 0.9M。這些都是資產最粗一級仍偏重，2000 → 12 三角（voxel）之間沒有中間級；要再省得由資產端加更粗的整棵 LOD，或做 M4 的 cluster 選擇，都不是 renderer 單方面能做的。
+- 林下「樹狀」資產（suppressed／shade_tree／sapling／竹，layer 1）仍走舊的 10% 誤差區間淡出，近處區間可能只有幾公分。本輪五路沒有因此失敗，但它和 T29-B 修掉的是同一種問題，尚未處理。
+- voxel1 比 T26 多 0.26 ms（冠尺度 +10% 的覆蓋面積），未動。
+
+額度：結束時 Claude 5h Session 剩 63%，未觸 15% 停止線。
 
 ## T29 Ground 效能餘裕／樹幹分組（實作／驗證完成，待首腦畫面驗收；codex-jason，2026-11-17）
 
