@@ -1,8 +1,37 @@
-# 現況交接（2026-11-17 T29 完成，待畫面驗收）
+# 現況交接（2026-11-17 T29-B 修正，待畫面驗收）
 
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
 
 ## T29 Ground 效能餘裕／樹幹分組（實作／驗證完成，待首腦畫面驗收；codex-jason，2026-11-17）
+
+
+### T29-B 退件修正（codex-jason，2026-11-17）
+
+提交 `4a68159` 固定診斷目標／收緊 handoff 閘門、`47430e6` 連續樹冠 LOD 淡出。**原 T29 的「11.85<14」不是畫面通過；該項已退件，本段取代其動態結論。** 只改 renderer／app；assets、baker、地形未動，proxy=false、T20 prepass Equal 與 T26 待決幾何均保留，無新 pass／格式／難以反悔的架構。
+
+**根因與隔離**：原 handoff 自動選的目標因群聚／尺寸改變而移約0.3m。新增 `--capture-target X,Y,Z`（目前限 handoff），把 T29 目標固定為 `4666.3657,3986.8948,563.7218`。T28 renderer 4602c51 以相同新版 app 診斷 harness 重建（t28-harness-app），與原凍結 T29 binary 的1200幀 camera 座標逐項差 **0**；不是拿不同路徑比。原始 frozen binaries、新 harness、scene／water／manifest hashes 見 measurement.json。T28 固定路徑最大差 **10.3732**，只套 T29 [34,92] 地被設定為 **10.3735**；該處沒有小地被提交，排除 522c87e／5f52ccb 是主要來源。
+
+T29 frame79→80 的 taiwan_competitive_02 提交三角從 **1,107,080→240,140**。近包圍球的10%投影誤差淡出可能只寬幾公分，一幀跨完；同時下一級可能替換仍在顯示的細葉 draw。不是曝光改變。原路徑 frames70–90 逐幀與相鄰圖留 `frames70-90.jpg/json`、`before-adjacent.jpg`／`after-adjacent.jpg`。原 frame80 MAE **11.8539→6.0140**，固定左半 ROI signed RGB **−20.249→−1.705**（8-bit RGB差，非物理曝光值）；已親自目視整片亮暗切換消失。
+
+**修法與撤回**：v2 喬木 LOD 交接至少6世界公尺，前一級覆蓋淡完才開始下一級；沿用相鄰兩份 draw 與 coverage dithering，無硬剔除。只提前細葉退場的候選仍11.00、只延後級別的候選9.01，均不採用。保留幹群的完整連續淡出版本仍 **9.2549**，最差轉為frame19→20近葉穿鏡遮擋。故撤回7ef03c0可選根群聚與擴寬尺寸，保留 T28 +10%成熟冠尺度與 T29地被效能設定。最後固定原T29路徑最大 **6.3560≤7.5**；原五路自動目標亦另跑，未靠更改路徑分母／取樣規則壓低數字。checker 新增 handoff 7.5，舊T29先紅17幀，其他原門檻不放寬。
+
+**效能取捨**：按使用者指定，優先無 popping。ground **13.9008ms，未達本輪13.6ms**，仍≤原14.4；保留必要的LOD重疊成本，未用硬切換換速度。上方30% sky-depth **5.4254%≤6%**，原固定近景暗部p20 **0.016681>T27 0.014937**。mid／aerial變化約0.01ms，低於已知量測雜訊；不宣稱逐位零成本。串行1440p、晴天、相同accepted scene／water／manifest／T19 pins、600幀／30暖機／570平均，完整逐pass `gpu-timestamps.csv`：
+
+| 鏡位 | T29 重測 ms | T29-B ms |
+|---|---:|---:|
+| ground | 12.8767 | 13.9008 |
+| mid | 13.9870 | 13.9980 |
+| aerial | 9.3330 | 9.3414 |
+| river | 10.6097 | 10.5610 |
+| lake | 13.3889 | 13.4843 |
+
+**驗證**：fmt --all --check、clippy --workspace --all-targets -D warnings、workspace145 tests全過，GPU資產10項實跑44.04s、0 ignored。首次誤把GPU測試與截圖重疊，造成GPU OOM與污染timings；該批作廢，未提高上限。`verification-serial.log`與`native-serial.log`／`baseline-serial.log`為乾淨串行重跑，所有資產執行／cargo包tools/capped、編譯前pgrep rustc、DISPLAY=:1。
+
+動態4440幀（含1200 no-TAA reference）全過：walk max4.0294、fern max0.9923、tree max7.0850、sky max0.0327、handoff max6.2136；handoff/reference差 8.8266。湖岸三項、T24 river／mid暗三分位／亮頂保護與樹皮27材質審核全過，原log與JSON留out/t29b。
+
+**重跑／交付**：`DISPLAY=:1 tools/capped -- python3 out/t29b/probe.py out/t29b/stable-app replay-fixed`；正式五路用temporal_suite.py run --app out/t29b/stable-app --out out/t29b/replay --scene-cache out/t19b/accepted-scene.bin。native用out/t29b/run.py；report.py／adjacent.py重建量化與圖。已目視原照片、ground-reference、mid前後及相鄰幀；圖放out/t29b並以tools/discord-post傳送。殘留：ground距13.6仍差0.3008ms，幹群撤回；不宣稱任意穿葉鏡位都無遮擋變化。
+
+以下保留 T29 退件前的歷史量測與嘗試：
 
 T28 已由首腦驗收通過，本輪補足量測雜訊下的效能餘裕。提交：**`522c87e` 初步地被可視範圍**、**`5f52ccb` 重測後增加餘裕**、**`7ef03c0` 種子群聚／粗細分布**；最終渲染來源7ef03c0。只改forest-render與本段；assets／baker／地形資料未變。保留proxy=false、T24冠殼、T20地形共用vs_main／prepass Equal，T26真正近溪2m地形折面仍交使用者決定。本輪沒有新增pass、GPU欄位、永久格式或難以反悔的架構選擇。
 
