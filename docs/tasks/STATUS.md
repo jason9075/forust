@@ -2,21 +2,42 @@
 
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
 
-## T22（codex-jason，進行中，2026-11-16）
+## T22 renderer（完成，codex-jason，2026-11-16）
 
-- 範圍只含 renderer/app、量化腳本與本段紀錄；不改資產、baker、地形或快取。保留 T20 地形 shading/prepass 共用 `vs_main`、Equal depth 契約。
-- **1 空氣透視**：解析高度霧基準濃度 0.11→0.28 /km、高度尺度 800→1800 m；從視線 400 m 後開始積分，保護近冠原色。霧內散射取更高仰角天空藍，低不透明度減少白色地平線混合；低處視線的高度積分自然較濃，不新增體積步進或地形輪廓遮罩。mid/aerial 已目視有遠近藍色層次，谷地較淡。
-- 基準與 step1：RTX 3080 Ti/Vulkan、2560×1440、600 幀去頭30平均570、`out/t19b/accepted-scene.bin` 與 `.water`、`out/t19/manifest.toml`、T19 固定完整 pose。ground **13.7639→13.3972**、mid **13.7427→13.0927**、aerial **9.5368→8.9641 ms**（上限14.4/15.3/10.3）。原始各 pass timestamp 在 `out/t22/{before,air600}-*.json`；差值含排程／GPU時脈波動，不能視為霧改動帶來的加速。
-- 基準 river 8.9512、lake 11.7306 ms；river 基準載入時曾與已終止的短探針重疊，最終會另做隔離重測，不以此數值宣稱效能改善。
-- **2 亮度與色調**：新增 `tools/canopy-color.py`，明示固定 normalized ROI、綠／黃綠 HSV mask、線性 sRGB luminance、亮／暗 tercile、H/S/Y histogram 與全圖高光截斷比例，輸出 ROI 圖、histograms.png、report.json。這是照片對照的色彩診斷，不是同場景物理反照率估計；同一 ROI 前後不變，另記 mask coverage，避免把霧色／不同構圖當材質真值。
-- 可重跑：`python3 tools/canopy-color.py --sample reference ~/Pictures/taiwan_mountain/topimg01.jpg .02,.32,.48,.88 --sample before-mid out/t22/before-mid.png .35,.60,.92,.94 --sample after-mid out/t22/color3-mid.png .35,.60,.92,.94 --sample before-aerial out/t22/before-aerial.png .10,.74,.90,.96 --sample after-aerial out/t22/color3-aerial.png .10,.74,.90,.96 --out out/t22/color-final`。
-- 幾何 crown leaf（近看1.5–9 m漸回原貼圖）、voxel、地形 surrogate 共用 `canopy_reflectance`，線性 RGB gain=(2.4,1.65,0.75)，在 packed tint 之後套用，**未改 tint binary layout／資產**。自動曝光補償 +0.55 EV；木材、地表與天空材質不套 crown gain。對照 aerial 後把近處無額外藍霾範圍 **400→1200 m**，避免前景山坡被霧洗色，2–8 km仍連續積分；保留原本物理 AP 與林下薄霧。
-- 固定 mid ROI 亮 tercile：照片 Y=**0.3144**、H=**74.77°**、S=**0.7205**；T21 Y=**0.1726**、H=**98.15°**、S=**0.5839**；T22 Y=**0.3238**、H=**74.09°**、S=**0.6808**。暗 tercile Y=0.0327→**0.0623**（照片0.0716），仍明顯暗於向陽冠；暗部色相88.17°略偏黃於照片95.35°，未宣稱完全一致。aerial 亮部 Y=0.1320→0.2618、H=117.53→84.78°，其 ROI 距離較遠且含藍霾，不用近山照片硬配飽和度。兩個 final 全圖任何 channel ≥250 的比例均為**0**，沒有靠截高光提亮。
-- 預設曝光改動另由既有 `weather_presets_differ_and_clear_is_the_default` 實測紅→綠：天氣切換以新的 default compensation 重設，避免 `--weather clear`／面板晴天回到舊曝光0（預設未選天氣與晴天現在一致）。
-- Step2 600幀：ground **13.3161**、mid **13.5963**、aerial **9.3447**、river **8.7055 ms**；`out/t22/color3-*.json`。隔離重測 T21 river **8.9153 ms**（取代上方重疊基準）。
-- **3 溪床岩石**：沿用 Water bar/wetness，濕岩灰綠與乾石混合、節理暗縫、逐石固定色差、卵石／大石更強的圓頂明暗與法線。既有裸岩底色由褐色改成對比更清楚的灰綠，乾燥岸上土／落葉不強制變岩。無新增貼圖、幾何或資料取樣。river 同600幀 step2 **8.7055→8.7724 ms**，見 `color3-river`／`rock2-river`；遠觀右側岩岸更灰且有岩面明暗。
-- 附帶回歸：提高畫面亮度後，T21 `shore_reflections.py` 零點門檻抓到3點（未改岩石的 color3 亦3點，因此排除溪床改動）；120與600幀相同，曝光補償0仍有1點。保持門檻，接續修反射濾波，再處理選做近水漣漪與最後驗證。
-- 下一步：湖岸反射回歸、近水漣漪；最後完成 workspace 與動態驗證、同鏡位比較、Discord。
+渲染定稿 **0a35cd0**；分項提交：空氣透視 `b2fa9de`、色彩與量化工具 `2df02dd`、溪床 `c475dbc`、晴天曝光重設 `d4ce283`、跨鏡位墨綠平衡 `5a89a0d`、溪面法線及反射濾波 `3d2d351`、晴天薄霾與雲對比 `0a35cd0`。本輪只改 renderer、`tools/canopy-color.py` 與本段；資產、baker、地形資料及相機路徑保持原樣。**保留 T20 地形 shading／prepass 共用 `vs_main`、Equal depth 契約**，沒有新增需拍板的架構。
+
+1. **分層藍色遠山**：既有解析高度霧由基準 **0.11→0.65 /km**，高度尺度 **800 m**；視線前 **1200 m** 不加這層霾，物理 AP／林下空氣仍照常。長距離水平視線累積藍霾，低谷更淡、遠稜變藍；較短的垂直水氣柱讓雲層保有對比。霧色取較高仰角天空藍，低不透明度減少白色地平線混合。沒有增加體積步進、貼地遮罩或 pass。曾試較高的1800 m層，並排看出天空被洗灰後撤回；同固定天空 ROI 的白雲／藍空對比 aerial **0.182→0.305**（T21 0.361）、mid **0.105→0.185**（T21 0.236），資料在 `sky-contrast.json`，舊層完整留在 `dense-layer/`。
+2. **亮度與色調**：幾何喬木 leaf、voxel冠體、遠景冠材質共用線性 RGB gain **(1.95,1.65,0.75)**，在 packed tint 後套用；幾何葉片近看 **1.5–9 m** 漸回原貼圖。自動曝光補償 **+0.55 EV**；既有晴天天氣重設測試實測紅→綠，切換 `--weather clear`／面板晴天也回到同一新預設。跨 mid／lake 檢視後降低紅色增益，維持陰坡墨綠，既有湖坡色彩覆蓋檢查 **76.57% ≥75%**。
+3. **溪床岩石**：重用 Water bar／濕度、原有 triplanar 節理、石塊中心 hash 與凹凸資料。乾岩改為較有明暗的灰綠，濕岩暗帶、逐顆卵石／大石色差及圓頂法線加強；岸上土與落葉維持原材質。沒有增加貼圖或修改水文。岩床獨立子步同600幀 river **8.7055→8.7724 ms**，`color3-river`／`rock2-river` 與 `rock-before-after.jpg` 留存。
+4. **選做近溪法線**：正交 sin/cos 改成四個斜向波列、慢相位扭曲、解析梯度與像素足跡衰減；溪／湖法線連續混合。提高亮度後重現岸邊反射亮點，定位包含 **lake_id=0 的出水口溪面**。遠處以同一重建足跡積分平靜／細波兩組反射方向，lake 2×2、細溪3×3、250–350 m平順交接，近水保留原反射解析度。原 shore checker **0點**，全圖 cyan **1 <150**；SSR、折射、天空 fallback 都保留，原checker與門檻直接沿用。此濾波的額外成本反映在下表 river／lake。
+
+**可重跑色彩量化**：`tools/canopy-color.py` 明示 normalized ROI、固定綠／黃綠 HSV mask、顯示線性 sRGB Y、亮／暗三分位與 H/S/Y histogram；輸出 `report.json`、`histograms.png`、ROI 圖及全圖高光截斷比例。它是攝影畫面的對照指標，沒有推估物理反照率，也不對圖片調曝光／白平衡。mask coverage另記錄，前後 ROI 不變。
+
+`python3 tools/canopy-color.py --sample reference ~/Pictures/taiwan_mountain/topimg01.jpg .02,.32,.48,.88 --sample before-mid out/t22/before-mid.png .35,.60,.92,.94 --sample after-mid out/t22/final-mid.png .35,.60,.92,.94 --sample before-aerial out/t22/before-aerial.png .10,.74,.90,.96 --sample after-aerial out/t22/final-aerial.png .10,.74,.90,.96 --out out/t22/color-final`
+
+- mid 冠區平均 Y：T21 **0.0979→T22 0.1819**，照片 **0.1901**。
+- 亮三分位 Y／H／S：T21 **0.1726／98.15°／0.5839** → T22 **0.3137／80.51°／0.6854**；照片 **0.3144／74.77°／0.7205**。
+- 暗三分位 Y／H：**0.0327／116.47°→0.0603／94.94°**；照片 **0.0716／95.35°**。暗坡仍比照片稍暗，亮冠略偏綠；沒有宣稱全場景色彩完全匹配。final mid／aerial 全圖任何 channel≥250 的比例均為 **0**，天空與雲沒有靠截高光提亮。工具另以已知色塊確認線性Y、mask coverage及histogram質量。
+
+**1440p GPU timestamp**：RTX3080Ti／Vulkan，`out/t19b/accepted-scene.bin`＋`.water`、`out/t19/manifest.toml`（與正式選集同hash）、完整T19 pins；前後各 **600幀／30暖機／570平均**，預設晴天、TAA／GI／自動曝光開啟，正式GPU量測串行。
+
+| 鏡位 | T21本輪重測 ms | T22定稿 ms | 上限 ms |
+|---|---:|---:|---:|
+| ground | 13.7639 | **13.6835** | 14.4 |
+| mid | 13.7427 | **13.4613** | 15.3 |
+| aerial | 9.5368 | **9.2923** | 10.3 |
+| river | 8.9153 | **9.9439** | — |
+| lake | 11.7306 | **12.5533** | — |
+
+本輪重測基準使用凍結 T21 `b4d8a02` binary。舊 T21 紀錄13.05／13.03／9.29不混作跨時段差值；排程／GPU時脈有波動，沒有宣稱調參帶來加速。最初river與已中止探針重疊，已用 **isolated-before-river** 的串行600幀取代；其他失敗、慢讀值及舊霾層均保留。逐pass **gpu-timestamps.csv**／原JSON、完整pose與條件 **capture-metadata.json**、binary／場景／選集／原checker SHA **input-sha256.json** 在 `out/t22/`。`final-app`／`accepted-app` 同hash；`final-*.png/json` 是同一正式捕捉的副本。
+
+**驗證全部通過**：`tools/capped -- cargo fmt --all --check`；`tools/capped -- cargo clippy --workspace --all-targets -- -D warnings`；`tools/capped -- cargo test --workspace -- --test-threads=1`：**135 tests**（app9／asset12／bake18／render59／GPU9／terrain28）。final測試使用絕對 FOREST_BAKED／FOREST_MANIFEST，GPU9實際執行44.5秒，沒有跳過資產路徑。所有cargo與資產執行均包 tools/capped 12GB，編譯前查rustc，沒有並行編譯。
+
+五條原動態路徑＋no-TAA參考共 **4440幀、0失敗**，沒有改 checker 或門檻：walk1200 max **4.3503**、fern360 **1.8109**、tree360 **6.8448**、sky120雲區 **0.03812<0.30**、handoff1200 **6.0699**；handoff對1200幀no-TAA參考最大差 **7.1228<12**。各PNG／report與最差相鄰幀目視圖都保留。補充固定圖檢查：霧帶 **16<200**、多雲水平邊 **20.881<25**、裸岩細節 RMS **6.990>1.2**；河道10m根清空 **0違規**。
+
+**圖像與殘留**：已親自重看三張台灣照片、T21並排及本輪 final-reference-mid／aerial（同列topimg01與009）、river-before-after、rock-before-after、近水default／隔離法線圖與動態最差幀。隔離法線圖採同palette、固定EV12、關白沫／林下空氣，正式default圖另附；保留SSR／幾何折線，不以診斷圖宣稱全部近水痕跡消失。主要殘留仍是局部冠隙／樹幹、近水既有幾何及SSR邊界、白沫形狀偏粗；離畫面反射用天空fallback，stale baked proxy仍走既有fallback，未驗重烘proxy分支。
+
+圖像已透過 tools/discord-post 傳送 **兩則、共10張，均HTTP200**（discord-main.log／discord-extra.log）。末次 ai-usage：本帳號 Session **34%**、週 **60%**，未觸停止線；原輸出在 ai-usage-final.txt。
 
 ## T21 renderer（實作與驗收完成，codex-alice，2026-11-16）
 
