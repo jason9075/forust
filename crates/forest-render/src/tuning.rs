@@ -586,7 +586,7 @@ impl Weather {
         t.valley_fog = d.valley_fog;
         t.mist = d.mist;
         t.weather = d.weather;
-        t.exposure.compensation = 0.0;
+        t.exposure.compensation = d.exposure.compensation;
         match self {
             Self::Clear => {}
             Self::Cloudy => {
