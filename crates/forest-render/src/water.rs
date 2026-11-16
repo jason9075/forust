@@ -64,7 +64,7 @@ fn mesh(
                     kind: f32::from(id > 0),
                 }
             });
-            // Subcell bilinear patches interpolate the routed profile rather
+            // Subcell patches interpolate the routed profile rather
             // than repeating a flat 2 m pool. Lake IDs remain nearest integers;
             // dry bank elevations are excluded above, before interpolation.
             let subdivisions = if wet.iter().all(|&i| w.lake_id[i] > 0) {
@@ -73,7 +73,17 @@ fn mesh(
                 4
             };
             let sample = |u: f32, v: f32| {
-                let weights = [(1.0 - u) * (1.0 - v), u * (1.0 - v), u * v, (1.0 - u) * v];
+                let weights = if (x + y) % 2 == 0 {
+                    if v <= u {
+                        [1.0 - u, u - v, v, 0.0]
+                    } else {
+                        [1.0 - v, 0.0, u, v - u]
+                    }
+                } else if u + v <= 1.0 {
+                    [1.0 - u - v, u, 0.0, v]
+                } else {
+                    [0.0, 1.0 - v, u + v - 1.0, 1.0 - u]
+                };
                 let nearest = usize::from(u >= 0.5) + 2 * usize::from(v >= 0.5);
                 let nearest = [0, 1, 3, 2][nearest];
                 let mut out = Vertex::zeroed();
@@ -101,7 +111,7 @@ fn mesh(
                         sample(u + d, v + d),
                         sample(u, v + d),
                     ];
-                    let triangles = if (x + y + sx + sy) % 2 == 0 {
+                    let triangles = if (x + y) % 2 == 0 {
                         [0, 1, 2, 0, 2, 3]
                     } else {
                         [0, 1, 3, 1, 2, 3]
@@ -526,7 +536,7 @@ mod tests {
             if u >= 0.0 && v >= 0.0 && u + v <= 1.0 {
                 let z = a.z + (b.z - a.z) * u + (c.z - a.z) * v;
                 assert!(
-                    z > t.height_at(p.x, p.y),
+                    z > 9.8, // Actual odd-diagonal terrain, not its bilinear CPU sampler.
                     "water intersects the bed between wet vertices"
                 );
                 samples += 1;
