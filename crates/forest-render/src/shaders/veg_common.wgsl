@@ -191,32 +191,39 @@ fn coarse_lod_coverage(a:VegAsset,lod:u32,scale:f32,projection:f32,dist:f32,budg
 
 // The additional leaf-only fine level is confined to the actual crown, not
 // its large ground-touching bounding sphere. This preserves ground performance.
-fn view_lod(a:VegAsset,inst:VegInstance,camera:vec3<f32>,projection:f32,dist:f32,budget:f32)->vec2<f32>{
+// Returns (level, coverage of that level, level it cross-fades from).
+fn view_lod(a:VegAsset,inst:VegInstance,camera:vec3<f32>,projection:f32,dist:f32,budget:f32)->vec3<f32>{
     if a.layer==LAYER_TREE && a.flags>0u {
         let local=(camera-instance_pos(inst))/max(inst.scale,0.01);
         let shell=max(distance(local,vec3<f32>(0.0,0.0,a.height*0.65))-max(a.crown_radius,a.height*0.25),0.0);
         let fine=(1.0-smoothstep(6.0,10.0,shell))*smoothstep(a.height*0.25,a.height*0.5,local.z)*(1.0-smoothstep(a.height+4.0,a.height+8.0,local.z));
-        var state=vec2<f32>(1.0,1.0-fine*(1.0-smoothstep(0.1,6.0,dist)));
+        var state=vec3<f32>(1.0,1.0-fine*(1.0-smoothstep(0.1,6.0,dist)),0.0);
         // Adjacent copies only: finish each fade before starting the next.
         // A 10% projected-error interval can be centimetres wide near a large
         // tree's bounding sphere. Reserve at least six world metres instead.
+        //
+        // Levels 2..=flags keep their place in that sequence but are not drawn
+        // by the camera: each would only ever appear inside a fade (two copies
+        // of the tree), level 2 has level 1's error, and the first whole-tree
+        // level -- the shadow silhouette -- has more triangles than either
+        // neighbour. Level 1, the finer of them all, stays until the next
+        // whole-tree level fades in at its unchanged distance.
+        let metres=inst.scale*projection/max(budget,1e-6);
         var end=6.0;
+        var previous=1.0;
         for(var level=2u;level<a.lod_count;level++) {
-            let start=max(end,lod_error(a,level)*inst.scale*projection/max(budget,1e-6));
+            let start=max(end,lod_error(a,level)*metres);
             end=start+max(6.0,start/9.0);
-            if dist>=start { state=vec2<f32>(f32(level),smoothstep(start,end,dist)); }
+            if level<=a.flags { continue; }
+            if dist>=start { state=vec3<f32>(f32(level),smoothstep(start,end,dist),previous); }
+            previous=f32(level);
         }
         return state;
     }
     var l=selected_geometry_lod(a,inst.scale,projection,dist,budget);
-    if a.flags==0u {return vec2<f32>(f32(l),coarse_lod_coverage(a,l,inst.scale,projection,dist,budget));}
+    if a.flags==0u {return vec3<f32>(f32(l),coarse_lod_coverage(a,l,inst.scale,projection,dist,budget),f32(max(l,1u)-1u));}
     l=max(l,1u);
-    let local=(camera-instance_pos(inst))/max(inst.scale,0.01);
     var fine=1.0-smoothstep(1.5,4.0,dist);
-    if a.layer==LAYER_TREE {
-        let shell=max(distance(local,vec3<f32>(0.0,0.0,a.height*0.65))-max(a.crown_radius,a.height*0.25),0.0);
-        fine=(1.0-smoothstep(6.0,10.0,shell))*smoothstep(a.height*0.25,a.height*0.5,local.z)*(1.0-smoothstep(a.height+4.0,a.height+8.0,local.z));
-    }
-    if l<=1u { return vec2<f32>(1.0,1.0-fine); }
-    return vec2<f32>(f32(l),coarse_lod_coverage(a,l,inst.scale,projection,dist,budget));
+    if l<=1u { return vec3<f32>(1.0,1.0-fine,0.0); }
+    return vec3<f32>(f32(l),coarse_lod_coverage(a,l,inst.scale,projection,dist,budget),f32(l-1u));
 }

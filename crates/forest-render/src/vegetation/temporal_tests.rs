@@ -161,3 +161,98 @@ fn approaching_vegetation_never_grows_from_zero_scale() {
         );
     }
 }
+
+/// The camera LOD ladder of a v2 tree, sampled every 5 cm on the production WGSL.
+#[test]
+fn tree_lod_ladder_cross_fades_continuously_and_skips_transitional_levels() {
+    let Ok(gpu) = Gpu::headless() else {
+        return;
+    };
+    let d = &gpu.device;
+    const SAMPLES: u64 = 2048;
+    let source = shaders::veg_draw_with_voxels(1, 1)
+        + r#"
+@group(3) @binding(0) var<storage,read_write> ladder:array<vec4<f32>>;
+@compute @workgroup_size(64) fn ladder_probe(@builtin(global_invocation_id) id:vec3<u32>) {
+ var a:VegAsset;
+ a.lod_error_a=vec4<f32>(0.0113,0.0566,0.0575,0.7062);a.lod_error_b=vec4<f32>(1.0990,2.0,4.0381,0.0);
+ a.lod_count=7u;a.layer=LAYER_TREE;a.flags=3u;a.height=20.0;a.crown_radius=6.0;
+ var inst:VegInstance;inst.scale=1.0;
+ let dist=0.1+f32(id.x)*0.05;
+ // Camera far outside the crown: the leaf-only fine level stays off.
+ ladder[id.x]=vec4<f32>(view_lod(a,inst,vec3<f32>(500.0,0.0,0.0),1247.0,dist,96.0),dist);
+}"#;
+    let module = shaders::module(d, "tree-lod-ladder", &source);
+    let pipeline = d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+        label: None,
+        layout: None,
+        module: &module,
+        entry_point: Some("ladder_probe"),
+        compilation_options: Default::default(),
+        cache: None,
+    });
+    let buffer = |usage| {
+        d.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: SAMPLES * 16,
+            usage,
+            mapped_at_creation: false,
+        })
+    };
+    let output = buffer(wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC);
+    let read = buffer(wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ);
+    let groups: Vec<_> = (0..4)
+        .map(|group| {
+            d.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: None,
+                layout: &pipeline.get_bind_group_layout(group),
+                entries: &if group == 3 {
+                    vec![wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: output.as_entire_binding(),
+                    }]
+                } else {
+                    vec![]
+                },
+            })
+        })
+        .collect();
+    let mut e = d.create_command_encoder(&Default::default());
+    {
+        let mut p = e.begin_compute_pass(&Default::default());
+        p.set_pipeline(&pipeline);
+        for (i, bg) in groups.iter().enumerate() {
+            p.set_bind_group(i as u32, bg, &[]);
+        }
+        p.dispatch_workgroups(SAMPLES as u32 / 64, 1, 1);
+    }
+    e.copy_buffer_to_buffer(&output, 0, &read, 0, SAMPLES * 16);
+    gpu.queue.submit([e.finish()]);
+    read.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+    d.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+    let view = read.slice(..).get_mapped_range().unwrap();
+    let states: &[[f32; 4]] = bytemuck::cast_slice(&view);
+    let levels: Vec<u32> = states.iter().map(|s| s[0] as u32).collect();
+    let mut seen = levels.clone();
+    seen.dedup();
+    // Levels 2 and 3 (the shadow silhouette) are never drawn by the camera.
+    assert_eq!(seen, [1, 4, 5, 6]);
+    for pair in states.windows(2) {
+        let (before, after) = (pair[0], pair[1]);
+        if before[0] == after[0] {
+            assert!(
+                (after[1] - before[1]).abs() < 0.03,
+                "coverage jumps inside a level: {before:?} -> {after:?}"
+            );
+        } else {
+            // The outgoing level is fully shown, the incoming one starts from
+            // nothing and fades against exactly that outgoing level.
+            assert!(before[1] > 0.999 && after[1] < 0.01 && after[2] == before[0]);
+        }
+    }
+    // The whole-tree levels keep the sequenced distances: 18 m = two reserved 6 m fades after the first.
+    let first = |level| states[levels.iter().position(|&l| l == level).unwrap()][3];
+    assert!((first(4) - 18.0).abs() < 0.06, "{}", first(4));
+    assert!((first(5) - 25.98).abs() < 0.06, "{}", first(5));
+    assert!((first(6) - 52.45).abs() < 0.06, "{}", first(6));
+}

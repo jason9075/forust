@@ -173,7 +173,7 @@ fn classify(@builtin(global_invocation_id) id: vec3<u32>) {
         else if far_distance>view.representations.x { second=volume; }
     }
     if view.mode!=0u && second==INVALID && b<a.bucket_base+a.lod_count && lod>0u && lod_state.y<1.0 {
-        second=a.bucket_base+lod-1u;
+        second=a.bucket_base+u32(lod_state.z);
     }
     let slot=atomicAdd(&counts[view.pass_index*view.bucket_count+b],1u);
     var pick=vec4<u32>(b,slot,INVALID,0u);
