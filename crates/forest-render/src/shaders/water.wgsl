@@ -52,6 +52,29 @@ fn reflected_scene(p:vec3<f32>,r:vec3<f32>,fallback:vec3<f32>)->vec3<f32> {
     }
     return fallback;
 }
+// Gradient of a continuous, phase-warped height field. Oblique, incommensurate
+// wave vectors avoid the old world-X/world-Y crosshatch; the Gaussian pixel
+// footprint removes unresolved wavelengths instead of letting them alias.
+fn river_ripple(q:vec2<f32>,time:f32,dx:vec2<f32>,dy:vec2<f32>)->vec2<f32> {
+    let k=array<vec2<f32>,4>(vec2<f32>(1.7,0.8),vec2<f32>(-0.93,2.17),
+        vec2<f32>(4.37,3.11),vec2<f32>(-3.53,5.41));
+    let height=array<f32,4>(0.075,0.060,0.012,0.009);
+    let drift=array<f32,4>(0.6,-0.4,-1.0,0.8);
+    let warp_k=vec2<f32>(0.19,-0.13);
+    let warp_phase=dot(q,warp_k)-time*0.12;
+    let warp=sin(warp_phase)*0.65;
+    let warp_grad=cos(warp_phase)*0.65*warp_k;
+    var gradient=vec2<f32>(0.0);
+    for(var i=0u;i<4u;i++) {
+        let w=1.0+f32(i)*0.37;
+        let phase=dot(q,k[i])+drift[i]*time+warp*w+f32(i)*1.73;
+        let g=k[i]+warp_grad*w;
+        let span=vec2<f32>(dot(g,dx),dot(g,dy));
+        let filtered=exp(-0.125*dot(span,span));
+        gradient+=g*(height[i]*cos(phase)*filtered);
+    }
+    return gradient;
+}
 struct WaterOut { @location(0) direct:vec4<f32>, @location(1) albedo:vec4<f32>, @location(2) normal:vec4<f32> };
 @fragment fn fs_main(in:WaterVertex)->WaterOut {
     var o:WaterOut;
@@ -68,6 +91,12 @@ struct WaterOut { @location(0) direct:vec4<f32>, @location(1) albedo:vec4<f32>, 
     let wave_q=q*mix(1.0,0.15,lake);
     let amp=water.surface.x*calm;
     var n=normalize(vec3<f32>(amp*(sin(dot(wave_q,vec2<f32>(1.7,0.8))+time*0.6)*0.16+sin(wave_q.y*6.2-time)*0.07),amp*(cos(dot(wave_q,vec2<f32>(0.6,2.2))-time*0.4)*0.16+cos(wave_q.x*5.7+time)*0.07),1.0));
+    let wave_dx=dpdx(wave_q);
+    let wave_dy=dpdy(wave_q);
+    if lake<1.0 {
+        let river_n=normalize(vec3<f32>(-amp*river_ripple(wave_q,time,wave_dx,wave_dy),1.0));
+        n=normalize(mix(river_n,n,smoothstep(0.0,1.0,lake)));
+    }
     // Derivatives stay in uniform flow, including bridge pixels.
     let world_dx=dpdx(in.world);
     let world_dy=dpdy(in.world);
@@ -94,13 +123,33 @@ struct WaterOut { @location(0) direct:vec4<f32>, @location(1) albedo:vec4<f32>, 
             // Integrate the pixel's surface, view and ripple-normal footprint.
             // A point normal gives a zero-width reflected ray even when its
             // outgoing cone spans several bank / sky texels at long range.
-            for (var y=0; y<2; y++) {
-                for (var x=0; x<2; x++) {
-                    let sub=(vec2<f32>(f32(x),f32(y))-0.5)*0.57735027;
+            // Thin river ribbons need the central and edge sites as well as
+            // the corners. Integrate the same reconstruction footprint with
+            // a higher quadrature order, while broad lake pixels retain 2x2.
+            let river=lake<0.5;
+            let count=select(2,3,river);
+            let nodes=array<f32,3>(-0.38729833,0.0,0.38729833);
+            let weights=array<f32,3>(0.27777778,0.44444444,0.27777778);
+            for (var y=0; y<count; y++) {
+                for (var x=0; x<count; x++) {
+                    var sub=(vec2<f32>(f32(x),f32(y))-0.5)*0.8660254;
+                    var weight=0.25;
+                    if river {sub=vec2<f32>(nodes[x],nodes[y])*1.5;weight=weights[x]*weights[y];}
                     let p=in.world+world_dx*sub.x+world_dy*sub.y;
                     let sn=normalize(n+normal_dx*sub.x+normal_dy*sub.y);
                     let sv=normalize(frame.camera_pos.xyz-p);
-                    reflection+=reflected_scene(p+sn*0.04,reflect(-sv,sn),fallback)*0.25;
+                    var sample=reflected_scene(p+sn*0.04,reflect(-sv,sn),fallback);
+                    if water.surface.x>0.0 {
+                        // Calm patches retain a central smooth-water lobe;
+                        // unresolved capillary slopes add a finite spread.
+                        // Keeping both avoids a coarse quartet missing a thin
+                        // bank entirely and switching abruptly to all sky.
+                        let capillary=vec3<f32>(sub*(mix(0.08,0.04,lake)*water.surface.x),0.0);
+                        let rn=normalize(sn+capillary);
+                        let rough=reflected_scene(p+rn*0.04,reflect(-sv,rn),fallback);
+                        sample=mix(sample,rough,0.5);
+                    }
+                    reflection+=sample*weight;
                 }
             }
             if reflection_distance<350.0 {
