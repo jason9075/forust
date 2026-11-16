@@ -196,10 +196,10 @@ fn zone_ground_tint(e: f32) -> vec3<f32> {
     return zone_ground(e) / ZONE_GROUND_1;
 }
 
-// 針葉林佔比：2500 m 以下是闊葉林冠（針葉只成群出現，見 zone_conifer_groves），
-// 2500 m 起逐漸混入，2850 m 以上是針葉純林。species.rs 把闊葉冠層樹的上限配合延到 2700 m。
-const ZONE_CONIFER_START: f32 = 2500.0;
-const ZONE_CONIFER_FULL: f32 = 2850.0;
+// 針葉林佔比：2800 m 以下是闊葉林冠（針葉只成群出現，見 zone_conifer_groves），
+// 2800 m 起逐漸混入，3050 m 以上是針葉純林。species.rs 保留闊葉冠層到 2950 m。
+const ZONE_CONIFER_START: f32 = 2800.0;
+const ZONE_CONIFER_FULL: f32 = 3050.0;
 fn zone_conifer(e: f32) -> f32 {
     return smoothstep(ZONE_CONIFER_START, ZONE_CONIFER_FULL, e);
 }
@@ -246,7 +246,7 @@ fn forest_edge_cover(mask: f32, wide: f32, p: vec2<f32>) -> f32 {
     return mix(base, graded * smoothstep(0.0, 0.12, max(mask, wide)), ring);
 }
 
-// 針葉樹在闊葉林帶（約 2500 m 以下）的出現率：不是均勻混在林冠裡，而是成群長在
+// 針葉樹在闊葉林帶（約 2800 m 以下）的出現率：不是均勻混在林冠裡，而是成群長在
 // 潮濕的溝谷（紅檜、扁柏、台灣杉、雲杉）與曝露的稜線（松），其餘地方沒有；
 // 往上到 zone_conifer = 1 才處處都是。回傳值乘在物種權重上（群內加重，才看得出「一群」）。
 fn zone_conifer_groves(e: f32, moisture: f32, exposure: f32, p: vec2<f32>) -> f32 {

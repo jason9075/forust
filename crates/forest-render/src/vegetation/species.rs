@@ -25,7 +25,7 @@ const CONIFERS: [&str; 7] = [
 ];
 
 /// Upper limit (equivalent elevation, metres) of the broadleaf canopy; see `rule`.
-pub const BROADLEAF_CANOPY_TOP: f32 = 2700.0;
+pub const BROADLEAF_CANOPY_TOP: f32 = 2950.0;
 
 pub fn is_conifer(id: &str) -> bool {
     CONIFERS.iter().any(|k| id.contains(k))
@@ -112,7 +112,7 @@ fn rule(a: &VegAsset) -> SpeciesGpu {
         (s.elev_lo, s.elev_hi) = (lo, hi);
     }
     // Broadleaf canopy trees whose manifest range stops at the 2500 m belt edge keep
-    // growing to BROADLEAF_CANOPY_TOP: conifers only take over gradually above 2500 m
+    // growing to BROADLEAF_CANOPY_TOP: conifers only take over gradually above 2800 m
     // (`zone_conifer`), so the oak canopy must still be there for them to emerge from.
     if a.layer == Layer::Tree
         && s.leaf_tint == 1.0
@@ -302,14 +302,14 @@ mod tests {
         );
     }
 
-    /// Conifers only become the canopy above 2500 m; below that they are groves, and the
+    /// Conifers only become the canopy above 2800 m; below that they are groves, and the
     /// broadleaf canopy they emerge from has to reach past the start of the transition.
     #[test]
     fn conifer_transition_matches_wgsl() {
         let src = crate::shaders::COMMON_TYPES;
-        assert!(src.contains("const ZONE_CONIFER_START: f32 = 2500.0;"));
-        assert!(src.contains("const ZONE_CONIFER_FULL: f32 = 2850.0;"));
-        assert!((2500.0..2850.0).contains(&BROADLEAF_CANOPY_TOP));
+        assert!(src.contains("const ZONE_CONIFER_START: f32 = 2800.0;"));
+        assert!(src.contains("const ZONE_CONIFER_FULL: f32 = 3050.0;"));
+        assert!((2800.0..3050.0).contains(&BROADLEAF_CANOPY_TOP));
         assert!(is_conifer("taiwan_red_cypress_01") && !is_conifer("taiwan_dominant_02"));
     }
 
