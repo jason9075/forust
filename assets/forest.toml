@@ -584,6 +584,7 @@ moisture_preference = [0.15, 1.0]
 
 [[assets]]
 id = "taro_02"
+riparian = true
 name = "SM_Taro_02"
 source = "../../rust-forest/assets/close/taro_02.usdz"
 kind = "groundcover"
@@ -592,7 +593,7 @@ density_per_m2 = 0.18
 catalog_faces = 520
 elevation = [0, 1300]
 elevation_fade_m = 180.0
-moisture_preference = [0.55, 1.0]
+moisture_preference = [0.7, 1.0]
 
 
 [[assets]]
@@ -965,3 +966,110 @@ catalog_faces = 908
 elevation = [0, 2700]
 elevation_fade_m = 180.0
 moisture_preference = [0.55, 1.0]
+
+# T17-A: riparian_* are bank-only placements, not general forest density.
+# See STATUS T17-A for bank channels, wet/dry stone regions and burial.
+
+[[assets]]
+id = "riparian_cobbles_01"
+name = "riparian_cobbles_01"
+source = "../../rust-forest/assets/riparian/riparian_cobbles_01.usdz"
+kind = "rock"
+layer = "groundcover"
+riparian = true
+density_per_m2 = 0.1
+catalog_faces = 6552
+elevation = [0, 3600]
+elevation_fade_m = 180.0
+moisture_preference = [0.7, 1.0]
+
+[[assets]]
+id = "riparian_cobbles_02"
+name = "riparian_cobbles_02"
+source = "../../rust-forest/assets/riparian/riparian_cobbles_02.usdz"
+kind = "rock"
+layer = "groundcover"
+riparian = true
+density_per_m2 = 0.1
+catalog_faces = 6552
+elevation = [0, 3600]
+elevation_fade_m = 180.0
+moisture_preference = [0.7, 1.0]
+
+[[assets]]
+id = "riparian_cobbles_03"
+name = "riparian_cobbles_03"
+source = "../../rust-forest/assets/riparian/riparian_cobbles_03.usdz"
+kind = "rock"
+layer = "groundcover"
+riparian = true
+density_per_m2 = 0.1
+catalog_faces = 6552
+elevation = [0, 3600]
+elevation_fade_m = 180.0
+moisture_preference = [0.7, 1.0]
+
+[[assets]]
+id = "riparian_moss_boulder_01"
+name = "riparian_moss_boulder_01"
+source = "../../rust-forest/assets/riparian/riparian_moss_boulder_01.usdz"
+kind = "rock"
+layer = "groundcover"
+riparian = true
+density_per_m2 = 0.008
+catalog_faces = 728
+elevation = [0, 3600]
+elevation_fade_m = 180.0
+moisture_preference = [0.7, 1.0]
+
+[[assets]]
+id = "riparian_moss_boulder_02"
+name = "riparian_moss_boulder_02"
+source = "../../rust-forest/assets/riparian/riparian_moss_boulder_02.usdz"
+kind = "rock"
+layer = "groundcover"
+riparian = true
+density_per_m2 = 0.008
+catalog_faces = 728
+elevation = [0, 3600]
+elevation_fade_m = 180.0
+moisture_preference = [0.7, 1.0]
+
+[[assets]]
+id = "riparian_miscanthus"
+name = "riparian_miscanthus"
+source = "../../rust-forest/assets/riparian/riparian_miscanthus.usdz"
+kind = "grass"
+layer = "understory"
+riparian = true
+density_per_m2 = 0.18
+catalog_faces = 3768
+elevation = [0, 2400]
+elevation_fade_m = 180.0
+moisture_preference = [0.7, 1.0]
+
+[[assets]]
+id = "riparian_reed"
+name = "riparian_reed"
+source = "../../rust-forest/assets/riparian/riparian_reed.usdz"
+kind = "grass"
+layer = "understory"
+riparian = true
+density_per_m2 = 0.18
+catalog_faces = 4128
+elevation = [0, 2400]
+elevation_fade_m = 180.0
+moisture_preference = [0.7, 1.0]
+
+[[assets]]
+id = "riparian_sword_fern"
+name = "riparian_sword_fern"
+source = "../../rust-forest/assets/riparian/riparian_sword_fern.usdz"
+kind = "fern"
+layer = "understory"
+riparian = true
+density_per_m2 = 0.18
+catalog_faces = 7464
+elevation = [0, 2200]
+elevation_fade_m = 180.0
+moisture_preference = [0.7, 1.0]

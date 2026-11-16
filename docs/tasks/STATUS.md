@@ -1545,3 +1545,35 @@ trail_length_m=839.999
 - **重現**：`--tuning out/t16/foggy-replay.toml` 與foggy預設的完整tuning相同；固定曝光RGB8平均差0.00000407、最大1，自動曝光平均差0.00029，並非位元完全相同。結果 `out/t16/replay-check.json`，CLI覆寫、部分TOML、存載往返測試通過。
 - **驗證**：scoped fmt、clippy all-targets -D warnings、cargo test（app8＋renderer50＋GPU9）全過，`out/t16/tests-final.log`。最終五路 `out/t16/dynamic-final/`：walk1200／fern360／tree360／sky120／handoff1200（另有no-TAA1200對照），全數0失敗；相同舊地形快取使路徑與前測一致。最後只調整非預設天氣的雲海／遠低雲積分，晴天路徑不變。
 - A、B1、B2、B3各自已提交，B4為本段與最後預設／畫面修整；未改forest-terrain、資產或C的水renderer。使用者已授權雲霧，既有「等待froxel決定」已解除；本輪沿用半解析度ray march。交付時本帳號Session67%、週2%，高於5%／1%停止線。水、LOD色與overdraw除錯仍依前段限制，未宣稱實作。
+
+## T17-A 濱溪資產（Codex Alice，2026-11-16；完成）
+
+只改 assets 與 `tools/gen_riparian.py`、本段，未改 Jason 的 renderer／app／forest-terrain；baker 與資產二進位格式維持原樣。新資產為可重現的程序化視覺形態，非植物掃描／物種鑑定；source 在 `assets/riparian/`，自足 USDZ、可編輯 USDA、Z-up、公尺，貼圖完整打包，64-byte ZIP alignment 驗證通過。石材為原生512²不規則多尺度礦物場，植物窄葉有原生平行葉脈，苔面重用既有原解析度moss maps，沒有放大舊圖。三種植物都是實際曲面／分枝幾何，無新增 billboard。
+
+| id | LOD0 展開三角形 | 最粗 whole LOD | 尺寸／形態 |
+|---|---:|---:|---|
+| riparian_cobbles_01 | 6552 | 676 | 9顆／組，單顆最長軸0.10–1.50 m |
+| riparian_cobbles_02 | 6552 | 665 | 不同排列、形狀與濕乾分配 |
+| riparian_cobbles_03 | 6552 | 733 | 主大石為深色濕石，混乾燥小石 |
+| riparian_moss_boulder_01 | 728 | 728 | 最長軸2.0 m，上方及側面苔／下部濕石 |
+| riparian_moss_boulder_02 | 728 | 728 | 最長軸2.8 m，形狀與苔區不同 |
+| riparian_miscanthus | 3768 | 2997 | 芒草，彎曲基生窄葉、疏鬆花序，最高2.05 m |
+| riparian_reed | 4128 | 2991 | 開卡蘆／蘆葦視覺型，8莖、互生葉與頂生花序，最高3.02 m |
+| riparian_sword_fern | 7464 | 5891 | 腎蕨視覺型，13弓形葉軸、成對羽片、接地根冠，最高0.51 m |
+| taro_02（重用） | 648 | 455 | 既有姑婆芋 source 未變，最高1.30 m |
+
+全部低於20k LOD0。細葉資產採較保守的 whole LOD 目標，避免把羽片／長葉簡化成膨大的面片；沒有放寬 baker 的coverage gate。728面的大石已低模，保留相同幾何至最粗層。石組含 WetStone（深色、roughness約0.32）與 DryStone（淺色、約0.86）兩套材質；整顆濕／乾小石混合，避免三角網格畫出鋸齒水線。大石另含Moss材質與地下濕石。正常root Z=0 已有地下體積；USDA／baked bounds含埋入部分，不能把 bounds_min.z 再抬到地面，否則石頭會浮起。
+
+`assets/forest.toml` 新增8筆 `riparian=true`、`moisture_preference=[0.7,1.0]`，沿用 rock／grass／fern kind、groundcover／understory layer；重用的 `taro_02` 亦標記riparian及高濕偏好，不複製姑婆芋USD。`riparian` 是**manifest擺放metadata**，baker容忍此可選欄位，`.fasset`沒有新flag／ABI；新USD另有 `forest:riparian=true` 供工具辨識。全量主manifest為準，本輪從它取出9筆的字面子集 `out/t17a/bake.toml` 烘焙到 `baked/<id>.fasset`，其他來源及選集條目未改。baked依repo規則不進git。
+
+**Renderer 擺放規則／待接線**：
+
+- 讀取manifest可選 `riparian`（預設false）；`riparian_*` 新ID只進banks散佈池，不加入一般森林權重。`taro_02`保留原森林用途，亦可進濱溪池。請勿將舊loader忽略的flag當成已接好banks；本輪不宣稱整景已長出這些植物。
+- 使用T16-C返回的同一份Terrain／Water、Z-up世界公尺，banks為同格點UNORM8 `[濕度,濱溪植被,裸卵石,跌水]`。植物權重取 `banks[1]/255`，根部水深必須0、避開tread／橋面；開卡蘆可另外允許≤0.1 m的淺水邊，但不能繞過判斷散到深湖。芒草選日照開闊的較外岸、開卡蘆成疏鬆近岸小群、腎蕨與姑婆芋偏陰濕岸，不畫整齊等寬帶。
+- 先按banks抽候選／固定類別總密度，再選變體；建議石組合計上限0.10組/m²（三變體擇一）、苔大石合計0.008顆/m²（兩變體擇一）、植物合計約0.18株/m²（混四種，依遮蔭／濕度調權重）。manifest的patch-local密度不可乘上整張森林面積或把變體疊成三層密鋪。
+- 石組使用 `banks[2]/255`，只放約3 m足幅內地形高差≤0.2 m的卵石灘；中心＋四角取樣後用最低床高為root基準，再埋0–0.08 m，避免一整組跨陡岸漂浮。保留原生尺度（建議0.9–1.0），不要把1.5 m主石放大成巨礫。WetStone/DryStone已包含在模型內，不需要新shader材質分支。
+- 苔大石選濕度 `banks[0]/255>0.65` 的岸腳／淺水邊稀疏單顆，root放床高、可再埋0.05–0.15 m；不要把苔區沉進深水。植物保持大致直立（坡面傾斜≤12°），石頭小幅隨地形傾轉；實際坡面支撐／水深裁切由scatter讀同一份床高，不能用水面高度浮放。
+
+生成／烘焙／預覽均包 `tools/agent-scope -- tools/capped -- …`；編譯與每次烘焙前均查 `pgrep -a rustc`，Rust檢查遇共享build lock亦有等待，沒有調高cap。`cargo fmt -p forest-bake --check`、`cargo clippy -p forest-bake --all-targets -- -D warnings`、`cargo test -p forest-bake -- --test-threads=1`（18項）通過。`validate_forest_floor.py` 已逐一驗9筆：USD單位／座標、依賴、源及烘焙展開面數、所有LOD≤20k、USDZ封裝。preview使用真baked量化幾何／BC7貼圖，比較LOD0與最粗whole，已逐筆目視；修掉石材規則條紋、保留窄葉輪廓與蕨根接地。沒有改GPU路徑，整景擺放與效能留給renderer接線驗收。
+
+產物：`out/t17a/{validation.json,validation.log,bake-final.log,preview.log,fmt.log,clippy.log,tests.log,riparian-review.jpg}`；各筆完整預覽與LOD像素數在 `out/t17a/previews/`。重現方式見 `assets/riparian/README.md`。六張最終預覽已用 `tools/discord-post` 傳送，HTTP **200**。最後 ai-usage 本帳號 Session **63%**、週 **3%**，高於5%／1%停止線；本輪於完成的資產交付點結束，renderer擺放另由Jason接線。
