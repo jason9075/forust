@@ -12,7 +12,7 @@
 2. **三段式幾何 LOD**：
    - 近中景：**CLOD / cluster LOD**（Nanite 式 meshlet 階層，依螢幕空間誤差選擇叢集，無 popping）。
    - 中遠景：**Voxel** 表徵樹冠。不使用 impostor。
-   - 極遠景：**無實例資料的 proxy**：以區塊為單位的宏觀表徵，不讀取逐棵 transform。
+   - 極遠景：**無實例資料的 proxy**：以區塊為單位的宏觀表徵，不讀取逐棵 transform。採用地形樹冠殼，見 `docs/adr/0005`。
 3. **Visibility buffer / deferred texturing**：先寫 triangle/cluster ID，再統一著色，壓低葉片 overdraw 的 pixel shader 成本。
 4. **Hybrid GI，不用硬體光追**：近距離 screen-space（SSAO / SSIL / contact shadows），遠距離複用支柱 2 的 voxel 資料做光照傳播。幾何與光照共享資料結構。
 
@@ -26,7 +26,7 @@
 - **M3** Hi-Z 遮擋剔除。
 - **M4** cluster LOD（離線建構 meshlet 階層 + 執行期選擇）。
 - **M5** voxel 中遠景。
-- **M6** 無實例 proxy 極遠景。
+- **M6** 無實例 proxy 極遠景（地形樹冠殼，`docs/adr/0005`）。
 - **M7** visibility buffer / deferred texturing。
 - **M8** hybrid GI。
 
@@ -43,7 +43,7 @@
 ## 程式慣例
 
 - 資料導向：GPU buffer 的佈局（`#[repr(C)]` + `bytemuck`）是設計的核心；Rust struct 與 shader struct 必須逐欄位對齊，改一邊就改另一邊。
-- 離線資產處理（meshlet 建構、voxel 化、proxy 烘焙）與執行期渲染分開成不同 crate / binary；執行期只讀已烘焙好的資料。
+- 離線資產處理（meshlet 建構、voxel 化）與執行期渲染分開成不同 crate / binary；執行期只讀已烘焙好的資料。
 - **OpenUSD 是唯一的資產格式**（`.usdz` / `.usda` / `.usdc`，`upAxis = Z`、公尺）：baker 只讀 USD，場景與植被實例化也以 USD（reference / `PointInstancer`）表達。其他格式的資產先在引擎外轉成 USD 再進來。引擎內部座標同樣採 Z-up 公尺。挑選、讀取或烘焙植被資產前，先讀 `docs/assets.md`。
 - 先在 `docs/adr/NNNN-title.md` 記錄重大且難以反悔的選擇（圖形 API、shader 語言、資產格式、叢集簡化演算法），寫明替代方案與取捨。
 
@@ -52,6 +52,8 @@
 - 只做原生桌面（Linux 為主），不支援 web。
 - 圖形後端 `wgpu` + WGSL（`docs/adr/0001`）；mesh shader 仍屬實驗性，cluster LOD 以 compute 剔除 + indirect draw 實作。
 - USD 讀取：Python `pxr` 抽取成中間檔，Rust `forest-bake` 烘焙（`docs/adr/0002`）。
+- 極遠景用地形樹冠殼；terrain prepass 與 shading 共用同一個 `vs_main`，主 pass 以 Equal 比對 prepass 深度（`docs/adr/0005`）。
+- 近水地形：水系雕刻在源頭保持平滑，執行期在近水走廊局部細分並平滑重建（`docs/adr/0006`）。
 
 其他重大且難以反悔的選擇由使用者拍板：提出比較與建議，不要自行選定。
 
@@ -59,7 +61,7 @@
 
 - `crates/forest-terrain`：CPU 程序化地形（預設 8 km：4096² @ 2 m、落差 900 m）、散佈遮罩與林相色塊（無 GPU 依賴）。
 - `crates/forest-asset`：已烘焙資產的二進位格式，baker 與執行期共用的契約。
-- `crates/forest-bake`：離線 baker（binary）：整棵 LOD（v2）、`.fvox` voxel、`forest.fproxy` 遠景 proxy。`tools/`：Python USD 抽取與 LOD 預覽 / 檢查。
+- `crates/forest-bake`：離線 baker（binary）：整棵 LOD（v2）、`.fvox` voxel。`tools/`：Python USD 抽取與 LOD 預覽 / 檢查。
 - `assets/forest.toml`：目前的植被選集（亞熱帶闊葉，依 `docs/asset-audit.md`）；`assets/forest-next.toml` 是未驗收的候選。
 - `crates/forest-render`：wgpu 渲染器（library）。`crates/forest-app`：視窗 / headless 執行檔。
 - 烘焙產物放 `baked/`、截圖與量測輸出放 `out/`，兩者都不進 git。
