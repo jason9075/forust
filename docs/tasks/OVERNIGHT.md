@@ -55,3 +55,4 @@
 - 10:09 p7 codex-alice 交付 T16-C（06336d4）：首腦看過 water-overview／lake-detail，河網沿谷底連續成樹枝狀，湖面水平（高差 0），驗收通過；湖只有約 50 m 寬。Codex 回報生成 1.32→7.56 s、峰值 749→1249 MiB、26 tests。renderer 端水面與橋梁未接。Fable 撞到模型額度（23:00 重置），已取消自動接續；面板與雲霧於 10:33 交給 codex-jason 接手。
 - 11:08 p8 codex-jason 交付 T16-A/B（498e213、c2a7e46、cfa5aaa、b4da67c、97e166c）：首腦看過面板截圖與 12 張天氣對照，面板分組／單位／重設／存檔可用，雲海清晨的 aerial 成立，驗收通過。問題：多雲 aerial 雲層在地平線有一條水平硬邊；起霧 mid 的霧是一團模糊白塊；雲海清晨 ground 過暗；mid 稜線針葉尖塔又偏多。Codex 回報 ground 13.51／mid 11.44／aerial 6.16 ms、UI pass 0.033 ms。codex-jason 週剩 2%、codex-alice 7%，停止派 Codex；水面渲染與上述問題留給 23:00 後的 Fable。
 - 12:38 T17（246f734…778bf12）與 T17-A（82bf4c7）交付：首腦看過 river／lake／起霧／多雲，水面、橋、3.5 公頃湖、天氣修正與濱溪資產驗收通過為第一版。退件派 T18 給 codex-jason：溪被樹冠蓋住、樹被垂直拉長、湖岸陡壁與湖面亮點、遠山黑色波浪帶、裸岩平塗褐塊、接濱溪資產散佈。codex-alice 週剩 3%，停派。
+- 17:34 T18 交付（8a6f37c…fcf59be，ground 13.51／mid 11.24／aerial 7.32／river 6.64／lake 9.29 ms）：遠山波浪帶、溪可見、湖岸卵石通過；退件派 T19：溪呈白色階梯、湖左坡黑面漂浮樹冠、aerial 裸岩平塗；並確認濱溪資產散佈。codex-alice 週額度用盡。
