@@ -284,14 +284,6 @@ fn rule(a: &VegAsset) -> SpeciesGpu {
     if a.layer == Layer::Tree && s.leaf_tint == 1.0 && a.height() > 8.0 {
         s.scale_min *= 1.10;
         s.scale_max *= 1.10;
-        // Mixed stem ages at the same expected crown area (E[scale²]), not
-        // extra canopy overdraw. The range widens while its centre falls ~0.5%.
-        let centre = (s.scale_min + s.scale_max) * 0.5;
-        let old_spread = (s.scale_max - s.scale_min) * 0.5;
-        let spread = old_spread * 1.6;
-        let mean = (centre * centre + (old_spread * old_spread - spread * spread) / 3.0).sqrt();
-        s.scale_min = (mean - spread).max(0.1);
-        s.scale_max = mean + spread;
     }
     s
 }

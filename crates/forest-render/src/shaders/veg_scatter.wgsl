@@ -176,20 +176,7 @@ fn eval_site(layer: u32, tx: u32, ty: u32, origin: vec2<f32>, c: u32) -> Site {
     let cy = c / info.cells;
     let h = hash3(tx * 4099u + cx, ty * 7919u + cy, layer * 977u);
     let j = vec2<f32>(hash_f(h), hash_f(h ^ 0x9e3779b9u));
-    var p = origin + (vec2<f32>(f32(cx), f32(cy)) + j) * cell;
-    if layer == LAYER_TREE {
-        // Loose seed cohorts within each 2x2 candidate patch. A convex pull
-        // keeps roots inside their original tile; all habitat/height samples
-        // below use the new position, including recomputed attachment hosts.
-        let group = vec2<u32>(cx / 2u, cy / 2u);
-        let gh = hash3(tx * 4099u + group.x, ty * 7919u + group.y, 42871u);
-        let gj = vec2<f32>(hash_f(gh), hash_f(gh ^ 0x9e3779b9u));
-        let centre = origin + (vec2<f32>(group) * 2.0 + 0.65 + gj * 0.7) * cell;
-        let margin = min(trail_distance(p, params.trail, trail_distance_tex, lin),
-            trail_distance(centre, params.trail, trail_distance_tex, lin));
-        let cohort = (0.35 + 0.65 * hash_f(gh ^ 0x3811u)) * smoothstep(3.0, 7.0, margin);
-        p = mix(p, centre, 0.35 * cohort);
-    }
+    let p = origin + (vec2<f32>(f32(cx), f32(cy)) + j) * cell;
     if p.x < 0.0 || p.y < 0.0 || p.x >= params.extent || p.y >= params.extent {
         return site;
     }
