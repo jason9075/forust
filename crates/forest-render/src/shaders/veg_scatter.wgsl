@@ -461,13 +461,13 @@ fn scatter(@builtin(workgroup_id) wg: vec3<u32>, @builtin(num_workgroups) groups
         if req.layer == LAYER_TREE {
             let c = textureSampleLevel(character_tex, lin, site.uv, 0.0).r;
             let grove = value_noise(p / 38.0, 7919u);
-            let stand = clamp(c + (grove - 0.5) * 0.5 + (hue - 0.5) * 0.3, 0.0, 1.0);
+            let stand = clamp(c + (grove - 0.5) * 0.5 + (hue - 0.5) * 0.9 - 0.08, 0.0, 1.0);
             // 針葉樹沒有闊葉新葉的黃綠色塊與黃亮新葉樹，整棵偏冷、偏暗（墨綠）；
             // 再乘上該帶的樹冠葉色（低地黃綠 → 冷杉最暗），與地形 / proxy 的遠景樹冠同一張表。
             let conifer = f32(sp.leaf_tint < 0.99);
-            tint = mix(stand_tint(stand), vec3<f32>(0.90, 0.94, 0.98), conifer * 0.75) * (0.80 + 0.40 * bright);
+            tint = mix(stand_tint(stand), vec3<f32>(0.90, 0.94, 0.98), conifer * 0.75) * (0.70 + 0.55 * bright);
             if hash_f(h3 ^ 0x4242u) < (0.03 + 0.07 * c) * (1.0 - conifer) {
-                tint = vec3<f32>(1.45, 1.28, 0.70) * (0.9 + 0.2 * bright);
+                tint = vec3<f32>(1.26, 1.24, 0.74) * (0.9 + 0.2 * bright);
             }
             tint *= zone_canopy(site.elev) / ZONE_CANOPY_1 * sp.leaf_tint;
             // T20 坡向／溝谷／成塊色：與地形外圈樹冠、proxy 同一個 canopy_mood（~22 m 法線、~128 m 溝谷）。

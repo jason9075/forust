@@ -112,8 +112,11 @@ const CANOPY_ALBEDO: vec3<f32> = vec3<f32>(0.055, 0.130, 0.018);
 // Camera-referred canopy calibration against the Taiwan reference. Apply after
 // the packed per-tree tint, so its 0..2 range cannot clip this material gain.
 // Geometry, voxel and the terrain surrogate use the same spectral correction.
+// T23: T22's (1.95, 1.65, 0.75) stacked with the yellow ends of stand_tint and
+// canopy_mood into fluorescent lime. Red is lowered and blue restored here;
+// tree-to-tree contrast comes from the wider stand / shade range instead.
 fn canopy_reflectance(albedo: vec3<f32>) -> vec3<f32> {
-    return albedo * vec3<f32>(1.95, 1.65, 0.75);
+    return albedo * vec3<f32>(1.45, 1.60, 1.00);
 }
 
 
@@ -125,9 +128,9 @@ fn tree_cover(mask: f32) -> f32 {
 
 // 林相色塊 c（0..1，幾百公尺的斑塊）→ 該片林的色調乘數：深墨綠 → 翠綠 → 新葉黃綠。
 fn stand_tint(c: f32) -> vec3<f32> {
-    let deep = vec3<f32>(0.70, 0.80, 0.82);
+    let deep = vec3<f32>(0.52, 0.70, 0.82);
     let mid = vec3<f32>(1.0, 1.0, 1.0);
-    let fresh = vec3<f32>(1.30, 1.16, 0.74);
+    let fresh = vec3<f32>(1.14, 1.13, 0.80);
     let t = clamp(c, 0.0, 1.0);
     return mix(mix(deep, mid, smoothstep(0.0, 0.5, t)), fresh, smoothstep(0.5, 1.0, t));
 }
@@ -158,16 +161,16 @@ fn canopy_mood(xy: vec2<f32>, n: vec3<f32>, hollow: f32) -> vec3<f32> {
     let b = smoothstep(0.22, 0.78, blot) * 2.0 - 1.0;
     let slope = clamp((1.0 - n.z) * 4.0, 0.0, 1.0);
     let facing = dot(n.xy / max(length(n.xy), 1e-4), CANOPY_SUNNY_ASPECT) * slope;
-    let s = clamp(facing * 0.9 + b * 0.55 - hollow * 1.2, -1.0, 1.0);
-    let sunny = vec3<f32>(1.68, 1.50, 0.74);
-    let shade = vec3<f32>(0.70, 0.80, 0.90);
+    let s = clamp(facing * 0.65 + b * 0.85 - hollow * 1.2, -1.0, 1.0);
+    let sunny = vec3<f32>(1.32, 1.40, 0.84);
+    let shade = vec3<f32>(0.62, 0.76, 0.88);
     // Raise neutral foliage modestly and fresh, sun-facing patches more.
     // The negative-aspect endpoint is unchanged; wood never reads this tint.
     return mix(mix(vec3<f32>(1.12, 1.12, 1.0), shade, smoothstep(0.0, 1.0, -s)), sunny, smoothstep(0.0, 1.0, s));
 }
 // 個別樹冠亮頂暗底（t：0 冠底 → 1 冠頂）；平均約 1，幾何、voxel、proxy 一致。
 fn crown_top_tint(t: f32) -> f32 {
-    return mix(0.74, 1.20, smoothstep(0.05, 0.95, t));
+    return mix(0.62, 1.22, smoothstep(0.05, 0.95, t));
 }
 
 // ---- T10 植物帶（等效海拔，公尺）。數值逐項對應 assets/zones/belts.toml，
