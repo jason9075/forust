@@ -23,6 +23,19 @@ pub fn target_ev(ev_metered: f32, avg_log2: f32, compensation: f32) -> f32 {
     (ev_metered + avg_log2 - KEY.log2() - compensation).clamp(EV_MIN, EV_MAX)
 }
 
+// Keep resolved sky gaps off the filmic shoulder in high-contrast forests.
+// The ordinary middle-grey meter remains authoritative within 0.85 EV, so a
+// small sky opening cannot crush a dawn canopy. Open mountain views, whose
+// bright tail is already below this HDR level, retain their original exposure.
+fn highlight_target_ev(ev_metered: f32, avg_log2: f32, bright: f32, compensation: f32) -> f32 {
+    let base = target_ev(ev_metered, avg_log2, compensation);
+    if !bright.is_finite() || bright <= 0.0 {
+        return base;
+    }
+    let highlight = ev_metered + (bright / 1.5).log2();
+    base.max(highlight.min(base + 0.85)).clamp(EV_MIN, EV_MAX)
+}
+
 pub struct AutoExposure {
     pipeline: wgpu::ComputePipeline,
     bind_group: wgpu::BindGroup,
@@ -129,17 +142,15 @@ impl AutoExposure {
                 None
             }
             MAPPED => {
-                let avg = self
-                    .staging
-                    .slice(..)
-                    .get_mapped_range()
-                    .ok()
-                    .map(|v| bytemuck::cast_slice::<u8, f32>(&v)[0]);
+                let avg = self.staging.slice(..).get_mapped_range().ok().map(|v| {
+                    let values = bytemuck::cast_slice::<u8, f32>(&v);
+                    [values[0], values[1]]
+                });
                 self.staging.unmap();
                 self.state.store(IDLE, Ordering::Release);
                 let t = avg
-                    .filter(|a| a.is_finite())
-                    .map(|a| target_ev(self.metered_ev, a, compensation));
+                    .filter(|a| a[0].is_finite())
+                    .map(|a| highlight_target_ev(self.metered_ev, a[0], a[1], compensation));
                 if t.is_some() {
                     self.target = t;
                 }
@@ -153,6 +164,16 @@ impl AutoExposure {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bright_tail_preserves_open_views_and_bounds_forest_adaptation() {
+        let average = KEY.log2();
+        assert_eq!(highlight_target_ev(13.0, average, 0.9, 0.0), 13.0);
+        assert!((highlight_target_ev(10.0, average, 3.0, 0.0) - 10.85).abs() < 1e-5);
+        // Exposure invariance: the same physical scene metered one EV lower.
+        assert!((highlight_target_ev(9.0, average + 1.0, 6.0, 0.0) - 10.85).abs() < 1e-5);
+        assert_eq!(highlight_target_ev(8.0, average, f32::NAN, 0.0), 8.0);
+    }
 
     #[test]
     fn target_ev_moves_toward_key() {

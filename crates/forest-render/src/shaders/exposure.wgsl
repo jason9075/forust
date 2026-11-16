@@ -7,9 +7,14 @@ const GRID_X: u32 = 64u;
 const GRID_Y: u32 = 36u;
 var<workgroup> acc_l: array<f32, 256>;
 var<workgroup> acc_w: array<f32, 256>;
+// A robust bright tail, not the sun / a single glint. Existing 16-byte
+// readback has room for this scalar; no additional dispatch or texture.
+var<workgroup> histogram: array<atomic<u32>, 64>;
 
 @compute @workgroup_size(256)
 fn meter_main(@builtin(local_invocation_index) lid: u32) {
+    if lid<64u { atomicStore(&histogram[lid],0u); }
+    workgroupBarrier();
     let dims = vec2<f32>(textureDimensions(hdr));
     var sl = 0.0;
     var sw = 0.0;
@@ -18,6 +23,9 @@ fn meter_main(@builtin(local_invocation_index) lid: u32) {
         let uv = (g + 0.5) / vec2<f32>(f32(GRID_X), f32(GRID_Y));
         let c = textureLoad(hdr, vec2<i32>(uv * dims), 0).rgb;
         let lum = dot(c, vec3<f32>(0.2126, 0.7152, 0.0722));
+        let log_lum=log2(max(lum,1e-6));
+        let bin=u32(clamp(floor((log_lum+8.0)*4.0),0.0,63.0));
+        atomicAdd(&histogram[bin],1u);
         // 中央加權，畫面上緣（多半是天空）權重較低。
         let d = (uv - vec2<f32>(0.5, 0.55)) * vec2<f32>(1.6, 2.0);
         let w = exp(-dot(d, d)) * mix(0.35, 1.0, smoothstep(0.0, 0.45, uv.y));
@@ -37,5 +45,13 @@ fn meter_main(@builtin(local_invocation_index) lid: u32) {
     }
     if lid == 0u {
         meter[0] = acc_l[0] / max(acc_w[0], 1e-6);
+        var count=0u;
+        for(var i=0u;i<64u;i++) {
+            count+=atomicLoad(&histogram[i]);
+            if count>=(GRID_X*GRID_Y*98u+99u)/100u {
+                meter[1]=exp2(-8.0+(f32(i)+0.5)*0.25);
+                break;
+            }
+        }
     }
 }

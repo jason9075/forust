@@ -29,7 +29,9 @@ impl Default for AirSettings {
     fn default() -> Self {
         Self {
             enabled: true,
-            extinction: 0.0044,
+            // Clear forest air retains contrast over tens of metres. Valley fog
+            // and cloud weather have independent density controls.
+            extinction: 0.00065,
             scale_height: 16.0,
             reach: 160.0,
             outside_belt: 0.18,
