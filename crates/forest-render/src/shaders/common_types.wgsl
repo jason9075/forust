@@ -144,7 +144,7 @@ fn canopy_vnoise(p: vec2<f32>) -> f32 {
         mix(canopy_hash(i + vec2<i32>(0, 1)), canopy_hash(i + vec2<i32>(1, 1)), u.x), u.y);
 }
 // n：約 30 m 尺度的地形法線；hollow：溝谷程度 0..1（比周圍平滑地形低多少）。
-// 回傳樹冠 albedo 乘數，全場平均約 1。
+// Leaf-only albedo multiplier; shaded hollows retain their deep green.
 fn canopy_mood(xy: vec2<f32>, n: vec3<f32>, hollow: f32) -> vec3<f32> {
     // 百公尺級黃綠／嫩綠／墨綠成塊交錯（兩個尺度，不是均勻顆粒）。
     let blot = canopy_vnoise(xy / 85.0 + vec2<f32>(17.3, 5.1)) * 0.65 + canopy_vnoise(xy / 31.0 + vec2<f32>(3.7, 41.2)) * 0.35;
@@ -152,9 +152,11 @@ fn canopy_mood(xy: vec2<f32>, n: vec3<f32>, hollow: f32) -> vec3<f32> {
     let slope = clamp((1.0 - n.z) * 4.0, 0.0, 1.0);
     let facing = dot(n.xy / max(length(n.xy), 1e-4), CANOPY_SUNNY_ASPECT) * slope;
     let s = clamp(facing * 0.9 + b * 0.55 - hollow * 1.2, -1.0, 1.0);
-    let sunny = vec3<f32>(1.20, 1.12, 0.74);
+    let sunny = vec3<f32>(1.68, 1.50, 0.74);
     let shade = vec3<f32>(0.70, 0.80, 0.90);
-    return mix(mix(vec3<f32>(1.0), shade, smoothstep(0.0, 1.0, -s)), sunny, smoothstep(0.0, 1.0, s));
+    // Raise neutral foliage modestly and fresh, sun-facing patches more.
+    // The negative-aspect endpoint is unchanged; wood never reads this tint.
+    return mix(mix(vec3<f32>(1.12, 1.12, 1.0), shade, smoothstep(0.0, 1.0, -s)), sunny, smoothstep(0.0, 1.0, s));
 }
 // 個別樹冠亮頂暗底（t：0 冠底 → 1 冠頂）；平均約 1，幾何、voxel、proxy 一致。
 fn crown_top_tint(t: f32) -> f32 {
