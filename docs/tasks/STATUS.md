@@ -1,6 +1,38 @@
-# 現況交接（2026-11-16 T21 後）
+# 現況交接（2026-11-17 T23 後）
 
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
+
+## T23 renderer（完成，Claude Fable，2026-11-17）
+
+提交：`fd85ef2` @invariant、`ea09c35` 3D 近／遠分組＋FAR_CROWN_START 單一來源＋註解、`600e88f` 冠材質連續過渡、`21fb967` 樹冠色彩、`5e6c910` 白沫、`8ff8298` 曝光水準。只改 crates/forest-render、`docs/tasks/review-T20-T21.md` 與本段；資產、baker、地形資料、checker 與門檻都沒動。**T20 的 vs_main／prepass Equal 契約保留**，沒有新增需拍板的架構。
+
+1. **審查確定問題 1–5（全部修掉）**：`VsOut.pos` 加 `@invariant`，用 naga IR 測試鎖住。近／遠節點分組改 3D 距離（`TerrainLod::node_within`，含回歸測試）；高空前後放大 `out/t23/item2-gaps-before-after.png`，實際差異只有稜線上幾個像素。冠材質改成變異量隨殼權重由 0 連續長出（`far_crown_cells(p, t)`，t=0 等於 `crown_cells`，剪影 trace 用同一個 t）；`out/t23/item3-seam-before-after.png` 是 `--no-veg` 拍的，因為有植被時這一帶被 2600 m 內的樹實例蓋住（mid 前後最大差 ≤8/255）。`FAR_CROWN_START` 只留 Rust 一份、由 `shaders::terrain()` 注入 WGSL。第 1 項沒有另加「無 clear 色像素」GPU 測試（prepass 只在有植被時啟用，既有 prepass／無 prepass 比對測試已涵蓋）。
+2. **存疑 A–D**：A、C、D 實測無問題，B 未驗證；細節與圖路徑寫在審查文件各項下。A：岸緣過渡固定約 2 px（`depth` 與 `fwidth(depth)` 同比例），掠射 1° 看對岸沒有色帶。C：CPU 重算兩種法線，tint 比值平均 1.000–1.001、5–95 百分位 0.987–1.018，無系統偏差。D：仰角 12° 下遠稜背光側無異常。**B 沒改**：`--proxy` 仍是 stale recipe fallback，沒有有效 proxy 可跑 `fs_proxy`；審查建議的兩項（殼內視為命中、輸出 frag_depth）仍是重烘 proxy 前的待辦。
+3. **樹冠萊姆黃**：原因是 `canopy_reflectance`、`stand_tint` 的 fresh 端、`canopy_mood` 的 sunny 端與新葉樹四層偏黃乘數疊在一起，而且逐棵變化太小。共用增益 (1.95,1.65,0.75)→(1.64,1.81,1.13)（降紅、補藍；整體水準讓自動曝光與 T22 相差 ≤0.12 EV，天空／水面亮度不跟著變）；sunny (1.68,1.50,0.74)→(1.32,1.40,0.84)、shade→(0.62,0.76,0.88)、mood 的成塊項 0.55→0.85、坡向項 0.9→0.65；stand deep→(0.52,0.70,0.82)、fresh→(1.14,1.13,0.80)，逐棵 stand 變化 0.3→0.9、逐棵亮度 0.80–1.20→0.70–1.25；新葉樹 (1.45,1.28,0.70)→(1.26,1.24,0.74)；`crown_top_tint` 0.74–1.20→0.62–1.22。
+   - `tools/canopy-color.py`（ROI 同 T22，river ROI `.02,.05,.50,.95`；輸出 `out/t23/color-final/`）：mid 平均 Y **0.1819→0.1887**（照片 0.1901，T21 0.0979）；亮三分位 H／S **80.5°／0.685→90.9°／0.635**，暗三分位 Y／H **0.0603／94.9°→0.0604／108.2°**。river 平均 Y **0.1974→0.2073**，亮三分位 H／S **77.6°／0.734→88.2°／0.677**。色相分佈由集中在 80–90°（mid 55%、river 52%）展開到 80–120°。
+   - **如實註記**：照片亮三分位是 74.8°／0.721，T23 在這個指標上比照片更綠、飽和度更低；這是依首腦目視判斷（T22 過黃）調的方向，回調只需改 `canopy_reflectance` 的紅色增益。暗三分位亮度 river 仍是 0.099（照片 0.072），樹冠間陰影還是不夠深。
+   - 並排：`out/t23/mid-before-after.jpg`、`river-before-after.jpg`、`lake-before-after.jpg`、`aerial-before-after.jpg`、`final-reference.jpg`（topimg01＋mid＋river），均已目視。
+4. **選做白沫**：粗白沫是飽和 clamp 後整塊變白。clamp 之後乘上沿流向的條紋＋亞公尺碎沫，像素足跡 >0.9 m 時收斂到同一平均（0.72）。`out/t23/foam-before-after.png`；改善有限，遠看仍是逐頂點 foam 遮罩的塊狀。近水幾何／SSR 折線沒處理。
+
+**1440p GPU timestamp**（RTX3080Ti／Vulkan、預設晴天、`out/t19b/accepted-scene.bin`＋`.water`、`out/t19/manifest.toml`、T19 pins；前＝T22 `final-app`、後＝T23 `final-app`，各 600 幀／30 暖機／570 平均，同場次串行；逐 pass 在 `out/t23/gpu-timestamps.csv`）：
+
+| 鏡位 | T22 ms | T23 ms | 上限 ms |
+|---|---:|---:|---:|
+| ground | 13.0493 | **13.0348** | 14.4 |
+| mid | 12.9402 | **13.0043** | 15.3 |
+| aerial | 8.9944 | **8.9904** | 10.3 |
+| river | 9.6703 | **9.6795** | — |
+| lake | 12.0666 | **12.1065** | — |
+
+差異都在量測雜訊內；terrain／terrain:depth 逐 pass 前後相差 ≤0.015 ms。
+
+**驗證**：`cargo fmt --all --check`、`clippy --workspace --all-targets -D warnings`、workspace **137 tests**（app9／asset12／bake18／render61／GPU9／terrain28，絕對 FOREST_BAKED／FOREST_MANIFEST，`out/t23/tests.log`）全過。五條動態路徑＋no-TAA 共 **4440 幀、0 失敗**（`out/t23/dynamic`，checker 與門檻未改）：walk **4.2526**、fern **1.8122**、tree **6.5369**、sky 雲區 **0.03812<0.30**、handoff **6.2471**，對 no-TAA 參考 **7.13<12**。lake 固定圖：森林覆蓋 **89.67%≥75%**、cyan **6<150**。
+
+**一項沒過**：`shore_reflections.py` 在 600 幀 lake 圖回報 **1 點（要求 0）**，T22 binary 同場次是 0。該像素 (1516,772) 是樹冠與水面的抗鋸齒邊緣混色，不是岸邊反射亮點；T22 同一像素 B/R=1.754，差門檻 1.8 三個色階，樹冠降紅後變 1.89 才被算成 cyan。沒有改 checker，也沒有為它回調顏色，留給首腦決定（例如把該 ROI 排除樹冠邊緣）。
+
+**殘留**：上面的色相偏綠註記與 shore checker 1 點；B 未驗證；近水 SSR／幾何折線、白沫塊狀仍在；`--no-veg` 近看陡壁時地形替代樹冠邊緣有三角鋸齒（`out/t23/dA-low-lake.png`，預設路徑被植被蓋住，本輪只記錄）。
+
+圖已用 tools/discord-post 傳送。所有 cargo 與資產執行都包 tools/capped，編譯前查 rustc；末次 ai-usage Session 約 50%／週 92%。
 
 ## T22 renderer（完成，codex-jason，2026-11-16）
 
