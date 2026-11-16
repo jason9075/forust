@@ -98,7 +98,9 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args> {
         lod_px: None,
         hiz: true,
         voxels: true,
-        proxy: true,
+        // T25: valid sidecar is opt-in until it matches the accepted T24
+        // fallback image and GPU budget. --proxy still exercises the real path.
+        proxy: false,
         terrain_prepass: true,
         clouds: true,
         shadow_tiles: true,
