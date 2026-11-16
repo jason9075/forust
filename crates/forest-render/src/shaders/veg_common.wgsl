@@ -193,37 +193,52 @@ fn coarse_lod_coverage(a:VegAsset,lod:u32,scale:f32,projection:f32,dist:f32,budg
 // its large ground-touching bounding sphere. This preserves ground performance.
 // Returns (level, coverage of that level, level it cross-fades from).
 fn view_lod(a:VegAsset,inst:VegInstance,camera:vec3<f32>,projection:f32,dist:f32,budget:f32)->vec3<f32>{
-    if a.layer==LAYER_TREE && a.flags>0u {
-        let local=(camera-instance_pos(inst))/max(inst.scale,0.01);
-        let shell=max(distance(local,vec3<f32>(0.0,0.0,a.height*0.65))-max(a.crown_radius,a.height*0.25),0.0);
-        let fine=(1.0-smoothstep(6.0,10.0,shell))*smoothstep(a.height*0.25,a.height*0.5,local.z)*(1.0-smoothstep(a.height+4.0,a.height+8.0,local.z));
-        var state=vec3<f32>(1.0,1.0-fine*(1.0-smoothstep(0.1,6.0,dist)),0.0);
+    // Whole-plant (v2) assets: canopy trees, and the understorey's saplings,
+    // shade trees and bamboo, which carry the same three near levels.
+    let tree=a.layer==LAYER_TREE && a.flags>0u;
+    if tree || a.flags>=3u {
         // Adjacent copies only: finish each fade before starting the next.
         // A 10% projected-error interval can be centimetres wide near a large
-        // tree's bounding sphere. Reserve at least six world metres instead.
-        //
-        // Levels 2..=flags keep their place in that sequence but are not drawn
-        // by the camera: each would only ever appear inside a fade (two copies
-        // of the tree), level 2 has level 1's error, and the first whole-tree
-        // level -- the shadow silhouette -- has more triangles than either
-        // neighbour. Level 1, the finer of them all, stays until the next
-        // whole-tree level fades in at its unchanged distance.
+        // tree's bounding sphere. Reserve at least six world metres instead
+        // (one and a half for the understorey, whose levels all change within a few
+        // metres of the plant).
+        var state=vec3<f32>(1.0,smoothstep(1.5,2.5,dist),0.0);
+        var end=2.5;
+        var width=1.5;
+        if tree {
+            let local=(camera-instance_pos(inst))/max(inst.scale,0.01);
+            let shell=max(distance(local,vec3<f32>(0.0,0.0,a.height*0.65))-max(a.crown_radius,a.height*0.25),0.0);
+            let fine=(1.0-smoothstep(6.0,10.0,shell))*smoothstep(a.height*0.25,a.height*0.5,local.z)*(1.0-smoothstep(a.height+4.0,a.height+8.0,local.z));
+            state.y=1.0-fine*(1.0-smoothstep(0.1,6.0,dist));
+            end=6.0;
+            width=6.0;
+        }
+        // Levels 2..=flags are not drawn by the camera: each would only ever
+        // appear inside a fade (two copies of the plant), level 2 has level
+        // 1's error, and the first whole-plant level -- the shadow silhouette
+        // -- has more triangles than either neighbour. Level 1, the finer of
+        // them all, stays until the next whole-plant level fades in. Canopy
+        // trees keep the skipped levels' place in the sequence, so their
+        // remaining levels arrive at unchanged distances; understorey plants
+        // go straight on, or level 1 would be held for twice as long.
         let metres=inst.scale*projection/max(budget,1e-6);
-        var end=6.0;
         var previous=1.0;
         for(var level=2u;level<a.lod_count;level++) {
-            let start=max(end,lod_error(a,level)*metres);
-            end=start+max(6.0,start/9.0);
+            if level<=a.flags && !tree { continue; }
+            let due=max(end,lod_error(a,level)*metres);
+            var start=due;
+            // The understorey's one direct fade begins where the skipped
+            // silhouette level was due and completes no earlier than the
+            // incoming level is itself within budget.
+            if !tree && level==a.flags+1u { start=max(end,lod_error(a,a.flags)*metres); }
+            end=start+max(max(width,start/9.0),due-start);
             if level<=a.flags { continue; }
             if dist>=start { state=vec3<f32>(f32(level),smoothstep(start,end,dist),previous); }
             previous=f32(level);
         }
         return state;
     }
-    var l=selected_geometry_lod(a,inst.scale,projection,dist,budget);
-    if a.flags==0u {return vec3<f32>(f32(l),coarse_lod_coverage(a,l,inst.scale,projection,dist,budget),f32(max(l,1u)-1u));}
-    l=max(l,1u);
-    var fine=1.0-smoothstep(1.5,4.0,dist);
-    if l<=1u { return vec3<f32>(1.0,1.0-fine,0.0); }
-    return vec3<f32>(f32(l),coarse_lod_coverage(a,l,inst.scale,projection,dist,budget),f32(l-1u));
+    let l=selected_geometry_lod(a,inst.scale,projection,dist,budget);
+    if a.flags==0u || l>1u {return vec3<f32>(f32(l),coarse_lod_coverage(a,l,inst.scale,projection,dist,budget),f32(max(l,1u)-1u));}
+    return vec3<f32>(1.0,smoothstep(1.5,4.0,dist),0.0);
 }

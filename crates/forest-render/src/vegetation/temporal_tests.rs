@@ -162,27 +162,26 @@ fn approaching_vegetation_never_grows_from_zero_scale() {
     }
 }
 
-/// The camera LOD ladder of a v2 tree, sampled every 5 cm on the production WGSL.
-#[test]
-fn tree_lod_ladder_cross_fades_continuously_and_skips_transitional_levels() {
-    let Ok(gpu) = Gpu::headless() else {
-        return;
-    };
+/// `view_lod` of one asset on the production WGSL, sampled every 5 cm from 0.1 m:
+/// (level, coverage, level it fades from, distance).
+fn lod_ladder(asset: &str, budget: f32) -> Option<Vec<[f32; 4]>> {
+    let gpu = Gpu::headless().ok()?;
     let d = &gpu.device;
     const SAMPLES: u64 = 2048;
     let source = shaders::veg_draw_with_voxels(1, 1)
-        + r#"
+        + &format!(
+            r#"
 @group(3) @binding(0) var<storage,read_write> ladder:array<vec4<f32>>;
-@compute @workgroup_size(64) fn ladder_probe(@builtin(global_invocation_id) id:vec3<u32>) {
+@compute @workgroup_size(64) fn ladder_probe(@builtin(global_invocation_id) id:vec3<u32>) {{
  var a:VegAsset;
- a.lod_error_a=vec4<f32>(0.0113,0.0566,0.0575,0.7062);a.lod_error_b=vec4<f32>(1.0990,2.0,4.0381,0.0);
- a.lod_count=7u;a.layer=LAYER_TREE;a.flags=3u;a.height=20.0;a.crown_radius=6.0;
+ {asset}
  var inst:VegInstance;inst.scale=1.0;
  let dist=0.1+f32(id.x)*0.05;
- // Camera far outside the crown: the leaf-only fine level stays off.
- ladder[id.x]=vec4<f32>(view_lod(a,inst,vec3<f32>(500.0,0.0,0.0),1247.0,dist,96.0),dist);
-}"#;
-    let module = shaders::module(d, "tree-lod-ladder", &source);
+ // Camera far outside the crown: the leaf-only fine level of a canopy tree stays off.
+ ladder[id.x]=vec4<f32>(view_lod(a,inst,vec3<f32>(500.0,0.0,0.0),1247.0,dist,{budget:.1}),dist);
+}}"#
+        );
+    let module = shaders::module(d, "lod-ladder", &source);
     let pipeline = d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
         label: None,
         layout: None,
@@ -231,28 +230,83 @@ fn tree_lod_ladder_cross_fades_continuously_and_skips_transitional_levels() {
     read.slice(..).map_async(wgpu::MapMode::Read, |_| {});
     d.poll(wgpu::PollType::wait_indefinitely()).unwrap();
     let view = read.slice(..).get_mapped_range().unwrap();
-    let states: &[[f32; 4]] = bytemuck::cast_slice(&view);
-    let levels: Vec<u32> = states.iter().map(|s| s[0] as u32).collect();
-    let mut seen = levels.clone();
-    seen.dedup();
-    // Levels 2 and 3 (the shadow silhouette) are never drawn by the camera.
-    assert_eq!(seen, [1, 4, 5, 6]);
+    Some(bytemuck::cast_slice::<u8, [f32; 4]>(&view).to_vec())
+}
+
+/// Every level change starts from zero coverage against the fully shown
+/// previous level; returns the levels in order and where each first appears.
+fn assert_continuous(states: &[[f32; 4]]) -> Vec<(u32, f32)> {
+    let mut first = vec![(states[0][0] as u32, states[0][3])];
     for pair in states.windows(2) {
         let (before, after) = (pair[0], pair[1]);
         if before[0] == after[0] {
             assert!(
-                (after[1] - before[1]).abs() < 0.03,
+                (after[1] - before[1]).abs() < 0.08,
                 "coverage jumps inside a level: {before:?} -> {after:?}"
             );
         } else {
-            // The outgoing level is fully shown, the incoming one starts from
-            // nothing and fades against exactly that outgoing level.
-            assert!(before[1] > 0.999 && after[1] < 0.01 && after[2] == before[0]);
+            assert!(
+                before[1] > 0.99 && after[1] < 0.01 && after[2] == before[0],
+                "level change is not a fade from the shown level: {before:?} -> {after:?}"
+            );
+            first.push((after[0] as u32, after[3]));
         }
     }
-    // The whole-tree levels keep the sequenced distances: 18 m = two reserved 6 m fades after the first.
-    let first = |level| states[levels.iter().position(|&l| l == level).unwrap()][3];
-    assert!((first(4) - 18.0).abs() < 0.06, "{}", first(4));
-    assert!((first(5) - 25.98).abs() < 0.06, "{}", first(5));
-    assert!((first(6) - 52.45).abs() < 0.06, "{}", first(6));
+    first
+}
+
+/// The camera LOD ladder of a v2 canopy tree (taiwan_dominant_02).
+#[test]
+fn tree_lod_ladder_cross_fades_continuously_and_skips_transitional_levels() {
+    let Some(states) = lod_ladder(
+        "a.lod_error_a=vec4<f32>(0.0113,0.0566,0.0575,0.7062);a.lod_error_b=vec4<f32>(1.0990,2.0,4.0381,0.0);
+ a.lod_count=7u;a.layer=LAYER_TREE;a.flags=3u;a.height=20.0;a.crown_radius=6.0;",
+        96.0,
+    ) else {
+        return;
+    };
+    let first = assert_continuous(&states);
+    // Levels 2 and 3 (the shadow silhouette) are never drawn by the camera, and the
+    // whole-tree levels keep the sequenced distances: 18 m = two reserved 6 m fades after the first.
+    let levels: Vec<u32> = first.iter().map(|f| f.0).collect();
+    assert_eq!(levels, [1, 4, 5, 6]);
+    for (found, expected) in first[1..].iter().zip([18.0, 25.98, 52.45]) {
+        assert!((found.1 - expected).abs() < 0.06, "{first:?}");
+    }
+}
+
+/// Understorey whole-plant assets (taiwan_shade_tree_01; budget is twice the tree's).
+/// Their levels used to change within 2-7 m over 10% projected-error windows.
+#[test]
+fn understorey_plant_lod_ladder_fades_over_world_metres() {
+    let Some(states) = lod_ladder(
+        "a.lod_error_a=vec4<f32>(0.0026,0.0416,0.0552,0.3366);a.lod_error_b=vec4<f32>(0.4733,0.7492,1.0971,0.0);
+ a.lod_count=7u;a.layer=LAYER_UNDERSTORY;a.flags=3u;a.height=4.8;a.crown_radius=2.4;",
+        192.0,
+    ) else {
+        return;
+    };
+    let first = assert_continuous(&states);
+    let levels: Vec<u32> = first.iter().map(|f| f.0).collect();
+    assert_eq!(levels, [1, 4, 5, 6]);
+    // The finest pair is done by 2.5 m; each later fade then takes at least 1.5 m.
+    assert!(
+        states
+            .iter()
+            .all(|s| s[3] < 2.5 || s[0] > 1.0 || s[1] > 0.999)
+    );
+    for (found, expected) in first[1..].iter().zip([2.5, 4.87, 7.13]) {
+        assert!((found.1 - expected).abs() < 0.06, "{first:?}");
+    }
+    for &(level, start) in &first[1..] {
+        let full = states
+            .iter()
+            .find(|s| s[0] as u32 == level && s[1] > 0.999)
+            .unwrap()[3];
+        assert!(
+            full - start >= 1.4,
+            "level {level} fades in over {} m",
+            full - start
+        );
+    }
 }
