@@ -518,6 +518,10 @@ fn shade(in: VsOut, front: bool, masked: bool) -> GOut {
         crown_ao = mix(0.72, 1.0, in.crown.x);
     }
 
+    // 雨後（frame.zone.y）：樹皮與枯枝吸水變暗，葉面多一層水膜的反光。
+    let wet = frame.zone.y;
+    albedo *= mix(1.0, select(0.7, 0.9, leaf), wet);
+    rough *= mix(1.0, 0.55, wet);
     let v = normalize(frame.camera_pos.xyz - in.world);
     let l = sun_direction();
     let vis = veg_shadow(in.world, n_geo, in.pos.xy);
@@ -529,7 +533,7 @@ fn shade(in: VsOut, front: bool, masked: bool) -> GOut {
     if vis > 0.0 && nl > 0.0 {
         // Leaves are matte-waxy, never mirrors: without a floor a flat leaf card at the
         // mirror angle turns into a solid white shape.
-        radiance += sun * nl * vis * ggx(n, v, l, select(rough, max(rough, mix(0.5, 0.22, closeup)), leaf)) * select(0.25, 0.5, leaf);
+        radiance += sun * nl * vis * ggx(n, v, l, select(rough, max(rough, mix(0.5, 0.22, closeup) * mix(1.0, 0.6, wet)), leaf)) * select(0.25, 0.5, leaf) * (1.0 + wet);
     }
     if leaf {
         // 次表面透光：光從葉背進入；正對太陽逆光時更亮（前向散射）。
@@ -546,6 +550,18 @@ fn shade(in: VsOut, front: bool, masked: bool) -> GOut {
     // 環境光延後到 GI resolve：albedo + 天空可見度（材質 AO × 樹冠遮蔽）。
     o.albedo = vec4<f32>(albedo, ao * crown_ao);
     o.normal = vec4<f32>(encode_normal(n), motion_vector(in.world, in.world_prev));
+    let dbg = u32(frame.zone.z);
+    if dbg != 0u {
+        let shade = 0.25 + 0.75 * nl * vis;
+        var col = debug_cascade_color(in.world);
+        if dbg == 2u {
+            col = debug_elevation_color(frame.zone.x + in.world.z);
+        } else if dbg == 3u {
+            col = vec3<f32>(0.3);
+        }
+        o.direct = vec4<f32>(col * shade * 2.5, 1.0);
+        o.albedo = vec4<f32>(0.0, 0.0, 0.0, 1.0);
+    }
     if FLOOR_DETAIL_DEBUG && detail_kind != 0u {
         o.direct = select(vec4<f32>(0.0,4.0,4.0,1.0), vec4<f32>(4.0,0.2,0.0,1.0), (in.tint >> 24u) == 1u);
         o.albedo = vec4<f32>(0.0,0.0,0.0,1.0);

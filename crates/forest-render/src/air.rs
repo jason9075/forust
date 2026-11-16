@@ -11,7 +11,8 @@ use bytemuck::{Pod, Zeroable};
 use wgpu::util::DeviceExt;
 
 /// 林下霧的參數。濃度隨植物帶變化：霧林帶用 `extinction`，帶外乘 `outside_belt`。
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct AirSettings {
     pub enabled: bool,
     /// 霧林帶地表的消光係數（1/m）。

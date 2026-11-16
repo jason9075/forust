@@ -17,10 +17,15 @@ struct FrameUniforms {
     unjittered_view_proj: mat4x4<f32>,
     prev_view_proj: mat4x4<f32>, // 上一幀（無 jitter）
     canopy: vec4<f32>,         // geometry fade start/end, proxy fade start/end (0 disables proxy)
-    clouds: vec4<f32>,         // enabled, layer height(m), inverse field scale, reserved
+    clouds: vec4<f32>,         // x 開關，y 雲底 z（m），z 雲層厚度（m），w 消光（1/m）
     taa: vec4<f32>,            // xy UV jitter，z 上一幀時間，w TAA enabled
     trail: vec4<f32>,          // 小徑距離圖：xy origin，zw size (m)
-    zone: vec4<f32>,           // x 地形 z=0 的海拔（m，植物帶用），yzw 保留
+    zone: vec4<f32>,           // x 地形 z=0 的海拔（m，植物帶用），y 濕度 0..1，z 除錯檢視編號
+    cloud_shape: vec4<f32>,    // xy 雲場的風位移（m），z 侵蝕強度，w 雲影強度
+    valley: vec4<f32>,         // 谷霧：x 消光（1/m），y 霧頂 z（m），z 過渡厚度（m），w 起伏振幅（m）
+    valley2: vec4<f32>,        // xy 流動位移（m），z 1/起伏尺度（1/m），w 自陰影強度
+    mist: vec4<f32>,           // 山嵐：x 消光（1/m），y 離地厚度（m），z 迎風偏好，w 破碎程度
+    mist2: vec4<f32>,          // xy 風向（單位向量），z 1/霧團尺度（1/m），w 累積飄移（m）
 };
 
 // Local 0.25 m distance field of the terrain's finite polyline; bounds in metres.

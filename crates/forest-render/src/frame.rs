@@ -62,6 +62,8 @@ pub trait RenderFeature {
 
     /// 用於除錯。timestamp 標籤由各 pass 自行決定。
     fn name(&self) -> &str;
+    /// 調參改變時由 renderer 每幀呼叫（便宜：沒變就不做事）。
+    fn tune(&mut self, _gpu: &Gpu, _tuning: &crate::tuning::RenderTuning) {}
     /// 視窗大小改變。
     fn resize(&mut self, _gpu: &Gpu, _targets: &Targets) {}
     /// 陰影與不透明 pass 之前：上傳、GPU 散佈、剔除等 compute。
@@ -174,6 +176,9 @@ pub struct Shared {
     pub shadow_buffer: wgpu::Buffer,
     pub sky_buffer: wgpu::Buffer,
     pub cloud_view: wgpu::TextureView,
+    cloud_texture: wgpu::Texture,
+    cloud_source: crate::clouds::CloudSource,
+    cloud_coverage: f32,
     pub proxy_enabled: bool,
     cascade_buffers: Vec<wgpu::Buffer>,
     /// 不透明 / 後製 pass 的 `@group(0)`（見 `shaders/frame_bindings.wgsl`）。
@@ -274,7 +279,7 @@ impl Shared {
             ..Default::default()
         });
 
-        let cloud_texture = crate::clouds::create_field_texture(device, &gpu.queue);
+        let (cloud_texture, cloud_source) = crate::clouds::create_field_texture(device, &gpu.queue);
         let linear_repeat = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("linear-repeat"),
             address_mode_u: wgpu::AddressMode::Repeat,
@@ -452,6 +457,9 @@ impl Shared {
             shadow_buffer,
             sky_buffer,
             cloud_view,
+            cloud_texture,
+            cloud_source,
+            cloud_coverage: crate::clouds::COVERAGE,
             proxy_enabled: false,
             cascade_buffers,
             frame_layout,
@@ -467,6 +475,17 @@ impl Shared {
     }
 
     /// Shadow pass 的 `@group(0)`，cascade index 已綁好。
+    /// 雲的覆蓋率（0..1）。變了才重建雲場貼圖（數毫秒的 CPU 工作 + 上傳）。
+    pub fn set_cloud_coverage(&mut self, gpu: &Gpu, coverage: f32) {
+        let coverage = coverage.clamp(0.0, 1.0);
+        if (coverage - self.cloud_coverage).abs() < 1e-4 {
+            return;
+        }
+        self.cloud_coverage = coverage;
+        self.cloud_source
+            .upload(&gpu.queue, &self.cloud_texture, coverage);
+    }
+
     pub fn shadow_bind_group(&self, cascade: u32) -> &wgpu::BindGroup {
         &self.shadow_pass_bind_groups[cascade as usize]
     }
@@ -619,6 +638,27 @@ impl FrameCtx<'_> {
             label: Some(label),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                 view: &self.targets.hdr_view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Load,
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: ts,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        })
+    }
+
+    /// 疊在已經畫好的輸出上（保留內容），列入 GPU 計時。調參面板用。
+    pub fn begin_overlay(&mut self, label: &str, view: &wgpu::TextureView) -> wgpu::RenderPass<'_> {
+        let ts = self.timer.render_writes(label);
+        self.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some(label),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view,
                 depth_slice: None,
                 resolve_target: None,
                 ops: wgpu::Operations {

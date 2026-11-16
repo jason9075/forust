@@ -10,6 +10,11 @@
 @group(0) @binding(7) var skyview_tex: texture_2d<f32>;
 @group(0) @binding(8) var transmittance_out: texture_storage_2d<rgba16float, write>;
 @group(0) @binding(9) var ms_out: texture_storage_2d<rgba16float, write>;
+struct AtmoParams {
+    k: vec4<f32>,        // x Rayleigh 倍率，y Mie 倍率
+    sun_tint: vec4<f32>, // rgb 太陽色溫染色
+};
+@group(0) @binding(10) var<uniform> atmo: AtmoParams;
 
 // ---------------- Transmittance（初始化時一次）----------------
 @compute @workgroup_size(8, 8)
@@ -28,7 +33,7 @@ fn transmittance(@builtin(global_invocation_id) id: vec3<u32>) {
     let dt = t_max / f32(steps);
     for (var i = 0; i < steps; i++) {
         let p = pos + dir * (f32(i) + 0.5) * dt;
-        od += sample_medium(length(p) - RG).ext * dt;
+        od += sample_medium(length(p) - RG, atmo.k.xy).ext * dt;
     }
     textureStore(transmittance_out, id.xy, vec4<f32>(exp(-od), 1.0));
 }
@@ -72,7 +77,7 @@ fn multiscatter(@builtin(global_invocation_id) id: vec3<u32>) {
             for (var i = 0; i < steps; i++) {
                 let p = pos + dir * (f32(i) + 0.5) * dt;
                 let pr = length(p);
-                let med = sample_medium(pr - RG);
+                let med = sample_medium(pr - RG, atmo.k.xy);
                 let scat = med.scat_r + med.scat_m;
                 let seg_t = exp(-med.ext * dt);
                 let ext = max(med.ext, vec3<f32>(1e-7));
@@ -114,7 +119,7 @@ fn scatter_segment(p: vec3<f32>, dir: vec3<f32>, sun: vec3<f32>, dt: f32, acc: p
     let pr = length(p);
     let up = p / pr;
     let mu_s = dot(up, sun);
-    let med = sample_medium(pr - RG);
+    let med = sample_medium(pr - RG, atmo.k.xy);
     let c = dot(dir, sun);
     let sun_t = transmittance_to_sun(transmittance_tex, lin, pr, mu_s);
     let s = (med.scat_r * rayleigh_phase(c) + med.scat_m * cornette_shanks(c, MIE_G)) * sun_t
@@ -275,6 +280,6 @@ fn sky_sh(@builtin(local_invocation_index) tid: u32) {
         sky_out.sh[tid] = vec4<f32>(s * a, 0.0);
     }
     if tid == 0u {
-        sky_out.sun_illuminance = vec4<f32>(sun_ground, 0.0);
+        sky_out.sun_illuminance = vec4<f32>(sun_ground * atmo.sun_tint.rgb, 0.0);
     }
 }

@@ -33,13 +33,24 @@ pub struct FrameUniforms {
     pub prev_view_proj: [[f32; 4]; 4],
     /// enabled, cloud base height (m), inverse density field scale, reserved.
     pub canopy: [f32; 4],
+    /// x = 開關，y = 雲底高度（m），z = 雲層厚度（m），w = 消光係數（1/m）。
     pub clouds: [f32; 4],
     /// xy = UV jitter, z = previous wind time, w = TAA enabled.
     pub taa: [f32; 4],
     /// 林間小徑：xy = 距離圖原點，zw = 範圍（公尺）（見 `trail.rs`）。
     pub trail: [f32; 4],
-    /// x = 地形 z=0 的海拔（公尺，植物帶用；與大氣的 `world.y` 無關），yzw 保留。
+    /// x = 地形 z=0 的海拔（公尺，植物帶用；與大氣的 `world.y` 無關），y = 濕度，z = 除錯檢視。
     pub zone: [f32; 4],
+    /// xy = 雲場的風位移（m），z = 侵蝕強度，w = 雲影強度。
+    pub cloud_shape: [f32; 4],
+    /// 谷霧：x = 消光（1/m），y = 霧頂 z（m），z = 過渡厚度（m），w = 起伏振幅（m）。
+    pub valley: [f32; 4],
+    /// xy = 流動位移（m），z = 1/起伏尺度，w = 自陰影強度。
+    pub valley2: [f32; 4],
+    /// 山嵐：x = 消光（1/m），y = 離地厚度（m），z = 迎風偏好，w = 破碎程度。
+    pub mist: [f32; 4],
+    /// xy = 風向，z = 1/霧團尺度，w = 累積飄移（m）。
+    pub mist2: [f32; 4],
 }
 
 /// Cascaded shadow map 參數。`@group(0) @binding(1)`。
@@ -122,6 +133,14 @@ mod tests {
             ("taa", std::mem::offset_of!(FrameUniforms, taa)),
             ("trail", std::mem::offset_of!(FrameUniforms, trail)),
             ("zone", std::mem::offset_of!(FrameUniforms, zone)),
+            (
+                "cloud_shape",
+                std::mem::offset_of!(FrameUniforms, cloud_shape),
+            ),
+            ("valley", std::mem::offset_of!(FrameUniforms, valley)),
+            ("valley2", std::mem::offset_of!(FrameUniforms, valley2)),
+            ("mist", std::mem::offset_of!(FrameUniforms, mist)),
+            ("mist2", std::mem::offset_of!(FrameUniforms, mist2)),
         ];
         assert_eq!(members.len(), expect.len());
         for ((wn, wo), (rn, ro)) in members.iter().zip(expect) {

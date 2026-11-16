@@ -276,3 +276,11 @@ Renderer 接線（之後）：`--voxels` 讀 `.fvox` 做 GPU 剔除 + 半解析�
 - 全 20 生成植株三視角三級 LOD 與代表兩原型／四 whole 級已目視。35 bake／inspect、22 USDZ contracts／SHA／貼圖 hash、24 voxel sidecar 通過；fmt／scoped clippy -D warnings／24 Rust＋10 Python tests 通過。證據 `out/t8-revision/`。
 - `audit_tree_lods.py` 記錄每資產六個 runtime 級三角形／真實 error／投影切換估計，STATUS 有逐筆表與建議像素高度。發現原 mid 九種主樹均已 2k，主視角 130.63M 面；不是誤差太大卡在近原型。部分 W0 成本高於 N1、小樹與竹有重複階，已明列給 Fable。
 - 固定同一舊 snapshot（不含 Fable 並行 runtime 改動），1440p／120 幀／freeze-time：ground 42.915→31.610 ms、mid 77.257→91.781、aerial 32.167→47.478。近場遮蔽改善並降成本；寬密冠層提高遠場 alpha 成本，mid／aerial 仍退步，未宣稱效能預算過關。新資產全部尺度／密度／群聚、六級面數／error／像素建議與逐 pass 表交接 STATUS；runtime 遠階／剔除仍由 Fable 收斂。
+
+
+## 2026-11-16 — T16-A 調參面板
+
+- 接手 Fable 未提交的 RenderTuning／egui 接線，補完 GPU 測試 API、輸入隔離、有限範圍數值編輯、每組重設、TOML 與三層 GPU 密度保留比例。F1 開關，存載與按鍵詳 STATUS；headless 計時 JSON 附完整 tuning。
+- DISPLAY=:1 實際視窗截圖 `out/t16/panel.png` 已傳 Discord；`ui` timestamp 0.032768 ms，關閉後完全不送 UI pass。
+- 同 `out/t13c/scene.bin`／RTX 3080 Ti／1440p／120 幀：改前→面板關閉 ground 12.7756→12.6927、mid 11.7455→11.5166、aerial 7.5997→7.3179 ms，逐 pass JSON 在 `out/t16/`。舊快取 proxy hash fallback 前後一致，非 T16 新地形驗收。
+- scoped fmt、clippy all-targets -D warnings、app 8／renderer 50／GPU 8 Rust tests、五條動態路徑（含 handoff no-TAA 對照）全過。雲霧參數契約已建立，體積霧渲染與天氣畫面由接續 B 完成。

@@ -12,7 +12,6 @@ use rayon::prelude::*;
 /// 高度場貼圖邊長（texel）。
 pub const FIELD_SIZE: u32 = 1024;
 /// 高度場在世界中的平鋪週期（公尺）。與 `shaders/clouds.wgsl` 的 `CLOUD_TILE` 相同（有測試比對）。
-#[cfg_attr(not(test), allow(dead_code))]
 pub const FIELD_TILE_M: f32 = 32_000.0;
 /// 有雲的面積比例（高度場 > 0）。
 pub const COVERAGE: f32 = 0.40;
@@ -92,53 +91,117 @@ fn equalize(values: &mut [f32]) {
     }
 }
 
-/// 產生 `size`² 的 RGBA8 雲場（row-major）。
-pub fn cloud_field(size: u32) -> Vec<[u8; 4]> {
-    let n = size as usize;
-    let coord = |i: usize| ((i % n) as f32 / n as f32, (i / n) as f32 / n as f32);
-    let map = |f: &(dyn Fn(f32, f32) -> f32 + Sync)| -> Vec<f32> {
+/// 與覆蓋率無關的噪聲場：算一次，之後改覆蓋率只需重跑便宜的 [`CloudSource::field`]。
+pub struct CloudSource {
+    size: u32,
+    cover: Vec<f32>,
+    /// `cover` 由小到大排序（覆蓋率 → 門檻值）。
+    sorted: Vec<f32>,
+    billow: Vec<f32>,
+    detail: Vec<f32>,
+    wisps: Vec<f32>,
+}
+
+impl CloudSource {
+    pub fn new(size: u32) -> Self {
+        let n = size as usize;
+        let coord = |i: usize| ((i % n) as f32 / n as f32, (i / n) as f32 / n as f32);
+        let map = |f: &(dyn Fn(f32, f32) -> f32 + Sync)| -> Vec<f32> {
+            (0..n * n)
+                .into_par_iter()
+                .map(|i| {
+                    let (u, v) = coord(i);
+                    f(u, v)
+                })
+                .collect()
+        };
+        // Weather spans 2–16 km; finer fields break it into irregular banks and
+        // scattered fragments. No feature-cell centres or fixed number of puffs.
+        let cover = map(&|u, v| {
+            fbm(u, v, 2, 3, 901, perlin) * 0.40
+                + fbm(u, v, 7, 4, 117, perlin) * 0.38
+                + fbm(u, v, 21, 3, 119, perlin) * 0.22
+        });
+        // Rounded, irregularly sized lobes (jittered Worley domes over three octaves):
+        // the cloud top is a pile of domes, the gaps between them stay as a low grey deck.
+        let mut billow = map(&|u, v| 1.0 - fbm(u, v, 13, 3, 311, worley));
+        equalize(&mut billow);
+        let mut sorted = cover.clone();
+        sorted.par_sort_unstable_by(f32::total_cmp);
+        let mut detail = map(&|u, v| 1.0 - fbm(u, v, 6, 4, 47, worley));
+        equalize(&mut detail);
+        let mut wisps = map(&|u, v| fbm(u, v, 12, 4, 71, perlin));
+        equalize(&mut wisps);
+        Self {
+            size,
+            cover,
+            sorted,
+            billow,
+            detail,
+            wisps,
+        }
+    }
+
+    /// `coverage`（有雲的面積比例 0..1）下的 RGBA8 雲場（row-major）。
+    pub fn field(&self, coverage: f32) -> Vec<[u8; 4]> {
+        let n = self.size as usize;
+        let last = self.sorted.len() - 1;
+        let rank = (self.sorted.len() as f32 * (1.0 - coverage.clamp(0.0, 1.0))) as usize;
+        // 覆蓋率 0：門檻在最大值之上，整張沒有雲。
+        let threshold = if rank > last {
+            f32::MAX
+        } else {
+            self.sorted[rank]
+        };
         (0..n * n)
             .into_par_iter()
             .map(|i| {
-                let (u, v) = coord(i);
-                f(u, v)
+                let (u, v) = ((i % n) as f32 / n as f32, (i / n) as f32 / n as f32);
+                let d = (self.cover[i] - threshold).max(0.0);
+                let dome = (d / 0.16).clamp(0.0, 1.0).sqrt();
+                let depth = (0.5 + perlin(u * 3.0, v * 3.0, 3, 701)).clamp(0.0, 1.0);
+                let lobe = self.billow[i] * self.billow[i];
+                let h = dome * (0.16 + 0.84 * lobe * (0.45 + 0.55 * depth));
+                let opacity = (d / 0.055).clamp(0.0, 1.0);
+                let opacity = opacity * opacity * (3.0 - 2.0 * opacity);
+                let q = |x: f32| (x.clamp(0.0, 1.0) * 255.0).round() as u8;
+                [q(h), q(self.detail[i]), q(self.wisps[i]), q(opacity)]
             })
             .collect()
-    };
-    // Weather spans 2–16 km; finer fields break it into irregular banks and
-    // scattered fragments. No feature-cell centres or fixed number of puffs.
-    let cover = map(&|u, v| {
-        fbm(u, v, 2, 3, 901, perlin) * 0.40
-            + fbm(u, v, 7, 4, 117, perlin) * 0.38
-            + fbm(u, v, 21, 3, 119, perlin) * 0.22
-    });
-    // Rounded, irregularly sized lobes (jittered Worley domes over three octaves):
-    // the cloud top is a pile of domes, the gaps between them stay as a low grey deck.
-    let mut billow = map(&|u, v| 1.0 - fbm(u, v, 13, 3, 311, worley));
-    equalize(&mut billow);
-    let mut sorted = cover.clone();
-    sorted.par_sort_unstable_by(f32::total_cmp);
-    let threshold = sorted[(sorted.len() as f32 * (1.0 - COVERAGE)) as usize];
-    drop(sorted);
-    let mut detail = map(&|u, v| 1.0 - fbm(u, v, 6, 4, 47, worley));
-    equalize(&mut detail);
-    let mut wisps = map(&|u, v| fbm(u, v, 12, 4, 71, perlin));
-    equalize(&mut wisps);
-    (0..n * n)
-        .into_par_iter()
-        .map(|i| {
-            let (u, v) = coord(i);
-            let d = (cover[i] - threshold).max(0.0);
-            let dome = (d / 0.16).clamp(0.0, 1.0).sqrt();
-            let depth = (0.5 + perlin(u * 3.0, v * 3.0, 3, 701)).clamp(0.0, 1.0);
-            let lobe = billow[i] * billow[i];
-            let h = dome * (0.16 + 0.84 * lobe * (0.45 + 0.55 * depth));
-            let opacity = (d / 0.055).clamp(0.0, 1.0);
-            let opacity = opacity * opacity * (3.0 - 2.0 * opacity);
-            let q = |x: f32| (x.clamp(0.0, 1.0) * 255.0).round() as u8;
-            [q(h), q(detail[i]), q(wisps[i]), q(opacity)]
-        })
-        .collect()
+    }
+
+    /// 把 `coverage` 的雲場（含 mip）寫進 `texture`。
+    pub fn upload(&self, queue: &wgpu::Queue, texture: &wgpu::Texture, coverage: f32) {
+        let mips = mip_chain(self.field(coverage), self.size);
+        for (level, data) in mips.iter().enumerate() {
+            let w = (self.size >> level).max(1);
+            queue.write_texture(
+                wgpu::TexelCopyTextureInfo {
+                    texture,
+                    mip_level: level as u32,
+                    origin: wgpu::Origin3d::ZERO,
+                    aspect: wgpu::TextureAspect::All,
+                },
+                bytemuck::cast_slice(data),
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(w * 4),
+                    rows_per_image: Some(w),
+                },
+                wgpu::Extent3d {
+                    width: w,
+                    height: w,
+                    depth_or_array_layers: 1,
+                },
+            );
+        }
+    }
+}
+
+/// 產生 `size`² 的 RGBA8 雲場（row-major），預設覆蓋率。
+#[cfg_attr(not(test), allow(dead_code))]
+pub fn cloud_field(size: u32) -> Vec<[u8; 4]> {
+    CloudSource::new(size).field(COVERAGE)
 }
 
 /// 2×2 平均的 mip chain（含第 0 級）。
@@ -167,9 +230,11 @@ pub fn mip_chain(base: Vec<[u8; 4]>, size: u32) -> Vec<Vec<[u8; 4]>> {
     mips
 }
 
-/// 建立並上傳雲場貼圖（`@group(0) @binding(8)`）。
-pub fn create_field_texture(device: &wgpu::Device, queue: &wgpu::Queue) -> wgpu::Texture {
-    let mips = mip_chain(cloud_field(FIELD_SIZE), FIELD_SIZE);
+/// 建立雲場貼圖（`@group(0) @binding(8)`）並上傳預設覆蓋率的內容。
+pub fn create_field_texture(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+) -> (wgpu::Texture, CloudSource) {
     let texture = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("cloud-field"),
         size: wgpu::Extent3d {
@@ -177,36 +242,16 @@ pub fn create_field_texture(device: &wgpu::Device, queue: &wgpu::Queue) -> wgpu:
             height: FIELD_SIZE,
             depth_or_array_layers: 1,
         },
-        mip_level_count: mips.len() as u32,
+        mip_level_count: FIELD_SIZE.ilog2() + 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
         format: wgpu::TextureFormat::Rgba8Unorm,
         usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
     });
-    for (level, data) in mips.iter().enumerate() {
-        let w = (FIELD_SIZE >> level).max(1);
-        queue.write_texture(
-            wgpu::TexelCopyTextureInfo {
-                texture: &texture,
-                mip_level: level as u32,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
-            },
-            bytemuck::cast_slice(data),
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(w * 4),
-                rows_per_image: Some(w),
-            },
-            wgpu::Extent3d {
-                width: w,
-                height: w,
-                depth_or_array_layers: 1,
-            },
-        );
-    }
-    texture
+    let source = CloudSource::new(FIELD_SIZE);
+    source.upload(queue, &texture, COVERAGE);
+    (texture, source)
 }
 
 #[cfg(test)]
@@ -228,6 +273,11 @@ mod tests {
         let inner: f32 = (0..n).map(|y| (at(60, y) - at(61, y)).abs()).sum::<f32>() / n as f32;
         assert!(seam < inner * 2.5 + 4.0, "接縫 {seam} vs 內部 {inner}");
         assert!(f.iter().any(|t| t[0] > 180), "應該有高聳的雲頂");
+        let source = CloudSource::new(n);
+        let share =
+            |c: f32| source.field(c).iter().filter(|t| t[0] > 0).count() as f32 / (n * n) as f32;
+        assert_eq!(share(0.0), 0.0);
+        assert!((share(0.8) - 0.8).abs() < 0.03 && share(1.0) > 0.97);
     }
 
     #[test]

@@ -5,7 +5,8 @@ use glam::{Mat4, Vec3, Vec4};
 use crate::camera::{Camera, frustum_planes, look_to_rh, orthographic_rh};
 use crate::uniforms::{SHADOW_CASCADES, ShadowUniforms};
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct ShadowSettings {
     pub map_size: u32,
     /// 最遠陰影距離（公尺，沿相機前方）。
@@ -184,7 +185,7 @@ mod tests {
     #[test]
     fn walking_moves_cascades_by_whole_texels() {
         let st = ShadowSettings::default();
-        let sun = crate::RenderSettings::default().sun_dir();
+        let sun = crate::RenderTuning::default().sun.dir();
         let mut cam = Camera {
             position: Vec3::new(3966.9, 4827.9, 254.2),
             ..Default::default()

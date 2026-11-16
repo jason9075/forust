@@ -76,6 +76,10 @@ pub struct AtmosphereLuts {
     pub ms_view: wgpu::TextureView,
     module: wgpu::ShaderModule,
     sampler: wgpu::Sampler,
+    /// `AtmoParams`（`@binding(10)`）：散射倍率與太陽染色。
+    params: wgpu::Buffer,
+    current: [f32; 8],
+    static_passes: [(wgpu::ComputePipeline, wgpu::BindGroup, (u32, u32)); 2],
 }
 
 impl AtmosphereLuts {
@@ -102,10 +106,22 @@ impl AtmosphereLuts {
         );
         let t_pipe = compute_pipeline(device, &module, "transmittance");
         let ms_pipe = compute_pipeline(device, &module, "multiscatter");
+        let current = [1.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0];
+        let params = wgpu::util::DeviceExt::create_buffer_init(
+            device,
+            &wgpu::util::BufferInitDescriptor {
+                label: Some("atmo-params"),
+                contents: bytemuck::cast_slice(&current),
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            },
+        );
         let t_bg = bind(
             device,
             &t_pipe,
-            &[(8, wgpu::BindingResource::TextureView(&t_view))],
+            &[
+                (8, wgpu::BindingResource::TextureView(&t_view)),
+                (10, params.as_entire_binding()),
+            ],
         );
         let ms_bg = bind(
             device,
@@ -114,34 +130,66 @@ impl AtmosphereLuts {
                 (1, wgpu::BindingResource::TextureView(&t_view)),
                 (3, wgpu::BindingResource::Sampler(&sampler)),
                 (9, wgpu::BindingResource::TextureView(&ms_view)),
+                (10, params.as_entire_binding()),
             ],
         );
-        let mut enc = device.create_command_encoder(&Default::default());
-        {
-            let mut pass = enc.begin_compute_pass(&Default::default());
-            pass.set_pipeline(&t_pipe);
-            pass.set_bind_group(0, &t_bg, &[]);
-            pass.dispatch_workgroups(
-                TRANSMITTANCE_SIZE.0.div_ceil(8),
-                TRANSMITTANCE_SIZE.1.div_ceil(8),
-                1,
-            );
-        }
-        {
-            let mut pass = enc.begin_compute_pass(&Default::default());
-            pass.set_pipeline(&ms_pipe);
-            pass.set_bind_group(0, &ms_bg, &[]);
-            pass.dispatch_workgroups(MS_SIZE.div_ceil(8), MS_SIZE.div_ceil(8), 1);
-        }
-        gpu.queue.submit([enc.finish()]);
-        Self {
+        let luts = Self {
+            params,
+            current,
+            static_passes: [
+                (
+                    t_pipe,
+                    t_bg,
+                    (
+                        TRANSMITTANCE_SIZE.0.div_ceil(8),
+                        TRANSMITTANCE_SIZE.1.div_ceil(8),
+                    ),
+                ),
+                (ms_pipe, ms_bg, (MS_SIZE.div_ceil(8), MS_SIZE.div_ceil(8))),
+            ],
             _transmittance: t_tex,
             transmittance_view: t_view,
             _ms: ms_tex,
             ms_view,
             module,
             sampler,
+        };
+        luts.recompute(gpu);
+        luts
+    }
+
+    fn recompute(&self, gpu: &Gpu) {
+        let mut enc = gpu.device.create_command_encoder(&Default::default());
+        for (pipe, group, (x, y)) in &self.static_passes {
+            let mut pass = enc.begin_compute_pass(&Default::default());
+            pass.set_pipeline(pipe);
+            pass.set_bind_group(0, group, &[]);
+            pass.dispatch_workgroups(*x, *y, 1);
         }
+        gpu.queue.submit([enc.finish()]);
+    }
+
+    /// 散射倍率與太陽染色。倍率變了才重算 transmittance / multi-scattering LUT。
+    pub fn set_params(&mut self, gpu: &Gpu, rayleigh: f32, mie: f32, sun_tint: [f32; 3]) {
+        let next = [
+            rayleigh,
+            mie,
+            0.0,
+            0.0,
+            sun_tint[0],
+            sun_tint[1],
+            sun_tint[2],
+            0.0,
+        ];
+        if next == self.current {
+            return;
+        }
+        gpu.queue
+            .write_buffer(&self.params, 0, bytemuck::cast_slice(&next));
+        if next[..2] != self.current[..2] {
+            self.recompute(gpu);
+        }
+        self.current = next;
     }
 }
 
@@ -198,6 +246,7 @@ impl Atmosphere {
                 (2, R::TextureView(&luts.ms_view)),
                 (3, R::Sampler(&luts.sampler)),
                 (4, R::TextureView(&sv_view)),
+                (10, luts.params.as_entire_binding()),
             ],
         );
         let ap_bg = bind(
@@ -209,6 +258,7 @@ impl Atmosphere {
                 (2, R::TextureView(&luts.ms_view)),
                 (3, R::Sampler(&luts.sampler)),
                 (5, R::TextureView(&ap_view)),
+                (10, luts.params.as_entire_binding()),
             ],
         );
         let sh_bg = bind(
@@ -220,6 +270,7 @@ impl Atmosphere {
                 (3, R::Sampler(&luts.sampler)),
                 (6, shared.sky_buffer.as_entire_binding()),
                 (7, R::TextureView(&sv_view)),
+                (10, luts.params.as_entire_binding()),
             ],
         );
 
@@ -357,6 +408,10 @@ impl Atmosphere {
     }
 
     /// Sky-view、aerial perspective LUT 與環境光 SH。在其他 pass 之前執行。
+    pub fn set_params(&mut self, gpu: &Gpu, rayleigh: f32, mie: f32, sun_tint: [f32; 3]) {
+        self.luts.set_params(gpu, rayleigh, mie, sun_tint);
+    }
+
     pub fn compute(&self, ctx: &mut FrameCtx) {
         let mut pass = ctx.begin_compute("atmosphere-luts");
         pass.set_pipeline(&self.skyview_pipe);

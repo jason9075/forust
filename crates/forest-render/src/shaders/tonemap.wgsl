@@ -1,6 +1,8 @@
 // ---- Filmic tonemap（ACES，Stephen Hill 擬合）。輸入已 pre-exposed 的 HDR。----
 
 @group(0) @binding(0) var hdr_tex: texture_2d<f32>;
+// x 對比、y 飽和度（1 = 不變）。
+@group(0) @binding(1) var<uniform> grade: vec4<f32>;
 
 struct VsOut {
     @builtin(position) pos: vec4<f32>,
@@ -66,7 +68,11 @@ fn fs_tonemap(in: VsOut) -> @location(0) vec4<f32> {
     let contrast=max(max((hi-lo).r,(hi-lo).g),(hi-lo).b);
     let amount=0.20/(1.0+contrast*4.0);
     let hdr=clamp(center+amount*(center-sum*0.25),lo,hi);
-    let c = aces_fitted(max(hdr, vec3<f32>(0.0)));
+    var c = aces_fitted(max(hdr, vec3<f32>(0.0)));
+    // 調色在顯示線性空間：飽和度繞亮度、對比繞中灰（0.18）。
+    let luma = dot(c, vec3<f32>(0.2126, 0.7152, 0.0722));
+    c = max(mix(vec3<f32>(luma), c, grade.y), vec3<f32>(0.0));
+    c = clamp(0.18 * pow(c / 0.18, vec3<f32>(grade.x)), vec3<f32>(0.0), vec3<f32>(1.0));
     // 輸出是 sRGB 格式：在 sRGB 編碼空間加 ±1 LSB 的三角分佈抖動，再解回線性交給硬體編碼，
     // 讓天空等平滑漸層不出現 8-bit 色帶。
     let n = hash12(in.pos.xy) + hash12(in.pos.xy + vec2<f32>(17.3, 5.1)) - 1.0;

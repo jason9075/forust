@@ -9,81 +9,32 @@ use crate::atmosphere::{Atmosphere, AtmosphereLuts};
 use crate::camera::{Camera, frustum_planes};
 use crate::frame::{FrameCtx, RenderFeature, Shared, Targets, ViewState};
 use crate::gpu::Gpu;
-use crate::shadow::{ShadowSettings, fit_cascades, shadow_uniforms};
+use crate::shadow::{fit_cascades, shadow_uniforms};
 use crate::terrain::{TerrainFeature, TerrainGpu, TerrainMaps, TerrainSettings};
 use crate::timing::GpuTimer;
 use crate::tonemap::Tonemap;
+use crate::tuning::RenderTuning;
 use crate::uniforms::{FrameUniforms, SHADOW_CASCADES};
 
-#[derive(Clone, Copy, Debug)]
-pub struct FogSettings {
-    /// 基準高度處的消光係數（1/m）。0 = 關閉。
-    pub density: f32,
-    /// 高度衰減（1/m）。
-    pub falloff: f32,
-    /// 基準高度（m）。`None` = 地形最低點。
-    pub base_height: Option<f32>,
-    pub max_opacity: f32,
-}
-
-impl Default for FogSettings {
-    fn default() -> Self {
-        Self {
-            density: 0.00011,
-            falloff: 1.0 / 800.0,
-            base_height: None,
-            max_opacity: 0.93,
-        }
-    }
-}
-
+/// 渲染設定：可即時調整的值都在 [`RenderTuning`]，其餘是啟動時決定的流程選項。
 #[derive(Clone, Copy, Debug)]
 pub struct RenderSettings {
-    /// 太陽方位角（度，0 = +X，90 = +Y）。
-    pub sun_azimuth_deg: f32,
-    /// 太陽仰角（度）。
-    pub sun_elevation_deg: f32,
-    /// 大氣頂端太陽照度（lux）。
-    pub sun_illuminance: f32,
-    /// 曝光值（ISO 100）。
-    pub ev100: f32,
-    /// 自動曝光：開啟時 `ev100` 只當初始值，之後依 GPU 測光平滑調整。
-    pub auto_exposure: bool,
-    pub taa: bool,
-    pub screen_space_gi: bool,
+    pub tuning: RenderTuning,
     pub terrain_depth_prepass: bool,
-    pub clouds: bool,
     /// Fixed animation step for reproducible headless sequences.
     pub fixed_time_step: Option<f32>,
-    /// 自動曝光補償（EV，正值＝更亮）。
-    pub exposure_compensation: f32,
     /// 地形 z = 0 的海拔（公里，大氣用）。
     pub ground_altitude_km: f32,
-    pub fog: FogSettings,
-    /// 林下薄霧與光束。
-    pub air: crate::air::AirSettings,
-    pub shadow: ShadowSettings,
     pub terrain: TerrainSettings,
 }
 
 impl Default for RenderSettings {
     fn default() -> Self {
         Self {
-            sun_azimuth_deg: 290.0,
-            sun_elevation_deg: 50.0,
-            sun_illuminance: 120_000.0,
-            ev100: 13.8,
-            auto_exposure: true,
-            taa: true,
-            screen_space_gi: true,
+            tuning: RenderTuning::default(),
             terrain_depth_prepass: true,
-            clouds: true,
             fixed_time_step: None,
-            exposure_compensation: 0.0,
             ground_altitude_km: 0.3,
-            fog: FogSettings::default(),
-            air: crate::air::AirSettings::default(),
-            shadow: ShadowSettings::default(),
             terrain: TerrainSettings::default(),
         }
     }
@@ -91,16 +42,12 @@ impl Default for RenderSettings {
 
 impl RenderSettings {
     pub fn sun_dir(&self) -> Vec3 {
-        let (sa, ca) = self.sun_azimuth_deg.to_radians().sin_cos();
-        let (se, ce) = self.sun_elevation_deg.to_radians().sin_cos();
-        Vec3::new(ce * ca, ce * sa, se)
-    }
-
-    /// 物理相機曝光：H = 1 / (1.2 · 2^EV100)。
-    pub fn pre_exposure(&self) -> f32 {
-        1.0 / (1.2 * 2f32.powf(self.ev100))
+        self.tuning.sun.dir()
     }
 }
+
+/// 疊在 tonemap 輸出上的額外繪製（調參面板）。用 [`FrameCtx::begin_overlay`] 開 pass。
+pub type Overlay<'a> = &'a mut dyn FnMut(&mut FrameCtx, &wgpu::TextureView);
 
 pub struct Renderer {
     gpu: Gpu,
@@ -124,6 +71,10 @@ pub struct Renderer {
     current_ev: f32,
     /// 上一幀的時間（秒），風動畫的 motion vector 用。
     prev_time: f32,
+    /// 風累積的位移（公尺）：雲場、谷霧流動、山嵐飄移。改風速時畫面不會跳。
+    cloud_offset: [f64; 2],
+    valley_offset: [f64; 2],
+    mist_drift: f64,
 }
 
 impl Renderer {
@@ -162,7 +113,7 @@ impl Renderer {
         let shared = Shared::new(
             &gpu,
             &luts.transmittance_view,
-            settings.shadow.map_size,
+            settings.tuning.shadow.map_size,
             &terrain_gpu.trail_view,
         );
         let targets = Targets::new(&gpu.device, size);
@@ -198,8 +149,11 @@ impl Renderer {
             start: std::time::Instant::now(),
             last_view: None,
             auto_exposure,
-            current_ev: settings.ev100,
+            current_ev: settings.tuning.exposure.ev100,
             prev_time: 0.0,
+            cloud_offset: [0.0; 2],
+            valley_offset: [0.0; 2],
+            mist_drift: 0.0,
         })
     }
 
@@ -251,8 +205,9 @@ impl Renderer {
     /// 載入植被並加進幀流程（在地形之後）。
     pub fn add_vegetation(
         &mut self,
-        settings: crate::vegetation::VegetationSettings,
+        mut settings: crate::vegetation::VegetationSettings,
     ) -> Result<()> {
+        settings.apply_tuning(&self.settings.tuning.vegetation);
         self.terrain_feature
             .load_forest_floor(&self.gpu, &settings.baked_dir)?;
         let veg = crate::vegetation::VegetationFeature::new(
@@ -344,14 +299,16 @@ impl Renderer {
     ) -> FrameUniforms {
         let (w, h) = self.targets.size;
         let s = &self.settings;
-        let fog_base = s.fog.base_height.unwrap_or(self.terrain_gpu.min_height);
+        let t = &s.tuning;
+        let fog_base = t.haze.base_height_m.unwrap_or(self.terrain_gpu.min_height);
+        let mist_wind = t.mist.wind_dir_deg.to_radians().sin_cos();
         FrameUniforms {
             view: view.view.to_cols_array_2d(),
             proj: view.proj.to_cols_array_2d(),
             view_proj: view.view_proj.to_cols_array_2d(),
             inv_view_proj: (view.view.inverse() * view.proj.inverse()).to_cols_array_2d(),
             camera_pos: camera.position.extend(camera.near).to_array(),
-            sun_dir: view.sun_dir.extend(s.sun_illuminance).to_array(),
+            sun_dir: view.sun_dir.extend(t.sun.illuminance).to_array(),
             resolution: [w as f32, h as f32, 1.0 / w as f32, 1.0 / h as f32],
             exposure: [
                 1.0 / (1.2 * 2f32.powf(self.current_ev)),
@@ -359,7 +316,12 @@ impl Renderer {
                 time,
                 self.frame_index as f32,
             ],
-            fog: [s.fog.density, s.fog.falloff, fog_base, s.fog.max_opacity],
+            fog: [
+                t.haze.density_per_km * 1e-3,
+                1.0 / t.haze.scale_height_m.max(1.0),
+                fog_base,
+                t.haze.max_opacity,
+            ],
             world: [
                 self.terrain_gpu.extent,
                 s.ground_altitude_km,
@@ -389,15 +351,58 @@ impl Renderer {
                     0.0
                 },
             ],
-            clouds: [f32::from(s.clouds), 2900.0, 0.0, 0.0],
-            taa: [
-                jitter[0],
-                jitter[1],
-                self.prev_time,
-                f32::from(self.settings.taa),
+            clouds: [
+                f32::from(t.clouds.enabled),
+                t.clouds.base_m,
+                t.clouds.depth_m.max(50.0),
+                t.clouds.density_per_km * 1e-3,
             ],
+            taa: [jitter[0], jitter[1], self.prev_time, f32::from(t.taa)],
             trail: self.terrain_gpu.trail.gpu(),
-            zone: [self.terrain_gpu.base_elevation, 0.0, 0.0, 0.0],
+            zone: [
+                self.terrain_gpu.base_elevation,
+                t.weather.wetness.clamp(0.0, 1.0),
+                t.debug_view as u32 as f32,
+                t.mist.outside_belt,
+            ],
+            cloud_shape: [
+                self.cloud_offset[0] as f32,
+                self.cloud_offset[1] as f32,
+                t.clouds.erosion,
+                t.clouds.shadow_strength.clamp(0.0, 1.0),
+            ],
+            valley: [
+                if t.valley_fog.enabled {
+                    t.valley_fog.density_per_km.max(0.0) * 1e-3
+                } else {
+                    0.0
+                },
+                self.terrain_gpu.min_height + t.valley_fog.top_m,
+                t.valley_fog.soft_m.max(1.0),
+                t.valley_fog.billow_m,
+            ],
+            valley2: [
+                self.valley_offset[0] as f32,
+                self.valley_offset[1] as f32,
+                1.0 / t.valley_fog.billow_scale_m.max(50.0),
+                t.valley_fog.self_shadow.clamp(0.0, 1.0),
+            ],
+            mist: [
+                if t.mist.enabled {
+                    t.mist.density_per_km.max(0.0) * 1e-3
+                } else {
+                    0.0
+                },
+                t.mist.height_m.max(1.0),
+                t.mist.windward.clamp(0.0, 1.0),
+                t.mist.patchiness.clamp(0.0, 1.0),
+            ],
+            mist2: [
+                mist_wind.1,
+                mist_wind.0,
+                1.0 / t.mist.scale_m.max(20.0),
+                self.mist_drift as f32,
+            ],
         }
     }
 
@@ -408,21 +413,44 @@ impl Renderer {
         output: &wgpu::TextureView,
         format: wgpu::TextureFormat,
     ) {
-        if self.settings.auto_exposure {
-            self.auto_exposure.poll(self.settings.exposure_compensation);
+        self.render_with(camera, output, format, None);
+    }
+
+    /// 同 [`Self::render`]，tonemap 之後再呼叫 `overlay`（同一個 encoder，計時一併列入）。
+    pub fn render_with(
+        &mut self,
+        camera: &Camera,
+        output: &wgpu::TextureView,
+        format: wgpu::TextureFormat,
+        overlay: Option<Overlay<'_>>,
+    ) {
+        let tuning = self.settings.tuning;
+        self.shared
+            .set_cloud_coverage(&self.gpu, tuning.clouds.coverage);
+        self.atmosphere.set_params(
+            &self.gpu,
+            tuning.atmosphere.rayleigh.max(0.0),
+            tuning.atmosphere.mie.max(0.0),
+            tuning.sun.tint(),
+        );
+        for f in &mut self.features {
+            f.tune(&self.gpu, &tuning);
+        }
+        if tuning.exposure.auto {
+            self.auto_exposure.poll(tuning.exposure.compensation);
             if let Some(t) = self.auto_exposure.target {
                 // 逐幀趨近（以幀計而非時間，headless 可重現）。
                 self.current_ev += (t - self.current_ev) * 0.12;
             }
         } else {
-            self.current_ev = self.settings.ev100;
+            self.current_ev = tuning.exposure.ev100;
         }
         let (w, h) = self.targets.size;
         let aspect = w as f32 / h as f32;
         let sun_dir = self.settings.sun_dir();
         let view_m = camera.view();
         let mut proj = camera.proj(aspect);
-        let jitter = if self.settings.taa {
+        let jitter = if tuning.taa {
             crate::taa::jitter(self.frame_index)
         } else {
             [0.0; 2]
@@ -434,6 +462,12 @@ impl Renderer {
             || self.start.elapsed().as_secs_f32(),
             |dt| self.frame_index as f32 * dt,
         );
+        let dt = if self.frame_index == 0 {
+            0.0
+        } else {
+            (time - self.prev_time).clamp(0.0, 0.25)
+        };
+        let cloud_wind = tuning.clouds.wind();
         let previous = self
             .last_view
             .as_ref()
@@ -445,7 +479,7 @@ impl Renderer {
                 || v.camera.forward().dot(camera.forward()) < 0.7
         });
         let view_proj = proj * view_m;
-        let cascades = fit_cascades(camera, aspect, sun_dir, &self.settings.shadow);
+        let cascades = fit_cascades(camera, aspect, sun_dir, &tuning.shadow);
         let view = ViewState {
             camera: *camera,
             size: (w, h),
@@ -466,7 +500,7 @@ impl Renderer {
         q.write_buffer(
             &self.shared.shadow_buffer,
             0,
-            bytemuck::bytes_of(&shadow_uniforms(&cascades, &self.settings.shadow)),
+            bytemuck::bytes_of(&shadow_uniforms(&cascades, &tuning.shadow)),
         );
         self.tonemap.ensure_format(&self.gpu, format);
 
@@ -520,9 +554,8 @@ impl Renderer {
             if !ctx.opaque_cleared {
                 drop(ctx.begin_opaque("opaque:clear"));
             }
-            self.gi
-                .record(&mut ctx, self.settings.screen_space_gi, cut, jitter);
-            self.air.record(&mut ctx, &self.settings.air);
+            self.gi.record(&mut ctx, &tuning.gi, cut, jitter);
+            self.air.record(&mut ctx, &tuning.air);
             self.atmosphere.composite(&mut ctx);
             self.taa.record(
                 &mut ctx,
@@ -531,15 +564,29 @@ impl Renderer {
                 [
                     1.0 / (1.2 * 2f32.powf(self.current_ev)),
                     time - self.prev_time,
-                    if self.settings.clouds { 3250.0 } else { 0.0 },
+                    if tuning.clouds.enabled {
+                        tuning.clouds.base_m + tuning.clouds.depth_m / 3.0
+                    } else {
+                        0.0
+                    },
+                    cloud_wind[0] * dt,
+                    cloud_wind[1] * dt,
                 ],
-                self.settings.taa,
+                tuning.taa,
                 cut,
             );
-            if self.settings.auto_exposure {
+            if tuning.exposure.auto {
                 self.auto_exposure.record(&mut ctx, self.current_ev);
             }
-            self.tonemap.run(&mut ctx, output, format);
+            self.tonemap.run(
+                &mut ctx,
+                output,
+                format,
+                [tuning.exposure.contrast, tuning.exposure.saturation],
+            );
+            if let Some(overlay) = overlay {
+                overlay(&mut ctx, output);
+            }
         }
         self.features = features;
         self.timer.resolve(&mut encoder);
@@ -548,6 +595,16 @@ impl Renderer {
         self.frame_index += 1;
         self.last_view = Some(view);
         self.prev_time = time;
+        // 風的位移在提交後才前進：下一幀看到的是「這一幀 + dt」。
+        let wrap = |v: &mut f64, add: f32, period: f64| *v = (*v + add as f64).rem_euclid(period);
+        let tile = crate::clouds::FIELD_TILE_M as f64;
+        wrap(&mut self.cloud_offset[0], cloud_wind[0] * dt, tile);
+        wrap(&mut self.cloud_offset[1], cloud_wind[1] * dt, tile);
+        let flow = tuning.valley_fog.flow_dir_deg.to_radians().sin_cos();
+        let flow_step = tuning.valley_fog.flow_speed * dt;
+        wrap(&mut self.valley_offset[0], flow.1 * flow_step, tile);
+        wrap(&mut self.valley_offset[1], flow.0 * flow_step, tile);
+        wrap(&mut self.mist_drift, tuning.mist.drift_speed * dt, tile);
     }
 
     /// 讀回上一幀 GPU 算出的天空環境光（阻塞；除錯與測試用）。

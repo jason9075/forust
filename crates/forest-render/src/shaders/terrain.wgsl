@@ -542,7 +542,10 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     if geo_nl > 0.0 {
         vis = sun_shadow(in.world + vec3<f32>(0.0, 0.0, 12.0 * canopy_like), n_light);
     }
-    let rough = mix(mix(mix(0.9, 0.7, rock_w), mix(0.62, 0.38, wet_core), bed_w), clamp(floor_rough, 0.3, 1.0), floor_cover);
+    // 雨後（frame.zone.y）：地表變暗、粗糙度下降，遠處樹冠不受影響。
+    let wet = frame.zone.y * (1.0 - far_canopy);
+    albedo *= mix(1.0, 0.68, wet);
+    let rough = mix(mix(mix(0.9, 0.7, rock_w), mix(0.62, 0.38, wet_core), bed_w), clamp(floor_rough, 0.3, 1.0), floor_cover) * mix(1.0, 0.45, wet);
     let spec = min(ggx_spec(n, v, l, rough, 0.04), 4.0) * clamp(dot(n_geo, v) * 4.0, 0.0, 1.0);
     // 遠景樹冠：與幾何樹 / voxel 相同的 wrap 漫射 + 葉片透光，亮度才接得上。
     let nl_canopy = max(nl * 0.8 + 0.2, 0.0) + 0.12;
@@ -557,11 +560,23 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     let filtered_sky = sky_irradiance(vec3<f32>(0.0,0.0,1.0)) * vec3<f32>(0.10,0.18,0.025) * floor_cover;
     // Canopy-filtered diffuse transmission complements the open-sky SH term
     // in GI resolve. It preserves shaded brown leaves without raising exposure.
-    let radiance = albedo / PI * (sun_e + filtered_sky) + sun_e * spec * (mix(0.3, 1.0, rock_w) + bed_w * mix(0.1, 0.9, wet_core)) * (1.0 - far_canopy) * (1.0 - smoothstep(250.0, 1200.0, dist));
+    let radiance = albedo / PI * (sun_e + filtered_sky) + sun_e * spec * (mix(0.3, 1.0, rock_w) + bed_w * mix(0.1, 0.9, wet_core) + wet * 0.7) * (1.0 - far_canopy) * (1.0 - smoothstep(250.0, 1200.0, dist));
     var o: GOut;
     o.direct = vec4<f32>(radiance * pre_exposure(), 1.0);
     o.albedo = vec4<f32>(albedo, ao);
     o.normal = vec4<f32>(encode_normal(n), motion_vector(in.world, in.world));
+    let dbg = u32(frame.zone.z);
+    if dbg != 0u {
+        let shade = 0.25 + 0.75 * clamp(dot(n, sun_direction()), 0.0, 1.0);
+        var col = debug_cascade_color(in.world);
+        if dbg == 2u {
+            col = debug_elevation_color(elev);
+        } else if dbg == 3u {
+            col = mix(vec3<f32>(0.75, 0.6, 0.3), vec3<f32>(0.05, 0.3, 1.0), aux.y);
+        }
+        o.direct = vec4<f32>(col * shade * 2.5, 1.0);
+        o.albedo = vec4<f32>(0.0, 0.0, 0.0, 1.0);
+    }
     if floor_params.controls.y > 0.5 && dist < floor_params.controls.y && trail_d > 1.2 {
         o.direct = vec4<f32>(4.0, 0.0, 4.0, 1.0);
         o.albedo = vec4<f32>(0.0, 0.0, 0.0, 1.0);

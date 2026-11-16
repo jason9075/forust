@@ -54,6 +54,41 @@ pub struct VegetationSettings {
     pub seed: u32,
 }
 
+impl VegetationSettings {
+    /// 套用調參面板的值。回傳是否有改變。
+    pub fn apply_tuning(&mut self, t: &crate::tuning::VegetationTuning) -> bool {
+        let before = (
+            self.lod_budget_px,
+            self.shadow_lod_scale,
+            self.understory_pixels,
+            self.ground_pixels,
+            self.understory_shadow_distance,
+            self.tree_max_distance,
+            self.wind,
+        );
+        self.lod_budget_px = t.lod_px.max(1.0);
+        self.shadow_lod_scale = t.shadow_lod_scale.max(1.0);
+        self.understory_pixels = (
+            t.understory_px[0],
+            t.understory_px[1].max(t.understory_px[0] + 1.0),
+        );
+        self.ground_pixels = (t.ground_px[0], t.ground_px[1].max(t.ground_px[0] + 1.0));
+        self.understory_shadow_distance = t.understory_shadow_m.max(1.0);
+        self.tree_max_distance = t.tree_max_m.max(200.0);
+        self.wind = t.wind();
+        before
+            != (
+                self.lod_budget_px,
+                self.shadow_lod_scale,
+                self.understory_pixels,
+                self.ground_pixels,
+                self.understory_shadow_distance,
+                self.tree_max_distance,
+                self.wind,
+            )
+    }
+}
+
 impl Default for VegetationSettings {
     fn default() -> Self {
         Self {
@@ -108,6 +143,7 @@ pub struct VegetationFeature {
     bucket_tris: Vec<u64>,
     bucket_assets: Vec<usize>,
     instance_count: u32,
+    density: [f32; 3],
     layer_slot_base: [u32; 3],
     layer_capacity: [u32; 3],
     tiles_per_side: i32,
@@ -144,6 +180,7 @@ pub struct VegetationFeature {
     hiz: HiZ,
 
     draw_bgs: Vec<wgpu::BindGroup>,
+    draw_pass_buffers: Vec<wgpu::Buffer>,
     main_opaque: wgpu::RenderPipeline,
     main_masked: wgpu::RenderPipeline,
     main_voxel: wgpu::RenderPipeline,
@@ -292,6 +329,31 @@ fn storage(
         usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST | extra,
         mapped_at_creation: false,
     })
+}
+
+/// 每個 draw pass 共用的淡出 / 風參數（`command_base` 由呼叫端填）。
+fn draw_pass_params(settings: &VegetationSettings) -> DrawPassGpu {
+    DrawPassGpu {
+        fade: [
+            settings.understory_pixels.0,
+            settings.understory_pixels.1,
+            settings.ground_pixels.0,
+            settings.ground_pixels.1,
+        ],
+        wind: [
+            settings.wind[0],
+            settings.wind[1],
+            settings.wind[2],
+            settings.tree_max_distance,
+        ],
+        command_base: [0; 4],
+        shadow_fade: [
+            settings.understory_shadow_distance * 0.8,
+            settings.understory_shadow_distance,
+            0.0,
+            0.0,
+        ],
+    }
 }
 
 fn init(
@@ -784,27 +846,7 @@ impl VegetationFeature {
         let hiz_down = hiz_pipe("hiz_downsample");
 
         // ---- 繪製 ----
-        let draw_pass = DrawPassGpu {
-            fade: [
-                settings.understory_pixels.0,
-                settings.understory_pixels.1,
-                settings.ground_pixels.0,
-                settings.ground_pixels.1,
-            ],
-            wind: [
-                settings.wind[0],
-                settings.wind[1],
-                settings.wind[2],
-                settings.tree_max_distance,
-            ],
-            command_base: [0; 4],
-            shadow_fade: [
-                settings.understory_shadow_distance * 0.8,
-                settings.understory_shadow_distance,
-                0.0,
-                0.0,
-            ],
-        };
+        let draw_pass = draw_pass_params(&settings);
         let vf = wgpu::ShaderStages::VERTEX_FRAGMENT;
         let ro = |binding| wgpu::BindGroupLayoutEntry {
             binding,
@@ -867,16 +909,21 @@ impl VegetationFeature {
         let voxel_refs: Vec<_> = voxels.views.iter().collect();
         let hiz = Self::make_hiz(device, targets, &hiz_from_depth, &hiz_down);
         let view_refs: Vec<&wgpu::TextureView> = texture_views.iter().collect();
-        let draw_bgs = (0..PASSES * DRAW_KINDS)
+        let draw_pass_buffers: Vec<wgpu::Buffer> = (0..PASSES * DRAW_KINDS)
             .map(|i| {
                 let mut params = draw_pass;
                 params.command_base[0] = i as u32 * command_capacity;
-                let draw_pass_buffer = init(
+                init(
                     device,
                     "veg-draw-pass",
                     bytemuck::bytes_of(&params),
-                    wgpu::BufferUsages::STORAGE,
-                );
+                    wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+                )
+            })
+            .collect();
+        let draw_bgs = (0..PASSES * DRAW_KINDS)
+            .map(|i| {
+                let draw_pass_buffer = &draw_pass_buffers[i];
 
                 device.create_bind_group(&wgpu::BindGroupDescriptor {
                     label: Some("veg-draw"),
@@ -1003,6 +1050,7 @@ impl VegetationFeature {
             bucket_tris,
             bucket_assets,
             instance_count,
+            density: [1.0; 3],
             layer_slot_base,
             layer_capacity,
             tiles_per_side,
@@ -1035,6 +1083,7 @@ impl VegetationFeature {
             hiz_down,
             hiz,
             draw_bgs,
+            draw_pass_buffers,
             main_opaque,
             main_masked,
             main_voxel,
@@ -1468,6 +1517,7 @@ impl VegetationFeature {
             shadow_understory_distance: s.understory_shadow_distance,
             work,
             region,
+            density: [self.density[0], self.density[1], self.density[2], 0.0],
             representations: [
                 crate::forest_proxy::GEOMETRY_FADE_START,
                 crate::forest_proxy::GEOMETRY_FADE_END,
@@ -1636,6 +1686,20 @@ fn bge(binding: u32, resource: wgpu::BindingResource<'_>) -> wgpu::BindGroupEntr
 impl RenderFeature for VegetationFeature {
     fn name(&self) -> &str {
         "vegetation"
+    }
+
+    fn tune(&mut self, gpu: &Gpu, tuning: &crate::tuning::RenderTuning) {
+        self.density = tuning.vegetation.density.map(|v| v.clamp(0.0, 1.0));
+        if !self.settings.apply_tuning(&tuning.vegetation) {
+            return;
+        }
+        let base = draw_pass_params(&self.settings);
+        for (i, buffer) in self.draw_pass_buffers.iter().enumerate() {
+            let mut params = base;
+            params.command_base[0] = i as u32 * self.command_capacity;
+            gpu.queue
+                .write_buffer(buffer, 0, bytemuck::bytes_of(&params));
+        }
     }
 
     fn closeup(&self, gpu: &Gpu, around: Vec3, sun: Vec3) -> Option<(Vec3, Vec3)> {

@@ -2,6 +2,7 @@
 //!
 //! 操作：WASD 移動、E/Space 上升、Q/Ctrl 下降、Shift 加速、滾輪調速度、右鍵拖曳轉視角、
 //! 1/2/3/4 切換 ground/mid/aerial/closeup preset、方向鍵調太陽、-/= 調曝光、Esc 離開。
+//! F1 開關調參面板（`panel.rs`）；滑鼠在面板上時不轉相機、不調速度，打字時不移動。
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -25,6 +26,7 @@ struct State {
     surface: wgpu::Surface<'static>,
     config: wgpu::SurfaceConfiguration,
     renderer: Renderer,
+    panel: crate::panel::Panel,
 }
 
 struct App<'a> {
@@ -47,6 +49,8 @@ struct App<'a> {
     last_title_text: String,
     frames: u64,
     closeup_pending: bool,
+    /// 測試用：`FOREST_PANEL_SHOT=x.png` 在第 240 幀把「畫面 + 面板」存成 PNG（不經過桌面截圖）。
+    panel_shot: Option<String>,
 }
 
 impl App<'_> {
@@ -93,12 +97,24 @@ impl App<'_> {
             gpu,
             (config.width, config.height),
             &self.terrain,
-            crate::settings_from(self.args),
+            crate::settings_from(self.args)?,
             self.trail.clone(),
             &crate::make_zones(self.args, &self.terrain),
         )?;
         crate::add_vegetation(&mut renderer, self.args)?;
+        let panel = crate::panel::Panel::new(
+            &window,
+            &renderer.gpu().device,
+            format,
+            self.args
+                .tuning
+                .clone()
+                .unwrap_or_else(|| "out/tuning.toml".to_owned()),
+            &renderer.settings.tuning,
+            std::env::var_os("FOREST_PANEL").is_some(),
+        );
         self.state = Some(State {
+            panel,
             window,
             surface,
             config,
@@ -108,7 +124,11 @@ impl App<'_> {
     }
 
     fn update_camera(&mut self, dt: f32) {
-        let k = |c| self.keys.contains(&c);
+        let typing = self
+            .state
+            .as_ref()
+            .is_some_and(|s| s.panel.wants_keyboard());
+        let k = |c| !typing && self.keys.contains(&c);
         let mut m = Vec3::ZERO;
         if k(KeyCode::KeyW) {
             m.y += 1.0;
@@ -133,30 +153,42 @@ impl App<'_> {
         } else {
             1.0
         };
-        let look = (self.mouse_delta.0 * 0.0025, self.mouse_delta.1 * 0.0025);
+        let over_panel = self.state.as_ref().is_some_and(|s| s.panel.wants_pointer());
+        let look = if over_panel {
+            (0.0, 0.0)
+        } else {
+            (self.mouse_delta.0 * 0.0025, self.mouse_delta.1 * 0.0025)
+        };
         self.mouse_delta = (0.0, 0.0);
         self.camera.fly(m, look, dt, self.speed * boost);
 
         if let Some(st) = &mut self.state {
-            let s = &mut st.renderer.settings;
+            let s = &mut st.renderer.settings.tuning;
             let rate = 30.0 * dt;
             if k(KeyCode::ArrowLeft) {
-                s.sun_azimuth_deg += rate;
+                s.sun.azimuth_deg = (s.sun.azimuth_deg + rate).rem_euclid(360.0);
             }
             if k(KeyCode::ArrowRight) {
-                s.sun_azimuth_deg -= rate;
+                s.sun.azimuth_deg = (s.sun.azimuth_deg - rate).rem_euclid(360.0);
             }
             if k(KeyCode::ArrowUp) {
-                s.sun_elevation_deg = (s.sun_elevation_deg + rate).min(89.0);
+                s.sun.elevation_deg = (s.sun.elevation_deg + rate).min(89.0);
             }
             if k(KeyCode::ArrowDown) {
-                s.sun_elevation_deg = (s.sun_elevation_deg - rate).max(-5.0);
+                s.sun.elevation_deg = (s.sun.elevation_deg - rate).max(-5.0);
             }
+            // 自動曝光開著時調的是補償，關著時調 EV100。
+            let ev = if s.exposure.auto { -dt } else { dt };
+            let target = if s.exposure.auto {
+                &mut s.exposure.compensation
+            } else {
+                &mut s.exposure.ev100
+            };
             if k(KeyCode::Equal) {
-                s.ev100 -= dt;
+                *target -= ev;
             }
             if k(KeyCode::Minus) {
-                s.ev100 += dt;
+                *target += ev;
             }
         }
     }
@@ -187,7 +219,74 @@ impl App<'_> {
             _ => return,
         };
         let view = frame.texture.create_view(&Default::default());
-        st.renderer.render(&self.camera, &view, st.config.format);
+        if self.frames == 240
+            && st.panel.visible
+            && let Some(path) = self.panel_shot.take()
+        {
+            let device = &st.renderer.gpu().device;
+            let target = device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("panel-shot"),
+                size: wgpu::Extent3d {
+                    width: st.config.width,
+                    height: st.config.height,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: st.config.format,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+                view_formats: &[],
+            });
+            let shot = target.create_view(&Default::default());
+            let timings = st.renderer.timer().last().clone();
+            st.panel.build(
+                &st.window,
+                &mut st.renderer.settings.tuning,
+                &timings,
+                &self.camera,
+                dt * 1e3,
+            );
+            let report = serde_json::json!({
+                "gpu_frame_ms": timings.total_ms,
+                "passes_ms": timings.passes,
+                "size": [st.config.width, st.config.height],
+            });
+            let _ = std::fs::write(
+                std::path::Path::new(&path).with_extension("json"),
+                serde_json::to_string_pretty(&report).unwrap(),
+            );
+            let panel = &mut st.panel;
+            st.renderer.render_with(
+                &self.camera,
+                &shot,
+                st.config.format,
+                Some(&mut |ctx, output| panel.paint(ctx, output)),
+            );
+            match crate::headless::save_png(&st.renderer, &target, std::path::Path::new(&path)) {
+                Ok(()) => eprintln!("面板截圖 → {path}"),
+                Err(e) => eprintln!("面板截圖失敗：{e:#}"),
+            }
+        }
+        if st.panel.visible {
+            let timings = st.renderer.timer().last().clone();
+            st.panel.build(
+                &st.window,
+                &mut st.renderer.settings.tuning,
+                &timings,
+                &self.camera,
+                dt * 1e3,
+            );
+            let panel = &mut st.panel;
+            st.renderer.render_with(
+                &self.camera,
+                &view,
+                st.config.format,
+                Some(&mut |ctx, output| panel.paint(ctx, output)),
+            );
+        } else {
+            st.renderer.render(&self.camera, &view, st.config.format);
+        }
         st.renderer.gpu().queue.present(frame);
         st.renderer.poll_timings(false);
 
@@ -227,8 +326,46 @@ impl ApplicationHandler for App<'_> {
     }
 
     fn window_event(&mut self, el: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
+        // 面板先看事件：它吃掉的（點按鈕、拖滑桿、打字、在面板上捲動）不再拿去控制相機。
+        let mut over_panel = false;
+        if let Some(st) = &mut self.state {
+            let toggle = matches!(
+                &event,
+                WindowEvent::KeyboardInput { event: k, .. }
+                    if k.state == ElementState::Pressed
+                        && !k.repeat
+                        && k.physical_key == PhysicalKey::Code(KeyCode::F1)
+            );
+            if toggle {
+                st.panel.visible = !st.panel.visible;
+                self.looking = false;
+                self.mouse_delta = (0.0, 0.0);
+                return;
+            }
+            let consumed = st.panel.on_event(&st.window, &event);
+            over_panel = st.panel.wants_pointer();
+            let released = matches!(
+                &event,
+                WindowEvent::KeyboardInput { event: k, .. } if k.state == ElementState::Released
+            ) || matches!(
+                &event,
+                WindowEvent::MouseInput {
+                    state: ElementState::Released,
+                    ..
+                }
+            );
+            // 放開的事件一律往下傳，按住的鍵才不會卡住。
+            if consumed && !released {
+                return;
+            }
+        }
         match event {
             WindowEvent::CloseRequested => el.exit(),
+            WindowEvent::Focused(false) => {
+                self.keys.clear();
+                self.looking = false;
+                self.mouse_delta = (0.0, 0.0);
+            }
             WindowEvent::Resized(size) => {
                 if let Some(st) = &mut self.state
                     && size.width > 0
@@ -272,9 +409,9 @@ impl ApplicationHandler for App<'_> {
                 button: MouseButton::Right,
                 ..
             } => {
-                self.looking = state == ElementState::Pressed;
+                self.looking = state == ElementState::Pressed && !over_panel;
             }
-            WindowEvent::MouseWheel { delta, .. } => {
+            WindowEvent::MouseWheel { delta, .. } if !over_panel => {
                 let d = match delta {
                     MouseScrollDelta::LineDelta(_, y) => y,
                     MouseScrollDelta::PixelDelta(p) => p.y as f32 / 50.0,
@@ -298,6 +435,7 @@ impl ApplicationHandler for App<'_> {
     fn device_event(&mut self, _el: &ActiveEventLoop, _id: DeviceId, event: DeviceEvent) {
         if let DeviceEvent::MouseMotion { delta } = event
             && self.looking
+            && !self.state.as_ref().is_some_and(|s| s.panel.wants_pointer())
         {
             self.mouse_delta.0 += delta.0 as f32;
             self.mouse_delta.1 += delta.1 as f32;
@@ -336,6 +474,7 @@ pub fn run(args: &Args) -> Result<()> {
         last_title_text: String::new(),
         frames: 0,
         closeup_pending: args.camera == CameraPreset::Closeup && args.pos.is_none(),
+        panel_shot: std::env::var("FOREST_PANEL_SHOT").ok(),
     };
     el.run_app(&mut app)?;
     if let Some(e) = app.error {

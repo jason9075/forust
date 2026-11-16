@@ -1,13 +1,14 @@
 //! forest-app：視窗模式（自由相機）與 headless 模式（截圖 + GPU 計時，benchmark 唯一入口）。
 //!
 //! ```text
-//! forest-app [--camera ground|mid|aerial|closeup] [--pos X,Y,Z] [--look X,Y,Z] [--size WxH]
+//! forest-app [--camera ground|mid|aerial|closeup] [--tuning FILE.toml] [--weather clear|cloudy|foggy|sea-of-clouds] [--pos X,Y,Z] [--look X,Y,Z] [--size WxH]
 //! forest-app --headless --camera <ground|mid|aerial> --size 2560x1440 --frames N \
 //!            --out out/x.png --timings out/x.json
 //! ```
 
 mod capture_path;
 mod headless;
+mod panel;
 mod scene_cache;
 mod window;
 
@@ -62,10 +63,16 @@ pub struct Args {
     pub pos: Option<[f32; 3]>,
     /// Point the camera at this world position (overrides yaw / pitch).
     pub look: Option<[f32; 3]>,
+    /// 調參檔（TOML，`RenderTuning`）。命令列的其他旗標在它之上覆寫。
+    pub tuning: Option<String>,
+    /// 天氣預設組（clear / cloudy / foggy / sea-of-clouds），套在調參檔之後。
+    pub weather: Option<forest_render::Weather>,
+    /// `--base-elevation` 是否由命令列指定（否則取調參檔的值）。
+    pub base_elevation_set: bool,
 }
 
 const USAGE: &str = "用法: forest-app [--headless] [--camera ground|mid|aerial|closeup] [--size WxH] \
-[--frames N] [--out x.png] [--timings x.json] [--sun-azimuth 度] [--sun-elevation 度] [--ev100 EV] [--seed N] [--baked DIR] [--manifest TOML] [--no-veg] [--no-hiz] [--voxels] [--proxy] [--no-clouds] [--no-shadow-tiles] [--no-main-tiles] [--freeze-time] [--no-wind] [--no-air] [--no-auto-exposure] [--no-terrain-prepass] [--no-taa] [--no-gi] [--motion-test] [--capture-frames] [--capture-path walk|fern|tree|sky|handoff] [--scene-cache FILE] [--walk-distance METRES] [--walk-start METRES] [--base-elevation METRES] [--pos X,Y,Z] [--look X,Y,Z] [--yaw 度] [--pitch 度] [--lod-px N]";
+[--tuning FILE.toml] [--weather clear|cloudy|foggy|sea-of-clouds] [--frames N] [--out x.png] [--timings x.json] [--sun-azimuth 度] [--sun-elevation 度] [--ev100 EV] [--seed N] [--baked DIR] [--manifest TOML] [--no-veg] [--no-hiz] [--voxels] [--proxy] [--no-clouds] [--no-shadow-tiles] [--no-main-tiles] [--freeze-time] [--no-wind] [--no-air] [--no-auto-exposure] [--no-terrain-prepass] [--no-taa] [--no-gi] [--motion-test] [--capture-frames] [--capture-path walk|fern|tree|sky|handoff] [--scene-cache FILE] [--walk-distance METRES] [--walk-start METRES] [--base-elevation METRES] [--pos X,Y,Z] [--look X,Y,Z] [--yaw 度] [--pitch 度] [--lod-px N]";
 
 fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args> {
     let mut a = Args {
@@ -107,6 +114,9 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args> {
         base_elevation: forest_terrain::zones::ZonedTerrainParams::default().base_elevation,
         pos: None,
         look: None,
+        tuning: None,
+        weather: None,
+        base_elevation_set: false,
     };
     let mut it = args.into_iter();
     while let Some(arg) = it.next() {
@@ -175,7 +185,15 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args> {
                     "walk start must be finite and nonnegative"
                 );
             }
+            "--tuning" => a.tuning = Some(val()?),
+            "--weather" => {
+                let v = val()?;
+                a.weather = Some(
+                    forest_render::Weather::parse(&v).with_context(|| format!("未知天氣 {v}"))?,
+                );
+            }
             "--base-elevation" => {
+                a.base_elevation_set = true;
                 a.base_elevation = val()?.parse()?;
                 anyhow::ensure!(
                     a.base_elevation.is_finite() && (-500.0..=6000.0).contains(&a.base_elevation),
@@ -190,6 +208,13 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args> {
             }
             other => bail!("未知參數 {other}\n{USAGE}"),
         }
+    }
+    // 調參檔的植物帶海拔在啟動時生效；命令列明確指定時以命令列為準。
+    if !a.base_elevation_set
+        && let Some(path) = &a.tuning
+    {
+        a.base_elevation =
+            forest_render::RenderTuning::load(std::path::Path::new(path))?.base_elevation_m;
     }
     Ok(a)
 }
@@ -219,16 +244,10 @@ pub fn add_vegetation(renderer: &mut forest_render::Renderer, args: &Args) -> Re
     if let Some(m) = &args.manifest {
         v.manifest = m.into();
     }
-    if args.no_wind {
-        v.wind = [0.0; 3];
-    }
     v.hiz = args.hiz;
     v.voxels = args.voxels;
     v.shadow_tile_culling = args.shadow_tiles;
     v.main_tile_culling = args.main_tiles;
-    if let Some(px) = args.lod_px {
-        v.lod_budget_px = px;
-    }
     if !v.baked_dir.exists() {
         eprintln!(
             "警告：找不到烘焙目錄 {}，略過植被（用 --baked 指定）",
@@ -267,27 +286,45 @@ pub fn camera_from(
     c
 }
 
-pub fn settings_from(args: &Args) -> RenderSettings {
+/// 調參檔 → 天氣預設 → 命令列旗標，依序覆寫。
+pub fn settings_from(args: &Args) -> Result<RenderSettings> {
     let mut s = RenderSettings::default();
+    let t = &mut s.tuning;
+    if let Some(path) = &args.tuning {
+        *t = forest_render::RenderTuning::load(std::path::Path::new(path))?;
+    }
+    if let Some(w) = args.weather {
+        w.apply(t);
+    }
+    t.base_elevation_m = args.base_elevation;
     if let Some(v) = args.sun_azimuth {
-        s.sun_azimuth_deg = v;
+        t.sun.azimuth_deg = v;
+        t.sun.use_time = false;
     }
     if let Some(v) = args.sun_elevation {
-        s.sun_elevation_deg = v;
+        t.sun.elevation_deg = v;
+        t.sun.use_time = false;
     }
     if let Some(v) = args.ev100 {
-        s.ev100 = v;
+        t.exposure.ev100 = v;
     }
-    s.auto_exposure = args.auto_exposure;
-    s.clouds = args.clouds;
-    s.air.enabled = args.air;
+    if let Some(px) = args.lod_px {
+        t.vegetation.lod_px = px;
+    }
+    if args.no_wind {
+        t.vegetation.wind_strength = 0.0;
+    }
+    // 開關類旗標只會關掉東西：調參檔裡已關的維持關。
+    t.exposure.auto &= args.auto_exposure;
+    t.clouds.enabled &= args.clouds;
+    t.air.enabled &= args.air;
+    t.taa &= args.taa;
+    t.gi.enabled &= args.gi;
     s.terrain_depth_prepass = args.terrain_prepass;
-    s.taa = args.taa;
-    s.screen_space_gi = args.gi;
     if args.headless || args.freeze_time {
         s.fixed_time_step = Some(if args.freeze_time { 0.0 } else { 1.0 / 60.0 });
     }
-    s
+    Ok(s)
 }
 
 fn terrain_params(args: &Args) -> forest_terrain::TerrainParams {
@@ -394,9 +431,37 @@ mod tests {
     #[test]
     fn settings_overrides() {
         let a = parse("--sun-azimuth 90 --sun-elevation 10 --ev100 12").unwrap();
-        let s = settings_from(&a);
-        assert_eq!(s.sun_azimuth_deg, 90.0);
-        assert_eq!(s.sun_elevation_deg, 10.0);
-        assert_eq!(s.ev100, 12.0);
+        let s = settings_from(&a).unwrap().tuning;
+        assert_eq!(s.sun.azimuth_deg, 90.0);
+        assert_eq!(s.sun.elevation_deg, 10.0);
+        assert_eq!(s.exposure.ev100, 12.0);
+        assert!(s.clouds.enabled && s.taa);
+        let a = parse("--no-clouds --no-wind --lod-px 40 --weather foggy").unwrap();
+        let s = settings_from(&a).unwrap().tuning;
+        assert!(!s.clouds.enabled);
+        assert_eq!(s.vegetation.wind_strength, 0.0);
+        assert_eq!(s.vegetation.lod_px, 40.0);
+        assert!(s.valley_fog.density_per_km > 0.0);
+        assert!(parse("--weather hail").is_err());
+    }
+
+    #[test]
+    fn tuning_file_is_loaded_and_flags_override_it() {
+        let dir = std::env::temp_dir().join(format!("forest-tuning-{}", std::process::id()));
+        let path = dir.join("t.toml");
+        let mut t = forest_render::RenderTuning::default();
+        t.sun.azimuth_deg = 33.0;
+        t.clouds.coverage = 0.7;
+        t.base_elevation_m = 2900.0;
+        t.save(&path).unwrap();
+        let a = parse(&format!("--tuning {} --sun-azimuth 90", path.display())).unwrap();
+        assert_eq!(a.base_elevation, 2900.0);
+        let s = settings_from(&a).unwrap().tuning;
+        assert_eq!(s.sun.azimuth_deg, 90.0);
+        assert_eq!(s.clouds.coverage, 0.7);
+        let a = parse(&format!("--tuning {} --base-elevation 300", path.display())).unwrap();
+        assert_eq!(settings_from(&a).unwrap().tuning.base_elevation_m, 300.0);
+        std::fs::remove_dir_all(dir).unwrap();
+        assert!(parse("--tuning /nonexistent/x.toml").is_err());
     }
 }

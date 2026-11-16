@@ -90,6 +90,33 @@ fn sun_shadow(world: vec3<f32>, n: vec3<f32>) -> f32 {
     return s;
 }
 
+// 除錯檢視（frame.zone.z，見 tuning.rs 的 DebugView）：0 關、1 陰影 cascade、2 等效海拔、3 濕度。
+// 回傳 pre-exposed 的顯示色（直接寫進 direct，albedo 清成 0）。shade = 原本畫面的明暗 0..1。
+fn debug_cascade_color(world: vec3<f32>) -> vec3<f32> {
+    let d = view_depth(world);
+    var c = 0u;
+    loop {
+        if c >= u32(shadow.params.w) || d < shadow.splits[c] {
+            break;
+        }
+        c++;
+    }
+    let colors = array<vec3<f32>, 5>(
+        vec3<f32>(1.0, 0.25, 0.2), vec3<f32>(0.3, 1.0, 0.3), vec3<f32>(0.25, 0.45, 1.0),
+        vec3<f32>(1.0, 0.9, 0.2), vec3<f32>(0.5, 0.5, 0.5));
+    return colors[min(c, 4u)];
+}
+
+// 等效海拔色階：每 500 m 一階（低海拔綠 → 霧林帶青藍 → 高山紫白），100 m 等高線。
+fn debug_elevation_color(elev: f32) -> vec3<f32> {
+    let t = clamp(elev / 3600.0, 0.0, 1.0);
+    let band = floor(t * 7.2) / 7.2;
+    let col = mix(mix(vec3<f32>(0.1, 0.7, 0.15), vec3<f32>(0.1, 0.5, 0.9), smoothstep(0.2, 0.6, band)),
+        vec3<f32>(0.95, 0.8, 1.0), smoothstep(0.6, 1.0, band));
+    let line = smoothstep(0.0, 6.0, abs(fract(elev / 100.0 + 0.5) - 0.5) * 100.0);
+    return col * mix(0.35, 1.0, line);
+}
+
 // 世界座標 → 本幀與上一幀（皆無 jitter）的螢幕 uv 差（prev - cur）。
 fn motion_vector(world_now: vec3<f32>, world_prev: vec3<f32>) -> vec2<f32> {
     let c = frame.unjittered_view_proj * vec4<f32>(world_now, 1.0);

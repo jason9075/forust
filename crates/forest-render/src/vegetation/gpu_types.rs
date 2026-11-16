@@ -78,6 +78,7 @@ pub struct CullViewGpu {
     pub work: [u32; 4],
     pub region: [u32; 4],
     pub representations: [f32; 4],
+    pub density: [f32; 4],
 }
 
 #[repr(C)]
@@ -265,6 +266,7 @@ mod tests {
                 offset_of!(CullViewGpu, hiz_size),
                 offset_of!(CullViewGpu, hiz_mips),
                 offset_of!(CullViewGpu, bucket_count),
+                offset_of!(CullViewGpu, density),
             ],
         );
         let cull = crate::shaders::veg_cull();

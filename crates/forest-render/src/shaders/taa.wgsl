@@ -1,6 +1,8 @@
 struct Params {
     inverse: mat4x4<f32>, previous: mat4x4<f32>,
     controls: vec4<f32>, jitter: vec4<f32>, sky_camera:vec4<f32>,
+    // xy = cloud layer displacement since the previous frame (metres).
+    cloud: vec4<f32>,
 }
 @group(0) @binding(0) var<uniform> p: Params;
 @group(0) @binding(1) var current: texture_2d<f32>;
@@ -53,7 +55,7 @@ fn resolve(@builtin(global_invocation_id) id:vec3<u32>) {
         var previous_point=vec4<f32>(ray,0.0);
         if p.sky_camera.w>p.sky_camera.z && ray.z>0.012 {
             let t=(p.sky_camera.w-p.sky_camera.z)/ray.z;
-            let world=p.sky_camera.xyz+ray*t-vec3<f32>(8.0,3.0,0.0)*p.controls.w;
+            let world=p.sky_camera.xyz+ray*t-vec3<f32>(p.cloud.xy,0.0);
             previous_point=vec4<f32>(world,1.0);
         }
         let clip=p.previous*previous_point;

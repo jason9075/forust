@@ -99,6 +99,7 @@ struct CullView {
     work:vec4<u32>, // count, regional tree slots, global understory base, tree slots/tile (0=identity)
     region:vec4<u32>, // min tile x/y, width, full terrain tile width
     representations:vec4<f32>, // geometry fade start/end, proxy fade start/end
+    density:vec4<f32>, // retained fractions: tree, understory, groundcover
 };
 
 fn decode_oct(e: u32) -> vec3<f32> {

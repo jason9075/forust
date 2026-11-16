@@ -106,6 +106,10 @@ fn classify(@builtin(global_invocation_id) id: vec3<u32>) {
         return;
     }
     let a = assets[inst.asset];
+    if inst.rank >= view.density[a.layer] {
+        vis_bits[i] = 0u;
+        return;
+    }
     if (view.layer_mask & (1u << a.layer)) == 0u {
         return;
     }

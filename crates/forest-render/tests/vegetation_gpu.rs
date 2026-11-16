@@ -74,8 +74,14 @@ fn renderer_config(
     let gpu = Gpu::headless().ok()?;
     let settings = RenderSettings {
         fixed_time_step: Some(0.0),
-        auto_exposure: false,
-        taa: false,
+        tuning: forest_render::RenderTuning {
+            exposure: forest_render::tuning::ExposureTuning {
+                auto: false,
+                ..Default::default()
+            },
+            taa: false,
+            ..Default::default()
+        },
         ..Default::default()
     };
     let mut r = Renderer::new_with_trail(gpu, (W, H), t, settings, trail).unwrap();
@@ -341,9 +347,15 @@ fn frozen_clouds_stay_stable_on_the_display_grid() {
         (W, H),
         &t,
         RenderSettings {
-            auto_exposure: false,
             fixed_time_step: Some(0.0),
-            taa: true,
+            tuning: forest_render::RenderTuning {
+                exposure: forest_render::tuning::ExposureTuning {
+                    auto: false,
+                    ..Default::default()
+                },
+                taa: true,
+                ..Default::default()
+            },
             ..Default::default()
         },
     )
@@ -401,10 +413,19 @@ fn steep_bank_lighting_is_stable_while_walking() {
         (W, H),
         &t,
         RenderSettings {
-            auto_exposure: false,
             fixed_time_step: Some(0.0),
-            taa: false,
-            clouds: false,
+            tuning: forest_render::RenderTuning {
+                exposure: forest_render::tuning::ExposureTuning {
+                    auto: false,
+                    ..Default::default()
+                },
+                taa: false,
+                clouds: forest_render::tuning::CloudTuning {
+                    enabled: false,
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
             ..Default::default()
         },
     )

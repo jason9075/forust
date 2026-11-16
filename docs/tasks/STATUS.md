@@ -2,6 +2,15 @@
 
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
 
+## T16-A 調參面板（2026-11-16，renderer 接手）
+
+- F1 顯示／隱藏面板；右鍵拖曳轉相機、WASD 移動、E/Space 上升、Q/Ctrl 下降、Shift 加速、滾輪調速；1/2/3/4 = ground/mid/aerial/closeup，方向鍵調太陽，-/= 調曝光。面板上的滑鼠操作不控制相機，輸入數值時不移動，失焦會清除按住狀態。
+- 群組可收合，滑桿帶單位、有效範圍，點數字可直接輸入，每組「重設本組」。頂部路徑預設 `out/tuning.toml`，可存檔／載入／全部重設；`--tuning FILE.toml` 在視窗與 headless 共用，命令列明確值覆寫檔案。植物帶海拔須存檔並重啟，三層密度為 GPU 保留比例（0–1），不增加散佈容量、也不改極遠景 proxy。
+- 太陽／天空、曝光／色調、雲、大氣、植被／風、植物帶、GI／AO／陰影、TAA、cascade／海拔／濕度除錯與 GPU 計時圖已接線。谷霧／山嵐／天氣參數先提供共同 TOML 契約，體積霧待 B；水、overdraw、LOD 色檢視尚未接線，未放假控制項。
+- 關閉時不跑 egui input/build/paint、不建立 UI pass；開啟時 `ui` timestamp **0.033 ms**（`out/t16/panel.json`）。已用 Xephyr 建立 DISPLAY=:1 實際開視窗，截圖 `out/t16/panel.png` 已傳 Discord。Xephyr 的 present 限速不作效能基準。
+- RTX 3080 Ti / Vulkan / 2560×1440 / 120 幀（24 warm-up + 96 平均），固定 `out/t13c/scene.bin`：改前→關閉面板 ground **12.7756→12.6927**、mid **11.7455→11.5166**、aerial **7.5997→7.3179 ms**。逐 pass JSON：`out/t16/{before,panel-closed}-{ground,mid,aerial}.json`。此舊快取不含 T16-D/C 地形；proxy hash 過期而 fallback，前後同條件，不混用新版地形推論效能。
+- scoped fmt／clippy -D warnings／Rust tests（app 8 + renderer 50 + GPU 8）通過；五路動態驗證見 `out/t16/dynamic/`（walk 1200／fern 360／tree 360／sky 120／handoff 1200，含 no-TAA 對照，全數 0 失敗）。接著做 B：谷霧→山嵐→低雲與山相交→天氣驗收，每項獨立 commit。
+
 ## 畫面與效能
 
 目標畫面是 `docs/look-target.md` 的台灣山林（參考照片在 `~/Pictures/taiwan_mountain/`）。2026-11-16 早上（T15-B 後）的狀態：

@@ -20,7 +20,7 @@ pub fn run(args: &Args) -> Result<()> {
         gpu,
         args.size,
         &terrain,
-        crate::settings_from(args),
+        crate::settings_from(args)?,
         trail.clone(),
         &crate::make_zones(args, &terrain),
     )?;
@@ -207,7 +207,9 @@ pub fn run(args: &Args) -> Result<()> {
             cpu_measured.as_secs_f64() * 1e3 / measured.max(1) as f64,
             &renderer.stats(),
         );
-        write_file(Path::new(path), json.as_bytes())?;
+        let mut report: serde_json::Value = serde_json::from_str(&json)?;
+        report["tuning"] = serde_json::to_value(renderer.settings.tuning)?;
+        write_file(Path::new(path), &serde_json::to_vec_pretty(&report)?)?;
         eprintln!("計時 → {path}");
     }
     Ok(())
@@ -283,7 +285,8 @@ fn timings_json(
     s
 }
 
-fn save_png(renderer: &Renderer, texture: &wgpu::Texture, path: &Path) -> Result<()> {
+/// 讀回 8-bit RGBA / BGRA 貼圖存成 PNG。
+pub(crate) fn save_png(renderer: &Renderer, texture: &wgpu::Texture, path: &Path) -> Result<()> {
     let gpu = renderer.gpu();
     let (w, h) = (texture.width(), texture.height());
     let row = w * 4;
@@ -330,6 +333,14 @@ fn save_png(renderer: &Renderer, texture: &wgpu::Texture, path: &Path) -> Result
         }
     }
     buffer.unmap();
+    if matches!(
+        texture.format(),
+        wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Bgra8UnormSrgb
+    ) {
+        for p in pixels.as_chunks_mut::<4>().0 {
+            p.swap(0, 2);
+        }
+    }
 
     let mut bytes = Vec::new();
     {

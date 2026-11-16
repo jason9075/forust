@@ -197,7 +197,14 @@ impl Gi {
             previous_jitter: [0.0; 2],
         }
     }
-    pub fn record(&mut self, ctx: &mut FrameCtx, enabled: bool, cut: bool, jitter: [f32; 2]) {
+    pub fn record(
+        &mut self,
+        ctx: &mut FrameCtx,
+        tuning: &crate::tuning::GiTuning,
+        cut: bool,
+        jitter: [f32; 2],
+    ) {
+        let enabled = tuning.enabled;
         let p = Params {
             half_size: [
                 self.size.0 as f32,
@@ -205,8 +212,8 @@ impl Gi {
                 1.0 / self.size.0 as f32,
                 1.0 / self.size.1 as f32,
             ],
-            trace: [3.0, 0.15, 0.5, f32::from(enabled)],
-            contact: [0.6, 0.08, f32::from(enabled), 8.0],
+            trace: [tuning.radius_m.max(0.05), 0.15, 0.5, f32::from(enabled)],
+            contact: [tuning.contact_m.max(0.0), 0.08, f32::from(enabled), 8.0],
             misc: [f32::from(!self.valid || cut), 0.15, 0.02, 0.0],
             jitter: [
                 jitter[0],

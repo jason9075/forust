@@ -15,6 +15,7 @@ struct Params {
     controls: [f32; 4],
     jitter: [f32; 4],
     sky_camera: [f32; 4],
+    cloud: [f32; 4],
 }
 
 pub(crate) fn jitter(frame: u64) -> [f32; 2] {
@@ -135,11 +136,12 @@ impl Taa {
         ctx: &mut FrameCtx,
         previous: Mat4,
         jitter: [f32; 2],
-        temporal: [f32; 3],
+        temporal: [f32; 5],
         enabled: bool,
         cut: bool,
     ) {
-        let [exposure, delta_time, cloud_height] = temporal;
+        // 曝光、dt、雲層高度、雲層自上一幀的位移 xy（公尺）。
+        let [exposure, delta_time, cloud_height, cloud_dx, cloud_dy] = temporal;
         let params = Params {
             inverse: (ctx.view.view.inverse() * ctx.view.proj.inverse()).to_cols_array_2d(),
             previous: previous.to_cols_array_2d(),
@@ -150,6 +152,7 @@ impl Taa {
                 delta_time,
             ],
             sky_camera: ctx.view.camera.position.extend(cloud_height).to_array(),
+            cloud: [cloud_dx, cloud_dy, 0.0, 0.0],
             jitter: [
                 jitter[0],
                 jitter[1],
@@ -193,7 +196,7 @@ mod tests {
         assert_eq!(size as usize, std::mem::size_of::<super::Params>());
         assert_eq!(
             members.last().unwrap().1 as usize,
-            std::mem::offset_of!(super::Params, sky_camera)
+            std::mem::offset_of!(super::Params, cloud)
         );
     }
 

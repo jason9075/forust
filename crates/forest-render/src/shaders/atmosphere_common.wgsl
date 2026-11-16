@@ -26,10 +26,11 @@ struct Medium {
     ext: vec3<f32>,
 };
 
-fn sample_medium(h_km: f32) -> Medium {
+// k = (Rayleigh 倍率, Mie 倍率)，來自調參（RenderTuning::atmosphere）。
+fn sample_medium(h_km: f32, k: vec2<f32>) -> Medium {
     let h = max(h_km, 0.0);
-    let dr = exp(-h / RAYLEIGH_H);
-    let dm = exp(-h / MIE_H);
+    let dr = exp(-h / RAYLEIGH_H) * k.x;
+    let dm = exp(-h / MIE_H) * k.y;
     let doz = max(0.0, 1.0 - abs(h - 25.0) / 15.0);
     var m: Medium;
     m.scat_r = RAYLEIGH_SCAT * dr;

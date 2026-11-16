@@ -2,16 +2,15 @@
 // R為相交球冠的雲頂，GB為侵蝕細節；只依世界位置與風平移取樣。
 
 const CLOUD_TILE: f32 = 32000.0; // 高度場的平鋪週期（m），= clouds.rs FIELD_TILE_M
-const CLOUD_DEPTH: f32 = 1050.0;      // 最高的雲頂相對雲底（m）
-const CLOUD_SIGMA: f32 = 0.0045;       // 消光係數（1/m）
+// 最高的雲頂相對雲底（m）與消光係數（1/m）來自調參：frame.clouds.zw。
 
 fn cloud_uv(xy: vec2<f32>) -> vec2<f32> {
-    return (xy - frame.exposure.z * vec2<f32>(8.0, 3.0)) / CLOUD_TILE;
+    return (xy - frame.cloud_shape.xy) / CLOUD_TILE;
 }
 
 // 雲頂高度（相對雲底，m）。
 fn cloud_top(xy: vec2<f32>, lod: f32) -> f32 {
-    return textureSampleLevel(cloud_field, linear_repeat, cloud_uv(xy), lod).r * CLOUD_DEPTH;
+    return textureSampleLevel(cloud_field, linear_repeat, cloud_uv(xy), lod).r * frame.clouds.z;
 }
 
 // 地面 / 植被受到的太陽透射率（雲影）。薄雲邊緣半透，厚雲底下仍有前向散射的殘光。
@@ -22,20 +21,20 @@ fn cloud_transmittance(world: vec3<f32>) -> f32 {
     let l = frame.sun_dir.xyz;
     let q = world.xy + l.xy / l.z * (frame.clouds.y + 150.0 - world.z);
     let h = cloud_top(q, 2.5);
-    return mix(1.0, 0.22, smoothstep(20.0, 300.0, h));
+    return 1.0 - frame.cloud_shape.w * smoothstep(20.0, 300.0, h);
 }
 
 // 點 p 的密度 0..1。z = 相對雲底的高度。
 // 取樣位置依高度做水平位移（domain warp）：側面不是直上直下的柱面，而是一層層鼓出的團塊。
 fn cloud_density_at(xy: vec2<f32>, z: f32, lod: f32, fine: bool) -> f32 {
-    if z <= 0.0 || z >= CLOUD_DEPTH {
+    if z <= 0.0 || z >= frame.clouds.z {
         return 0.0;
     }
     let uv = cloud_uv(xy);
     let far_filter=1.5*smoothstep(15000.0,50000.0,distance(xy,frame.camera_pos.xy));
     let warp=textureSampleLevel(cloud_field,linear_repeat,uv*6.0+vec2<f32>(z,-z*0.7)*0.00003,lod+2.6).gb-0.5;
     let weather=textureSampleLevel(cloud_field,linear_repeat,uv+warp*(160.0/CLOUD_TILE),lod+far_filter);
-    let top=weather.r*CLOUD_DEPTH;
+    let top=weather.r*frame.clouds.z;
     if top<=z {return 0.0;}
     // Erosion noise decorrelates with height in 180 m layers (two blended slices).
     // A continuous z-shear of one 2D slice drew parallel diagonal streaks through the deck.
@@ -50,7 +49,7 @@ fn cloud_density_at(xy: vec2<f32>, z: f32, lod: f32, fine: bool) -> f32 {
         detail=mix(detail,textureSampleLevel(cloud_field,linear_repeat,duv+o+vec2<f32>(0.37,0.61),lod+3.1).gb,f*f*(3.0-2.0*f));
     }
     let edge=min((top-z)/280.0,1.0);
-    let soft=smoothstep(0.0,0.85,edge-(1.0-detail.x)*0.40-(1.0-detail.y)*0.20);
+    let soft=smoothstep(0.0,0.85,edge-((1.0-detail.x)*0.40+(1.0-detail.y)*0.20)*frame.cloud_shape.z);
     let base=smoothstep(0.0,35.0+65.0*detail.y,z);
     return soft*base*weather.a;
 }
@@ -75,7 +74,7 @@ fn cloud_march(dir: vec3<f32>, noise: f32) -> vec4<f32> {
     if t0 > 70000.0 {
         return vec4<f32>(0.0, 0.0, 0.0, 1.0);
     }
-    let span = min(CLOUD_DEPTH / dir.z, 14000.0);
+    let span = min(frame.clouds.z / dir.z, 14000.0);
     let steps = u32(clamp(ceil(span / 160.0), 30.0, 86.0));
     let dt = span / f32(steps);
     // 步距越長取越粗的 mip：遠處的雲是預先濾過的平滑團塊，不會因取樣不足而閃爍。
@@ -128,13 +127,13 @@ fn cloud_march(dir: vec3<f32>, noise: f32) -> vec4<f32> {
         let depth = dens * 80.0 + d1 * 240.0 + d2 * 160.0;
         // Beer + powder：迎光面亮、深處暗，但不會全黑（多重散射）。
         let sun_t = exp(-depth * 0.006) * 0.65 + exp(-depth * 0.0012) * 0.35;
-        let hrel = clamp(z / CLOUD_DEPTH, 0.0, 1.0);
+        let hrel = clamp(z / frame.clouds.z, 0.0, 1.0);
         // 雲底與團塊之間的凹處收不到天空光：底部是藍灰色的暗面，體積感來自這個明暗差。
         let amb = sky_up * mix(0.30, 1.0, hrel * hrel) + ground * (1.0 - hrel);
         let silver = 1.0 + 0.35 * (1.0-dens) * pow(max(cos_t,0.0),8.0);
         // Sunlight reaching the flat base has crossed the whole column: grey underside.
         let lum = e_sun * phase * sun_t * silver * mix(0.55, 1.0, smoothstep(0.0, 0.32, hrel)) + amb * 1.05;
-        let alpha = 1.0 - exp(-dens * CLOUD_SIGMA * seg);
+        let alpha = 1.0 - exp(-dens * frame.clouds.w * seg);
         radiance += trans * alpha * lum;
         trans *= 1.0 - alpha;
         if trans < 0.02 {
