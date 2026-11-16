@@ -134,6 +134,9 @@ pub struct CloudTuning {
     pub coverage: f32,
     /// 雲底高度（公尺，相對地形 z = 0）。
     pub base_m: f32,
+    /// Spatial cloud-base relief and soft boundary thickness (metres).
+    pub base_variation_m: f32,
+    pub base_softness_m: f32,
     /// 最高雲頂相對雲底（公尺）。
     pub depth_m: f32,
     /// 消光係數（1/km）。
@@ -154,6 +157,8 @@ impl Default for CloudTuning {
             enabled: true,
             coverage: crate::clouds::COVERAGE,
             base_m: 2900.0,
+            base_variation_m: 600.0,
+            base_softness_m: 350.0,
             depth_m: 1050.0,
             density_per_km: 4.5,
             erosion: 1.0,

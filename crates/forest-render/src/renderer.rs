@@ -418,6 +418,12 @@ impl Renderer {
                 t.mist.windward.clamp(0.0, 1.0),
                 t.mist.patchiness.clamp(0.0, 1.0),
             ],
+            cloud_profile: [
+                t.clouds.base_variation_m.max(0.0),
+                t.clouds.base_softness_m.max(1.0),
+                0.0,
+                0.0,
+            ],
             volume: [
                 self.terrain_gpu.min_height,
                 self.terrain_gpu.max_height,

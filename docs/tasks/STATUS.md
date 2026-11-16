@@ -15,6 +15,12 @@
 - 因另一資產工作者同時修改assets/forest.toml，本輪前後測固定 `out/t17/fixed-manifest.toml`（T16選集），不動其工作。後續須另驗工作樹新增資產的整合，不把跨選集數據當同條件比較。
 - scoped fmt／clippy all-targets -D warnings／app9、renderer52、GPU9 tests通過；log `out/t17/tests-water*.log`。接著逐項處理2(a)水平雲邊→2(b)起霧層次→2(c)清晨林內曝光→2(d)針葉比例→3擴湖，最後workspace檢查與五路動態驗收。
 
+### 2(a) 多雲 aerial 水平硬邊（完成）
+
+- 用無植被的同鏡位重現，關雲後消失；根因為整個世界共用同一個平坦雲底。雲場GB現在控制局部雲底起伏，垂直侵蝕以局部高度計算；積分包絡包含起伏，並提供面板「雲底起伏／柔化」公尺參數。沒有提高march樣本數。
+- 固定fixture的4列水平亮度跳變門檻25 RGB8：舊46.53（RED），起伏0控制46.33（RED），修後18.84（GREEN）；`crates/forest-app/tests/cloud_horizon.py`可重跑。`out/t17/before-cloudy-aerial.png`／`after-cloudy-aerial.png`已目視，雲底變成起伏團塊，未見原先橫跨全幅的硬直線。
+- 同快取／選集／1440p：cloudy aerial 5.770→6.275 ms，cloudy mid12.778→12.540 ms（逐pass JSON）；renderer52 tests含shader layout與GPU render通過。
+
 ## T16-A 調參面板（2026-11-16，renderer 接手）
 
 - F1 顯示／隱藏面板；右鍵拖曳轉相機、WASD 移動、E/Space 上升、Q/Ctrl 下降、Shift 加速、滾輪調速；1/2/3/4 = ground/mid/aerial/closeup，方向鍵調太陽，-/= 調曝光。面板上的滑鼠操作不控制相機，輸入數值時不移動，失焦會清除按住狀態。

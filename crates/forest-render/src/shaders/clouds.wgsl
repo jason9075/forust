@@ -37,7 +37,7 @@ fn cloud_transmittance(world: vec3<f32>) -> f32 {
 // 點 p 的密度 0..1。z = 相對雲底的高度。
 // 取樣位置依高度做水平位移（domain warp）：側面不是直上直下的柱面，而是一層層鼓出的團塊。
 fn cloud_density_at(xy: vec2<f32>, z: f32, lod: f32, fine: bool) -> f32 {
-    if z <= 0.0 || z >= frame.clouds.z {
+    if z <= -frame.cloud_profile.x || z >= frame.clouds.z + frame.cloud_profile.x {
         return 0.0;
     }
     let uv = cloud_uv(xy);
@@ -45,10 +45,11 @@ fn cloud_density_at(xy: vec2<f32>, z: f32, lod: f32, fine: bool) -> f32 {
     let warp=textureSampleLevel(cloud_field,linear_repeat,uv*6.0+vec2<f32>(z,-z*0.7)*0.00003,lod+2.6).gb-0.5;
     let weather=textureSampleLevel(cloud_field,linear_repeat,uv+warp*(160.0/CLOUD_TILE),lod+far_filter);
     let top=weather.r*frame.clouds.z;
-    if top<=z {return 0.0;}
+    let local_z=z-(weather.g+weather.b-1.0)*frame.cloud_profile.x;
+    if top<=local_z {return 0.0;}
     // Erosion noise decorrelates with height in 180 m layers (two blended slices).
     // A continuous z-shear of one 2D slice drew parallel diagonal streaks through the deck.
-    let zl=z/180.0;
+    let zl=local_z/180.0;
     let k=floor(zl);
     let f=zl-k;
     let o=vec2<f32>(k*0.37,k*0.61);
@@ -58,9 +59,9 @@ fn cloud_density_at(xy: vec2<f32>, z: f32, lod: f32, fine: bool) -> f32 {
     if fine {
         detail=mix(detail,textureSampleLevel(cloud_field,linear_repeat,duv+o+vec2<f32>(0.37,0.61),lod+3.1).gb,f*f*(3.0-2.0*f));
     }
-    let edge=min((top-z)/280.0,1.0);
+    let edge=min((top-local_z)/280.0,1.0);
     let soft=smoothstep(0.0,0.85,edge-((1.0-detail.x)*0.40+(1.0-detail.y)*0.20)*frame.cloud_shape.z);
-    let base=smoothstep(0.0,35.0+65.0*detail.y,z);
+    let base=smoothstep(0.0,frame.cloud_profile.y*(0.35+0.65*detail.y),local_z);
     return soft*base*weather.a;
 }
 
@@ -80,11 +81,11 @@ fn cloud_march(dir: vec3<f32>, noise: f32) -> vec4<f32> {
     if frame.clouds.x < 0.5 || cloud_air_weight() >= 1.0 || dir.z < 0.012 || cam.z >= base {
         return vec4<f32>(0.0, 0.0, 0.0, 1.0);
     }
-    let t0 = (base - cam.z) / dir.z;
+    let t0 = max(0.0,(base - frame.cloud_profile.x - cam.z) / dir.z);
     if t0 > 70000.0 {
         return vec4<f32>(0.0, 0.0, 0.0, 1.0);
     }
-    let span = min(frame.clouds.z / dir.z, 14000.0);
+    let span = min((frame.clouds.z + 2.0*frame.cloud_profile.x) / dir.z, 14000.0);
     let steps = u32(clamp(ceil(span / 160.0), 30.0, 86.0));
     let dt = span / f32(steps);
     // 步距越長取越粗的 mip：遠處的雲是預先濾過的平滑團塊，不會因取樣不足而閃爍。

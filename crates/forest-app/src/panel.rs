@@ -327,6 +327,22 @@ impl Panel {
                 .on_hover_text("有雲的面積比例");
             slider(ui, "雲底高度", &mut c.base_m, 300.0..=6000.0, " m", false)
                 .on_hover_text("相對地形最低處；低於稜線（約 900 m）時山頭進雲");
+            slider(
+                ui,
+                "雲底起伏",
+                &mut c.base_variation_m,
+                0.0..=600.0,
+                " m",
+                false,
+            );
+            slider(
+                ui,
+                "雲底柔化",
+                &mut c.base_softness_m,
+                20.0..=400.0,
+                " m",
+                false,
+            );
             slider(ui, "雲層厚度", &mut c.depth_m, 200.0..=2500.0, " m", false);
             slider(ui, "密度", &mut c.density_per_km, 0.5..=15.0, " /km", true);
             slider(ui, "侵蝕", &mut c.erosion, 0.0..=2.0, "", false)
