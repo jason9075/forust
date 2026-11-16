@@ -46,7 +46,26 @@ fn mesh(
                 continue;
             }
             // Dry bed elevations never enter the surface interpolation. Lake IDs are integer loads.
-            let level = wet.iter().map(|&i| w.surface_m[i]).sum::<f32>() / wet.len() as f32;
+            // Extend wet elevations to a dry grid vertex using its own stencil,
+            // never the current quad. Adjacent patches must share the same z.
+            let shore_level = |i: usize| {
+                let (vx, vy) = (i % n, i / n);
+                let mut sum = 0.0;
+                let mut weight = 0.0;
+                for yy in vy.saturating_sub(1)..=(vy + 1).min(n - 1) {
+                    for xx in vx.saturating_sub(1)..=(vx + 1).min(n - 1) {
+                        let j = yy * n + xx;
+                        if w.depth_m[j] > 0.0 {
+                            let d =
+                                (xx as f32 - vx as f32).powi(2) + (yy as f32 - vy as f32).powi(2);
+                            let k = 1.0 / d.max(1.0);
+                            sum += w.surface_m[j] * k;
+                            weight += k;
+                        }
+                    }
+                }
+                sum / weight.max(1e-6)
+            };
             let corners = ids.map(|i| {
                 let id = w.lake_id[i];
                 let z = if id > 0 {
@@ -54,7 +73,7 @@ fn mesh(
                 } else if w.depth_m[i] > 0.0 {
                     w.surface_m[i]
                 } else {
-                    level
+                    shore_level(i)
                 };
                 Vertex {
                     position: [(i % n) as f32 * cell, (i / n) as f32 * cell, z + 0.015],
@@ -84,6 +103,16 @@ fn mesh(
                 } else {
                     [0.0, 1.0 - v, u + v - 1.0, 1.0 - u]
                 };
+                let bed = ids
+                    .iter()
+                    .zip(weights)
+                    .map(|(&i, k)| t.heights[i] * k)
+                    .sum::<f32>();
+                // The old subdivision repeated the parent triangle exactly.
+                // Bilinear reconstruction removes its diagonal height kink;
+                // retain a thin clearance above the actual triangulated bed
+                // in fully wet saddles where a bilinear patch could cut it.
+                let weights = [(1.0 - u) * (1.0 - v), u * (1.0 - v), u * v, (1.0 - u) * v];
                 let nearest = usize::from(u >= 0.5) + 2 * usize::from(v >= 0.5);
                 let nearest = [0, 1, 3, 2][nearest];
                 let mut out = Vertex::zeroed();
@@ -96,6 +125,9 @@ fn mesh(
                         out.flow[axis] += c.flow[axis] * weight;
                     }
                     out.foam += c.foam * weight;
+                }
+                if wet.len() == 4 {
+                    out.position[2] = out.position[2].max(bed + 0.025);
                 }
                 out.kind = corners[nearest].kind;
                 out
@@ -576,6 +608,72 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn dry_shore_vertices_have_one_surface_height_across_patches() {
+        let t = forest_terrain::generate(&forest_terrain::TerrainParams {
+            size: 3,
+            meters_per_texel: 2.0,
+            relief_m: 0.0,
+            ..Default::default()
+        });
+        // Two wet samples share a dry bank. A per-quad wet average gives
+        // the common dry vertex different heights, opening a shoreline crack.
+        let w = forest_terrain::water::Water {
+            surface_m: vec![2.0, 1.0, 0.0, 900.0, 900.0, 900.0, 900.0, 900.0, 900.0],
+            depth_m: vec![0.5, 0.5, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+            velocity_mps: vec![[0.0; 2]; 9],
+            banks: vec![[0; 4]; 9],
+            lake_id: vec![0; 9],
+            lakes: vec![],
+            crossings: vec![],
+            river_camera: None,
+            lake_camera: None,
+        };
+        let mut heights = std::collections::HashMap::<[u32; 2], f32>::new();
+        for v in mesh(&t, &w, &[]) {
+            let xy = [v.position[0].to_bits(), v.position[1].to_bits()];
+            if let Some(z) = heights.insert(xy, v.position[2]) {
+                assert!(
+                    (z - v.position[2]).abs() < 1e-5,
+                    "shared shore vertex {:?} has heights {z} and {}",
+                    v.position,
+                    v.position[2]
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn subdivided_stream_reconstructs_the_interior_instead_of_the_parent_diagonal() {
+        let t = forest_terrain::generate(&forest_terrain::TerrainParams {
+            size: 2,
+            meters_per_texel: 2.0,
+            relief_m: 0.0,
+            ..Default::default()
+        });
+        let w = forest_terrain::water::Water {
+            surface_m: vec![1.0, 2.0, 2.0, 1.0],
+            depth_m: vec![1.0, 2.0, 2.0, 1.0],
+            velocity_mps: vec![[0.0; 2]; 4],
+            banks: vec![[0; 4]; 4],
+            lake_id: vec![0; 4],
+            lakes: vec![],
+            crossings: vec![],
+            river_camera: None,
+            lake_camera: None,
+        };
+        let vertices = mesh(&t, &w, &[]);
+        let middle: Vec<_> = vertices
+            .iter()
+            .filter(|v| v.position[..2] == [1.0, 1.0])
+            .collect();
+        assert!(!middle.is_empty());
+        assert!(
+            middle.iter().all(|v| (v.position[2] - 1.515).abs() < 1e-5),
+            "subdivision still lies on the 2 m parent triangle"
+        );
+    }
+
     #[test]
     fn params_match_shader() {
         let (size, _) = shaders::wgsl_struct_layout(&shaders::water(), "WaterParams");
