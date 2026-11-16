@@ -675,6 +675,11 @@ pub struct TerrainFeature {
     proxy: crate::forest_proxy::ForestProxy,
     pipeline: wgpu::RenderPipeline,
     depth_pipeline: wgpu::RenderPipeline,
+    /// Shading without a depth prepass (no vegetation features): ordinary depth
+    /// test and write. Far crown gaps need the prepass, so the shell stays whole.
+    pipeline_no_prepass: wgpu::RenderPipeline,
+    /// Set by `depth`, consumed by `opaque` to pick the Equal-test pipeline.
+    prepass_done: bool,
     /// T20: depth prepass for nodes reaching the far crown band (fs_depth discards
     /// silhouette gaps); nearer nodes keep the fragment-less pipeline.
     depth_far_pipeline: wgpu::RenderPipeline,
@@ -707,7 +712,8 @@ fn grid_indices(n: u32, extent: u32) -> Vec<u16> {
 
 impl TerrainFeature {
     /// Depth before vegetation, then shade only the terrain pixels still visible.
-    pub fn depth(&self, ctx: &mut FrameCtx) {
+    pub fn depth(&mut self, ctx: &mut FrameCtx) {
+        self.prepass_done = true;
         let ts = ctx.timer.render_writes("terrain:depth");
         let mut pass = ctx.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("terrain:depth"),
@@ -968,6 +974,30 @@ impl TerrainFeature {
             multiview_mask: None,
             cache: None,
         });
+        let pipeline_no_prepass = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("terrain:no-prepass"),
+            layout: Some(&main_layout),
+            vertex: wgpu::VertexState {
+                module: &module,
+                entry_point: Some("vs_main"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            primitive: wgpu::PrimitiveState {
+                cull_mode: Some(wgpu::Face::Back),
+                ..Default::default()
+            },
+            depth_stencil: Some(shared.opaque_depth_state()),
+            multisample: Default::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &module,
+                entry_point: Some("fs_main"),
+                compilation_options: Default::default(),
+                targets: &crate::frame::OPAQUE_TARGETS,
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
         let proxy_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("proxy"),
             layout: Some(&main_layout),
@@ -1082,6 +1112,8 @@ impl TerrainFeature {
             proxy,
             pipeline,
             depth_pipeline,
+            pipeline_no_prepass,
+            prepass_done: false,
             depth_far_pipeline,
             near_counts: [0; 2],
             proxy_pipeline,
@@ -1241,7 +1273,12 @@ impl RenderFeature for TerrainFeature {
     fn opaque(&mut self, ctx: &mut FrameCtx) {
         let shared = ctx.shared;
         let mut pass = ctx.begin_opaque("terrain");
-        pass.set_pipeline(&self.pipeline);
+        let pipeline = if std::mem::take(&mut self.prepass_done) {
+            &self.pipeline
+        } else {
+            &self.pipeline_no_prepass
+        };
+        pass.set_pipeline(pipeline);
         pass.set_bind_group(0, &shared.frame_bind_group, &[]);
         pass.set_bind_group(2, &self.floor.group, &[]);
         pass.set_bind_group(3, &self.proxy.group, &[]);
