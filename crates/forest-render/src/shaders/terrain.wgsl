@@ -202,6 +202,31 @@ fn crown_cells(p: vec2<f32>) -> vec3<f32> {
     return vec3<f32>(clamp(1.0 - best * 1.25, 0.0, 1.0), to_center);
 }
 
+// World-locked far crowns: jittered centres alone still share the same radius
+// and peak. Vary both; radii stay below one cell so the 3x3 search is complete
+// across cell boundaries (a cell two away cannot contribute positive height).
+fn far_crown_cells(p: vec2<f32>) -> vec3<f32> {
+    let g = vec2<i32>(floor(p));
+    var best = vec3<f32>(0.0);
+    for (var y = -1; y <= 1; y++) {
+        for (var x = -1; x <= 1; x++) {
+            let c = g + vec2<i32>(x, y);
+            let h = pcg2d(bitcast<vec2<u32>>(c));
+            let center = vec2<f32>(c) + vec2<f32>(h) / 4294967296.0;
+            let radius = mix(0.60, 0.97, f32(h.y & 65535u) / 65535.0);
+            let peak = mix(0.65, 1.0, f32(h.x & 65535u) / 65535.0);
+            let delta = center - p;
+            let dome = max(1.0 - dot(delta, delta) / (radius * radius), 0.0) * peak;
+            if dome > best.x { best = vec3<f32>(dome, delta * peak / (radius * radius)); }
+        }
+    }
+    return best;
+}
+fn material_crown(p: vec2<f32>, far: bool) -> vec3<f32> {
+    if far { return far_crown_cells(p); }
+    return crown_cells(p);
+}
+
 // color = albedo；nm = 法線 xy（-1..1）；arh = AO、粗糙度、高度。
 struct GroundSample { color: vec3<f32>, nm: vec2<f32>, arh: vec3<f32>, };
 
@@ -613,15 +638,15 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     var crown = vec3<f32>(1.0, 0.0, 0.0);
     var crown_grad = vec3<f32>(0.0);
     if crown_fade > 0.0 {
-        let c = crown_cells(in.world.xy / CROWN_CELL + patches.yz * 0.02);
+        let c = material_crown(in.world.xy / CROWN_CELL + patches.yz * 0.02, in.lift >= 0.5);
         crown = c;
         crown_grad = vec3<f32>(c.yz,0.0);
         if n_geo.z < 0.7071068 {
             // Metre-sized crown cells on the hillside, not long XY stripes.
             // True cliffs remain bare through crown_slope; this only extends
             // the existing distant forest surrogate over forestable slopes.
-            let wx = crown_cells(in.world.yz / CROWN_CELL);
-            let wy = crown_cells(in.world.zx / CROWN_CELL);
+            let wx = material_crown(in.world.yz / CROWN_CELL, in.lift >= 0.5);
+            let wy = material_crown(in.world.zx / CROWN_CELL, in.lift >= 0.5);
             let w0 = pow(abs(n_geo),vec3<f32>(4.0));
             let w = w0 / dot(w0,vec3<f32>(1.0));
             crown = wx*w.x + wy*w.y + c*w.z;
@@ -756,7 +781,7 @@ fn far_crown_trace(in: VsOut, lift: f32) -> vec4<f32> {
         // neighbourhood only when the ray lies inside that interval.
         if p.z <= g + lift * 0.55 { return vec4<f32>(p, 0.0); }
         if p.z <= g + lift {
-            let c = crown_cells(p.xy / CROWN_CELL).x;
+            let c = far_crown_cells(p.xy / CROWN_CELL).x;
             if p.z <= g + lift * (0.55 + 0.45 * c) { return vec4<f32>(p, c); }
         }
         p += ray * step_t;

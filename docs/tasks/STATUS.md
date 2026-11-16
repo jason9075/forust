@@ -7,8 +7,9 @@
 接續順序：第1項地形成本優化已實作，接著葉冠亮度、不規則遠冠、湖岸亮點，最後 workspace 與五路動態驗收。只改 renderer／app 與本段；資產、baker、terrain 資料與 accepted-scene 均未更動。T20 的共用 vs_main／prepass Equal 契約保留，未選定新架構。
 
 - 第1項：主著色不再重走 coverage ray march，改在原地面錨點著色；亮頂係數共用材質已濾波的 crown，避免第二次未濾波九鄰域。depth 用冠高上下界及終點必要條件略過不可能的運算，缺口條件不變。fbm 遇像素足跡已完全濾掉的 octave 就結束；遠冠為零時不取 mood。節點排序對照沒有改善，已撤回。
-- 同 out/t19b/accepted-scene.bin、out/t19/manifest.toml、完整精度 T19 pins、1440p 預設晴天、RTX3080Ti。初始120幀基準 ground13.5474／mid13.8209／aerial9.9084 ms；複測 T20 ground13.8164／mid14.2158。600幀第1項 ground**13.4373**／mid**13.4633**／aerial**9.0323** ms（120暖機＋480平均）；同600幀 T20 aerial**9.8765**／ground**13.3039**／mid**13.5994**；ground +0.1334 ms尚需最終交錯複測，不宣稱完全沒有退步。一次短測8.8483、另次9.6314的波動均保留，不只採最快值。out/t21/*json、gpu-timestamps.csv 保存逐pass與各探針；input-sha256.json 記錄固定輸入。silhouette-step1.jpg 已親自目視，保留原缺口／細冠輪廓。
+- 同 out/t19b/accepted-scene.bin、out/t19/manifest.toml、完整精度 T19 pins、1440p 預設晴天、RTX3080Ti。初始120幀基準 ground13.5474／mid13.8209／aerial9.9084 ms；複測 T20 ground13.8164／mid14.2158。600幀第1項 ground**13.4373**／mid**13.4633**／aerial**9.0323** ms（30暖機＋570平均）；同600幀 T20 aerial**9.8765**／ground**13.3039**／mid**13.5994**；ground +0.1334 ms尚需最終交錯複測，不宣稱完全沒有退步。一次短測8.8483、另次9.6314的波動均保留，不只採最快值。out/t21/*json、gpu-timestamps.csv 保存逐pass與各探針；input-sha256.json 記錄固定輸入。silhouette-step1.jpg 已親自目視，保留原缺口／細冠輪廓。
 - 第2項：共用 canopy_mood 的中性葉色乘數由1升至(1.12,1.12,1.0)，向陽嫩葉端(1.20,1.12,0.74)→(1.68,1.50,0.74)，背陰端(0.70,0.80,0.90)不變；geometry 葉／voxel 冠層／遠地形共用。保留全局曝光、太陽、GI與近景木質材質；避免用全局曝光把地面／樹幹抬亮。color-reference-{mid,aerial}.jpg 已與親自讀過的topimg01並排目視：向陽黃綠更明顯，谷底與陰坡仍墨綠，尚有比照片暗的林影與偏稀冠隙，未宣稱照片匹配。短測mid12.8356／aerial8.7808／lake11.6706 ms，最終效能仍待同600幀重驗。
+- 第3項：原12 m jitter cell仍有相同半徑／峰高；新增只供遠冠的九鄰域場，中心固定世界座標雜湊，半徑7.2–11.64 m、相對峰高0.65–1.0，取重疊圓頂最大值。半徑小於一格，跨cell邊界的3×3搜尋完整，不會漏掉會貢獻高度的鄰居；未引入時間／螢幕雜訊。保留近處、卵石及灌叢的原場。材質與剪影同場，材質沿用足跡濾波。silhouette-step3.jpg 已親自目視，峰高、寬度與缺口尺度不再一致；短測aerial8.7979／mid12.8723 ms。五路動態將在第4項後以最終binary一次完整驗收，未預先宣稱通過。
 - fmt --check 已過；完整 clippy／workspace tests／五路動態與最終 Discord 尚待所有分項完成。
 
 ## T20 樹冠色彩與遠景剪影（Claude Opus，2026-11-16）
