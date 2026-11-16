@@ -150,6 +150,11 @@ fn classify(@builtin(global_invocation_id) id: vec3<u32>) {
     let budget=view.lod.x*select(2.0,1.0,a.layer==LAYER_TREE);
     let lod_state=view_lod(a,inst,view.camera.xyz,view.camera.w,dist,budget);
     var lod=u32(lod_state.x);
+    // Shadow casters have no cross-fade partner, so the main view's sequenced
+    // fade distances buy them nothing: use the plain error threshold.
+    if view.mode==0u && a.layer==LAYER_TREE && a.flags>0u {
+        lod=selected_geometry_lod(a,inst.scale,view.camera.w,dist,budget);
+    }
     lod = min(lod + u32(view.lod.y), a.lod_count - 1u);
     // Shadow maps use the whole-tree silhouette, never internal twig copies.
     if view.mode==0u && a.flags>0u { lod=max(lod,a.flags); }
