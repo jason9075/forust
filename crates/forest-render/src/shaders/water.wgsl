@@ -45,9 +45,12 @@ struct WaterOut { @location(0) direct:vec4<f32>, @location(1) albedo:vec4<f32>, 
     let speed=length(in.flow);
     let direction=in.flow/max(speed,0.001);
     let q=in.world.xy-direction*time*speed;
-    let calm=mix(1.0,0.18,clamp(in.kind,0.0,1.0));
+    let lake=clamp(in.kind,0.0,1.0);
+    let calm=mix(1.0,0.06,lake);
+    // Broad, low-amplitude lake ripples keep the opposite shore legible in SSR.
+    let wave_q=q*mix(1.0,0.15,lake);
     let amp=water.surface.x*calm;
-    var n=normalize(vec3<f32>(amp*(sin(dot(q,vec2<f32>(1.7,0.8))+time*0.6)*0.16+sin(q.y*6.2-time)*0.07),amp*(cos(dot(q,vec2<f32>(0.6,2.2))-time*0.4)*0.16+cos(q.x*5.7+time)*0.07),1.0));
+    var n=normalize(vec3<f32>(amp*(sin(dot(wave_q,vec2<f32>(1.7,0.8))+time*0.6)*0.16+sin(wave_q.y*6.2-time)*0.07),amp*(cos(dot(wave_q,vec2<f32>(0.6,2.2))-time*0.4)*0.16+cos(wave_q.x*5.7+time)*0.07),1.0));
     // Derivatives stay in uniform flow, including bridge pixels.
     let geometric=normalize(cross(dpdx(in.world),dpdy(in.world)));
     var color=vec3<f32>(0.0);

@@ -55,6 +55,9 @@ pub struct ManifestAsset {
     pub kind: String,
     pub layer: String,
     pub density_per_m2: f32,
+    /// Bank placement metadata; never grants permission to scatter across a forest.
+    #[serde(default)]
+    pub riparian: bool,
     /// Equivalent-elevation range in metres; absent = every elevation.
     #[serde(default)]
     pub elevation: Option<[f32; 2]>,
@@ -223,6 +226,7 @@ pub struct VegAsset {
     pub kind: String,
     pub layer: Layer,
     pub density_per_m2: f32,
+    pub riparian: bool,
     pub elevation: Option<[f32; 2]>,
     pub elevation_fade_m: Option<f32>,
     pub moisture_preference: Option<[f32; 2]>,
@@ -710,6 +714,7 @@ impl VegLibraryData {
                 kind: e.kind.clone(),
                 layer: layer_of(&e.layer)?,
                 density_per_m2: e.density_per_m2,
+                riparian: e.riparian,
                 elevation: e.elevation,
                 elevation_fade_m: e.elevation_fade_m,
                 moisture_preference: e.moisture_preference,

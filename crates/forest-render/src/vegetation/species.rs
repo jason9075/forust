@@ -259,6 +259,12 @@ fn rule(a: &VegAsset) -> SpeciesGpu {
     if let Some([lo, hi]) = a.moisture_preference {
         (s.moist_lo, s.moist_hi) = (lo, hi);
     }
+    // New bank-only sources have a separate placement contract. Until that
+    // scatter pool is wired, keep them out of the general forest, including
+    // kind multipliers above. Reused taro retains its original forest role.
+    if a.riparian && a.id.starts_with("riparian_") {
+        s.weight = 0.0;
+    }
     s
 }
 

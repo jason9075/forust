@@ -44,6 +44,13 @@
 - seed1預設4096²@2m實測湖面2120→**35000 m²（3.50 ha）**，水平Z1.95→1.30 m，中心XY不變，出水口(4492,2090,1.30)，整景最大水深7.85 m。metadata與mmap量測在 `out/t17/lake-size.json`，新同場快取 `out/t17/final-scene.bin`＋`.water`；舊快取不會自行升級。
 - 沿谷地的長湖維持自然岸高限制，不能宣稱成為寬圓湖；專用lake鏡位仍直接讀Water建議位置。`valley-lake.png`已目視，1440p9.069 ms。terrain原26 tests全過（含水平、連通、出水口、遮罩與橋梁），log `test-lake-final.log`。
 
+### 最終整合／驗收（進行中）
+
+- 湖面法線改低幅、長波，維持河流沿流向的細波／白沫；無SSR／零波幅探針在 `lake-{no-ssr,flat}.png`，可區分反射與波紋。
+- 已讀取T17-A的manifest `riparian` metadata。**另一工作者新交付的濱溪專用模型尚未接專用河岸散佈池**，`riparian_*` 在一般森林權重強制0，避免石組／蘆葦散滿山；taro_02原森林用途保留。本任務要求的banks地表材質與淺水卵石著色已接。專用池的固定類別密度／支撐採樣契約在T17-A段，不能把它當成本輪已完成的模型擺放。
+- workspace fmt、clippy all-targets -D warnings、126 tests全過（app9／asset12／bake18／renderer52／GPU9／terrain26）；GPU tests明確用 `FOREST_BAKED=baked FOREST_MANIFEST=assets/forest.toml`，test-threads=1避免多份資產同時載入。log `out/t17/{fmt,clippy,tests}-final.log`。最終五鏡位、四天氣、五條動態路徑與傳圖正在驗收。
+- 沒有引入需拍板的圖形API、引擎資產ABI或持久場景格式；診斷快取可重建。仍待未來決策的幹軸metadata／高位附生等，不在本輪自行選定。
+
 ## T16-A 調參面板（2026-11-16，renderer 接手）
 
 - F1 顯示／隱藏面板；右鍵拖曳轉相機、WASD 移動、E/Space 上升、Q/Ctrl 下降、Shift 加速、滾輪調速；1/2/3/4 = ground/mid/aerial/closeup，方向鍵調太陽，-/= 調曝光。面板上的滑鼠操作不控制相機，輸入數值時不移動，失焦會清除按住狀態。
