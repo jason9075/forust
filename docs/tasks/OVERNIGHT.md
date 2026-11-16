@@ -58,3 +58,4 @@
 - 17:34 T18 交付（8a6f37c…fcf59be，ground 13.51／mid 11.24／aerial 7.32／river 6.64／lake 9.29 ms）：遠山波浪帶、溪可見、湖岸卵石通過；退件派 T19：溪呈白色階梯、湖左坡黑面漂浮樹冠、aerial 裸岩平塗；並確認濱溪資產散佈。codex-alice 週額度用盡。
 - 18:43 T19 交付（d0f33cc…16ebc5b，codex-jason 5h 剩 3% 停工）：溪的白色階梯消失、aerial 裸岩有紋理，通過；湖左坡變成大片深藍灰岩壁，未通過；tree 動態路徑 340–342 幀失敗、handoff 未跑完。codex-alice 週額度已重置，派 T19 收尾給 p7（動態驗證、湖左坡）。
 - 20:16 T19-B 交付（9e96b77、68e1e71、b684a55，codex-alice）：湖左坡森林覆蓋 47.5%→83.45%，看過並排圖通過；tree 動態失敗的原因是診斷目標選到冠內葉片，排除了根部錨定與頂點共享，改從冠外接近，門檻未改，五路 4440 幀 0 失敗；首腦自跑 workspace 測試 135 項全過。依使用者指示，T20（中景樹冠色彩、遠景樹冠輪廓）派給 Claude Opus（p4，切到 Opus），用掉 23:00 前的 Claude 週額度。
+- 20:45 T20 交付（e1b4a17、26bfe70、9b7efa3，Claude Opus）：首腦看過 out/t20/compare-{mid,aerial}.jpg 與 silhouette-zoom.jpg，向陽坡黃綠、背陽坡與溝谷墨綠成塊，遠稜（2.4 km 外）出現樹冠鋸齒剪影、未見交接帶，驗收通過。1440p ground 13.68／mid 14.00／aerial 9.82 ms（aerial 餘裕僅 ~0.5 ms，成本在地形 depth pass）；workspace 測試全過；五路動態 4440 幀 0 失敗。殘留：整體比 topimg01 暗、嫩葉不夠亮；遠稜缺口是 12 m 規則場略像鋸齒；湖岸遠處偶有 1–2 px 亮點。Claude 週剩 3%，不再派 Opus。
