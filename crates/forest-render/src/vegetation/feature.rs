@@ -100,7 +100,7 @@ impl Default for VegetationSettings {
             main_tile_culling: true,
             lod_budget_px: 96.0,
             shadow_lod_scale: 8.0,
-            understory_pixels: (46.0, 108.0),
+            understory_pixels: (32.0, 84.0),
             understory_shadow_distance: 13.0,
             ground_pixels: (18.0, 54.0),
             tree_max_distance: 2600.0,

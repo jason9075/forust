@@ -140,9 +140,11 @@ fn suitability(sp: Species, layer: u32, moisture: f32, canopy: f32, slope: f32, 
     }
     suit *= 1.0 - smoothstep(sp.slope_max * 0.7, sp.slope_max, slope);
     suit *= band(elev, sp.elev_lo, sp.elev_hi, sp.elev_fade);
-    // Keep low ferns/taro, open the 2–8 m shrub layer for trunk depth.
+    // Retain a sparse clear trail margin, then layer small woody crowns
+    // between the tall trunks. Existing species clumps break up the spacing;
+    // low ferns/taro and the root exclusion on the path remain unchanged.
     if sp.mid_layer > 0.5 {
-        suit *= mix(0.035, 0.30, smoothstep(4.0, 14.0, trail_d));
+        suit *= mix(0.085, 0.55, smoothstep(4.0, 14.0, trail_d));
     }
     if sp.floor_detail == 1u || sp.floor_detail == 2u {
         suit *= 1.0 + 5.0 * (1.0-smoothstep(8.0, 16.0, trail_d));
