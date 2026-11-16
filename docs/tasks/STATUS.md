@@ -2,7 +2,7 @@
 
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
 
-## T17 renderer（進行中；2026-11-16）
+## T17 renderer（完成；2026-11-16）
 
 ### 1 水面／河岸／裸岩／橋梁與除錯（已接線）
 
@@ -30,7 +30,7 @@
 
 - 根因是自動曝光硬鎖EV≥10，測光已持續要求更亮卻被夾住；不是太陽／霧沒有光。最低EV放寬至6，保持中央對數測光、亮雲上限及平滑適應，沒有把清晨改成正午。回歸測試涵蓋EV8.5與正補償，舊版會失敗。
 - 同鏡位 `before-sea-of-clouds-ground.png`→`after-sea-of-clouds-ground.png`：實際EV 10.00→7.53，下半幅平均RGB8亮度20.3→89.2，暗於16比例41.4%→0.0%。手動EV8.5隔離探針亦保留。
-- 1440p ground13.984→13.993、mid12.318→12.570 ms（非晴天限制），exposure回歸通過。最終晴天另驗不受新下限影響。
+- 1440p ground13.984→13.993、mid12.318→12.570 ms（非晴天限制），exposure回歸通過。最終晴天也重驗：ground EV10→9.69，暗林小幅增亮，其他晴天鏡位不觸及下限。
 
 ### 2(d) 預設1900 m稜線針葉過多（完成）
 
@@ -44,12 +44,31 @@
 - seed1預設4096²@2m實測湖面2120→**35000 m²（3.50 ha）**，水平Z1.95→1.30 m，中心XY不變，出水口(4492,2090,1.30)，整景最大水深7.85 m。metadata與mmap量測在 `out/t17/lake-size.json`，新同場快取 `out/t17/final-scene.bin`＋`.water`；舊快取不會自行升級。
 - 沿谷地的長湖維持自然岸高限制，不能宣稱成為寬圓湖；專用lake鏡位仍直接讀Water建議位置。`valley-lake.png`已目視，1440p9.069 ms。terrain原26 tests全過（含水平、連通、出水口、遮罩與橋梁），log `test-lake-final.log`。
 
-### 最終整合／驗收（進行中）
+### 最終整合／驗收（完成）
 
 - 湖面法線改低幅、長波，維持河流沿流向的細波／白沫；無SSR／零波幅探針在 `lake-{no-ssr,flat}.png`，可區分反射與波紋。
 - 已讀取T17-A的manifest `riparian` metadata。**另一工作者新交付的濱溪專用模型尚未接專用河岸散佈池**，`riparian_*` 在一般森林權重強制0，避免石組／蘆葦散滿山；taro_02原森林用途保留。本任務要求的banks地表材質與淺水卵石著色已接。專用池的固定類別密度／支撐採樣契約在T17-A段，不能把它當成本輪已完成的模型擺放。
-- workspace fmt、clippy all-targets -D warnings、126 tests全過（app9／asset12／bake18／renderer52／GPU9／terrain26）；GPU tests明確用 `FOREST_BAKED=baked FOREST_MANIFEST=assets/forest.toml`，test-threads=1避免多份資產同時載入。log `out/t17/{fmt,clippy,tests}-final.log`。最終五鏡位、四天氣、五條動態路徑與傳圖正在驗收。
+- workspace fmt、clippy all-targets -D warnings、126 tests全過（app9／asset12／bake18／renderer52／GPU9／terrain26）；GPU tests明確用 `FOREST_BAKED=baked FOREST_MANIFEST=assets/forest.toml`，test-threads=1避免多份資產同時載入。log `out/t17/{fmt,clippy,tests}-final.log`。最終五鏡位、四天氣、五條動態路徑與傳圖均完成，數據如下。
 - 沒有引入需拍板的圖形API、引擎資產ABI或持久場景格式；診斷快取可重建。仍待未來決策的幹軸metadata／高位附生等，不在本輪自行選定。
+
+
+#### 最終1440p GPU timestamp
+
+RTX3080Ti／Vulkan／2560×1440，120幀，24暖機＋96平均；同 `final-scene.bin`（含3.50 ha湖），同camera path。前後測固定T16選集，另列目前正式manifest結果，避免跨選集比較。前測用交接時保存的T16 binary，尚無水面renderer；同一份已刻水道Terrain確保幾何基底一致。
+
+| 鏡位 | T16固定選集 ms | T17固定選集 ms | T17正式選集 ms | 上限 ms |
+|---|---:|---:|---:|---:|
+| ground | 12.9541 | 13.2091 | 13.2663 | 14.4 |
+| mid | 11.0209 | 11.0335 | 10.6643 | 15.3 |
+| aerial | 5.8870 | 6.4421 | 6.7819 | 10.3 |
+
+- 正式選集 river **6.2542**、lake **9.2883 ms**；water 0.052–0.070、water:copy 0.106–0.122 ms。變動雲底的天空積分約增加0.5 ms；mid針葉減少使植被成本下降，所有晴天鏡位都在上限內。逐pass表 `out/t17/gpu-timestamps.csv`，原始JSON `final-{before,fixed}-*.json`、`final-*.json`；`reproduction.json`保存binary／manifest／terrain與Water快取SHA256。
+- 正式選集四天氣mid：晴10.6643／多雲11.9275／起霧11.7376／雲海清晨11.7908 ms。最終cloudy aerial硬邊回歸18.83<25，cloudy aerial6.0567、清晨ground13.8284 ms。
+- 五條動態路徑 `out/t17/dynamic/`：walk1200／fern360／tree360／sky120／handoff1200，另no-TAA handoff1200，**全數0失敗**。flow MAE最大4.920／1.351／3.931／0.033／5.015，sky雲區MAE0.039<0.30，handoff對no-TAA最大4.649<12；沒有放寬原門檻。總表 `dynamic-summary.json`。
+- `final-{ground,mid,aerial,river,lake}.png`、`final-{clear,cloudy,foggy,sea-of-clouds}-mid.png`全數產生。已用看圖工具檢視 `review-world.jpg`／`review-fixes.jpg`／`review-weather.jpg`／`review-lake-size.jpg`，與三張台灣山林照片並排：硬雲邊／白幕／過暗林床／整片尖塔均改善，闊葉冠層較接近參考；仍看得到既有voxel距離邊界、遠山缺少冠層與少數岸線過直，未宣稱照片等級。
+- 湖泊大小對照 `before-lake-size.png`／`after-lake-size.png` 使用**相同新版renderer、正式manifest、完全相同position／look／FOV**，僅換舊小湖／新大湖Terrain+Water，排除天氣與林相修改干擾；`run_final.py`保留重現命令。
+- 上述4張並排圖、5鏡位原圖、4天氣原圖分3批 `tools/discord-post` 送出，全部HTTP200。另在DISPLAY=:1實際開lake視窗，以滑鼠收合其他群組、展開「水」，SSR勾選、各倍率與岸柔邊公尺均可見；相機座標保持不變，`out/t17/panel.png`已目視並第4批送Discord HTTP200。UI pass在圖中約0.06 ms；Xephyr present限速，視窗總幀時間不作基準。面板F1／鏡位5與6／除錯用途見本段第1項；地形新參數須刪除或更換診斷快取才能生效。
+- 獨立實作commit：水面246f734、硬雲邊952eb13、霧層9569839、晨光曝光e3f11c9、闊葉比例904e76c、擴湖83c6e8f；湖面／新資產隔離整合5e8c255。本帳號驗收時Session50%／週92%，未觸停止線。
 
 ## T16-A 調參面板（2026-11-16，renderer 接手）
 

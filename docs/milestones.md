@@ -298,3 +298,11 @@ Renderer 接線（之後）：`--voxels` 讀 `.fvox` 做 GPU 剔除 + 半解析�
 - 同一水文Terrain接河湖mesh、深度吸收／折射、SSR與天空fallback、沿流速法線／急流白沫、banks與exposure地表材質；crossings與抬高引道生成木橋。river／lake鏡位與面板水群組、真LOD色／明示範圍的植被overdraw完成。
 - 1440p同水文快取與T16選集：ground13.4776→13.8204、mid11.4005→11.5946、aerial6.0229→6.2217 ms；river6.4771／lake9.4465。water draw0.051–0.068、copy0.109–0.137 ms。原始圖／JSON與限制見STATUS和out/t17。
 - scoped fmt／clippy／app9+renderer52+GPU9 tests過；全任務workspace／動態驗收接續執行。未動其他工作者的assets。
+
+
+## 2026-11-16 — T17 天氣修正、擴湖與最終驗收
+
+- 多雲的全球平坦雲底改局部起伏／柔邊；固定aerial回歸RGB8水平跳變46.53→18.83（門檻25）。起霧分開高積雲、谷間霧與貼坡山嵐；晨光自動曝光解除EV10下限；預設1900山脊保留闊葉共存，針葉只成局部群，2900對照仍為針葉林帶。每項獨立提交與同鏡位前後圖見STATUS。
+- 只調terrain湖半徑／深度參數，保留原岸高限制與開口算法，湖2120→35000 m²（3.50 ha）、最深7.85 m，terrain26既有測試全過。新交付riparian專用模型仍待獨立河岸池接線，未讓它們進一般森林；本任務banks地表材質已完成。
+- 同新水文快取、T16固定選集、1440p、120幀（24暖機）：T16→T17 ground12.9541→13.2091、mid11.0209→11.0335、aerial5.8870→6.4421 ms。正式選集ground13.2663／mid10.6643／aerial6.7819／river6.2542／lake9.2883 ms，全數在晴天上限；逐pass `out/t17/gpu-timestamps.csv`，原始JSON與hash可重現。
+- workspace fmt／clippy all-targets -D warnings／126 tests（含正式資產GPU9）全過；五路動態walk1200／fern360／tree360／sky120／handoff1200及no-TAA1200對照全部0失敗，未放寬門檻。out/t17含五鏡位、四天氣mid、四項修正與湖大小同鏡位對照；四張參考並排圖已目視，連原圖與實際視窗水面板分四批Discord HTTP200。既有遠山冠層／voxel距離邊界限制如實保留於STATUS。
