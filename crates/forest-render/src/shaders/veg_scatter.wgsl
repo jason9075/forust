@@ -511,6 +511,10 @@ fn scatter(@builtin(workgroup_id) wg: vec3<u32>, @builtin(num_workgroups) groups
         }
         if sp.floor_detail == 1u { tint = vec3<f32>(0.94,0.90,0.83); }
         if sp.floor_detail == 2u { tint = vec3<f32>(0.9,0.9,0.86); }
+        if sp.bank_class==1u || sp.bank_class==2u {
+            let shade=mix(0.62,0.92,hash_f(h3 ^ 0x7251u));
+            tint=shade*mix(vec3<f32>(0.92,0.95,1.0),vec3<f32>(1.0,0.93,0.82),hash_f(h3 ^ 0x4189u));
+        }
         let detail = select(0u, sp.floor_detail, sp.floor_detail == 1u || sp.floor_detail == 2u);
         let t8 = vec3<u32>(clamp(tint * 128.0, vec3<f32>(0.0), vec3<f32>(255.0)));
         var inst: VegInstance;
@@ -520,7 +524,7 @@ fn scatter(@builtin(workgroup_id) wg: vec3<u32>, @builtin(num_workgroups) groups
         inst.pz = site.height - info.sink * scale - select(0.0, 0.3 * sp.height * scale, sp.floor_detail == 2u);
         if sp.bank_class > 0u {
             inst.pz=site.height-select(0.01,mix(0.05,0.15,hash_f(h3)),sp.bank_class==2u);
-            if sp.bank_class==1u || sp.bank_class==2u {inst.pz=site.height-(0.02+0.06*hash_f(h3))*scale;}
+            if sp.bank_class==1u || sp.bank_class==2u {inst.pz=site.height-(0.10+0.06*hash_f(h3))*scale;}
         }
         inst.scale = scale;
         inst.yaw = hash_f(h3 ^ 0x5555u) * 6.2831853;

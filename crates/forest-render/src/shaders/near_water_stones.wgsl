@@ -15,6 +15,17 @@ fn near_stone_scale(random:f32,sorting:f32,boulder:bool,height:f32)->f32 {
     return mix(mix(0.18,0.42,random),mix(0.40,0.80,random),sorting);
 }
 
+// Stable instance variations shrink inside the existing conservative bounds.
+fn near_stone_shape(rank:f32)->vec3<f32> {
+    return mix(vec3<f32>(0.78,0.72,0.58),vec3<f32>(1.0,1.0,0.94),fract(rank*vec3<f32>(17.31,31.73,47.17)));
+}
+fn near_stone_rotation(rank:f32)->mat3x3<f32> {
+    let a=(fract(rank*vec2<f32>(23.71,41.13))-0.5)*0.10;
+    let x=mat3x3<f32>(vec3<f32>(1.0,0.0,0.0),vec3<f32>(0.0,cos(a.x),sin(a.x)),vec3<f32>(0.0,-sin(a.x),cos(a.x)));
+    let y=mat3x3<f32>(vec3<f32>(cos(a.y),0.0,-sin(a.y)),vec3<f32>(0.0,1.0,0.0),vec3<f32>(sin(a.y),0.0,cos(a.y)));
+    return y*x;
+}
+
 fn pcg2d(v_in: vec2<u32>) -> vec2<u32> {
     var v = v_in * 1664525u + 1013904223u;
     v.x += v.y * 1664525u;

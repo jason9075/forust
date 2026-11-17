@@ -273,7 +273,13 @@ fn rule(a: &VegAsset) -> SpeciesGpu {
         } else {
             5
         };
-        s.weight = 1.0; // Class density is fixed before picking a variant on the GPU.
+        // T36-B repairs the four ADR 0007 stones. Keep the optional, unrebaked
+        // second boulder out of the pool until its pole fan is repaired too.
+        s.weight = if a.id == "riparian_moss_boulder_02" {
+            0.0
+        } else {
+            1.0
+        };
         s.scale_min = 0.9;
         s.scale_max = 1.0;
         s.clump_scale = 6.0;

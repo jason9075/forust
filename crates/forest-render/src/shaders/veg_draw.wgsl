@@ -136,6 +136,15 @@ fn pose(vid: u32, iid: u32, draw:u32) -> Posed {
     let inst = instances[visible[outer]];
     let a = assets[inst.asset];
     let pos = instance_pos(inst);
+    if (inst.tint & RIPARIAN_STONE)!=0u {
+        let shape=near_stone_shape(inst.rank);
+        let rotation=near_stone_rotation(inst.rank);
+        p=rotation*(p*shape);
+        n=normalize(rotation*(n/shape));
+        t=normalize(rotation*(t*shape));
+        t=normalize(t-n*dot(n,t));
+    }
+
     let h = max(a.height, 0.05);
     let hrel = clamp(p.z / h, 0.0, 1.0);
     let rrel = clamp(length(p.xy) / max(a.crown_radius, 0.05), 0.0, 1.5);
