@@ -2,6 +2,16 @@
 
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
 
+## T36 近水立體卵石實例（盤點完成，實作中；Codex Alice，2026-11-17）
+
+依已採納 ADR 0007 方案 A，沿用 groundcover GPU scatter／cull／indirect／whole LOD，不新增幾何 pass，不改 USD、baker、forest-terrain 或 accepted scene。基準 `out/t33/accepted-scene.bin`／`.water`；本輪 before 重新編譯目前 HEAD（含 T34-D、T35），避免沿用 T34-C 舊風動畫快照。
+
+**1／盤點**：目前 riparian 石組 class1 總密度 0.10組/m²，苔岩 class2 0.008顆/m²；只有 water_depth≤0.10m、trail_d>1.5m、banks.b 或 banks.r 足夠才選中，石組另以中心＋3m足幅四角限制高差≤0.2m，root 取最低床高再埋0–0.08m；苔岩限制高差≤2m並埋0.05–0.15m。因此不是絕對 dry-only，但幾乎不能覆蓋現有傾斜濕溪床。尺度現為0.9–1.0，石組 footprint 約3m；每組9顆，單石最長軸原生0.10–1.50m，root Z=0已有地下體積，不可把 bounds_min.z 抬到床面。
+
+直接以 capped inspect 現有 baked（沒有重烘）：cobbles_01 near LOD **6552／3260／1764**、whole **1764／1764／1470／676**；02 near **6552／3269／1787**、whole **1787／1787／1498／665**；03 near **6552／3267／1795**、whole **1795／1795／1468／733**。moss_boulder_01 near **728**、whole四層皆 **728**，最長軸2.0m、bounds z −0.405～0.925m。原始檔 `out/t36/*-inspect.txt`。石組整體 bounds z 約 −0.19～−0.26 至0.58～0.65m，並非9顆等大的球。
+
+**尺寸／散佈方案**：0–0.6m濕床及緊鄰出水岸使用同一原生石組，慢流 scale 約 **0.18–0.42**、急流／cascade **0.40–0.80**（最大單石約0.27–1.20m，小石維持天然細礫尾端）；苔大石稀疏使用約 **0.35–0.65**，01最長軸0.7–1.3m，02如參與須按原生尺寸縮回同量級。按實際縮放的足幅檢查局部床面平面及曲率，整組部分埋入，不以水位當root。沿用32m streaming tile儲存固定候選，相機附近才剔除／產生繪製工作，**18–30m覆蓋率平滑淡出**，尺寸不隨距離變，避免 tile快取造成新候選空洞。密度按真實 velocity_mps 與 banks.a cascade 分選，岸上既有植物不變；近實例帶減弱大／中顆材質卵石、保留縫間細礫。細節與驗收數據待以下實作段完成。
+
 ## T34-D 折射畫面邊緣拉絲（修復／驗證完成；Codex Alice，2026-11-17）
 
 同一 T33 場景重現 canyon-bed 下緣垂直拉絲。根因是折射越界後固定 clamp 到 0.001–0.999，重複取樣末排／末列；深度檢查的 clamped 座標又與顏色偏移座標不一致。只改 `water.wgsl`：私有 `refraction_sample_uv` 在四邊約 **2.5% UV** 內 smoothstep 收回偏移，預留半 texel 的線性濾波範圍，外圈像素精確退回原座標；深度檢查使用同一最終座標，前景岸／樹或無效深度退回原像素。中央 Snell 折射、POM／吸收／焦散／濕膜保留。無新 pass、格式或幾何，Equal 契約不變。
