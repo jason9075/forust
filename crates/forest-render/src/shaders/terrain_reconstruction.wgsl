@@ -1,4 +1,4 @@
-// Interpolating C1 Hermite kernel, mirrored by forest-render/src/reconstruction.rs.
+// C1 Hermite/B-spline kernel; canonical CPU mirror: forest-terrain/src/reconstruction.rs.
 // Catmull-Rom tangents, limited to three times the smaller adjacent difference:
 // a 12 m lake-wall step in one 2 m cell otherwise rings into a serrated crest
 // and a trench at its foot. Ordinary terrain (adjacent differences within 5:1)
