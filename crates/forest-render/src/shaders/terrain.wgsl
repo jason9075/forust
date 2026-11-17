@@ -281,6 +281,17 @@ fn stone_height(c: StoneCell, inset: f32) -> f32 {
     let h = clamp(0.5 + 0.5 * (disc - joint) / k, 0.0, 1.0);
     return clamp(mix(disc, joint, h) - k * h * (1.0 - h), 0.0, 1.0);
 }
+// T34-C: the same two resolved stone layers drive parallax, normals and
+// visibility. Heights are metres above the gravel, not displaced geometry.
+fn bed_relief(p: vec2<f32>, offsets: vec4<f32>, sorting: f32, sparse: f32) -> f32 {
+    let b = stone_cells(p / 2.6 + offsets.zw);
+    let c = stone_cells(p / 0.8 + offsets.xy);
+    let bh = stone_height(b, mix(0.04,0.34,fract(b.id*13.7)))
+        * step(mix(0.82,0.48,sorting)+sparse*0.14,b.id);
+    let ch = stone_height(c, mix(0.0,0.36,fract(c.id*9.1)))
+        * step(mix(0.72,0.10,sorting)+sparse*0.30,c.id);
+    return max(bh*0.35, ch*0.12);
+}
 // 乾燥石面的反照率：板岩灰到砂岩灰褐為主，少數深色頁岩與淺色石英岩。
 fn stone_tone(id: f32) -> vec3<f32> {
     let t = fract(id * 5.3);
@@ -573,6 +584,11 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     var pebble_w = 0.0;
     var bank_soil = 0.0;
     var bed = vec3<f32>(0.0);
+    var relief_ao = 1.0;
+    var relief_shadow = 1.0;
+    var relief_grad = vec2<f32>(0.0);
+    var relief_blend = 0.0;
+    var relief_height = 0.0;
     if bed_w > 0.0 {
         // 0 = 細礫灘 … 1 = 粗石堆（world-locked，與像素無關）。
         let sorting = smoothstep(-0.30, 0.30, patches.x + macro_n.x * 0.6);
@@ -582,9 +598,52 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
         // Beyond the range where a pixel resolves even a boulder, every
         // stone layer has faded to zero: only the gravel tone below remains.
         if boulder_fade > 0.0 {
-            if pebble_fade > 0.0 { pebble = stone_cells(in.world.xy / 0.24 + detail.yz * 0.30 + vec2<f32>(1.7, 5.3)); }
-            if cobble_fade > 0.0 { cobble = stone_cells(in.world.xy / 0.8 + detail.yz * 0.10 + vec2<f32>(3.1, 8.7)); }
-            if boulder_fade > 0.0 { boulder = stone_cells(in.world.xy / 2.6 + vec2<f32>(7.3, 1.9) + patches.yz * 0.25); }
+            var stone_xy = in.world.xy;
+            relief_blend = (1.0-smoothstep(12.0,22.0,distance(cam,in.world)))
+                * smoothstep(0.45,0.75,n_geo.z);
+            if relief_blend > 0.0 {
+                let offsets = vec4<f32>(detail.yz*0.10+vec2<f32>(3.1,8.7),
+                    vec2<f32>(7.3,1.9)+patches.yz*0.25);
+                // Trace from the top of the relief slab toward the gravel.
+                // Account for the actual bed slope and bound grazing offsets.
+                let bed_slope = -n_geo.xy/max(n_geo.z,0.2);
+                let ray = v.xy/max(v.z-dot(bed_slope,v.xy),0.25);
+                let ray_xy = ray/max(1.0,length(ray));
+                var q = in.world.xy + ray_xy*0.35;
+                var z = 0.35;
+                var gap = z-bed_relief(q,offsets,sorting,sparse);
+                for (var i=0u; i<8u; i++) {
+                    let next_q = q-ray_xy*(0.35/8.0);
+                    let next_z = z-0.35/8.0;
+                    let next_gap = next_z-bed_relief(next_q,offsets,sorting,sparse);
+                    if next_gap <= 0.0 {
+                        let t = clamp(gap/max(gap-next_gap,1e-4),0.0,1.0);
+                        q = mix(q,next_q,t);
+                        break;
+                    }
+                    q=next_q; z=next_z; gap=next_gap;
+                }
+                stone_xy = mix(stone_xy,q,relief_blend);
+                let h = bed_relief(stone_xy,offsets,sorting,sparse);
+                relief_height = h;
+                let eps = 0.025;
+                relief_grad = vec2<f32>(
+                    bed_relief(stone_xy+vec2<f32>(eps,0.0),offsets,sorting,sparse)-h,
+                    bed_relief(stone_xy+vec2<f32>(0.0,eps),offsets,sorting,sparse)-h)/eps;
+                let sun = sun_direction();
+                let rise = max(0.05,sun.z-dot(bed_slope,sun.xy));
+                var occlusion = 0.0;
+                for (var j=1u; j<=4u; j++) {
+                    let step_m = f32(j)*0.12;
+                    let neighbour = bed_relief(stone_xy+sun.xy*step_m,offsets,sorting,sparse);
+                    occlusion=max(occlusion,smoothstep(0.015,0.07,neighbour-h-rise*step_m));
+                }
+                relief_shadow = 1.0-occlusion*relief_blend*0.85;
+                relief_ao = mix(1.0,mix(0.50,1.0,smoothstep(0.0,0.10,h)),relief_blend);
+            }
+            if pebble_fade > 0.0 { pebble = stone_cells(stone_xy / 0.24 + detail.yz * 0.30 + vec2<f32>(1.7, 5.3)); }
+            if cobble_fade > 0.0 { cobble = stone_cells(stone_xy / 0.8 + detail.yz * 0.10 + vec2<f32>(3.1, 8.7)); }
+            if boulder_fade > 0.0 { boulder = stone_cells(stone_xy / 2.6 + vec2<f32>(7.3, 1.9) + patches.yz * 0.25); }
             // 每顆石頭埋進砂礫的深度不同：大小分布拉開，石縫寬窄不一。
             let boulder_inset = mix(0.04, 0.34, fract(boulder.id * 13.7));
             let cobble_inset = mix(0.0, 0.36, fract(cobble.id * 9.1));
@@ -809,6 +868,7 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     grad += (detail.yz * 0.30 + patches.yz * 0.45) * open_meadow * (1.0 - shrub_w) + shrub.yz * 1.5 * shrub_w * open_meadow;
     grad = mix(grad, (pebble.to_center * pebble_w * (1.0 - pebble_h) * 1.1 + cobble.to_center * cobble_w * (1.0 - cobble_h) * 1.6
         + boulder.to_center * boulder_w * (1.0 - boulder_h) * 2.4) * (1.0 - bank_soil * 0.6) + fine.yz * 0.06 + detail.yz * 0.05, bed_w);
+    grad = mix(grad,relief_grad+fine.yz*0.06,relief_blend*bed_w);
     // Rock uses its three tangent projections, never the stretched XY floor bump.
     // A low bank outcrop is under sixty degrees: the XY bump is not stretched
     // there, and it is the only decimetre relief such a face has.
@@ -899,7 +959,7 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     let spec = (1.0-submerged) * min(ggx_spec(n, v, l, rough, 0.04), 4.0) * clamp(dot(n_geo, v) * 4.0, 0.0, 1.0);
     // 遠景樹冠：與幾何樹 / voxel 相同的 wrap 漫射 + 葉片透光，亮度才接得上。
     let nl_canopy = max(nl * 0.8 + 0.2, 0.0) + 0.12;
-    let sun_e = sun_illuminance() * cloud_transmittance(in.world) * mix(nl, nl_canopy, max(far_canopy, 0.7 * open_meadow)) * vis * smoothstep(-0.05, 0.1, geo_nl) * mix(1.0, micro_ao, 0.5);
+    let sun_e = sun_illuminance() * cloud_transmittance(in.world) * mix(nl, nl_canopy, max(far_canopy, 0.7 * open_meadow)) * vis * relief_shadow * smoothstep(-0.05, 0.1, geo_nl) * mix(1.0, micro_ao, 0.5);
     // 樹下：天空被樹冠遮住（直射光的遮蔽由 CSM 提供）。
     let crown_ao = mix(1.0, mix(0.35, 1.15, crown.x), crown_fade);
     let canopy_ao = crown_ao * mix(1.0, 0.6, smoothstep(0.2, 0.9, masks.x) * zone_trees * crown_slope) * (1.0 - 0.5 * far_canopy) * (1.0 - 0.3 * under);
@@ -915,7 +975,7 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     // occlusion. Those describe the forest floor several metres below them.
     let foliage_ao = max(crown_ao * 0.7, 0.45);
     let ambient_ao = mix(floor_ambient_ao,foliage_ao,far_canopy);
-    let ao = mix(ambient_ao,0.9+0.1*surface_ao,open_cliff);
+    let ao = mix(ambient_ao,0.9+0.1*surface_ao,open_cliff) * relief_ao;
     let filtered_sky = sky_irradiance(vec3<f32>(0.0,0.0,1.0)) * vec3<f32>(0.10,0.18,0.025) * floor_cover;
     // Canopy-filtered diffuse transmission complements the open-sky SH term
     // in GI resolve. It preserves shaded brown leaves without raising exposure.
