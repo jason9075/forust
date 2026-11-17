@@ -203,7 +203,17 @@ struct WaterOut { @location(0) direct:vec4<f32>, @location(1) albedo:vec4<f32>, 
     var bed=textureSampleLevel(bed_height,linear_clamp,grid_uv,0.0).r;
     let resolved=1.0-smoothstep(80.0,140.0,distance(frame.camera_pos.xyz,in.world));
     if resolved>0.0 {bed=mix(bed,c1_height(bed_height,in.world.xy/frame.world.z),resolved);}
-    let depth=in.world.z-0.015-bed;
+    var depth=in.world.z-0.015-bed;
+    if distance(frame.camera_pos.xyz,in.world)<40.0 {
+        // Opaque depth includes the real stones. Raised submerged surfaces have
+        // a shorter absorbing path than the underlying heightmap bed.
+        let z=textureLoad(scene_depth,vec2<i32>(in.clip.xy),0);
+        if z>0.0 {
+            let clip=vec4<f32>(uv*vec2<f32>(2.0,-2.0)+vec2<f32>(-1.0,1.0),z,1.0);
+            let point=frame.inv_view_proj*clip;
+            depth=min(depth,max(0.0,in.world.z-0.015-point.z/point.w));
+        }
+    }
     let depth_footprint=fwidth(depth);
     let normal_dx=dpdx(n);
     let normal_dy=dpdy(n);

@@ -26,6 +26,9 @@ struct DrawPass {
 @group(1) @binding(9) var<storage,read> inner_transforms:array<InnerTransform>;
 @group(1) @binding(12) var<storage,read> instance_temporal:array<vec4<u32>>;
 
+@group(1) @binding(13) var stone_bed:texture_2d<f32>;
+@group(1) @binding(14) var stone_water:texture_2d<f32>;
+
 struct VsOut {
     @builtin(position) pos: vec4<f32>,
     @location(0) world: vec3<f32>,
@@ -444,6 +447,7 @@ fn shade(in: VsOut, front: bool, masked: bool) -> GOut {
     let trunk = !leaf && in.layer == LAYER_TREE;
     var moss = 0.0;
     let detail_kind = (in.tint >> 24u) & 7u;
+    let riparian_stone=(in.tint & RIPARIAN_STONE)!=0u;
     // 樹幹半徑的估計：位置變化 / 法線變化（圓柱的曲率半徑），給貼在樹皮上的藤用。
     let trunk_r = clamp(length(fwidth(in.world)) / max(length(fwidth(normalize(in.normal))), 1e-4), 0.08, 1.2);
     if trunk {
@@ -503,7 +507,7 @@ fn shade(in: VsOut, front: bool, masked: bool) -> GOut {
         // 樹基沾土：最下面二三十公分是濺上來的泥與腐葉色，樹幹才像從土裡長出來。
         let soil = 1.0 - smoothstep(0.02, 0.30, hm + (patchy - 0.5) * 0.25);
         albedo = mix(albedo, vec3<f32>(0.030, 0.021, 0.013) * (0.7 + 0.6 * fine), soil * 0.8);
-    } else if detail_kind == 1u || detail_kind == 2u {
+    } else if (detail_kind == 1u || detail_kind == 2u) && !riparian_stone {
         // 倒木與苔石：朝上的面積苔、背光潮濕；倒木是泡過水的深褐，石頭側面保留灰褐的石色。
         let ng = normalize(in.normal);
         let patchy = vnoise3(in.world * 3.1) * 0.6 + vnoise3(in.world * 11.0) * 0.4;
@@ -571,18 +575,37 @@ fn shade(in: VsOut, front: bool, masked: bool) -> GOut {
     let wet = frame.zone.y;
     albedo *= mix(1.0, select(0.7, 0.9, leaf), wet);
     rough *= mix(1.0, 0.55, wet);
+    var stone_depth=0.0;
+    var stone_wet=0.0;
+    var caustic=1.0;
+    if riparian_stone {
+        let level=wet_surface_level(stone_bed,stone_water,in.world.xy,frame.world.z);
+        let water_column=level.x-in.world.z;
+        let mass=smoothstep(0.0,0.2,level.y);
+        stone_depth=max(0.0,water_column)*mass;
+        stone_wet=(1.0-smoothstep(0.0,0.12,-water_column))*mass;
+        albedo*=mix(1.0,0.68,stone_wet);
+        rough=mix(rough,max(0.30,rough*0.60),stone_wet);
+        let hit=in.world.xy-sun_direction().xy/max(sun_direction().z,0.2)*stone_depth;
+        caustic+=water_caustic_wave(hit,stone_depth,dot(n,sun_direction()),frame.exposure.z)*mass;
+    }
     let v = normalize(frame.camera_pos.xyz - in.world);
     let l = sun_direction();
     let vis = veg_shadow(in.world, n_geo, in.pos.xy);
     let sun = sun_illuminance() * cloud_transmittance(in.world);
     let nl = max(dot(n, l), 0.0);
-    var radiance = albedo / PI * (sun * nl * vis);
+    var radiance = albedo / PI * (sun * nl * vis * caustic);
     // Shadowed alpha layers have no direct specular term; avoid evaluating
     // GGX through every hidden leaf layer (the result would be multiplied by 0).
     if vis > 0.0 && nl > 0.0 {
         // Leaves are matte-waxy, never mirrors: without a floor a flat leaf card at the
         // mirror angle turns into a solid white shape.
-        radiance += sun * nl * vis * ggx(n, v, l, select(rough, max(rough, mix(0.5, 0.22, closeup) * mix(1.0, 0.6, wet)), leaf)) * select(0.25, 0.5, leaf) * (1.0 + wet);
+        var specular=ggx(n, v, l, select(rough, max(rough, mix(0.5, 0.22, closeup) * mix(1.0, 0.6, wet)), leaf));
+        if riparian_stone {
+            let submerged=smoothstep(0.0,0.04,stone_depth);
+            specular=min(specular,mix(1.2,0.3,submerged))*mix(1.0,0.2,submerged);
+        }
+        radiance += sun * nl * vis * specular * select(0.25, 0.5, leaf) * (1.0 + wet);
     }
     if leaf {
         // 次表面透光：光從葉背進入；正對太陽逆光時更亮（前向散射）。

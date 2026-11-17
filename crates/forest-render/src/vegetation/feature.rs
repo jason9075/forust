@@ -962,6 +962,26 @@ impl VegetationFeature {
                 ro(10),
                 ro(12),
                 wgpu::BindGroupLayoutEntry {
+                    binding: 13,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 14,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
                     binding: 11,
                     visibility: wgpu::ShaderStages::FRAGMENT,
                     ty: wgpu::BindingType::Texture {
@@ -1014,6 +1034,11 @@ impl VegetationFeature {
                         bge(9, inner_buffer.as_entire_binding()),
                         bge(10, voxel_info.as_entire_binding()),
                         bge(12, picks.as_entire_binding()),
+                        bge(13, wgpu::BindingResource::TextureView(&terrain.height_view)),
+                        bge(
+                            14,
+                            wgpu::BindingResource::TextureView(&terrain.water_depth_view),
+                        ),
                         bge(11, wgpu::BindingResource::TextureViewArray(&voxel_refs)),
                     ],
                 })

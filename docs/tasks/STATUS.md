@@ -16,6 +16,8 @@
 
 GPU測試直接呼叫正式 eval_site：傾斜平床深0.2m，慢流638組／平均scale0.3049、快流859組／0.6071、低速cascade亦859組；所有root不高於床面且法線隨坡，深0.61m為0組。`out/t36/scatter-test.log`，forest-render all-targets clippy通過。初步實景 `scatter-near-river.png`／`scatter-canyon-bed.png` 已看到出水輪廓；既有岩石程序苔色會蓋住石材，下一項著色處理。只把執行期 water-depth texture 擴為RG32Float（r原深度m完全保留，g真實速度m/s），新增64MiB GPU；每32列串流上傳，CPU暫存≤1MiB，不改來源、cache或烘焙格式。舊 upload_water_depth API 保留、缺速度填0；其餘深度讀者仍取r。此為可撤回的內部GPU通道配置，非新資產契約。
 
+**3／著色已接**：石塊 main fragment 以既有床高／水深兩張texture重建濕格水位（沿用T34-C濕mass拒絕乾岸的同一函式），按石面世界高度計算水線、出水12cm濕膜與較寬有限高光；水下進一步壓低Fresnel近似強度，避免尖銳青光。原岩石通用程序苔色不再覆寫riparian原生WetStone／DryStone／Moss。terrain與石面共用原T34-C噪聲及移動焦線函式，從各自石面高度沿太陽投影，焦散確實在幾何上移動；新增draw group1 binding13床高、14深度（僅fragment），不改GPU struct。水面在40m內由opaque深度重建實際石面，縮短突起水下石面的吸收／折射路徑，出水輪廓由現有深度測試處理，T34-D四邊UV保護保留。近實例走廊的大／中材質石層與POM最多減弱90%，18–30m平滑交還材質，保留細礫填縫。全算式只在近水／標記石塊分支執行。正式shader驗證通過；已看 optics-near-river／canyon-bed，初步近河整幀約11.98ms，最終量測另列。
+
 ## T34-D 折射畫面邊緣拉絲（修復／驗證完成；Codex Alice，2026-11-17）
 
 同一 T33 場景重現 canyon-bed 下緣垂直拉絲。根因是折射越界後固定 clamp 到 0.001–0.999，重複取樣末排／末列；深度檢查的 clamped 座標又與顏色偏移座標不一致。只改 `water.wgsl`：私有 `refraction_sample_uv` 在四邊約 **2.5% UV** 內 smoothstep 收回偏移，預留半 texel 的線性濾波範圍，外圈像素精確退回原座標；深度檢查使用同一最終座標，前景岸／樹或無效深度退回原像素。中央 Snell 折射、POM／吸收／焦散／濕膜保留。無新 pass、格式或幾何，Equal 契約不變。

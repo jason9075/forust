@@ -144,39 +144,6 @@ fn vs_shadow(@builtin(vertex_index) vid: u32, @builtin(instance_index) inst: u32
 
 // ---- 程序化材質 ----
 
-fn pcg2d(v_in: vec2<u32>) -> vec2<u32> {
-    var v = v_in * 1664525u + 1013904223u;
-    v.x += v.y * 1664525u;
-    v.y += v.x * 1664525u;
-    v = v ^ (v >> vec2<u32>(16u));
-    v.x += v.y * 1664525u;
-    v.y += v.x * 1664525u;
-    v = v ^ (v >> vec2<u32>(16u));
-    return v;
-}
-
-fn hash2i(p: vec2<i32>) -> f32 {
-    return f32(pcg2d(bitcast<vec2<u32>>(p)).x) * (1.0 / 4294967296.0);
-}
-
-// value noise 與解析導數：(值 -1..1, d/dx, d/dy)。
-fn noised(x: vec2<f32>) -> vec3<f32> {
-    let pf = floor(x);
-    let p = vec2<i32>(pf);
-    let w = x - pf;
-    let u = w * w * w * (w * (w * 6.0 - 15.0) + 10.0);
-    let du = 30.0 * w * w * (w * (w - 2.0) + 1.0);
-    let a = hash2i(p);
-    let b = hash2i(p + vec2<i32>(1, 0));
-    let c = hash2i(p + vec2<i32>(0, 1));
-    let d = hash2i(p + vec2<i32>(1, 1));
-    let k1 = b - a;
-    let k2 = c - a;
-    let k4 = a - b - c + d;
-    let v = a + k1 * u.x + k2 * u.y + k4 * u.x * u.y;
-    return vec3<f32>(v * 2.0 - 1.0, 2.0 * du * vec2<f32>(k1 + k4 * u.y, k2 + k4 * u.x));
-}
-
 // fbm：依像素覆蓋範圍 footprint（m）淡出過細的 octave，避免閃爍。
 fn fbm(p: vec2<f32>, base_freq: f32, octaves: i32, footprint: f32) -> vec3<f32> {
     var sum = vec3<f32>(0.0);
@@ -295,25 +262,8 @@ fn bed_relief(p: vec2<f32>, offsets: vec4<f32>, sorting: f32, sparse: f32) -> f3
 // A dry bank's bed height is NOT a water level. Reconstruct only from wet
 // routing samples; otherwise bilinear depth + bed raises caustics up the bank.
 // xy is world metres; return (water elevation metres, wet interpolation mass).
-fn bed_water_level(xy: vec2<f32>) -> vec2<f32> {
-    let q = xy / tp.grid.w;
-    let base = vec2<i32>(floor(q));
-    let f = fract(q);
-    let dims = vec2<i32>(textureDimensions(height_tex));
-    var sum = 0.0;
-    var mass = 0.0;
-    for (var y=0; y<2; y++) {
-        for (var x=0; x<2; x++) {
-            let g = clamp(base+vec2<i32>(x,y),vec2<i32>(0),dims-1);
-            let d = textureLoad(water_depth_tex,g,0).r;
-            if d > 0.002 {
-                let w = select(1.0-f.x,f.x,x==1)*select(1.0-f.y,f.y,y==1);
-                sum += (textureLoad(height_tex,g,0).r+d)*w;
-                mass += w;
-            }
-        }
-    }
-    return vec2<f32>(sum/max(mass,1e-6),mass);
+fn bed_water_level(xy:vec2<f32>)->vec2<f32> {
+    return wet_surface_level(height_tex,water_depth_tex,xy,tp.grid.w);
 }
 // 乾燥石面的反照率：板岩灰到砂岩灰褐為主，少數深色頁岩與淺色石英岩。
 fn stone_tone(id: f32) -> vec3<f32> {
@@ -591,8 +541,11 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     var cobble = StoneCell(0.0, 0.0, vec2<f32>(0.0), 9.0);
     var boulder = StoneCell(0.0, 0.0, vec2<f32>(0.0), 9.0);
     let pebble_fade = clamp(0.24 / (footprint * 2.5) - 0.3, 0.0, 1.0);
-    let cobble_fade = clamp(0.8 / (footprint * 2.5) - 0.3, 0.0, 1.0);
-    let boulder_fade = clamp(2.6 / (footprint * 2.5) - 0.3, 0.0, 1.0);
+    let stone_instances=near_stone_coverage(distance(cam,in.world))*(1.0-smoothstep(0.5,0.6,water_depth))
+        * smoothstep(0.05,0.25,banks.r)*smoothstep(0.65,0.8,n_geo.z);
+    let material_stones=1.0-0.90*stone_instances;
+    let cobble_fade = material_stones*clamp(0.8 / (footprint * 2.5) - 0.3, 0.0, 1.0);
+    let boulder_fade = material_stones*clamp(2.6 / (footprint * 2.5) - 0.3, 0.0, 1.0);
     // Moist bank soils are not an entirely soaked gravel beach. Water depth
     // keeps submerged cobbles dark; the exposed bar dries to a grey-brown,
     // not to plaster white: Taiwan stream bars are slate and sandstone.
@@ -624,7 +577,7 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
         if boulder_fade > 0.0 {
             var stone_xy = in.world.xy;
             relief_blend = (1.0-smoothstep(12.0,22.0,distance(cam,in.world)))
-                * smoothstep(0.45,0.75,n_geo.z) * bed_w;
+                * smoothstep(0.45,0.75,n_geo.z) * bed_w * material_stones;
             if relief_blend > 0.0 {
                 let offsets = vec4<f32>(detail.yz*0.10+vec2<f32>(3.1,8.7),
                     vec2<f32>(7.3,1.9)+patches.yz*0.25);
@@ -1010,12 +963,8 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
         let water_column = water_level.x-in.world.z;
         let optical_depth = max(0.0,water_column-relief_height);
         let hit = relief_world-l.xy/max(l.z,0.2)*optical_depth;
-        let warp = noised(hit*1.7+vec2<f32>(t*0.23,-t*0.17));
-        let focus = noised(hit*4.2+warp.yz*0.28+vec2<f32>(-t*0.31,t*0.19));
-        let ridge = 1.0-smoothstep(0.025,0.16,abs(focus.x));
-        let strength = relief_blend*bed_w*smoothstep(0.015,0.12,optical_depth)
-            * smoothstep(0.0,0.2,water_level.y) * exp(-optical_depth*0.9)*smoothstep(0.0,0.4,dot(n,l));
-        caustic += (ridge*1.8-0.22)*strength;
+        caustic += water_caustic_wave(hit,optical_depth,dot(n,l),t)
+            * relief_blend*bed_w*smoothstep(0.0,0.2,water_level.y);
         // Crevices retain a longer, greener water path than raised summits.
         albedo *= mix(vec3<f32>(1.0),vec3<f32>(0.74,0.89,0.93),
             (1.0-relief_ao)*smoothstep(0.02,0.20,water_depth));
