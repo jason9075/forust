@@ -53,7 +53,7 @@ fn height_at(xy: vec2<f32>, lod: f32) -> f32 {
 struct TerrainVertex {
     world: vec3<f32>,
     morph: f32,
-    normal: vec3<f32>,
+    normal: vec4<f32>,
 };
 
 fn terrain_vertex_grid(vid: u32, inst: u32, n:u32) -> TerrainVertex {
@@ -70,7 +70,7 @@ fn terrain_vertex_grid(vid: u32, inst: u32, n:u32) -> TerrainVertex {
     // Equal world positions must sample equal heights on both sides of a seam.
     var h = height_at(xy, 0.0);
     if node.size<tp.grid.x*tp.grid.w {h=terrain_parent_height(height_tex,xy/tp.grid.w);}
-    var reconstructed_normal=vec3<f32>(0.0);
+    var reconstructed_normal=vec4<f32>(0.0);
     let near = 1.0-smoothstep(80.0,140.0,distance(frame.camera_pos.xyz,vec3<f32>(xy,h)));
     if near > 0.0 && all(xy>=vec2<f32>(0.0)) && all(xy<vec2<f32>(tp.grid.z*tp.grid.w)) {
         let bank = textureSampleLevel(banks_tex,material_sampler,terrain_uv(xy),0.0).r;
@@ -78,7 +78,7 @@ fn terrain_vertex_grid(vid: u32, inst: u32, n:u32) -> TerrainVertex {
         if corridor>0.0 {
             let r=c1_reconstruct(height_tex,xy/tp.grid.w);
             h=mix(h,r.x,corridor);
-            reconstructed_normal=normalize(vec3<f32>(-r.yz/tp.grid.w,1.0))*corridor;
+            reconstructed_normal=vec4<f32>(normalize(vec3<f32>(-r.yz/tp.grid.w,1.0))*corridor,corridor);
         }
     }
     var o: TerrainVertex;
@@ -97,7 +97,7 @@ struct VsOut {
     @location(1) @interpolate(flat) lod:u32,
     // T20 far crown shell lift above the mesh ground (0 outside the band).
     @location(2) lift: f32,
-    @location(3) reconstructed_normal: vec3<f32>,
+    @location(3) reconstructed_normal: vec4<f32>,
 };
 
 // ---- T20 遠景樹冠殼（ADR 0005）：樹實例範圍外，地形頂點抬到冠頂，
@@ -336,9 +336,9 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     let alpine = zone_alpine(elev);
     let ns = textureSample(normal_tex, material_sampler, uv);
     var n_geo = normalize(ns.xyz);
-    let reconstruction_weight=clamp(length(in.reconstructed_normal),0.0,1.0);
+    let reconstruction_weight=clamp(in.reconstructed_normal.w,0.0,1.0);
     if reconstruction_weight>0.0 {
-        n_geo=normalize(mix(n_geo,normalize(in.reconstructed_normal),reconstruction_weight));
+        n_geo=normalize(mix(n_geo,normalize(in.reconstructed_normal.xyz),reconstruction_weight));
     }
     let cavity = ns.w;
     let masks = textureSample(mask_tex, material_sampler, uv);
@@ -375,7 +375,10 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     let patches = fbm(in.world.xy + vec2<f32>(91.7, 13.3), 1.0 / 7.0, 3, footprint);
     let detail = fbm(in.world.xy, 1.0 / 2.5, 4, footprint);
     let fine = fbm(in.world.xy + vec2<f32>(5.1, 77.9), 1.0 / 0.5, 4, footprint);
-    let face_up = abs(normalize(cross(world_dx, world_dy)).z);
+    // The material classifier must follow the same continuous surface as
+    // lighting. Using a per-triangle slope here prints tessellation into
+    // cobble/rock/floor weights even with perfectly smooth vertex normals.
+    let face_up = mix(abs(normalize(cross(world_dx, world_dy)).z),n_geo.z,reconstruction_weight);
     let slope = 1.0 - n_geo.z;
     // A bar mask is a horizontal footprint, not permission to stretch wet
     // cobbles up a cut wall. Classify the actual visible face as well.
