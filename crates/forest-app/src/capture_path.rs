@@ -5,10 +5,12 @@ use glam::Vec3;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Walk,
-    /// Fixed 10 m view of tree foliage for a 600-frame wind recording.
+    /// Fixed 10 m horizontal view of tree foliage for a 600-frame wind recording.
     Wind,
-    /// Fixed 5 m view of understorey foliage.
+    /// Fixed 2 m view of understorey foliage.
     WindFern,
+    /// Explicit --pos/--look, no target search or camera motion.
+    WindFixed,
     Fern,
     Tree,
     Sky,
@@ -22,6 +24,7 @@ impl Kind {
             "walk" => Self::Walk,
             "wind" => Self::Wind,
             "wind-fern" => Self::WindFern,
+            "wind-fixed" => Self::WindFixed,
             "fern" => Self::Fern,
             "tree" => Self::Tree,
             "sky" => Self::Sky,
@@ -35,6 +38,7 @@ impl Kind {
             Self::Walk => "walk",
             Self::Wind => "wind",
             Self::WindFern => "wind-fern",
+            Self::WindFixed => "wind-fixed",
             Self::Fern => "fern",
             Self::Tree => "tree",
             Self::Sky => "sky",
@@ -52,7 +56,8 @@ pub struct Path {
 }
 impl Path {
     pub fn new(kind: Kind, renderer: &Renderer, base: Camera, species: &str) -> Result<Self> {
-        let (target, normal, species) = if kind != Kind::Walk && kind != Kind::Sky {
+        let (target, normal, species) = if !matches!(kind, Kind::Walk | Kind::Sky | Kind::WindFixed)
+        {
             let understorey = matches!(kind, Kind::Fern | Kind::Shrub | Kind::WindFern);
             let t = renderer
                 .capture_target(base.position, u32::from(understorey), species)
@@ -108,15 +113,16 @@ impl Path {
                 (c, d)
             }
             Kind::Wind | Kind::WindFern => {
-                let d = if self.kind == Kind::Wind { 10.0 } else { 5.0 };
+                let d = if self.kind == Kind::Wind { 10.0 } else { 2.0 };
                 let away = (self.base.position - self.target)
                     .truncate()
                     .normalize_or(glam::Vec2::X);
                 let p = self.target.truncate() + away * d;
-                c.position = p.extend((self.target.z + 0.4).max(terrain.height_at(p.x, p.y) + 1.6));
+                c.position = p.extend(terrain.height_at(p.x, p.y) + 1.6);
                 c.look_at(self.target);
                 (c, d)
             }
+            Kind::WindFixed => (c, 0.0),
             Kind::Sky => {
                 c.pitch = 55.0_f32.to_radians();
                 (c, 0.0)

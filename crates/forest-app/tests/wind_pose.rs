@@ -179,12 +179,6 @@ fn animated_pose_keeps_normal_tangent_and_previous_position_consistent() {
     let tangent = v(&now, 3);
     let edge_a = v(&now, 4) - v(&now, 0);
     let edge_b = v(&now, 8) - v(&now, 0);
-    assert!(
-        normal.dot(edge_a).abs() < 1e-6 && normal.dot(edge_b).abs() < 1e-6,
-        "animated normal must follow the card"
-    );
-    assert!((normal.length() - 1.0).abs() < 1e-5 && (tangent.length() - 1.0).abs() < 1e-5);
-    assert!(normal.dot(tangent).abs() < 1e-5);
     frame.exposure[2] = frame.taa[2];
     gpu.queue
         .write_buffer(&uniform, 0, bytemuck::bytes_of(&frame));
@@ -199,4 +193,15 @@ fn animated_pose_keeps_normal_tangent_and_previous_position_consistent() {
         v(&now, 0).distance(v(&previous, 0)) > 1e-5,
         "test must exercise a moving pose"
     );
+    println!(
+        "normal/edge dot: {}, {}; previous pose matches current pose at the previous time",
+        normal.dot(edge_a),
+        normal.dot(edge_b)
+    );
+    assert!(
+        normal.dot(edge_a).abs() < 1e-6 && normal.dot(edge_b).abs() < 1e-6,
+        "animated normal must follow the card"
+    );
+    assert!((normal.length() - 1.0).abs() < 1e-5 && (tangent.length() - 1.0).abs() < 1e-5);
+    assert!(normal.dot(tangent).abs() < 1e-5);
 }

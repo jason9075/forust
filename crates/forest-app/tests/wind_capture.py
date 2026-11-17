@@ -34,6 +34,7 @@ def analyze(directory,keep=False):
         report['summary'][k]={}
         for key in ['coverage','width_px']:
             a=np.array([r[key] for r in rows]);report['summary'][k][key]={'mean':float(a.mean()),'std':float(a.std()),'range':float(np.ptp(a)),'cv':float(a.std()/max(a.mean(),1e-8))}
+    assert report['adjacent_mae_max'] <= 14.0, 'fixed wind capture has an abrupt visual jump'
     (directory/'report.json').write_text(json.dumps(report,indent=2)+'\n')
     picks=[0,int(np.argmax(flow)),int(np.argmax(flow))+1,599]
     for i in sorted(set(picks)):
@@ -46,11 +47,11 @@ def analyze(directory,keep=False):
 
 def run(a):
     a.out.mkdir(parents=True,exist_ok=True)
-    cmd=[str(a.app.resolve()),'--headless','--camera','ground','--capture-path',a.path,'--capture-frames','--scene-cache',str(a.scene),'--manifest','out/t19/manifest.toml','--frames','600','--size','960x540','--no-auto-exposure','--out',str(a.out/'frame.png'),'--timings',str(a.out/'timing.json'),*a.flags]
+    cmd=[str(a.app.resolve()),'--headless','--camera','ground','--capture-path',a.path,'--capture-frames','--scene-cache',str(a.scene),'--manifest','out/t19/manifest.toml','--frames','600','--size','960x540','--no-auto-exposure','--ev100','11.3','--out',str(a.out/'frame.png'),'--timings',str(a.out/'timing.json'),*a.flags]
     with (a.out/'run.log').open('w') as log:
         subprocess.run(['tools/capped','--',*cmd],env=dict(os.environ,DISPLAY=':1'),stdout=log,stderr=subprocess.STDOUT,check=True)
     analyze(a.out,a.keep)
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--app',type=Path,required=True);p.add_argument('--out',type=Path,required=True);p.add_argument('--scene',type=Path,default=Path('out/t33/accepted-scene.bin'));p.add_argument('--path',choices=['wind','wind-fern'],default='wind');p.add_argument('--keep',action='store_true');p.add_argument('flags',nargs=argparse.REMAINDER)
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--app',type=Path,required=True);p.add_argument('--out',type=Path,required=True);p.add_argument('--scene',type=Path,default=Path('out/t33/accepted-scene.bin'));p.add_argument('--path',choices=['wind','wind-fern','wind-fixed'],default='wind');p.add_argument('--keep',action='store_true');p.add_argument('flags',nargs=argparse.REMAINDER)
     a=p.parse_args();a.flags=[v for v in a.flags if v!='--'];run(a)
