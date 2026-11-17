@@ -1,6 +1,46 @@
-# 現況交接（2026-11-17 T31-B 近水殘留：1／2／5 完成，3／4 部分改善）
+# 現況交接（2026-11-17 T33 近水資料層：實作／驗證完成，待畫面驗收）
 
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
+
+## T33 近水資料層根治（實作／驗證完成，待首腦畫面驗收；codex-jason，2026-11-17）
+
+**下輪基準改用 `out/t33/accepted-scene.bin`＋`.water`。** 舊 out/t31 完整保留。新 terrain SHA256 `d956d4711ea8…`、water `8e13ad56da81…`；before 固定 `out/t31b/final-app`（cc14568）＋out/t31 scene，after `out/t33/final-app`（runtime **e5722bf**）＋新 scene。兩側都以凍結 binary 重產，比對 terrain／water **逐位元一致**；完整 hashes、參數與九個鏡位在 provenance.json／determinism.json。診斷 cache 只驗生成參數，不會自動辨識生成器版本，請明確換新路徑。
+
+依已採納 **ADR 0006**，沒有新增持久格式或未經拍板的架構選擇。只改 forest-terrain、renderer 的重建核接線與 WGSL 核來源註解；沒有改 assets、baker、水面／材質 shader 演算法或檢查門檻。主提交：`127606d` 單一 CPU 核；`fe718b3`／`41effb1` 岸坡；`cb747ca` 入湖／合流／床面水位；`e5722bf` 溪岸淺灘；`275b4f9` 更新 GPU 鏡像註解。
+
+**資料修正與理由**：
+- CPU 限制切線＋cliff B-spline 實作移到 forest-terrain::reconstruction，刪掉 renderer 複本及舊 Catmull–Rom 核。GPU readback 高度／XY 導數仍 <1e-4；water 的呼叫點改接此唯一來源，shader 演算法不變。
+- 舊岸坡傳播跳過濕支流，遇到已較低的乾淺灘也停住。現在從實際床面出發，走廊內所有低點都入 queue，濕支流也參與；拓湖後岸坡上限仍 **1.3m/m**。2m 軸向格差≤2.602m（含浮點／queue容差），對 C1 重建保留可表達的斜面，不再製造12m單格階。
+- 拓湖水位回傳中心線 DAG，再以來源 segment 重投影支流；合流水位包絡跨過乾淺灘，湖面固定、出口保持開放。水位上限 **0.50m/m**（軸向≤1.002m），對向濕格低通同時平滑床深；乾資料不進水面平均。0.30m/m候選會過度壓低長陡溪段，已撤回。移除最後逐格以床深截水位的做法，避免重新造階。
+- 乾岸若低於鄰水，只在緊鄰格補到水面上，填方與挖方都以1.3m/m向外接回原山坡。第一輪通過幾何測試仍有3個岸反射亮點；反投影證實在湖出口溪道，縮薄湖岸無效並已撤回。修所有溪岸的**8cm起始淺灘、向內0.20m/m漸深**，反射零亮點恢復；不動 SSR、材質或 checker。湖凹灣原有1個負水深格也已修正，所有湖格正深、水平1.6377293m，面積仍38292m²。
+
+**全圖稽核**（data-audit.json；corridor明定為相鄰兩格 banks.r>0，較T31-B手查範圍廣）：>5m床階 **1109→0**、>8m **79→0**、最大 **11.599→2.601m**；濕格水位最大軸向格差 **9.859→1.00002m**。走廊與未改外地形的外緣 >5m **106→4**、最大6.078m；四處在 XY (2226,5890)、(2162,5276)、(2172,5298)、(2174,5304)，舊圖皆已有更大高差，外側端點逐位元未動（outer-apron.json）。沒有把這4處算成消失，也沒有將新斷崖搬到外緣。
+
+**目視／對照**：已親自看 T31-B 湖／峽谷問題圖、三張 look-target 照片，以及最終 compare-lake／canyon／river／main／reference.jpg。湖邊高牆與梳齒改為低岸與連續入湖斜流，藍水薄片不再掛在牆頂；峽谷低鏡位原水池＋急階改連續剖面。data-profiles.jpg 是實際2m源格高，不是 renderer 平滑後的圖。鏡位完全固定：T26 river／lake、canyon、canyon-bed 的 pos/look 都在 provenance.json；沒有移相機隱藏改形。ground／mid／aerial 前後及照片並排未見林地／遠山退化。殘留：近水岩石仍有既有的平面材質色塊、白沫波帶與低岸輪廓；本輪未改水面／材質 shader，不宣稱完成其寫實細節。
+
+**1440p GPU timestamp**（RTX3080Ti／Vulkan、晴天、TAA／GI／auto exposure、out/t19/manifest.toml；每鏡600幀、30暖機、570平均，NVML確認沒有另一個GPU程序）：
+
+|鏡位|T31-B ms|T33 ms|上限 ms|
+|---|---:|---:|---:|
+|ground|13.7314|**13.7403**|14.4|
+|mid|13.9890|**14.0476**|15.3|
+|aerial|9.3711|**9.3879**|10.3|
+|river|12.6027|**12.8110**|—|
+|lake|14.1729|**14.3033**|—|
+|canyon|10.6860|**10.6439**|—|
+|canyon-bed|10.0663|**9.8713**|—|
+|near-river|7.1782|**7.2352**|—|
+|near-lake|8.1234|**8.3796**|—|
+
+主三鏡差≤0.059ms，不宣稱優化。river／lake約+0.21／+0.13ms；T26近lake約+0.26ms。逐pass前後在 gpu-passes.csv，總表 gpu-timestamps.csv，原始九鏡 JSON 與 guard logs 完整保留。改淺灘前的失敗圖／部分量測在 debug/deep-shore，不混入正式表。
+
+**8km生成與記憶體**：凍結新舊 binary 串行重產，生成函式 **8.91→9.46s**；包含存檔／資產載入／單幀的程序 wall **21.74→20.51s**，峰值 RSS **3,798,388→3,799,300KiB（約3.62GiB）**，不把整個程序wall當作生成加速。canonical首次生成9.40s、峰值3,853,176KiB（3.67GiB），為本輪正式生成的較高觀測值。generation-before／final／apron.log 為 /usr/bin/time -v，沒有提高12GB cap。
+
+**驗證全過**：fmt --all --check；workspace clippy --all-targets -D warnings；workspace **154 passed／0 failed／0 ignored**（app9／asset10／bake16／render70／GPU10／terrain39）。新增濕支流平台、低乾淺灘、階梯合流／固定湖面及全4096²走廊測試；最後一項也鎖溪岸第一濕格≤8.2cm，避免深水／乾岸尖楔回來。原有剖面單調、出口、遠水床高等測試保留。樹皮27材質、0失敗、maxY0.135082。
+
+五路＋no-TAA **4440幀、0失敗**：walk 4.2870、fern 1.3851、tree 7.0892、sky 0.0327／cloud 0.0382、handoff **6.3977≤7.5**、對no-TAA 8.9609<12。已看最壞相鄰幀，沒有T29那種整片灌叢亮暗跳變；逐條報告／比較後自動刪逐幀PNG，**剩餘0**。湖岸：forest **92.73%≥75%**（舊版同鏡稽核見既有83.36%紀錄）、cyan **0<150**、孤立反射 **0**（沒有靠冠邊緣例外排除）。ground天空缺口 **5.8177→5.8115%**、近景暗部p20 **0.01746799→0.01746799**、全圖像素MAE **0.01169/255**，近景密度未退化。
+
+**重跑**：`DISPLAY=:1 python3 out/t33/run.py out/t33/final-app replay ground,mid,aerial,river,lake,canyon,canyon-bed,near-river,near-lake out/t33/accepted-scene.bin 600`；before換out/t33/before-app及out/t31/accepted-scene.bin。`python3 out/t33/finish.py checks|shore|dynamic`；`tools/capped -- python3 out/t33/audit.py`；compare.py／profiles.py重製圖。所有編譯前查rustc、cargo與資產執行均tools/capped、DISPLAY=:1。七張對照／參考／斷面／動態圖已透過 tools/discord-post 傳送，**HTTP200**（discord-post.log）。完成前額度檢查 codex-jason Session23%、Weekly27%，均未觸停止線。
 
 ## T31-B 近水殘留（1、2、5 完成；3、4 部分改善，待首腦畫面驗收；Claude Fable，2026-11-17）
 
