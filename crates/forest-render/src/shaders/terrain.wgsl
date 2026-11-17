@@ -574,25 +574,29 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     var bank_soil = 0.0;
     var bed = vec3<f32>(0.0);
     if bed_w > 0.0 {
-        if pebble_fade > 0.0 { pebble = stone_cells(in.world.xy / 0.24 + detail.yz * 0.30 + vec2<f32>(1.7, 5.3)); }
-        if cobble_fade > 0.0 { cobble = stone_cells(in.world.xy / 0.8 + detail.yz * 0.10 + vec2<f32>(3.1, 8.7)); }
-        if boulder_fade > 0.0 { boulder = stone_cells(in.world.xy / 2.6 + vec2<f32>(7.3, 1.9) + patches.yz * 0.25); }
         // 0 = 細礫灘 … 1 = 粗石堆（world-locked，與像素無關）。
         let sorting = smoothstep(-0.30, 0.30, patches.x + macro_n.x * 0.6);
         // 乾岸：離水越遠、越陡，石塊越少，剩下礫石與土；水裡與水邊才是成堆的卵石。
         let dry_bar = 1.0 - smoothstep(0.0, 0.12, water_depth);
         let sparse = dry_bar * clamp(0.35 + (1.0 - banks.b) * 0.8 + slope * 2.0, 0.0, 1.0);
-        // 每顆石頭埋進砂礫的深度不同：大小分布拉開，石縫寬窄不一。
-        let boulder_inset = mix(0.04, 0.34, fract(boulder.id * 13.7));
-        let cobble_inset = mix(0.0, 0.36, fract(cobble.id * 9.1));
-        let pebble_inset = mix(0.0, 0.30, fract(pebble.id * 7.3));
-        boulder_h = stone_height(boulder, boulder_inset) * step(mix(0.82, 0.48, sorting) + sparse * 0.14, boulder.id) * boulder_fade;
-        cobble_h = stone_height(cobble, cobble_inset) * step(mix(0.72, 0.10, sorting) + sparse * 0.30, cobble.id) * cobble_fade;
-        pebble_h = stone_height(pebble, pebble_inset) * step(0.18 + sparse * 0.10, pebble.id) * pebble_fade;
-        // 石頭由砂礫裡柔和地冒出來，不是貼上去的色片。
-        boulder_w = smoothstep(0.0, 0.30, boulder_h);
-        cobble_w = smoothstep(0.0, 0.30, cobble_h) * (1.0 - boulder_w);
-        pebble_w = smoothstep(0.0, 0.35, pebble_h) * (1.0 - boulder_w) * (1.0 - cobble_w);
+        // Beyond the range where a pixel resolves even a boulder, every
+        // stone layer has faded to zero: only the gravel tone below remains.
+        if boulder_fade > 0.0 {
+            if pebble_fade > 0.0 { pebble = stone_cells(in.world.xy / 0.24 + detail.yz * 0.30 + vec2<f32>(1.7, 5.3)); }
+            if cobble_fade > 0.0 { cobble = stone_cells(in.world.xy / 0.8 + detail.yz * 0.10 + vec2<f32>(3.1, 8.7)); }
+            if boulder_fade > 0.0 { boulder = stone_cells(in.world.xy / 2.6 + vec2<f32>(7.3, 1.9) + patches.yz * 0.25); }
+            // 每顆石頭埋進砂礫的深度不同：大小分布拉開，石縫寬窄不一。
+            let boulder_inset = mix(0.04, 0.34, fract(boulder.id * 13.7));
+            let cobble_inset = mix(0.0, 0.36, fract(cobble.id * 9.1));
+            let pebble_inset = mix(0.0, 0.30, fract(pebble.id * 7.3));
+            boulder_h = stone_height(boulder, boulder_inset) * step(mix(0.82, 0.48, sorting) + sparse * 0.14, boulder.id) * boulder_fade;
+            cobble_h = stone_height(cobble, cobble_inset) * step(mix(0.72, 0.10, sorting) + sparse * 0.30, cobble.id) * cobble_fade;
+            pebble_h = stone_height(pebble, pebble_inset) * step(0.18 + sparse * 0.10, pebble.id) * pebble_fade;
+            // 石頭由砂礫裡柔和地冒出來，不是貼上去的色片。
+            boulder_w = smoothstep(0.0, 0.30, boulder_h);
+            cobble_w = smoothstep(0.0, 0.30, cobble_h) * (1.0 - boulder_w);
+            pebble_w = smoothstep(0.0, 0.35, pebble_h) * (1.0 - boulder_w) * (1.0 - cobble_w);
+        }
         let gravel = mix(vec3<f32>(0.092,0.083,0.069),vec3<f32>(0.060,0.055,0.047),wet_core)
             * (0.70+0.6*clamp(0.5+fine.x*1.2+detail.x*0.5,0.0,1.0));
         // 石面：往石縫變暗（接觸陰影與淤泥），石頂略亮；各自的色調與斑駁在次像素濾掉後仍留下。
