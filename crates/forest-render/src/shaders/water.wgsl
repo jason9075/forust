@@ -203,7 +203,8 @@ struct WaterOut { @location(0) direct:vec4<f32>, @location(1) albedo:vec4<f32>, 
             }
         } else {
             reflection=fallback;
-            if rapid<0.8 {reflection=reflected_scene(in.world+n*0.04,reflected,fallback);}
+            let mirror=1.0-smoothstep(0.35,0.8,rapid);
+            if mirror>0.0 {reflection=mix(fallback,reflected_scene(in.world+n*0.04,reflected,fallback),mirror);}
         }
         let refracted=textureSampleLevel(scene_color,linear_clamp,clamp(uv+n.xy*0.003*min(depth,2.0),vec2<f32>(0.001),vec2<f32>(0.999)),0.0).rgb;
         let absorption=exp(-vec3<f32>(0.75,0.18,0.11)*depth*water.optical.x);

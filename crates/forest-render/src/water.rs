@@ -36,7 +36,7 @@ fn mesh(
     // Extend surface heights through a two-cell dry halo before cubic
     // reconstruction; dry bed elevations must never bend a shore upwards.
     let mut surface = w.surface_m.clone();
-    for i in 0..n * n {
+    for (i, value) in surface.iter_mut().enumerate() {
         if w.depth_m[i] > 0.0 {
             continue;
         }
@@ -55,7 +55,7 @@ fn mesh(
             }
         }
         if weight > 0.0 {
-            surface[i] = sum / weight;
+            *value = sum / weight;
         }
     }
     let mut vertices = Vec::new();
