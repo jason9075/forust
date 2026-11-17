@@ -980,12 +980,16 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     var caustic = 1.0;
     if relief_blend > 0.0 && water_depth > 0.0 {
         let t = frame.exposure.z;
-        let optical_depth = max(0.0,water_depth-relief_height);
+        // Routed depths are bilinearly filtered across wet/dry grid cells.
+        // Test against the reconstructed surface too: a positive depth texel
+        // alone must not project caustics up a dry C1 bank or an exposed stone.
+        let water_column = height_at(in.world.xy,0.0)+water_depth-in.world.z;
+        let optical_depth = max(0.0,water_column-relief_height);
         let hit = relief_world-l.xy/max(l.z,0.2)*optical_depth;
         let warp = noised(hit*1.7+vec2<f32>(t*0.23,-t*0.17));
         let focus = noised(hit*4.2+warp.yz*0.28+vec2<f32>(-t*0.31,t*0.19));
         let ridge = 1.0-smoothstep(0.025,0.16,abs(focus.x));
-        let strength = relief_blend*bed_w*smoothstep(0.015,0.12,water_depth)
+        let strength = relief_blend*bed_w*smoothstep(0.015,0.12,optical_depth)
             * exp(-optical_depth*0.9)*smoothstep(0.0,0.4,dot(n,l));
         caustic += (ridge*1.8-0.22)*strength;
         // Crevices retain a longer, greener water path than raised summits.
