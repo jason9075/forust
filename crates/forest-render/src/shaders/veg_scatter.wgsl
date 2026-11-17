@@ -77,6 +77,7 @@ fn tex_uv(p: vec2<f32>) -> vec2<f32> {
 // Match the near terrain rasterizer's alternating diagonals. Bilinear height
 // can lie metres above a steep saddle's actual triangle and float a tree root.
 fn ground_height(p:vec2<f32>)->f32 {
+    let corridor=smoothstep(0.05,0.25,textureSampleLevel(banks_tex,lin,tex_uv(p),0.0).r);
     let grid=p/params.m_per_texel;
     let cell=clamp(vec2<i32>(floor(grid)),vec2<i32>(0),vec2<i32>(i32(params.texels)-2));
     let f=clamp(grid-vec2<f32>(cell),vec2<f32>(0.0),vec2<f32>(1.0));
@@ -84,12 +85,14 @@ fn ground_height(p:vec2<f32>)->f32 {
     let b=textureLoad(height_tex,cell+vec2<i32>(1,0),0).r;
     let c=textureLoad(height_tex,cell+vec2<i32>(1,1),0).r;
     let d=textureLoad(height_tex,cell+vec2<i32>(0,1),0).r;
+    var h=0.0;
     if (cell.x+cell.y)%2==0 {
-        if f.y<=f.x {return a*(1.0-f.x)+b*(f.x-f.y)+c*f.y;}
-        return a*(1.0-f.y)+c*f.x+d*(f.y-f.x);
-    }
-    if f.x+f.y<=1.0 {return a*(1.0-f.x-f.y)+b*f.x+d*f.y;}
-    return b*(1.0-f.y)+c*(f.x+f.y-1.0)+d*(1.0-f.x);
+        if f.y<=f.x {h=a*(1.0-f.x)+b*(f.x-f.y)+c*f.y;}
+        else {h=a*(1.0-f.y)+c*f.x+d*(f.y-f.x);}
+    } else if f.x+f.y<=1.0 {h=a*(1.0-f.x-f.y)+b*f.x+d*f.y;}
+    else {h=b*(1.0-f.y)+c*(f.x+f.y-1.0)+d*(1.0-f.x);}
+    if corridor>0.0 {h=mix(h,c1_height(height_tex,grid),corridor);}
+    return h;
 }
 
 fn hash3(a: u32, b: u32, c: u32) -> u32 {

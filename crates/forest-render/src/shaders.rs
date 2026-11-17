@@ -34,6 +34,7 @@ pub fn terrain() -> String {
             crate::terrain::SHADOW_GRID_N,
             crate::terrain::FAR_CROWN_START
         ),
+        include_str!("shaders/terrain_reconstruction.wgsl"),
         include_str!("shaders/terrain.wgsl"),
     ]
     .concat()
@@ -46,6 +47,7 @@ pub fn veg_scatter() -> String {
     [
         COMMON_TYPES,
         VEG_COMMON,
+        include_str!("shaders/terrain_reconstruction.wgsl"),
         include_str!("shaders/veg_scatter.wgsl"),
     ]
     .concat()
@@ -87,7 +89,12 @@ pub fn veg_draw_with_voxels(texture_count: u32, voxel_count: u32) -> String {
 }
 
 pub fn water() -> String {
-    [FRAME_PRELUDE, include_str!("shaders/water.wgsl")].concat()
+    [
+        FRAME_PRELUDE,
+        include_str!("shaders/terrain_reconstruction.wgsl"),
+        include_str!("shaders/water.wgsl"),
+    ]
+    .concat()
 }
 
 pub fn air() -> String {

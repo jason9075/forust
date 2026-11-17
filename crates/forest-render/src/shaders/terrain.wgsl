@@ -67,7 +67,13 @@ fn terrain_vertex_grid(vid: u32, inst: u32, n:u32) -> TerrainVertex {
     let frac = fract(g * 0.5) * 2.0;
     let xy = node.origin + (g - frac * k) * spacing;
     // Equal world positions must sample equal heights on both sides of a seam.
-    let h = height_at(xy, 0.0);
+    var h = height_at(xy, 0.0);
+    let near = 1.0-smoothstep(80.0,140.0,distance(frame.camera_pos.xyz,vec3<f32>(xy,h)));
+    if near > 0.0 && all(xy>=vec2<f32>(0.0)) && all(xy<vec2<f32>(tp.grid.z*tp.grid.w)) {
+        let bank = textureSampleLevel(banks_tex,material_sampler,terrain_uv(xy),0.0).r;
+        let corridor = smoothstep(0.05,0.25,bank)*near;
+        if corridor>0.0 {h=mix(h,c1_height(height_tex,xy/tp.grid.w),corridor);}
+    }
     var o: TerrainVertex;
     o.world = vec3<f32>(xy, h);
     o.morph = k;

@@ -8,7 +8,9 @@
 
 **新場景基準是 `out/t31/accepted-scene.bin`＋`.water`，保留 `out/t19b/accepted-scene.bin` 原檔。** 之後前後 renderer timestamp／五路／湖岸皆須顯式指定新檔；水系更動前後畫面另標示不同地形，不能混為同場景效能比較。源頭實作：河道 DAG 剖面低通、單調及最大坡降 0.65 m/m 約束；河段有限投影取代無限切線的互相下切；最小濕槽直徑 12 m；由濕槽向外傳播 1.3 m/m 岸坡上限，避免四米挖掘邊界突然接成崖壁；陡流段寫既有 banks.a cascade。集水區 admission 保留原窄 stencil，拓寬不能取消原溪流。未改公開 Water／Terrain 欄位格式。
 
-源頭單元測試第一輪 **30 passed**（新增剖面單調／坡降與谷寬／岸坡）；完整 8 km／4096² 新生成完成，時間與 RSS 見 `out/t31/generate.log`。近水細分／共享 C1 重建仍在實作，**尚未宣稱視覺、效能或完整驗證通過**。
+源頭單元測試第一輪 **30 passed**（新增剖面單調／坡降與谷寬／岸坡）；完整 8 km／4096² 新生成完成，時間與 RSS 見 `out/t31/generate.log`。生成 9.14 s；整個生成＋單幀程序峰值 RSS 3,572,440 KiB（3.41 GiB），未提高 capped 上限。
+
+**近水表示第一版**：既有 CDLOD 葉節點在水系走廊及一格 apron、相機 AABB 距離 <220 m 才分成 16 個 64 m patch，每 patch 保留 128² topology（0.5 m）；沒有新增 pass 或修改 TerrainNode GPU 佈局。相機 80–140 m 內依 banks.r 混入 tensor Catmull–Rom C1 重建，超出時回原網格；prepass／shading 仍共用 `@invariant vs_main`。CPU 水面使用相同 scalar kernel，近床 clearance／水深讀相同重建，遠水保留 parent triangle。散佈 root 在走廊用同一重建，避免近岸浮根。單元測試 **forest-render 67、forest-terrain 31 passed**：含 local refinement coverage、C1 接縫／affine 場與近床 clearance。舊 saddle 測試改驗證核准的 C1 近床，不再拿已被替換的 2 m 母三角面當近床預期。**仍待正式視覺、效能與完整動態／湖岸驗證**。
 
 ## T30 Ground 效能餘裕（實作／驗證完成，待首腦畫面驗收；Claude Fable，2026-11-17）
 

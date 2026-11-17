@@ -6,6 +6,7 @@
 use rayon::prelude::*;
 
 pub mod mountain;
+pub mod reconstruction;
 pub mod trail;
 pub mod water;
 pub mod zones;

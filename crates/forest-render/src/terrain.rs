@@ -484,6 +484,8 @@ pub struct TerrainLod {
     minmax: Vec<Vec<[f32; 2]>>,
     cells: Vec<usize>,
     global: [f32; 2],
+    /// Leaf tiles touching the water corridor, including a one-tile apron.
+    water_tiles: Vec<bool>,
 }
 
 impl TerrainLod {
@@ -541,7 +543,21 @@ impl TerrainLod {
         let ranges = (0..=top_level)
             .map(|l| lod_ratio * leaf_size * (1u32 << l) as f32)
             .collect();
+        let c = cells[0];
+        let mut water_tiles = vec![false; c * c];
+        for (i, &channel) in t.channels.iter().enumerate() {
+            if channel != 1.0 || t.scatter_masks[i][3] != 255 {
+                continue;
+            }
+            let (x, y) = ((i % n) / leaf_texels, (i / n) / leaf_texels);
+            for yy in y.saturating_sub(1)..=(y + 1).min(c - 1) {
+                for xx in x.saturating_sub(1)..=(x + 1).min(c - 1) {
+                    water_tiles[yy * c + xx] = true;
+                }
+            }
+        }
         Self {
+            water_tiles,
             leaf_size,
             top_level,
             extent: t.extent_m(),
@@ -639,6 +655,32 @@ impl TerrainLod {
             return true;
         }
         if level == 0 || dist > self.ranges[level as usize - 1] {
+            // Four-by-four children retain the same 128-quad topology and
+            // vs_main in both Equal passes: 64 m / 128 = 0.5 m. Selection
+            // changes only outside the shader's 140 m reconstruction band,
+            // where fine edge vertices lie on the original coarse edges.
+            let c = self.cells[0];
+            let x = (origin.x / self.leaf_size) as usize;
+            let y = (origin.y / self.leaf_size) as usize;
+            if level == 0
+                && origin.min_element() >= 0.0
+                && x < c
+                && y < c
+                && self.water_tiles[y * c + x]
+                && cam.clamp(min, max).distance(cam) < 220.0
+            {
+                for dy in 0..4 {
+                    for dx in 0..4 {
+                        out.full.push(TerrainNodeGpu {
+                            origin: (origin + Vec2::new(dx as f32, dy as f32) * size * 0.25)
+                                .to_array(),
+                            size: size * 0.25,
+                            lod: 0,
+                        });
+                    }
+                }
+                return true;
+            }
             out.full.push(TerrainNodeGpu {
                 origin: origin.to_array(),
                 size,
@@ -1405,6 +1447,46 @@ mod tests {
                     assert!(a.2.abs_diff(b.2) <= 1, "{a:?} 與 {b:?} 層級差太多");
                 }
             }
+        }
+    }
+
+    #[test]
+    fn near_water_subdivision_is_local_and_keeps_partition_coverage() {
+        let mut t = forest_terrain::generate(&forest_terrain::TerrainParams {
+            size: 512,
+            meters_per_texel: 2.0,
+            relief_m: 0.0,
+            ..Default::default()
+        });
+        let i = 128 * 512 + 128;
+        t.channels[i] = 1.0;
+        t.scatter_masks[i][3] = 255;
+        let lod = TerrainLod::new(&t, 4.0);
+        let all = [Vec4::new(0.0, 0.0, 0.0, 1.0); 6];
+        for (cam, fine) in [
+            (Vec3::new(256.0, 256.0, 5.0), true),
+            (Vec3::new(256.0, 256.0, 900.0), false),
+        ] {
+            let mut sel = Selection::default();
+            lod.select(cam, &all, &mut sel);
+            let children: Vec<_> = sel.full.iter().filter(|n| n.size < lod.leaf_size).collect();
+            assert_eq!(!children.is_empty(), fine);
+            for n in children {
+                assert_eq!(n.size / GRID_N as f32, 0.5);
+            }
+            let area: f32 = sel
+                .full
+                .iter()
+                .filter(|n| {
+                    n.origin[0] >= 0.0
+                        && n.origin[1] >= 0.0
+                        && n.origin[0] + n.size <= t.extent_m()
+                        && n.origin[1] + n.size <= t.extent_m()
+                })
+                .map(|n| n.size * n.size)
+                .sum();
+            // This small fixture selects full leaves throughout the domain.
+            assert_eq!(area, t.extent_m().powi(2));
         }
     }
 

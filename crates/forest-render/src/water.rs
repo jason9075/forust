@@ -32,6 +32,31 @@ fn mesh(
 ) -> Vec<Vertex> {
     let n = t.size as usize;
     let cell = t.meters_per_texel;
+    // Extend surface heights through a two-cell dry halo before cubic
+    // reconstruction; dry bed elevations must never bend a shore upwards.
+    let mut surface = w.surface_m.clone();
+    for i in 0..n * n {
+        if w.depth_m[i] > 0.0 {
+            continue;
+        }
+        let (x, y) = (i % n, i / n);
+        let mut sum = 0.0;
+        let mut weight = 0.0;
+        for yy in y.saturating_sub(2)..=(y + 2).min(n - 1) {
+            for xx in x.saturating_sub(2)..=(x + 2).min(n - 1) {
+                let j = yy * n + xx;
+                if w.depth_m[j] > 0.0 {
+                    let d = (xx as f32 - x as f32).powi(2) + (yy as f32 - y as f32).powi(2);
+                    let k = 1.0 / d.max(1.0);
+                    sum += w.surface_m[j] * k;
+                    weight += k;
+                }
+            }
+        }
+        if weight > 0.0 {
+            surface[i] = sum / weight;
+        }
+    }
     let mut vertices = Vec::new();
     for y in 0..n - 1 {
         for x in 0..n - 1 {
@@ -117,7 +142,6 @@ fn mesh(
                 // Bilinear reconstruction removes its diagonal height kink;
                 // retain a thin clearance above the actual triangulated bed
                 // in fully wet saddles where a bilinear patch could cut it.
-                let surface_weights = [(1.0 - u) * (1.0 - v), u * (1.0 - v), u * v, (1.0 - u) * v];
                 let nearest = usize::from(u >= 0.5) + 2 * usize::from(v >= 0.5);
                 let nearest = [0, 1, 3, 2][nearest];
                 let mut out = Vertex::zeroed();
@@ -131,13 +155,30 @@ fn mesh(
                     }
                     out.foam += c.foam * weight;
                 }
-                out.position[2] = corners
-                    .iter()
-                    .zip(surface_weights)
-                    .map(|(c, k)| c.position[2] * k)
-                    .sum::<f32>();
-                if wet.len() == 4 && wet.iter().any(|&i| w.lake_id[i] == 0) {
-                    out.position[2] = out.position[2].max(bed + 0.025);
+                let lake = wet.iter().all(|&i| w.lake_id[i] > 0);
+                out.position[2] = if lake {
+                    level + 0.015
+                } else {
+                    forest_terrain::reconstruction::sample_c1(
+                        &surface,
+                        n,
+                        x as f32 + u,
+                        y as f32 + v,
+                    ) + 0.015
+                };
+                if wet.len() == 4 && !lake {
+                    let resolved_bed = forest_terrain::reconstruction::sample_c1(
+                        &t.heights,
+                        n,
+                        x as f32 + u,
+                        y as f32 + v,
+                    );
+                    out.position[2] = out.position[2].max(resolved_bed + 0.025);
+                }
+                // Retain the original parent-triangle clearance outside the
+                // reconstruction band; distant shoreline tests stay identical.
+                if wet.len() == 4 && !lake {
+                    out.parent_height = out.parent_height.max(bed + 0.025);
                 }
                 out.kind = corners[nearest].kind;
                 out
@@ -588,7 +629,12 @@ mod tests {
             if u >= 0.0 && v >= 0.0 && u + v <= 1.0 {
                 let z = a.z + (b.z - a.z) * u + (c.z - a.z) * v;
                 assert!(
-                    z > 9.8, // Actual odd-diagonal terrain, not its bilinear CPU sampler.
+                    z > forest_terrain::reconstruction::sample_c1(
+                        &t.heights,
+                        t.size as usize,
+                        p.x,
+                        p.y
+                    ), // ADR 0006 reconstructed near bed.
                     "water intersects the bed between wet vertices"
                 );
                 samples += 1;

@@ -13,7 +13,7 @@ struct WaterVertex {
     @location(2) flow:vec2<f32>, @location(3) foam:f32, @location(4) kind:f32)->WaterVertex {
     // The extra scalar was previously an unused vertex depth. Keep the
     // accepted routed triangles at distance; reconstruct only resolved water.
-    let near=1.0-smoothstep(150.0,250.0,distance(frame.camera_pos.xyz,position));
+    let near=1.0-smoothstep(80.0,140.0,distance(frame.camera_pos.xyz,position));
     var p=position;
     if kind<1.5 { p.z=mix(parent_height,position.z,near); }
     var o:WaterVertex; o.world=p; o.clip=frame.view_proj*vec4<f32>(p,1.0);
@@ -40,7 +40,7 @@ fn reflection_depth(uv:vec2<f32>, continuous:f32)->f32 {
 }
 fn reflected_scene(p:vec3<f32>,r:vec3<f32>,fallback:vec3<f32>)->vec3<f32> {
     if water.surface.z<0.5 {return fallback;}
-    let continuous=1.0-smoothstep(150.0,250.0,distance(frame.camera_pos.xyz,p));
+    let continuous=1.0-smoothstep(80.0,140.0,distance(frame.camera_pos.xyz,p));
     var previous_delta=-1000.0;
     var previous_distance=0.0;
     for(var i=1u;i<=32u;i++) {
@@ -126,7 +126,9 @@ struct WaterOut { @location(0) direct:vec4<f32>, @location(1) albedo:vec4<f32>, 
     let world_dy=dpdy(in.world);
     let geometric=normalize(cross(world_dx,world_dy));
     let grid_uv=(in.world.xy/frame.world.z+0.5)/frame.world.w;
-    let bed=textureSampleLevel(bed_height,linear_clamp,grid_uv,0.0).r;
+    var bed=textureSampleLevel(bed_height,linear_clamp,grid_uv,0.0).r;
+    let resolved=1.0-smoothstep(80.0,140.0,distance(frame.camera_pos.xyz,in.world));
+    if resolved>0.0 {bed=mix(bed,c1_height(bed_height,in.world.xy/frame.world.z),resolved);}
     let depth=in.world.z-0.015-bed;
     let depth_footprint=fwidth(depth);
     let normal_dx=dpdx(n);
