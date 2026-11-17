@@ -124,3 +124,9 @@
 ## 15:48 Fable 交接，Codex 恢復
 - Fable 15:45 交接（961d52b T34-B 效能修正、831be34、db1d6ef 交接段落）。T34-C 未實作；T35 留未編譯草稿 out/t35/fable-draft.patch。
 - 恢復 codex-alice（p7）做 T34-C 卵石立體化，codex-jason（p8）做 T35 風動畫；效能上限每鏡位 ≤25 ms。取消 16:02 排程。
+
+## 17:30 T35 驗收、T34-C 部分驗收
+- T35（jason；44ba4a2／4174b8a／f9a54f9／20eada7）通過：根因是剪切彎曲加上沿法線、相位隨空間變化的葉片抖動。改成繞基部剛體旋轉，葉片同相位擺動。GPU readback 卡片面積變化 ±12%→0、邊長應變最多約 14%→0，擺動幅度反而加大；樹冠 ROI 寬度 CV 5.29→3.61%。ground 14.98→14.80 ms。逐枝柔性彎曲需要骨架或烘焙契約，屬架構選擇，未做。
+- T34-C（alice；79c8963..566c8b6）：卵石 POM、自陰影、折射、Beer–Lambert 吸收、程序焦散、濕潤高光。主三鏡 ground 15.00、mid 14.75、aerial 10.41 ms；近河 terrain pass 2.2→6.7 ms，在 25 ms 內。156 tests、4440 幀 0 失敗、湖岸全過。退步：canyon-bed 畫面下緣垂直拉絲，派 T34-D 給 alice。
+- 待使用者決定：真正立體卵石要新幾何層（近水石塊實例或近水 patch 真位移）。
+- dd6a6fd（瀏覽器 LOD viewer）不是首腦派的工作，作者是 Sonnet，來自其他 pane。
