@@ -1,6 +1,49 @@
-# 現況交接（2026-11-17 T32 M6 定案，待畫面驗收）
+# 現況交接（2026-11-17 T31 峽谷近水完成，T32 M6 待畫面驗收）
 
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
+
+## T31 峽谷近水：源頭雕刻＋C1 局部重建（實作／驗證完成，待首腦畫面驗收；Codex Alice，2026-11-17）
+
+**下次基準請改用 `out/t31/accepted-scene.bin`＋`.water`。舊 `out/t19b/accepted-scene.bin` 完整保留。** 新 terrain SHA256 `c3e8da9d61b7…`、water `281a6f972ea8…`；凍結產生器重新生成逐位元相同的兩檔，舊產生器也重現舊 T19-B 的兩檔雜湊。完整 binary／scene／manifest hashes、pins 在 `out/t31/provenance.json`。正式圖與動態使用 `out/t31/final-app`，runtime source **0a51b3a**（含已落地的 T32）；**c84d1f5 只有測試補強，沒有 runtime 差異**。T32 的 proxy 接線檔案／assets／baker 均未由本輪修改。
+
+**提交**：`90bc31a` 固定峽谷相機；`6caccba`／`6b096c9`／`3d0da8b` 水系剖面、谷寬／岸坡與匯流；`3f9f115` 局部細分與共享 C1；`5f31da7`／`1a20a72` 水面法線、bounded advection／SSR；`855debf`／`654fce4` 陡壁材質與連續坡度；`a447e54` 雕刻岸坡 root 支持；`0a51b3a` flow／foam 連續取樣；`c84d1f5` 保留舊遠水床高測試。依使用者已採納的 **ADR 0006**，沒有另選新的 pass、資產格式或難以反悔的架構。
+
+**資料端**（forest-terrain/water.rs）：
+- 保留原集水區 admission stencil；沿 DAG 對中心剖面低通、保持單調與最大縱坡 **0.65 m/m**。有限河段投影取代無限切線的交互下切。匯流共用中心頂點取較深床，由其出流段決定流向。
+- 最小濕槽直徑 **≥12 m**（預設源頭約13.3m），向外有乾礫灘；在河道雕刻及湖盆拓寬**都完成後**，沿八鄰接向外傳播 **1.3 m/m** 岸坡高差限制，避免四米挖掘邊界突然接成直立牆。陡流寫既有 banks.a cascade。這是可逆的生成參數，沒有新持久格式。
+- 水面／深度／流向、遮罩仍是原 **4096² @2m、row-major、Z-up 公尺** 的 Water SoA；湖面維持水平與出水口。legacy `generate` API 保持原行為，改動限於 opt-in `generate_with_water`。
+
+**表示端**（forest-render）：
+- 水系走廊及一格 apron 的 CDLOD 葉節點，camera→AABB <220m 才拆成16個64m patch；每個仍用128²網格，格距 **0.5m**。相機 **80–140m** 依 banks.r 平滑混入 tensor Catmull–Rom **C1**；外側回原母三角面，不能回雙線性 saddle，否則停止細分仍會改形。TerrainNode GPU 仍16bytes，沒有新 pass。
+- prepass／shading **共用同一個 `@invariant vs_main`、同一細分與高度函式，保留 Equal**。C1 analytic normal 與獨立 weight w 一起內插；材質的 rock／cobble／floor 坡度也用同一連續 normal，不能把 flat triangle slope 印回材質。CPU 水面與 GPU 地形／水深／scatter root 共用同一 scalar kernel；GPU readback 跨邊界的高度／導數和 CPU 誤差 <1e-4。地圖邊緣線性外插，保留 affine 場。
+- 水面 private vertex **32→44bytes**：新增 location5 Float32x3 analytic surface normal；不是資產 ABI。近溪 ripple 繞實際斜面；cascade 降低鏡面／glint，SSR 連續淡出後才略過。原 `world-flow*time` 的梯度會隨窗口運行時間放大，改兩個六秒相位交替、重設相位權重為零；泡沫覆蓋 world-locked。flow／foam 改雙線性場，保留幾何 parent height，避免2m母三角對角線進入波紋。
+- 岩石保留 YZ／ZX／XY 三向投影，移除其疊加的 XY 林床 bump；近岩反照率收成暖灰褐較窄區間，300m外保留遠岩色域。尺度過渡混合固定頻率的場，不插值世界座標頻率。落葉林床在55–70°淡出；新增 root 所在三角面的60–70°支持檢查**只套雕刻 banks**，普通山坡保留原規則，未讓 ground 變稀疏。曾全域套用導致 lake forest 69% 的候選已撤回，checker 沒改。
+
+**重現／目視**：原回報截圖已看過。固定相機 `canyon_water.py`：position **(3602,3854,66.8)**、look **(3587,3854,76)**、ground 60° FOV；另加低溪底 position **(3602,3854,61.5)**、look **(3588,3840,75)**（舊水面上1.72m、新水面上2.36m，非埋地相機）。`compare-canyon-source.jpg` 是**舊資料＋舊 renderer vs 新資料＋新 renderer**，明確標示資料不同，僅作源頭改形對照；正式效能與 `compare-main.jpg`／`compare-water-overviews.jpg`／`compare-near-water.jpg` 的兩側皆用**相同 T31 scene**。T26兩個世界鏡位未移動；river 在新水面上8.04m、lake 10.004m。已目視原白色直立水片／狹直槽壁改為有林坡與連續湍流水帶，近水母2m折面由0.5m C1取代；lake保持水平。對照片 `topimg01`／`009` 的並排在 `compare-reference.jpg`；ground密度、mid／aerial剪影未見退化。
+
+**成因控制與殘留**：關air／GI／鏡面／rock bump不能去掉舊壁白斑；fog debug 近壁幾乎零，固定 EV10.65 的常數灰 albedo 控制會消掉白斑，所以修材質，沒有用霧／GI補丁遮掩。near Water 仍可見的數公尺淺色輪廓，在 **albedo-only** 圖有、**C1 normal** 圖連續；屬原程序大石色塊，不是殘存母網格折面（`compare-surface-proof.jpg`）。溪石材質仍偏平面貼色，留作後續材質改善，沒有動 assets 或另做岸帶幾何。凍結探針／候選放 debug；不以它們的耗時代替正式值。
+
+**1440p GPU timestamp**（RTX3080Ti／Vulkan、晴天、TAA／GI／auto exposure；T19 pins、out/t19/manifest.toml、同一份T31 scene；串行每鏡600幀／30暖機／570平均）：
+
+| 鏡位 | before ms | T31 ms | 上限 ms |
+|---|---:|---:|---:|
+| ground | 13.6608 | **13.8222** |14.4|
+| mid |14.1594| **14.0711** |15.3|
+| aerial |9.4741| **9.3764** |10.3|
+| river |12.0850|12.7969|—|
+| lake |13.6893|14.3274|—|
+| canyon |10.0842|10.8101|—|
+| canyon-bed |9.3696|10.1607|—|
+
+before 是開工凍結 T30-B（proxy=false）；T32 退役接線已另外驗收保持預設畫面／成本，本表 after 包含該提交。mid／aerial 的約0.1ms下降不宣稱是優化；新增近水幾何／法線／光學的代價是 river **+0.71ms**、lake **+0.64ms**、低峽谷 **+0.79ms**，三個硬上限均通過。逐pass `gpu-timestamps.csv`、`timings.json`、各鏡 JSON；frame與pass總和差約0.3–0.4ms。初期和T32重疊或編譯中的20ms等候選未納入正式數值，正式在其驗證結束後串行重跑。
+
+**8km／4096² 生成**：相同條件凍結 binary 串行，生成函式 **7.51→8.69s**；整個生成＋資產載入＋單幀程序峰值 RSS **3,331,992→3,845,196KiB（3.18→3.67GiB）**，程序wall16.06→21.66s。`generation-before.log`／`generation-after.log`（/usr/bin/time -v）；未提高 capped 上限。驗證生成後的兩份臨時大檔已刪，只留 canonical 新檔、舊T19B原檔及 hashes。
+
+**驗證全過**（包含最後遠水測試補強後再跑）：fmt --all --check；clippy --workspace --all-targets -D warnings；workspace **146 passed／0 failed／0 ignored**；樹皮27材質、0失敗、maxY **0.135082**。source測試鎖剖面／床單調、縱坡、水位、最小寬／岸坡、匯流；saddle近床改對核准 C1高度驗證，**遠床仍保留原 >9.8m 的門檻**。flow／foam saddle 原[1,0]→正確[0.5,0.5]；root V槽舊208實例（red）、修後0（green）。
+
+五路＋no-TAA共 **4440幀、0失敗**：walk max **4.2868**、fern **1.3851**、tree **7.0892**、sky **0.0327**／cloud **0.0382**、handoff **6.3977≤7.5**、對 no-TAA **8.9609<12**。湖岸：forest **83.54%≥75%**、cyan **2<150**、孤立反射 **0**（排除1個原 checker定義的前景冠邊緣）。沒有改 gate／checker。逐條生成 report／worst-pair 比較後刪PNG，**剩餘 numbered PNG=0**，保留telemetry／報告／比較圖。cargo／資產執行均 tools/capped、編譯前查rustc、GPU串行、DISPLAY=:1。
+
+**重跑**：`DISPLAY=:1 python3 out/t31/run.py out/t31/final-app final ground,mid,aerial,river,lake,canyon 600`；T26鏡位 `tools/capped -- python3 crates/forest-app/tests/near_water.py --app out/t31/final-app --out out/t31/final-near --scene-cache out/t31/accepted-scene.bin --manifest out/t19/manifest.toml`；主峽谷同參數換 `canyon_water.py`；低鏡位在 `out/t31/recapture.py`。`python3 out/t31/finish.py checks|shore|dynamic`；dynamic每條保留報告／比較後刪逐幀圖。圖均 `out/t31/`，已自行目視。**2026-11-17 10:10 CST 已以 tools/discord-post 傳7張比較／動態／參考圖，HTTP200**，回執 `out/t31/discord-post.log`。
 
 ## T32 M6 定案：地形樹冠殼（實作／驗證完成，待首腦畫面驗收；codex-jason，2026-11-17）
 
@@ -31,32 +74,6 @@
 
 **重跑／交付**：`DISPLAY=:1 tools/capped -- python3 out/t32/run.py out/t32/final-app replay ground,mid,aerial,lake 600`；五路以 temporal_suite.py run --app out/t32/final-app --out out/t32/replay-dynamic --scene-cache out/t19b/accepted-scene.bin（預設刪逐幀PNG）。guard-final.py可在並行GPU工作下重跑；report-final.py重建量化與圖。重建隔離來源可先git worktree add --detach /tmp/rust-forest-t32-validation 7eb384b，再於其中cherry-pick 0fdda8c、執行out/t32/build-isolated.py。已用tools/discord-post傳圖（discord.log）。本輪沒有未完成的 proxy 清理或待拍板架構；林相／遠稜既有精細度議題沿用T30，T31新幾何不納入本輪固定場景比較。
 
-
-## T31 峽谷近水重建（進行中；Codex Alice，2026-11-17）
-
-依使用者採納的 ADR 0006，同時修源頭雕刻及近水走廊表示；不改 assets／baker。T32 同時移除 proxy，避開其接線檔案。重現提交 `90bc31a`：`crates/forest-app/tests/canyon_water.py`，world position **(3602,3854,66.8)**、look **(3587,3854,76)**、ground 60° FOV；舊場景 `out/t31/canyon-wide.png` 已目視確認白水階梯、壁面拉紋與壁面落葉。舊水位相鄰 2 m 處可差超過 3 m。
-
-**新場景基準是 `out/t31/accepted-scene.bin`＋`.water`，保留 `out/t19b/accepted-scene.bin` 原檔。** 之後前後 renderer timestamp／五路／湖岸皆須顯式指定新檔；水系更動前後畫面另標示不同地形，不能混為同場景效能比較。源頭實作：河道 DAG 剖面低通、單調及最大坡降 0.65 m/m 約束；河段有限投影取代無限切線的互相下切；最小濕槽直徑 12 m；在溪流雕刻及湖盆拓寬都完成後，由濕槽向外傳播 1.3 m/m 岸坡上限，避免四米挖掘邊界突然接成崖壁；陡流段寫既有 banks.a cascade。河段共用中心頂點的距離相等時取較深床，並由該中心的出流段決定流向，避免支流先到先贏；另加雙支流匯流床／水位單調測試（這個緩坡 fixture 在修正前也通過，不當作重現失敗的證據）。集水區 admission 保留原窄 stencil，拓寬不能取消原溪流。未改公開 Water／Terrain 欄位格式。
-
-源頭單元測試第一輪 **30 passed**（新增剖面單調／坡降與谷寬／岸坡）；完整 8 km／4096² 新生成完成，時間與 RSS 見 `out/t31/generate.log`。生成 9.14 s；整個生成＋單幀程序峰值 RSS 3,572,440 KiB（3.41 GiB），未提高 capped 上限。
-
-**近水表示第一版**：既有 CDLOD 葉節點在水系走廊及一格 apron、相機 AABB 距離 <220 m 才分成 16 個 64 m patch，每 patch 保留 128² topology（0.5 m）；沒有新增 pass 或修改 TerrainNode GPU 佈局。相機 80–140 m 內依 banks.r 混入 tensor Catmull–Rom C1 重建，超出時回原網格；prepass／shading 仍共用 `@invariant vs_main`。CPU 水面使用相同 scalar kernel，近床 clearance／水深讀相同重建，遠水保留 parent triangle。散佈 root 在走廊用同一重建，避免近岸浮根。單元測試 **forest-render 67、forest-terrain 31 passed**：含 local refinement coverage、C1 接縫／affine 場與近床 clearance。後續補上 analytic C1 地形法線（沿既有頂點 varying 內插），避免細分後仍用舊 2 m normal 場受光；GPU readback 跨內部／邊界八點的高度與 XY 導數和 CPU 差 <1e-4。舊 saddle 測試改驗證核准的 C1 近床，不再拿已被替換的 2 m 母三角面當近床預期。**仍待正式視覺、效能與完整動態／湖岸驗證**。
-
-**水面著色修正**：water 私有頂點增 analytic C1 surface normal（44 bytes，新增 location 5 Float32x3；無資產格式變動），近溪 ripple 繞實際斜面，而非一律繞 Z-up。cascade 近處降低鏡面／glint，高湍流跳過 SSR；遠湖維持原反射路徑。原 `world-flow*time` 在長時間窗口會把相鄰流向梯度無限放大，改成兩個六秒相位交替淡入，重設相位的權重為零；泡沫覆蓋 world-locked。新增斜水面 analytic normal 測試，water 7 項過；正式動態／湖岸仍待執行。
-
-
-**陡壁材質／法線**：`--no-air`、`--no-gi`、鏡面關閉與 bump 關閉仍保留白斑；fog debug 在近壁幾乎為零。固定 EV10.65 的常數灰反照率控制使白斑消失（`probe-fixed-material.png`／`probe-gray-material.png`），故修材質，不加霧／GI 補丁。近岩石反照率改為較窄暖灰褐區間、300 m 外保留遠岩色域；岩石沿 YZ／ZX／XY 三向取樣，不再疊 XY 林床 bump。尺度過渡混合固定頻率的場，不插值世界座標頻率（曾試後者出現木紋相位條帶，已撤回）。近乎垂直面用實際受光 frame，C1 區域保留 analytic normal、不再混回平面 normal。落葉林床覆蓋在 55–70° 淡出。
-
-**近水細分接縫補強**：C1 權重歸零時，細頂點必須落回原 2 m 母三角面；不能回雙線性 saddle，否則 CPU 在 220 m 停細分時仍會改形。共用 `terrain_parent_height` 也供 scatter root 使用，GPU contract 鎖住非雙線性 saddle 的母三角面高度。未新增 pass、格式或 renderer.rs 接線；Equal 契約不變。
-
-
-**陡壁散佈**：保留一般山坡原 TREE 61–80° 平滑支持規則；只在實際 banks.r 雕刻走廊，額外依 root 所在母三角面支持度讓所有 rooted layers 在 60–70° 淡出。全面套單格坡度曾讓湖左坡森林比例掉到 68.78%，故撤回全域改動；局部規則回到 **83.07% ≥75%**，沒有放寬 checker。GPU 回歸 fixture 為交替窄 V 槽（central normal 互相抵消、broad slope 刻意為平）：原 scatter **208 個實例，測試失敗**；新 scatter **0，測試通過**。散佈 source 與 test 在 T32 `18975bf` 的接線提交完成後才改，未改 veg_draw／veg_cull／veg_voxel 或 vegetation/feature.rs。
-
-
-**近看補驗**：near Water 關水／GI／air／近 CSM 後仍有的淺色輪廓，在 albedo debug 可見、C1 normal debug 則連續（`near-debug-albedo.png`／`near-debug-normal.png`）；這些是原程序大石色塊，不把它們誤當殘存 2 m 幾何。reconstruction weight debug 證實近溪區完整啟用；權重改用獨立 w，避免曲面法線插值長度縮短後誤混回平面。岩石／卵石／林床的坡度分類也依 C1 normal，不能再用 flat face slope 把細分三角面印進材質。逐像素重算 C1 normal 幾乎無改善，已撤回以免付出不必要成本。
-
-
-**水面參數補強**：子網格原先仍用 2 m 母三角面的權重算 flow／foam，對角線會進入 advected ripple 的導數與白水覆蓋；改成連續雙線性場，幾何的 parent height 仍保留原三角面。既有 saddle 回歸測試加 flow／foam：原中心流向 **[1,0]**（測試失敗）、正確雙線性 **[0.5,0.5]**、foam **0.5**（修後過）。此變更不改資料格式、routed 水位或 accepted scene。
 
 ## T30 Ground 效能餘裕（實作／驗證完成，待首腦畫面驗收；Claude Fable，2026-11-17）
 
