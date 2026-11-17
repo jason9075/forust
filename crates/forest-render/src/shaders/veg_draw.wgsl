@@ -9,7 +9,7 @@ const MAT_WIND: u32 = 32u;
 
 struct DrawPass {
     fade: vec4<f32>,      // x,y 林下淡出；z,w 地被淡出（公尺）
-    wind: vec4<f32>,      // xy 風向，z 強度，w 未用
+    wind: vec4<f32>,      // xy 風向，z 強度，w tree_max_distance
     command_base:vec4<u32>,
     shadow_fade:vec4<f32>,
 };
@@ -75,26 +75,43 @@ fn buttress(p: vec3<f32>, rank: f32) -> f32 {
     return (r + reach) / r;
 }
 
-// 風：整株彎曲（高度平方）+ 葉片抖動（徑向權重 wr，沿法線）。回傳資產座標的位置。
-fn wind_pose(p0: vec3<f32>, n: vec3<f32>, hrel: f32, h: f32, layer: u32, inst: VegInstance, pos: vec3<f32>, wr: f32, time: f32) -> vec3<f32> {
+// Wind is a rigid rotation about the asset base. The old height-dependent
+// shear (and a height-dependent angle) stretches oblique branches and cards.
+// Keep the former tip excursion and frequencies; one angle per plant preserves
+// every section's dimensions. xy = local wind axis, z/w = sin/cos(angle).
+fn wind_rotation(h: f32, layer: u32, inst: VegInstance, pos: vec3<f32>, time: f32) -> vec4<f32> {
     let ph = inst.rank * 6.2831853;
-    let wdir = dp.wind.xy;
     let strength = dp.wind.z;
     let gust = 0.6 + 0.4 * sin(time * 0.37 + pos.x * 0.013 + pos.y * 0.011);
     var bend_amp = 0.010 * h;
-    if layer == LAYER_GROUND {
-        bend_amp = 0.12 * h;
-    } else if layer == LAYER_UNDERSTORY {
-        bend_amp = 0.05 * h;
-    }
+    if layer == LAYER_GROUND { bend_amp = 0.12 * h; }
+    else if layer == LAYER_UNDERSTORY { bend_amp = 0.05 * h; }
     let sway = (sin(time * 0.9 + ph) * 0.7 + sin(time * 2.3 + ph * 1.7) * 0.3) * gust * strength;
-    let bend = hrel * hrel * bend_amp * strength * (0.6 + sway);
-    // 以 yaw 反轉風向到資產座標。
-    let local_wind = rotate_z(vec3<f32>(wdir, 0.0), -inst.yaw).xy;
-    var p = vec3<f32>(p0.xy + local_wind * bend, p0.z - bend * bend / max(2.0 * h, 0.1));
-    if wr > 0.0 {
-        let flutter = sin(time * 7.3 + dot(p, vec3<f32>(3.1, 2.3, 4.7)) + ph) * 0.025 * wr * strength * gust;
-        p += n * flutter;
+    let local_wind = rotate_z(vec3<f32>(dp.wind.xy, 0.0), -inst.yaw).xy;
+    let wind_len = length(local_wind);
+    let theta = wind_len * bend_amp * strength * (0.6 + sway) / max(h, 0.1);
+    return vec4<f32>(local_wind / max(wind_len, 1e-5), sin(theta), cos(theta));
+}
+fn wind_vector(v: vec3<f32>, rotation: vec4<f32>) -> vec3<f32> {
+    // Exact identity also keeps the established --no-wind temporal captures.
+    if rotation.z == 0.0 && rotation.w == 1.0 { return v; }
+    let along = dot(v.xy, rotation.xy);
+    let side = v.xy - rotation.xy * along;
+    return vec3<f32>(side + rotation.xy * (along * rotation.w + v.z * rotation.z),
+                     v.z * rotation.w - along * rotation.z);
+}
+// No per-leaf identity/pivot exists in the accepted baked format. Use a
+// coherent leaf cohort per plant, rather than inventing IDs by quantizing
+// position: that splits cards and changes phase between their vertices/LODs.
+fn wind_pose(p0: vec3<f32>, h: f32, layer: u32, inst: VegInstance, pos: vec3<f32>, leaf: bool, time: f32) -> vec3<f32> {
+    var p = wind_vector(p0, wind_rotation(h, layer, inst, pos, time));
+    if leaf {
+        let ph = inst.rank * 6.2831853;
+        let gust = 0.6 + 0.4 * sin(time * 0.37 + pos.x * 0.013 + pos.y * 0.011);
+        let local_wind = rotate_z(vec3<f32>(dp.wind.xy, 0.0), -inst.yaw).xy;
+        let direction = local_wind / max(length(local_wind), 1e-5);
+        let flutter = sin(time * 7.3 + ph) * 0.025 * dp.wind.z * gust;
+        p += vec3<f32>(direction * 0.8, 0.6) * flutter;
     }
     return p;
 }
@@ -124,22 +141,24 @@ fn pose(vid: u32, iid: u32, draw:u32) -> Posed {
     let scale = inst.scale;
 
     let mat = materials[v.misc & 0xfffu];
-    let wr = select(0.0, f32((v.misc >> 16u) & 0x7fu) / 127.0, (mat.flags & MAT_LEAF) != 0u);
-    var p_now = wind_pose(p, n, hrel, h, a.layer, inst, pos, wr, frame.exposure.z);
-    var p_prev = wind_pose(p, n, hrel, h, a.layer, inst, pos, wr, frame.taa.z);
-
-    if a.terrain_kind > 1.5 { p_now = p; p_prev = p; }
-    if a.layer == LAYER_TREE && (mat.flags & MAT_LEAF) == 0u && p.z < BUTTRESS_HEIGHT && (inst.tint & (1u << 27u)) == 0u {
-        let flare = buttress(p, inst.rank);
-        p_now = vec3<f32>(p_now.xy * flare, p_now.z);
-        p_prev = vec3<f32>(p_prev.xy * flare, p_prev.z);
+    // Binary leaf membership: the old radial vertex weights stretched a
+    // single card even with a constant flutter phase.
+    let leaf = (mat.flags & MAT_LEAF) != 0u;
+    if a.layer == LAYER_TREE && !leaf && p.z < BUTTRESS_HEIGHT && (inst.tint & (1u << 27u)) == 0u {
+        p = vec3<f32>(p.xy * buttress(p, inst.rank), p.z);
     }
+    var p_now = wind_pose(p, h, a.layer, inst, pos, leaf, frame.exposure.z);
+    var p_prev = wind_pose(p, h, a.layer, inst, pos, leaf, frame.taa.z);
+    let rotation = wind_rotation(h, a.layer, inst, pos, frame.exposure.z);
+    var n_now = wind_vector(n, rotation);
+    var t_now = wind_vector(t, rotation);
+    if a.terrain_kind > 1.5 { p_now = p; p_prev = p; n_now = n; t_now = t; }
     var o: Posed;
     o.world = pos + terrain_orient(rotate_z(p_now, inst.yaw), inst, a) * scale;
     o.world_prev = pos + terrain_orient(rotate_z(p_prev, inst.yaw), inst, a) * scale;
-    o.normal = terrain_orient(rotate_z(n, inst.yaw), inst, a);
+    o.normal = terrain_orient(rotate_z(n_now, inst.yaw), inst, a);
     let sign = select(1.0, -1.0, (v.misc & 0x1000u) != 0u);
-    o.tangent = vec4<f32>(terrain_orient(rotate_z(t, inst.yaw), inst, a), sign);
+    o.tangent = vec4<f32>(terrain_orient(rotate_z(t_now, inst.yaw), inst, a), sign);
     o.crown = vec2<f32>(hrel, rrel);
     o.material = v.misc & 0xfffu;
     o.tint = inst.tint;
@@ -154,6 +173,11 @@ fn pose(vid: u32, iid: u32, draw:u32) -> Posed {
     let rel = rotate_z(p, inst.yaw) - vec3<f32>(0.0, 0.0, 0.55 * h);
     let rad = max(a.crown_radius, 0.05);
     o.sphere = vec3<f32>(rel.xy / (rad * rad), rel.z / max(0.2 * h * h, 0.01));
+    // The leaf lighting's analytic crown normal must follow the same bend too.
+    if leaf && a.terrain_kind < 1.5 && dp.wind.z != 0.0 {
+        let axis = dp.wind.xy / max(length(dp.wind.xy), 1e-5);
+        o.sphere = terrain_orient(wind_vector(o.sphere, vec4<f32>(axis, rotation.zw)), inst, a);
+    }
     // 非葉片材質用不到樹冠橢球：同一組 varying 改放（離樹基的高度 m、逐棵隨機數），
     // 不為樹幹著色多加一組插值。
     if (mat.flags & MAT_LEAF) == 0u {

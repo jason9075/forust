@@ -4,7 +4,7 @@ use forest_render::{Gpu, shaders, vegetation::gpu_types::DrawPassGpu};
 use glam::Vec3;
 use wgpu::util::DeviceExt;
 
-fn samples(mode: &str) -> Vec<[f32; 4]> {
+fn samples(mode: &str, layer: u32) -> Vec<[f32; 4]> {
     let gpu = Gpu::headless().expect("wind geometry regression requires a GPU");
     let d = &gpu.device;
     let mut source = shaders::veg_draw_with_voxels(1, 1);
@@ -28,8 +28,16 @@ fn samples(mode: &str) -> Vec<[f32; 4]> {
         source = source.replace("let theta =", "let theta = 0.0 *");
     }
     if mode == "no-flutter" {
-        source = source.replace("if wr > 0.0", "if false");
+        source = source
+            .replace("if wr > 0.0", "if false")
+            .replace("if leaf {", "if false {");
     }
+    let call = if source.contains("fn wind_rotation(") {
+        "wind_pose(p,1.0,PROBE_LAYER,inst,vec3<f32>(123.0,456.0,0.0),true,f32(sample)/60.0)"
+    } else {
+        "wind_pose(p,n,p.z,1.0,PROBE_LAYER,inst,vec3<f32>(123.0,456.0,0.0),0.6+f32(corner)*0.1,f32(sample)/60.0)"
+    };
+    source += &format!("const PROBE_LAYER:u32={layer}u;\n");
     source += r#"
 @group(3) @binding(0) var<storage,read_write> points:array<vec4<f32>>;
 @compute @workgroup_size(64) fn wind_probe(@builtin(global_invocation_id) id:vec3<u32>) {
@@ -41,9 +49,10 @@ fn samples(mode: &str) -> Vec<[f32; 4]> {
  // A thin diagonal leaf/branch: normals deliberately face opposite sides.
  let n=normalize(vec3<f32>(select(-0.7,0.7,corner%2u==0u),0.7,0.0));
  var inst:VegInstance;inst.rank=0.31;inst.yaw=0.4;inst.scale=1.0;
- let q=wind_pose(p,n,p.z,1.0,LAYER_GROUND,inst,vec3<f32>(123.0,456.0,0.0),0.6+f32(corner)*0.1,f32(sample)/60.0);
+ let q=WIND_PROBE_CALL;
  points[id.x]=vec4<f32>(q,1.0);
 }"#;
+    let source = source.replace("WIND_PROBE_CALL", call);
     let module = shaders::module(d, "actual-wind-geometry", &source);
     let pipeline = d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
         label: Some("wind-geometry"),
@@ -57,7 +66,7 @@ fn samples(mode: &str) -> Vec<[f32; 4]> {
         label: None,
         contents: bytemuck::bytes_of(&DrawPassGpu {
             fade: [0.0; 4],
-            wind: [0.8, 0.6, 1.0, 2600.0],
+            wind: [0.8, 0.6, if mode == "no-wind" { 0.0 } else { 1.0 }, 2600.0],
             command_base: [0; 4],
             shadow_fade: [0.0; 4],
         }),
@@ -114,31 +123,35 @@ fn samples(mode: &str) -> Vec<[f32; 4]> {
 #[test]
 fn wind_moves_foliage_without_changing_leaf_or_branch_size() {
     let mut reports = Vec::new();
-    for mode in ["all", "no-bend", "no-flutter"] {
-        let values = samples(mode);
-        let mut max_strain = 0.0_f32;
-        let mut centers = Vec::new();
-        let mut edge_series = Vec::new();
-        for frame in values.chunks_exact(4) {
-            let p: Vec<Vec3> = frame.iter().map(|v| Vec3::from_slice(&v[..3])).collect();
-            let mut frame_strain = 0.0_f32;
-            for (a, b, rest) in [
-                (0, 1, 0.08_f32.sqrt()),
-                (0, 2, 0.2),
-                (0, 3, 0.2),
-                (2, 3, 0.08_f32.sqrt()),
-            ] {
-                frame_strain = frame_strain.max((p[a].distance(p[b]) / rest - 1.0).abs());
+    for layer in 0..3 {
+        for mode in ["all", "no-bend", "no-flutter", "no-wind"] {
+            let values = samples(mode, layer);
+            let mut max_strain = 0.0_f32;
+            let mut centers = Vec::new();
+            let mut areas = Vec::new();
+            let mut edge_series = Vec::new();
+            for frame in values.chunks_exact(4) {
+                let p: Vec<Vec3> = frame.iter().map(|v| Vec3::from_slice(&v[..3])).collect();
+                let mut frame_strain = 0.0_f32;
+                for (a, b, rest) in [
+                    (0, 1, 0.08_f32.sqrt()),
+                    (0, 2, 0.2),
+                    (0, 3, 0.2),
+                    (2, 3, 0.08_f32.sqrt()),
+                ] {
+                    frame_strain = frame_strain.max((p[a].distance(p[b]) / rest - 1.0).abs());
+                }
+                max_strain = max_strain.max(frame_strain);
+                edge_series.push(frame_strain);
+                centers.push(p.iter().copied().sum::<Vec3>() * 0.25);
+                areas.push((p[2] - p[0]).cross(p[3] - p[0]).length() / 0.04);
             }
-            max_strain = max_strain.max(frame_strain);
-            edge_series.push(frame_strain);
-            centers.push(p.iter().copied().sum::<Vec3>() * 0.25);
+            let travel = centers
+                .iter()
+                .map(|p| p.distance(centers[0]))
+                .fold(0.0_f32, f32::max);
+            reports.push(serde_json::json!({"mode":mode,"layer":layer,"max_edge_strain":max_strain,"travel_m":travel,"edge_series":edge_series,"area_ratio":areas,"centers":centers.iter().map(|p|p.to_array()).collect::<Vec<_>>()}));
         }
-        let travel = centers
-            .iter()
-            .map(|p| p.distance(centers[0]))
-            .fold(0.0_f32, f32::max);
-        reports.push(serde_json::json!({"mode":mode,"max_edge_strain":max_strain,"travel_m":travel,"edge_series":edge_series}));
     }
     for r in &reports {
         println!(
@@ -154,6 +167,10 @@ fn wind_moves_foliage_without_changing_leaf_or_branch_size() {
             report["max_edge_strain"].as_f64().unwrap() < 0.001,
             "wind stretches geometry: {report}"
         );
+        if report["mode"] == "no-wind" {
+            assert_eq!(report["travel_m"], 0.0);
+            continue;
+        }
         assert!(
             report["travel_m"].as_f64().unwrap() > 0.005,
             "wind must still move: {report}"
