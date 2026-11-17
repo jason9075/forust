@@ -408,7 +408,9 @@ fn carve(t: &mut Terrain) -> Water {
                     // Narrow channels sit in the bottom, with a dry cobble bench.
                     if dist <= radius {
                         let bed = z - depth * (1.0 - 0.7 * (dist / radius).powi(2));
-                        if dist < closest[k] {
+                        if dist < closest[k]
+                            || (dist == closest[k] && (bed < t.heights[k] || k == i))
+                        {
                             closest[k] = dist;
                             t.heights[k] = original[k].min(bed);
                             w.surface_m[k] = z;
@@ -839,6 +841,46 @@ mod tests {
             "gentle stream consists of level pools"
         );
     }
+    #[test]
+    fn confluence_keeps_the_deepening_main_bed_monotone() {
+        let n = 512;
+        let mut t = crate::generate(&TerrainParams {
+            size: n as u32,
+            meters_per_texel: 2.0,
+            relief_m: 0.0,
+            ..Default::default()
+        });
+        t.heights = (0..n * n)
+            .map(|i| {
+                let x = (i % n) as f32;
+                let y = (i / n) as f32;
+                let branch = 256.0 + (y - 200.0).max(0.0) * 0.25;
+                (x - 256.0).abs().min((x - branch).abs()) * 0.6 + y * 0.03 + 20.0
+            })
+            .collect();
+        let w = carve(&mut t);
+        let mut checked = 0;
+        for y in 32..n - 32 {
+            let i = y * n + 256;
+            let j = i + n;
+            if w.depth_m[i] > 0.0 && w.depth_m[j] > 0.0 && w.lake_id[i] == 0 && w.lake_id[j] == 0 {
+                assert!(
+                    t.heights[i] <= t.heights[j] + 0.0001,
+                    "confluence bed rises at {y}"
+                );
+                assert!(
+                    w.surface_m[i] <= w.surface_m[j] + 0.0001,
+                    "confluence surface rises at {y}"
+                );
+                checked += 1;
+            }
+        }
+        assert!(
+            checked > 100,
+            "fixture must exercise a real accumulating stream"
+        );
+    }
+
     #[test]
     fn accumulation_conserves_area_and_never_breaks_a_tributary() {
         let n = 96;

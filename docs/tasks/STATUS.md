@@ -6,7 +6,7 @@
 
 依使用者採納的 ADR 0006，同時修源頭雕刻及近水走廊表示；不改 assets／baker。T32 同時移除 proxy，避開其接線檔案。重現提交 `90bc31a`：`crates/forest-app/tests/canyon_water.py`，world position **(3602,3854,66.8)**、look **(3587,3854,76)**、ground 60° FOV；舊場景 `out/t31/canyon-wide.png` 已目視確認白水階梯、壁面拉紋與壁面落葉。舊水位相鄰 2 m 處可差超過 3 m。
 
-**新場景基準是 `out/t31/accepted-scene.bin`＋`.water`，保留 `out/t19b/accepted-scene.bin` 原檔。** 之後前後 renderer timestamp／五路／湖岸皆須顯式指定新檔；水系更動前後畫面另標示不同地形，不能混為同場景效能比較。源頭實作：河道 DAG 剖面低通、單調及最大坡降 0.65 m/m 約束；河段有限投影取代無限切線的互相下切；最小濕槽直徑 12 m；在溪流雕刻及湖盆拓寬都完成後，由濕槽向外傳播 1.3 m/m 岸坡上限，避免四米挖掘邊界突然接成崖壁；陡流段寫既有 banks.a cascade。集水區 admission 保留原窄 stencil，拓寬不能取消原溪流。未改公開 Water／Terrain 欄位格式。
+**新場景基準是 `out/t31/accepted-scene.bin`＋`.water`，保留 `out/t19b/accepted-scene.bin` 原檔。** 之後前後 renderer timestamp／五路／湖岸皆須顯式指定新檔；水系更動前後畫面另標示不同地形，不能混為同場景效能比較。源頭實作：河道 DAG 剖面低通、單調及最大坡降 0.65 m/m 約束；河段有限投影取代無限切線的互相下切；最小濕槽直徑 12 m；在溪流雕刻及湖盆拓寬都完成後，由濕槽向外傳播 1.3 m/m 岸坡上限，避免四米挖掘邊界突然接成崖壁；陡流段寫既有 banks.a cascade。河段共用中心頂點的距離相等時取較深床，並由該中心的出流段決定流向，避免支流先到先贏；另加雙支流匯流床／水位單調測試（這個緩坡 fixture 在修正前也通過，不當作重現失敗的證據）。集水區 admission 保留原窄 stencil，拓寬不能取消原溪流。未改公開 Water／Terrain 欄位格式。
 
 源頭單元測試第一輪 **30 passed**（新增剖面單調／坡降與谷寬／岸坡）；完整 8 km／4096² 新生成完成，時間與 RSS 見 `out/t31/generate.log`。生成 9.14 s；整個生成＋單幀程序峰值 RSS 3,572,440 KiB（3.41 GiB），未提高 capped 上限。
 
