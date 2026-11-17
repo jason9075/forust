@@ -89,3 +89,8 @@
 - 首腦目視 compare-final-ground.jpg：近處箭竹由粗級寬亮葉變細稈細葉，較自然，接受。
 - temporal_suite 通過的路徑自動刪逐幀圖（約 4 GB → 21 MB）。
 - Fable 因 Claude 5h 剩 14% 停工；Fable 與首腦共用額度，09:59 重置前不再派 Claude 任務。
+
+## 10:20 T31／T32 驗收，派 T31-B
+- T32（jason）通過：proxy 執行期／烘焙／格式全退役，殼無條件啟用。ground 13.40→13.36、mid 13.90→13.95、aerial 9.30→9.30 ms；138 tests（少的 9 項是 proxy 專屬）、4440 幀 0 失敗、湖岸全過。M6 依 ADR 0005 結案。
+- T31（alice）部分通過：源頭雕刻＋0.5 m C1 近水細分落地，峽谷由直立白水片／條紋壁變成林坡＋連續溪帶（compare-canyon-source.jpg）。新基準 out/t31/accepted-scene.bin。ground 13.82、mid 14.07、aerial 9.38 ms；river +0.71、lake +0.64 ms。146 tests、4440 幀 0 失敗。
+- 首腦目視殘留：river 鏡位 T31 新增水面暗條紋、溪床規則白圓斑、湖面倒影鋸齒與湖岸陡壁尖刺、峽谷低鏡位水面仍成平台、湖岸卵石灘偏白。派 T31-B 給 Fable（p4，/clear 後）。alice 5h 剩 14%，暫停。
