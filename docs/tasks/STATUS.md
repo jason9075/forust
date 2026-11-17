@@ -1,28 +1,40 @@
-# 現況交接（2026-11-17 T34-D 水面邊緣修復完成；T35／T34-C 見各段）
+# 現況交接（2026-11-17 T36 近水立體卵石實作／驗證完成；T34-D／T35見各段）
 
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
 
-## T36 近水立體卵石實例（盤點完成，實作中；Codex Alice，2026-11-17）
+## T36 近水立體卵石實例（實作／驗證完成，待首腦畫面驗收；Codex Alice，2026-11-17）
 
-依已採納 ADR 0007 方案 A，沿用 groundcover GPU scatter／cull／indirect／whole LOD，不新增幾何 pass，不改 USD、baker、forest-terrain 或 accepted scene。基準 `out/t33/accepted-scene.bin`／`.water`；本輪 before 重新編譯目前 HEAD（含 T34-D、T35），避免沿用 T34-C 舊風動畫快照。
+依使用者已採納的 ADR 0007 方案 A，上線 groundcover 石塊實例，沿用 GPU scatter／Hi-Z／whole LOD／indirect，不新增pass、CPU逐株物件或資產格式。只改 forest-render／forest-app 與本段；USD、baker、forest-terrain、地形／accepted cache、manifest均未改，也未重烘。分項提交：盤點 `67d6254`、散佈 `692f455`、著色 `e6ab96d`、近床路徑 `92a4ee2`；目視補正分散淡出 `e84c049`、石塊專用LOD `3245e22`。
 
-**1／盤點**：目前 riparian 石組 class1 總密度 0.10組/m²，苔岩 class2 0.008顆/m²；只有 water_depth≤0.10m、trail_d>1.5m、banks.b 或 banks.r 足夠才選中，石組另以中心＋3m足幅四角限制高差≤0.2m，root 取最低床高再埋0–0.08m；苔岩限制高差≤2m並埋0.05–0.15m。因此不是絕對 dry-only，但幾乎不能覆蓋現有傾斜濕溪床。尺度現為0.9–1.0，石組 footprint 約3m；每組9顆，單石最長軸原生0.10–1.50m，root Z=0已有地下體積，不可把 bounds_min.z 抬到床面。
+**盤點／實際尺寸**：原class1總密度0.10組/m²、class2 0.008顆/m²，只允許水深≤0.10m，石組另要求3m足幅高差≤0.2m，所以並非絕對dry-only，但幾乎不能覆蓋傾斜濕溪床。直接capped inspect現有baked：cobbles_01 near **6552／3260／1764**、whole **1764／1764／1470／676**；02 near **6552／3269／1787**、whole **1787／1787／1498／665**；03 near **6552／3267／1795**、whole **1795／1795／1468／733**；moss_boulder_01 near **728**、whole四層皆 **728**。各石組9顆，原生單石最長軸0.10–1.50m；01苔岩原生2m，root Z=0已有地下體積。溪石慢流scale **0.18–0.42**、急流／cascade **0.40–0.80**，最大單石約0.27–1.20m，保留細礫尾端。苔石的0.35–0.65抽樣再按**包含地下部的完整高度**歸一：01實際scale **0.243–0.452**／長軸 **0.487–0.904m**，02為 **0.172–0.319**／**0.481–0.894m**。這修正了初估把height誤當露出高度時的0.7–1.3m；定稿保留已目視的實景尺寸。`*-inspect.txt`／`actual-boulder-scales.json`存原始數據。
 
-直接以 capped inspect 現有 baked（沒有重烘）：cobbles_01 near LOD **6552／3260／1764**、whole **1764／1764／1470／676**；02 near **6552／3269／1787**、whole **1787／1787／1498／665**；03 near **6552／3267／1795**、whole **1795／1795／1468／733**。moss_boulder_01 near **728**、whole四層皆 **728**，最長軸2.0m、bounds z −0.405～0.925m。原始檔 `out/t36/*-inspect.txt`。石組整體 bounds z 約 −0.19～−0.26 至0.58～0.65m，並非9顆等大的球。
+**散佈／交接**：水深 **0–0.6m**、近水走廊內，按真實速度0.2–1.5m/s與banks.a cascade取較強分選。濕床石組總密度慢／快流 **0.65–0.85組/m²**，苔岩 **0.025×分選分數/m²**，先選類別再選變體，不疊加密度；既有岸植不變。以相同C1床面計算切平面，縮放後8方向足幅驗曲率，坡度>45°或殘差>0.12+0.12×scale m拒收；root取最低殘差支撐，再埋 **0.02–0.08×scale m**，不以水位或bounds_min抬高。32m streaming tile儲存穩定候選，僅約30m內建立可見繪製工作；**18–30m**依固定rank分散coverage漸變，每組尺寸不隨相機縮小。曾發現全走廊同時半覆蓋會在折射後形成砂點帶，已改為逐組窄ramp；24m部分覆蓋組 **64/64→10/64**。石組main LOD預算限 **4px**，森林／shadow預算不動，沿用原交叉過程及1.5m內L0。兩項GPU回歸均先紅後綠，另驗0.1m步長單調／步差<0.25、18m滿／30m空；7m合成石組保留level5，普通植被仍level6。傾斜濕床fixture：慢流638組／平均scale0.3049、快流859組／0.6071、cascade亦859組，root不高於床面，深0.61m為0組。
 
-**尺寸／散佈方案**：0–0.6m濕床及緊鄰出水岸使用同一原生石組，慢流 scale 約 **0.18–0.42**、急流／cascade **0.40–0.80**（最大單石約0.27–1.20m，小石維持天然細礫尾端）；苔大石稀疏使用約 **0.35–0.65**，01最長軸0.7–1.3m，02如參與須按原生尺寸縮回同量級。按實際縮放的足幅檢查局部床面平面及曲率，整組部分埋入，不以水位當root。沿用32m streaming tile儲存固定候選，相機附近才剔除／產生繪製工作，**18–30m覆蓋率平滑淡出**，尺寸不隨距離變，避免 tile快取造成新候選空洞。密度按真實 velocity_mps 與 banks.a cascade 分選，岸上既有植物不變；近實例帶減弱大／中顆材質卵石、保留縫間細礫。細節與驗收數據待以下實作段完成。
+**著色／資料接線**：實例tint bit29標記，GPU struct／baked ABI不變。執行期水深texture改 **RG32Float**（r原深度m、g水平速度m/s），同4096²@2m、UV=(world/2+0.5)/4096、linear取樣；舊depth讀者仍取r。新增64MiB GPU，每32列串流上傳，CPU暫存≤1MiB；保留upload_water_depth API（g=0），add_water用upload_water_flow。draw group1新增binding13床高、14水深／速度（僅fragment）。terrain與實例共用濕格水位及T34-C噪聲／移動焦線函式，焦散按**實際石面高度**投影；水下由原water pass折射／吸收，40m內用opaque深度縮短突起石面的光程。出水12cm濕膜與有限高光、水下弱Fresnel；保留原生WetStone／DryStone／Moss，跳過通用岩石頂面染苔。近實例走廊大／中材質石層與POM最多減弱90%，細礫填縫，18–30m交還材質。昂貴光學只在近處／標記石塊分支執行，T34-D四邊保護與terrain Equal共用vs_main契約保留。
 
-**2／散佈已接**：沿既有 groundcover 候選增加0–0.6m濕床，總密度慢／快流0.65–0.85組/m²，稀疏苔岩0.025×分選分數/m²，變體不疊加密度。以 velocity_mps 長度（0.2–1.5m/s 漸變）與 cascade 取較強分選，深水排除。使用同一 C1 床面，縮放後8方向足幅檢查相對切平面殘差，root 不高於支撐平面並再埋入0.02–0.08×scale m；坡度>45°或殘差>0.12+0.12×scale m拒收。保留 tile穩定候選，透過 tint未使用bit29標記，只在18–30m作 coverage fade，無尺寸縮小／CPU逐株工作。新增每資產 indirect提交實例數（LOD交叉兩份分別計數）與既有三角面數。
+**最終1440p GPU timestamp**：RTX3080Ti／Vulkan、晴天、TAA／GI／auto exposure、out/t19 manifest與pins，每鏡600幀／30暖機／570平均，逐鏡before→after、GPU guard無競爭樣本。before=`out/t36/before-app`（639571a，含T34-D及已接受T35），after=`final-app`（**3245e22**）；兩側均為 `out/t33/accepted-scene.bin`＋`.water`，SHA前綴 **d956d4711ea8／8e13ad56da81** 未變。完整binary／shader／scene hashes在provenance／embedded-source-audit，逐位元確認內嵌來源。
 
-GPU測試直接呼叫正式 eval_site：傾斜平床深0.2m，慢流638組／平均scale0.3049、快流859組／0.6071、低速cascade亦859組；所有root不高於床面且法線隨坡，深0.61m為0組。`out/t36/scatter-test.log`，forest-render all-targets clippy通過。初步實景 `scatter-near-river.png`／`scatter-canyon-bed.png` 已看到出水輪廓；既有岩石程序苔色會蓋住石材，下一項著色處理。只把執行期 water-depth texture 擴為RG32Float（r原深度m完全保留，g真實速度m/s），新增64MiB GPU；每32列串流上傳，CPU暫存≤1MiB，不改來源、cache或烘焙格式。舊 upload_water_depth API 保留、缺速度填0；其餘深度讀者仍取r。此為可撤回的內部GPU通道配置，非新資產契約。
+|鏡位|before ms|T36 ms|T36 石組提交|T36 石頭三角面|
+|---|---:|---:|---:|---:|
+|ground|14.5309|14.6315|0|0|
+|mid|15.0147|15.0804|0|0|
+|aerial|10.0209|10.0396|0|0|
+|river|12.6780|12.7010|0|0|
+|lake|15.2707|15.1814|0|0|
+|canyon|11.4824|11.4435|12|8,500|
+|canyon-bed|12.2104|11.9568|101|83,894|
+|near-river|12.8518|11.7797|161|185,298|
+|bed-walk|14.2528|9.8378|239|414,505|
 
-**3／著色已接**：石塊 main fragment 以既有床高／水深兩張texture重建濕格水位（沿用T34-C濕mass拒絕乾岸的同一函式），按石面世界高度計算水線、出水12cm濕膜與較寬有限高光；水下進一步壓低Fresnel近似強度，避免尖銳青光。原岩石通用程序苔色不再覆寫riparian原生WetStone／DryStone／Moss。terrain與石面共用原T34-C噪聲及移動焦線函式，從各自石面高度沿太陽投影，焦散確實在幾何上移動；新增draw group1 binding13床高、14深度（僅fragment），不改GPU struct。水面在40m內由opaque深度重建實際石面，縮短突起水下石面的吸收／折射路徑，出水輪廓由現有深度測試處理，T34-D四邊UV保護保留。近實例走廊的大／中材質石層與POM最多減弱90%，18–30m平滑交還材質，保留細礫填縫。全算式只在近水／標記石塊分支執行。正式shader驗證通過；已看 optics-near-river／canyon-bed，初步近河整幀約11.98ms，最終量測另列。
+全部符合 **≤25ms**。提交數含相鄰LOD的交叉份；每cobbles「組」有9顆，苔岩一顆，不能把它當逐顆唯一計數。基準binary只提供全植被實例及逐資產面數，沒有捏造before逐石組數；完整前後總實例、各資產數及所有pass在 `gpu-timestamps.csv`／`stone-counts.csv`／`gpu-passes.csv`。T26 near-river terrain **6.7660→5.5027**、veg:phase1 **0.3733→0.6988**、water **1.0166→1.0125ms**；bed-walk terrain **8.0320→2.8462**、veg:phase1 **0.0519→1.1089**、water **1.4511→1.4624ms**。近景幾何增加但遮掉昂貴床面POM；主景小幅差值包含量測雜訊，不宣稱全引擎加速。首輪全走廊淡出、次輪較粗LOD的圖／binary／報告分別在 `preflight/full-band/`、`preflight/staggered-coarse/`（後者中途量測）；它們不混入上表。
 
-**4／鏡位與動態**：新增 `--capture-path riverbed`，沿明確pos／look方向在床面上1.2m前進12m，向前看3m低石面，無葉片目標搜尋；T26 river起點 (2423.757359,5575.757359)。360幀／60Hz已跑，光流殘差最大 **2.0983<14**，已看最差52→53幀及末幀，石塊有真輪廓與水線、未見整群跳現，逐幀PNG已刪。首輪workspace fmt／clippy／test **158 passed**、樹皮審核先通過；五路與正式GPU背靠背量測接著跑。另加相同低床靜態鏡位 bed-walk 可由before舊binary重拍，避免比較路徑不同。原始2026-11-17 07:36自由相機截圖已親看，沒有相機座標metadata，不能從截圖可靠還原精確座標；沿用T31已固定的canyon位置 (3602,3854,66.8)看向(3587,3854,76)，另有canyon-bed低鏡位；原圖只作另外的歷史對照，絕不冒充同鏡位／同地形A/B。
+**最終驗證全過**：fmt --all --check、clippy --workspace --all-targets -D warnings、workspace **159 passed**；五路＋no-TAA **4440幀**：walk **4.2870**、fern **1.3851**、tree **7.0892**、sky **0.0327**、handoff **6.3977≤7.5**，no-TAA **8.9609<12**。湖岸森林 **92.77%≥75%**、青色亮點 **0<150**、孤立反射 **0**（排除冠邊緣0）；樹皮27材質0失敗。新 `--capture-path riverbed` 沿明確pos／look走12m、床面上1.2m、向前看3m低石面；360幀／60Hz、EV10.65、關風與auto exposure，動態水／焦散仍動，最大光流殘差 **2.0974<14**、相鄰石組提交下降最大 **5.41%<35%**。已看最差52→53與全段代表幀，未見整群跳現；六秒 `riverbed-motion.mp4`、JSONL／report及逐秒storyboard保留；相機實際由x=2423.757走到2432.243m，跨越32m streaming tile邊界。全套逐幀PNG剩 **0**。
 
-**目視補正／分散淡出**：首輪全套量測／五路雖通過，但canyon-bed放大看到18–30m整片石頭同時半覆蓋，經水面折射後形成砂點帶，因此沒有以自動通過當成最終畫面。改沿用既有植被的逐實例rank漸變：距離仍18–30m、每組尺寸固定，群體coverage在此範圍分散啟閉，每組仍以smoothstep連續淡出，避免全走廊同時寫破碎深度。新增正式 vegetation_coverage GPU回歸：24m部分覆蓋組數 **64/64→10/64**，原版紅、新版綠；0.1m密集取樣檢查各rank單調、步差<0.25且18m全滿／30m全空，禁止硬切。已看同鏡位staggered-canyon-bed砂點帶明顯消退。首輪所有最終圖、binary、GPU／動態報告完整移到 `out/t36/preflight/full-band/`，不可混入補正後最終表；接著對補正版重跑全套。
+**目視／限制**：已親自看最終T26 river、canyon、canyon-bed、貼床 before／after及相同ROI放大、主三鏡與topimg01並排、最差動態與湖岸。`compare-{near-river,canyon,canyon-bed,bed-walk}.jpg`、`compare-details.jpg`、`compare-main-reference.jpg`及MP4在 `out/t36/`；石頭有真輪廓／水面交界，近景有分選、濕亮與冷色水下光學。原始自由相機截圖只有Software／Creation Time，沒有座標，不能精確還原：沿用T31固定canyon **(3602,3854,66.8)→(3587,3854,76)**，另加canyon-bed **(3602,3854,61.5)→(3588,3840,75)**；`original-reference.jpg`明標不同歷史地形／非精確同鏡位，不冒充第四個精確A/B。
 
-**近石LOD補正**：近景亦暴露原植被預算（預設lod_px=96、非喬木×2）對實體溪石過寬。只對bit29石組在既有view_lod把main投影誤差限到 **4px**，既有LOD交叉流程／1.5m內L0保留；森林與shadow預算不動，沒有改資產或baker。GPU回歸7m合成石組從最粗runtime level6改保留level5，未標記植被仍level6；舊版紅、新版綠。已看 `lod-quality.jpg` 及近河／近床實景，快速80幀近景仍約9.64–11.60ms。上一個補正版的中途量測與完整自動檢查留 `preflight/staggered-coarse/`；正式最終數據會對此4px版重新量測，不混用前輪。
+近到1m仍可見**原生石塊頂端星狀接縫**與部分原生稜角。只讀USD確認01頂端29點XY同為0、Z卻為0.552349–0.5782706m、差 **0.02592m**（source-pole-audit.json）；生成器add_rock在t=0仍以經度改warp，極點不重合。應由資產端統一極點位置／法線後重烘；本輪依範圍未改USD或baker，也未另造執行期修網格架構。既有白水／SSR仍會遮住部分水下細節。
+
+**交付／重跑**：9張比較／最差動態／逐秒代表幀已由tools/discord-post傳送（兩次HTTP200，discord-post.log／discord-storyboard.log）；影片留本地。`out/t36/all.sh`重跑checks、360幀／五路、guard量測、湖岸、報表／來源審核；`cap.py APP TAG near-river,canyon,canyon-bed,bed-walk`快速固定鏡位；原始位置／參數及各步驟log齊全。另已正常release build更新 `target/release/forest-app`，確認六份正式shader與定稿相符（default-binary-audit.json）；比較仍採凍結binary。Cargo／資產執行均capped 12GB、編譯前等rustc、DISPLAY=:1；最後Session59%／Weekly46%，未觸5%／1%停止線。
 
 ## T34-D 折射畫面邊緣拉絲（修復／驗證完成；Codex Alice，2026-11-17）
 
