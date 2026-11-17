@@ -261,8 +261,29 @@ struct WaterOut { @location(0) direct:vec4<f32>, @location(1) albedo:vec4<f32>, 
             let mirror=(1.0-smoothstep(0.35,0.8,rapid))*smoothstep(0.972,0.992,surface_n.z);
             if mirror>0.0 {reflection=mix(fallback,reflected_scene(in.world+n*0.04,reflected,fallback),mirror);}
         }
-        let refracted=textureSampleLevel(scene_color,linear_clamp,clamp(uv+n.xy*0.003*min(depth,2.0),vec2<f32>(0.001),vec2<f32>(0.999)),0.0).rgb;
-        let absorption=exp(-vec3<f32>(0.75,0.18,0.11)*depth*water.optical.x);
+        var refract_uv=uv+n.xy*0.003*min(depth,2.0);
+        var optical_path=max(depth,0.0);
+        let optical_near=1.0-smoothstep(20.0,40.0,distance(frame.camera_pos.xyz,in.world));
+        if optical_near>0.0 {
+            // Snell's law in world space; project the difference from the
+            // unrefracted bed intersection, so geometry perspective matters.
+            let transmitted=refract(-view,n,1.0/1.333);
+            let path=min(max(depth,0.0)/max(-transmitted.z,0.25),8.0);
+            let straight=in.world-view*(max(depth,0.0)/max(view.z,0.25));
+            let bent=in.world+transmitted*path;
+            let a=frame.view_proj*vec4<f32>(straight,1.0);
+            let b=frame.view_proj*vec4<f32>(bent,1.0);
+            let delta=(b.xy/max(b.w,0.1)-a.xy/max(a.w,0.1))*vec2<f32>(0.5,-0.5);
+            let offset=delta/max(1.0,length(delta)/0.012);
+            let candidate=clamp(uv+offset,vec2<f32>(0.001),vec2<f32>(0.999));
+            let z=textureLoad(scene_depth,vec2<i32>(candidate*frame.resolution.xy),0);
+            // Never pull a foreground bank or a tree into the submerged bed.
+            let valid=select(0.0,1.0,z>0.0 && frame.camera_pos.w/z>(frame.view_proj*vec4<f32>(in.world,1.0)).w+0.02);
+            refract_uv=mix(refract_uv,uv+offset*valid,optical_near);
+            optical_path=mix(optical_path,path,optical_near);
+        }
+        let refracted=textureSampleLevel(scene_color,linear_clamp,clamp(refract_uv,vec2<f32>(0.001),vec2<f32>(0.999)),0.0).rgb;
+        let absorption=exp(-mix(vec3<f32>(0.75,0.18,0.11),vec3<f32>(0.85,0.23,0.14),optical_near)*optical_path*water.optical.x);
         let body=vec3<f32>(0.012,0.065,0.057)*sky*pre_exposure();
         let fresnel=0.02+0.98*pow(1.0-max(dot(n,view),0.0),5.0);
         color=mix(refracted*absorption+body*(1.0-absorption),reflection,clamp(fresnel*water.optical.y*(1.0-rapid*0.8),0.0,1.0));

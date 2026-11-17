@@ -589,6 +589,7 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     var relief_grad = vec2<f32>(0.0);
     var relief_blend = 0.0;
     var relief_height = 0.0;
+    var relief_world = in.world.xy;
     if bed_w > 0.0 {
         // 0 = 細礫灘 … 1 = 粗石堆（world-locked，與像素無關）。
         let sorting = smoothstep(-0.30, 0.30, patches.x + macro_n.x * 0.6);
@@ -626,6 +627,7 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
                 stone_xy = mix(stone_xy,q,relief_blend);
                 let h = bed_relief(stone_xy,offsets,sorting,sparse);
                 relief_height = h;
+                relief_world = stone_xy;
                 let eps = 0.025;
                 relief_grad = vec2<f32>(
                     bed_relief(stone_xy+vec2<f32>(eps,0.0),offsets,sorting,sparse)-h,
@@ -959,7 +961,25 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     let spec = (1.0-submerged) * min(ggx_spec(n, v, l, rough, 0.04), 4.0) * clamp(dot(n_geo, v) * 4.0, 0.0, 1.0);
     // 遠景樹冠：與幾何樹 / voxel 相同的 wrap 漫射 + 葉片透光，亮度才接得上。
     let nl_canopy = max(nl * 0.8 + 0.2, 0.0) + 0.12;
-    let sun_e = sun_illuminance() * cloud_transmittance(in.world) * mix(nl, nl_canopy, max(far_canopy, 0.7 * open_meadow)) * vis * relief_shadow * smoothstep(-0.05, 0.1, geo_nl) * mix(1.0, micro_ao, 0.5);
+    // Project the moving light field along sunlight onto the relief, rather
+    // than painting an independent animation over the screen. Noise ridges
+    // focus on the lit stone slopes; depth extinguishes their contrast.
+    var caustic = 1.0;
+    if relief_blend > 0.0 && water_depth > 0.0 {
+        let t = frame.exposure.z;
+        let optical_depth = max(0.0,water_depth-relief_height);
+        let hit = relief_world-l.xy/max(l.z,0.2)*optical_depth;
+        let warp = noised(hit*1.7+vec2<f32>(t*0.23,-t*0.17));
+        let focus = noised(hit*4.2+warp.yz*0.28+vec2<f32>(-t*0.31,t*0.19));
+        let ridge = 1.0-smoothstep(0.025,0.16,abs(focus.x));
+        let strength = relief_blend*bed_w*smoothstep(0.015,0.12,water_depth)
+            * exp(-optical_depth*0.9)*smoothstep(0.0,0.4,dot(n,l));
+        caustic += (ridge*1.8-0.22)*strength;
+        // Crevices retain a longer, greener water path than raised summits.
+        albedo *= mix(vec3<f32>(1.0),vec3<f32>(0.74,0.89,0.93),
+            (1.0-relief_ao)*smoothstep(0.02,0.20,water_depth));
+    }
+    let sun_e = sun_illuminance() * cloud_transmittance(in.world) * mix(nl, nl_canopy, max(far_canopy, 0.7 * open_meadow)) * vis * relief_shadow * caustic * smoothstep(-0.05, 0.1, geo_nl) * mix(1.0, micro_ao, 0.5);
     // 樹下：天空被樹冠遮住（直射光的遮蔽由 CSM 提供）。
     let crown_ao = mix(1.0, mix(0.35, 1.15, crown.x), crown_fade);
     let canopy_ao = crown_ao * mix(1.0, 0.6, smoothstep(0.2, 0.9, masks.x) * zone_trees * crown_slope) * (1.0 - 0.5 * far_canopy) * (1.0 - 0.3 * under);
