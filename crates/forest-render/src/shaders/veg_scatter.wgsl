@@ -79,19 +79,8 @@ fn tex_uv(p: vec2<f32>) -> vec2<f32> {
 fn ground_height(p:vec2<f32>)->f32 {
     let corridor=smoothstep(0.05,0.25,textureSampleLevel(banks_tex,lin,tex_uv(p),0.0).r);
     let grid=p/params.m_per_texel;
-    let cell=clamp(vec2<i32>(floor(grid)),vec2<i32>(0),vec2<i32>(i32(params.texels)-2));
-    let f=clamp(grid-vec2<f32>(cell),vec2<f32>(0.0),vec2<f32>(1.0));
-    let a=textureLoad(height_tex,cell,0).r;
-    let b=textureLoad(height_tex,cell+vec2<i32>(1,0),0).r;
-    let c=textureLoad(height_tex,cell+vec2<i32>(1,1),0).r;
-    let d=textureLoad(height_tex,cell+vec2<i32>(0,1),0).r;
-    var h=0.0;
-    if (cell.x+cell.y)%2==0 {
-        if f.y<=f.x {h=a*(1.0-f.x)+b*(f.x-f.y)+c*f.y;}
-        else {h=a*(1.0-f.y)+c*f.x+d*(f.y-f.x);}
-    } else if f.x+f.y<=1.0 {h=a*(1.0-f.x-f.y)+b*f.x+d*f.y;}
-    else {h=b*(1.0-f.y)+c*(f.x+f.y-1.0)+d*(1.0-f.x);}
-    if corridor>0.0 {h=mix(h,c1_height(height_tex,grid),corridor);}
+    let h=terrain_parent_height(height_tex,grid);
+    if corridor>0.0 {return mix(h,c1_height(height_tex,grid),corridor);}
     return h;
 }
 
@@ -229,11 +218,29 @@ fn eval_site(layer: u32, tx: u32, ty: u32, origin: vec2<f32>, c: u32) -> Site {
     let dhx = textureSampleLevel(height_tex,lin,uv+du,0.0).r - textureSampleLevel(height_tex,lin,uv-du,0.0).r;
     let dhy = textureSampleLevel(height_tex,lin,uv+du.yx,0.0).r - textureSampleLevel(height_tex,lin,uv-du.yx,0.0).r;
     let ground_normal = normalize(vec3<f32>(-dhx, -dhy, 2.0*params.m_per_texel));
-    // Broad vegetation slopes keep ordinary steep mountains forested, but
-    // cannot support tree roots on the newly carved, nearly vertical face.
-    // Fade actual root support from 61 to 80 degrees, rather than leaving
-    // isolated voxel crowns suspended across that exposed wall.
-    if layer == LAYER_TREE { layer_mask *= smoothstep(0.18,0.48,ground_normal.z); }
+    // Central differences can cancel across a narrow V-shaped slot. Require
+    // support on the actual triangle beneath the root as well. Retain
+    // full density through 60 degrees, fade to no rooted plants at 70.
+    let support_cell=clamp(vec2<i32>(floor(p/params.m_per_texel)),vec2<i32>(0),vec2<i32>(i32(params.texels)-2));
+    let ha=textureLoad(height_tex,support_cell,0).r;
+    let hb=textureLoad(height_tex,support_cell+vec2<i32>(1,0),0).r;
+    let hc=textureLoad(height_tex,support_cell+vec2<i32>(1,1),0).r;
+    let hd=textureLoad(height_tex,support_cell+vec2<i32>(0,1),0).r;
+    let local=fract(p/params.m_per_texel);
+    var grade=vec2<f32>(0.0);
+    if (support_cell.x+support_cell.y)%2==0 {
+        grade=select(vec2<f32>(hc-hd,hd-ha),vec2<f32>(hb-ha,hc-hb),local.y<=local.x);
+    } else {
+        grade=select(vec2<f32>(hc-hd,hc-hb),vec2<f32>(hb-ha,hd-ha),local.x+local.y<=1.0);
+    }
+    let grade2=dot(grade,grade)/(params.m_per_texel*params.m_per_texel);
+    let support_up=min(ground_normal.z,inverseSqrt(1.0+grade2));
+    // Preserve the established forest-scale eligibility away from carved
+    // banks. Metre-scale mountain roughness is not a reason to clear a whole
+    // ordinary hillside. Newly carved wet corridors require local support.
+    if layer==LAYER_TREE {layer_mask*=smoothstep(0.18,0.48,ground_normal.z);}
+    let carved_bank=smoothstep(0.05,0.25,banks.r);
+    layer_mask*=mix(1.0,smoothstep(0.34202015,0.5,support_up),carved_bank);
     let slope = select(acos(clamp(ground_normal.z, 0.0, 1.0)), aux.w * 1.5707963, layer == LAYER_TREE);
 
     // Fixed class densities precede variant choice; adding variants never adds layers.

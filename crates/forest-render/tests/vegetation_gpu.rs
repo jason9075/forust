@@ -464,6 +464,60 @@ fn steep_bank_lighting_is_stable_while_walking() {
     }
 }
 
+/// Opposite walls cancel a central-difference normal; roots still need a
+/// supporting triangle. Broad ecological slopes deliberately remain flat.
+#[test]
+fn narrow_slots_do_not_support_rooted_vegetation() {
+    let mut t = forest_terrain::generate(&forest_terrain::TerrainParams {
+        size: 128,
+        meters_per_texel: 2.0,
+        relief_m: 0.0,
+        ..Default::default()
+    });
+    for (i, h) in t.heights.iter_mut().enumerate() {
+        *h = if i % 2 == 0 { 0.0 } else { 16.0 };
+    }
+    t.scatter_masks.fill([255, 255, 255, 0]);
+    t.vegetation_slopes.fill(0.0);
+    let Some(mut r) = renderer(&t, false, true) else {
+        return;
+    };
+    let len = t.heights.len();
+    r.add_water(
+        &t,
+        &forest_terrain::water::Water {
+            surface_m: t.heights.clone(),
+            depth_m: vec![0.0; len],
+            velocity_mps: vec![[0.0; 2]; len],
+            banks: vec![[255, 0, 0, 0]; len],
+            lake_id: vec![0; len],
+            lakes: vec![],
+            crossings: vec![],
+            river_camera: None,
+            lake_camera: None,
+        },
+    );
+    let mut cam = Camera {
+        position: glam::Vec3::new(128.0, 128.0, 24.0),
+        ..Default::default()
+    };
+    cam.look_at(glam::Vec3::new(128.0, 180.0, 8.0));
+    for _ in 0..4 {
+        render(&mut r, &cam);
+    }
+    r.synchronize_statistics();
+    let stats = r.stats();
+    let instances = stats
+        .iter()
+        .find(|(k, _)| k == "veg_instances_main")
+        .unwrap()
+        .1;
+    assert_eq!(
+        instances, 0.0,
+        "plants survived on unsupported canyon walls"
+    );
+}
+
 /// Low clouds must affect geometry and an inside-cloud camera, then disappear fully on reset.
 #[test]
 fn weather_volumes_occlude_geometry_and_reset_without_stale_fog() {

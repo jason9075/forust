@@ -49,6 +49,9 @@
 
 **近水細分接縫補強**：C1 權重歸零時，細頂點必須落回原 2 m 母三角面；不能回雙線性 saddle，否則 CPU 在 220 m 停細分時仍會改形。共用 `terrain_parent_height` 也供 scatter root 使用，GPU contract 鎖住非雙線性 saddle 的母三角面高度。未新增 pass、格式或 renderer.rs 接線；Equal 契約不變。
 
+
+**陡壁散佈**：保留一般山坡原 TREE 61–80° 平滑支持規則；只在實際 banks.r 雕刻走廊，額外依 root 所在母三角面支持度讓所有 rooted layers 在 60–70° 淡出。全面套單格坡度曾讓湖左坡森林比例掉到 68.78%，故撤回全域改動；局部規則回到 **83.07% ≥75%**，沒有放寬 checker。GPU 回歸 fixture 為交替窄 V 槽（central normal 互相抵消、broad slope 刻意為平）：原 scatter **208 個實例，測試失敗**；新 scatter **0，測試通過**。散佈 source 與 test 在 T32 `18975bf` 的接線提交完成後才改，未改 veg_draw／veg_cull／veg_voxel 或 vegetation/feature.rs。
+
 ## T30 Ground 效能餘裕（實作／驗證完成，待首腦畫面驗收；Claude Fable，2026-11-17）
 
 提交 `de652a9` 陰影樹 LOD、`e1bd7c4` 相機 LOD 階梯；渲染來源 e1bd7c4（`out/t30/final-app`）。只改 crates/forest-render（兩個 WGSL＋一個 GPU 測試）與本段；assets、baker、地形、checker 與門檻都沒動。沒有新 pass、GPU 欄位、格式或難以反悔的選擇。proxy=false、T20 prepass Equal、T26 近溪待決事項不變。
