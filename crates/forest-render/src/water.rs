@@ -152,10 +152,16 @@ fn mesh(
                         out.position[axis] += c.position[axis] * weight;
                     }
                     out.parent_height += c.parent_height * weight;
-                    for axis in 0..2 {
-                        out.flow[axis] += c.flow[axis] * weight;
+                }
+                // Optical parameters are a continuous grid field too. Keeping
+                // the 2 m parent diagonal here imprints it into advected ripple
+                // derivatives and whitewater even after heights are rebuilt.
+                let smooth_weights = [(1.0 - u) * (1.0 - v), u * (1.0 - v), u * v, (1.0 - u) * v];
+                for (corner, k) in corners.iter().zip(smooth_weights) {
+                    for (flow, component) in out.flow.iter_mut().zip(corner.flow) {
+                        *flow += component * k;
                     }
-                    out.foam += c.foam * weight;
+                    out.foam += corner.foam * k;
                 }
                 let lake = wet.iter().all(|&i| w.lake_id[i] > 0);
                 out.position[2] = if lake {
@@ -763,8 +769,8 @@ mod tests {
         let w = forest_terrain::water::Water {
             surface_m: vec![1.0, 2.0, 2.0, 1.0],
             depth_m: vec![1.0, 2.0, 2.0, 1.0],
-            velocity_mps: vec![[0.0; 2]; 4],
-            banks: vec![[0; 4]; 4],
+            velocity_mps: vec![[1.0, 0.0], [0.0, 1.0], [0.0, 1.0], [1.0, 0.0]],
+            banks: vec![[0, 0, 0, 0], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 0]],
             lake_id: vec![0; 4],
             lakes: vec![],
             crossings: vec![],
@@ -777,6 +783,17 @@ mod tests {
             .filter(|v| v.position[..2] == [1.0, 1.0])
             .collect();
         assert!(!middle.is_empty());
+        for v in &middle {
+            assert!(
+                (v.flow[0] - 0.5).abs() < 1e-5 && (v.flow[1] - 0.5).abs() < 1e-5,
+                "flow retained the coarse parent diagonal: {:?}",
+                v.flow
+            );
+            assert!(
+                (v.foam - 0.5).abs() < 1e-5,
+                "foam retained the coarse parent diagonal"
+            );
+        }
         assert!(
             middle.iter().all(|v| (v.position[2] - 1.515).abs() < 1e-5),
             "subdivision still lies on the 2 m parent triangle"

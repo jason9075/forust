@@ -55,6 +55,9 @@
 
 **近看補驗**：near Water 關水／GI／air／近 CSM 後仍有的淺色輪廓，在 albedo debug 可見、C1 normal debug 則連續（`near-debug-albedo.png`／`near-debug-normal.png`）；這些是原程序大石色塊，不把它們誤當殘存 2 m 幾何。reconstruction weight debug 證實近溪區完整啟用；權重改用獨立 w，避免曲面法線插值長度縮短後誤混回平面。岩石／卵石／林床的坡度分類也依 C1 normal，不能再用 flat face slope 把細分三角面印進材質。逐像素重算 C1 normal 幾乎無改善，已撤回以免付出不必要成本。
 
+
+**水面參數補強**：子網格原先仍用 2 m 母三角面的權重算 flow／foam，對角線會進入 advected ripple 的導數與白水覆蓋；改成連續雙線性場，幾何的 parent height 仍保留原三角面。既有 saddle 回歸測試加 flow／foam：原中心流向 **[1,0]**（測試失敗）、正確雙線性 **[0.5,0.5]**、foam **0.5**（修後過）。此變更不改資料格式、routed 水位或 accepted scene。
+
 ## T30 Ground 效能餘裕（實作／驗證完成，待首腦畫面驗收；Claude Fable，2026-11-17）
 
 提交 `de652a9` 陰影樹 LOD、`e1bd7c4` 相機 LOD 階梯；渲染來源 e1bd7c4（`out/t30/final-app`）。只改 crates/forest-render（兩個 WGSL＋一個 GPU 測試）與本段；assets、baker、地形、checker 與門檻都沒動。沒有新 pass、GPU 欄位、格式或難以反悔的選擇。proxy=false、T20 prepass Equal、T26 近溪待決事項不變。
