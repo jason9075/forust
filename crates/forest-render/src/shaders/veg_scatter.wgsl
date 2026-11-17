@@ -177,7 +177,9 @@ fn eval_site(layer: u32, tx: u32, ty: u32, origin: vec2<f32>, c: u32) -> Site {
     let aux = textureSampleLevel(aux_tex, lin, uv, 0.0); // moisture, channel, clearing, veg slope/(π/2)
     let height = ground_height(p);
     let banks = textureSampleLevel(banks_tex, lin, uv, 0.0);
-    let water_depth = textureSampleLevel(water_depth_tex, lin, uv, 0.0).r;
+    let water_sample = textureSampleLevel(water_depth_tex, lin, uv, 0.0).rg;
+    let water_depth = water_sample.r;
+    let stone_sorting = near_stone_sorting(water_sample.g,banks.a);
     if layer == LAYER_TREE && (m.x < 0.001 || water_depth > 0.0) { return site; }
     // 植物帶：等效海拔決定物種，森林界線以上與箭竹草原沒有喬木。
     let zone = textureSampleLevel(zone_tex, lin, uv, 0.0).rg;
@@ -247,10 +249,11 @@ fn eval_site(layer: u32, tx: u32, ty: u32, origin: vec2<f32>, c: u32) -> Site {
     var bank_group = 0u;
     let candidate = hash_f(h ^ 0x18ba9u);
     let dry = water_depth <= 0.001;
-    if trail_d > 1.5 && water_depth <= 0.10 {
+    if trail_d > 1.5 && water_depth <= 0.60 {
         if layer == LAYER_GROUND {
-            let cobbles = min(0.10 * banks.b * cell_area, 0.8);
-            let boulders = 0.008 * smoothstep(0.65,0.9,banks.r) * cell_area;
+            let wet_bed=select(0.0,1.0,water_depth>0.001 && banks.r>0.05);
+            let cobbles = min(mix(0.10*banks.b, mix(0.65,0.85,stone_sorting),wet_bed)*cell_area,0.8);
+            let boulders = mix(0.008*smoothstep(0.65,0.9,banks.r),0.025*stone_sorting,wet_bed)*cell_area;
             if candidate < cobbles { bank_group = 1u; }
             else if candidate < cobbles + boulders { bank_group = 2u; }
         } else if layer == LAYER_UNDERSTORY && dry {
@@ -261,17 +264,6 @@ fn eval_site(layer: u32, tx: u32, ty: u32, origin: vec2<f32>, c: u32) -> Site {
     if bank_group == 0u && !dry { return site; }
     if bank_group == 0u && layer != LAYER_TREE { layer_mask *= 1.0-banks.b; }
     var supported_height = height;
-    if bank_group == 1u || bank_group == 2u {
-        var lo = height;
-        var hi = height;
-        for (var k=0u;k<4u;k++) {
-            let offset=(vec2<f32>(f32(k&1u),f32(k>>1u))*2.0-1.0)*1.5;
-            let z=ground_height(p+offset);
-            lo=min(lo,z);hi=max(hi,z);
-        }
-        if (bank_group == 1u && hi-lo>0.2) || hi-lo>2.0 { return site; }
-        supported_height=lo;
-    }
     let site_v = vec4<f32>(zone.y, open_core, p);
     // 各物種權重：manifest 密度 × 適性 × 叢聚。
     let clump_floor = select(0.06, 0.7, layer == LAYER_TREE);
@@ -329,6 +321,27 @@ fn eval_site(layer: u32, tx: u32, ty: u32, origin: vec2<f32>, c: u32) -> Site {
     let sp = species[chosen];
     let h3 = hash_u32(h2 ^ 0x1234567u);
     var scale = mix(sp.scale_min, sp.scale_max, hash_f(h3));
+    var stone_normal=ground_normal;
+    if bank_group==1u || bank_group==2u {
+        scale=near_stone_scale(hash_f(h3),stone_sorting,bank_group==2u,sp.height);
+        // Fit the scaled rigid footprint to the same C1 bed as the renderer.
+        // Test residual curvature relative to its tangent plane, not raw slope.
+        let delta=0.2;
+        let gradient=vec2<f32>(ground_height(p+vec2<f32>(delta,0.0))-ground_height(p-vec2<f32>(delta,0.0)),
+            ground_height(p+vec2<f32>(0.0,delta))-ground_height(p-vec2<f32>(0.0,delta)))/(2.0*delta);
+        if length(gradient)>1.0 { return site; }
+        stone_normal=normalize(vec3<f32>(-gradient,1.0));
+        let radius=select(1.92,1.75,bank_group==2u)*scale;
+        var lo=0.0; var hi=0.0;
+        for(var k=0u;k<8u;k++) {
+            let angle=f32(k)*0.785398163;
+            let offset=vec2<f32>(cos(angle),sin(angle))*radius;
+            let residual=ground_height(p+offset)-height-dot(gradient,offset);
+            lo=min(lo,residual); hi=max(hi,residual);
+        }
+        if hi-lo>0.12+0.12*scale { return site; }
+        supported_height=height+lo;
+    }
     // A permanent low-stature trail margin, not a camera-proximity fade.
     if layer == LAYER_UNDERSTORY && sp.mid_layer < -0.5 {
         let margin_scale = min(scale, mix(1.05,1.4,hash_f(h3 ^ 0x391u))/max(sp.height,0.1));
@@ -352,6 +365,7 @@ fn eval_site(layer: u32, tx: u32, ty: u32, origin: vec2<f32>, c: u32) -> Site {
         let limit=select(0.14,0.21256,bank_group==3u);
         site.ground_normal=normalize(vec3<f32>(xy*min(1.0,limit/max(length(xy),0.001)),1.0));
     }
+    if bank_group==1u || bank_group==2u { site.ground_normal=stone_normal; }
     return site;
 }
 
@@ -506,12 +520,13 @@ fn scatter(@builtin(workgroup_id) wg: vec3<u32>, @builtin(num_workgroups) groups
         inst.pz = site.height - info.sink * scale - select(0.0, 0.3 * sp.height * scale, sp.floor_detail == 2u);
         if sp.bank_class > 0u {
             inst.pz=site.height-select(0.01,mix(0.05,0.15,hash_f(h3)),sp.bank_class==2u);
-            if sp.bank_class==1u {inst.pz=site.height-0.08*hash_f(h3);}
+            if sp.bank_class==1u || sp.bank_class==2u {inst.pz=site.height-(0.02+0.06*hash_f(h3))*scale;}
         }
         inst.scale = scale;
         inst.yaw = hash_f(h3 ^ 0x5555u) * 6.2831853;
         inst.asset = sp.asset;
         inst.tint = t8.x | (t8.y << 8u) | (t8.z << 16u) | (detail << 24u);
+        if sp.bank_class==1u || sp.bank_class==2u { inst.tint |= RIPARIAN_STONE; }
         inst.rank = hash_f(h3 ^ 0xf00du);
         inst.terrain_normal = pack2x16snorm(encode_normal(site.ground_normal));
         if req.layer == LAYER_TREE {

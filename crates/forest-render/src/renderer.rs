@@ -166,7 +166,7 @@ impl Renderer {
     ) {
         self.terrain_gpu.upload_banks(&self.gpu, &water.banks);
         self.terrain_gpu
-            .upload_water_depth(&self.gpu, &water.depth_m);
+            .upload_water_flow(&self.gpu, &water.depth_m, &water.velocity_mps);
         self.water = Some(crate::water::Water::new(
             &self.gpu,
             &self.shared,

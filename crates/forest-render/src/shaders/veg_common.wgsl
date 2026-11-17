@@ -156,6 +156,7 @@ fn terrain_orient(p: vec3<f32>, inst: VegInstance, a: VegAsset) -> vec3<f32> {
 fn vegetation_coverage(a:VegAsset,inst:VegInstance,camera:vec3<f32>,projection:f32,fade:vec4<f32>)->f32 {
     if a.layer==LAYER_TREE { return 1.0; }
     let p=instance_pos(inst);
+    if (inst.tint & RIPARIAN_STONE)!=0u { return near_stone_coverage(distance(camera,p)); }
     let extent=max(select(min(a.height,a.crown_radius*2.0),max(a.height,a.crown_radius*2.0),a.terrain_kind>2.5),0.05)*inst.scale;
     let pixels=extent*projection/max(distance(camera,p),0.1);
     let limits=mix(fade.zw,fade.xy,smoothstep(1.0,3.0,a.height));

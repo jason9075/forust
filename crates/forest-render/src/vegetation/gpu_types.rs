@@ -13,6 +13,7 @@ pub struct VegInstanceGpu {
     pub scale: f32,
     pub yaw: f32,
     pub asset: u32,
+    /// RGB8, detail category bits 24..26, host bits 27..28, riparian stone bit 29.
     pub tint: u32,
     pub rank: f32,
     /// Octahedral snorm16x2, matching vertex normals.

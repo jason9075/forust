@@ -121,6 +121,8 @@ pub struct VegStats {
     pub instance_slots: u32,
     pub trees_generated: u64,
     pub asset_triangles_main: Vec<u64>,
+    /// Indirect instance submissions; adjacent LOD copies count separately.
+    pub asset_instances_main: Vec<u64>,
     pub wood_triangles_main: u64,
 }
 
@@ -1207,6 +1209,7 @@ impl VegetationFeature {
         };
         me.stats.instance_slots = instance_count;
         me.stats.asset_triangles_main = vec![0; lib.assets.len()];
+        me.stats.asset_instances_main = vec![0; lib.assets.len()];
         me.cull_bgs = me.make_cull_bgs(device);
         Ok(me)
     }
@@ -1776,6 +1779,7 @@ impl VegetationFeature {
                     let counts: &[u32] = bytemuck::cast_slice(&view);
                     let nb = self.bucket_count as usize;
                     self.stats.asset_triangles_main.fill(0);
+                    self.stats.asset_instances_main.fill(0);
                     self.stats.wood_triangles_main = 0;
                     for p in 0..PASSES {
                         let c = &counts[p * nb..(p + 1) * nb];
@@ -1790,6 +1794,7 @@ impl VegetationFeature {
                                 c.iter().zip(&self.bucket_tris).zip(&self.bucket_assets)
                             {
                                 self.stats.asset_triangles_main[asset] += n as u64 * tris;
+                                self.stats.asset_instances_main[asset] += n as u64;
                             }
                         }
                         self.stats.triangles[p] = c
@@ -2004,6 +2009,9 @@ impl RenderFeature for VegetationFeature {
         ));
         for (id, &triangles) in self.asset_ids.iter().zip(&s.asset_triangles_main) {
             out.push((format!("veg_triangles:{id}"), triangles as f64));
+        }
+        for (id, &instances) in self.asset_ids.iter().zip(&s.asset_instances_main) {
+            out.push((format!("veg_instances:{id}"), instances as f64));
         }
         let _ = (
             &self.layer_slot_base,

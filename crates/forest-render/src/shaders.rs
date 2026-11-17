@@ -1,12 +1,16 @@
 //! WGSL 原始碼組裝。新 pass 的 shader 前面接上 [`FRAME_PRELUDE`] 即可使用共用 group(0)。
 
 /// 共用型別與數學（無 binding）。
-pub const COMMON_TYPES: &str = include_str!("shaders/common_types.wgsl");
+pub const COMMON_TYPES: &str = concat!(
+    include_str!("shaders/common_types.wgsl"),
+    include_str!("shaders/near_water_stones.wgsl")
+);
 /// 大氣常數與參數化（無 binding）。
 pub const ATMOSPHERE_COMMON: &str = include_str!("shaders/atmosphere_common.wgsl");
 /// 共用型別 + `@group(0)` frame bindings + 陰影 / 環境光函式。
 pub const FRAME_PRELUDE: &str = concat!(
     include_str!("shaders/common_types.wgsl"),
+    include_str!("shaders/near_water_stones.wgsl"),
     include_str!("shaders/atmosphere_common.wgsl"),
     include_str!("shaders/frame_bindings.wgsl"),
     include_str!("shaders/clouds.wgsl"),

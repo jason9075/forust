@@ -242,6 +242,7 @@ pub struct TerrainGpu {
     banks: wgpu::Texture,
     pub banks_view: wgpu::TextureView,
     water_depth: wgpu::Texture,
+    /// RG32Float: routed depth in metres, horizontal speed in m/s.
     pub water_depth_view: wgpu::TextureView,
     pub exposure_view: wgpu::TextureView,
     pub height_view: wgpu::TextureView,
@@ -264,18 +265,51 @@ pub struct TerrainGpu {
 }
 
 impl TerrainGpu {
+    /// Upload depth with zero flow for callers without routed velocity data.
     pub fn upload_water_depth(&self, gpu: &Gpu, depth: &[f32]) {
+        self.upload_water_channels(gpu, depth, None);
+    }
+    /// Runtime RG32Float: depth (m), horizontal speed (m/s). Source data is unchanged.
+    pub fn upload_water_flow(&self, gpu: &Gpu, depth: &[f32], velocity: &[[f32; 2]]) {
+        assert_eq!(depth.len(), velocity.len());
+        self.upload_water_channels(gpu, depth, Some(velocity));
+    }
+    fn upload_water_channels(&self, gpu: &Gpu, depth: &[f32], velocity: Option<&[[f32; 2]]>) {
         assert_eq!(depth.len(), (self.size * self.size) as usize);
-        gpu.queue.write_texture(
-            self.water_depth.as_image_copy(),
-            bytemuck::cast_slice(depth),
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(self.size * 4),
-                rows_per_image: Some(self.size),
-            },
-            self.water_depth.size(),
-        );
+        // A bounded row slab avoids another full-resolution CPU copy.
+        let stride = self.size as usize;
+        for (slab, values) in depth.chunks(stride * 32).enumerate() {
+            let start = slab * stride * 32;
+            let packed: Vec<[f32; 2]> = values
+                .iter()
+                .enumerate()
+                .map(|(i, &d)| {
+                    let speed = velocity.map_or(0.0, |v| v[start + i][0].hypot(v[start + i][1]));
+                    [d, speed]
+                })
+                .collect();
+            gpu.queue.write_texture(
+                wgpu::TexelCopyTextureInfo {
+                    origin: wgpu::Origin3d {
+                        x: 0,
+                        y: (slab * 32) as u32,
+                        z: 0,
+                    },
+                    ..self.water_depth.as_image_copy()
+                },
+                bytemuck::cast_slice(&packed),
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(self.size * 8),
+                    rows_per_image: None,
+                },
+                wgpu::Extent3d {
+                    width: self.size,
+                    height: (values.len() / stride) as u32,
+                    depth_or_array_layers: 1,
+                },
+            );
+        }
     }
     pub fn upload_banks(&self, gpu: &Gpu, banks: &[[u8; 4]]) {
         assert_eq!(banks.len(), (self.size * self.size) as usize);
@@ -399,7 +433,7 @@ impl TerrainGpu {
                 view_formats: &[],
             })
         };
-        let water_depth = layer_texture("water-depth", wgpu::TextureFormat::R32Float);
+        let water_depth = layer_texture("water-depth-speed", wgpu::TextureFormat::Rg32Float);
         let banks = layer_texture("water-banks", wgpu::TextureFormat::Rgba8Unorm);
         let exposure = layer_texture("mountain-exposure", wgpu::TextureFormat::Rg8Unorm);
         let layers = forest_terrain::mountain::exposure_layers(t);
