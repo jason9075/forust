@@ -280,13 +280,13 @@ fn grade_banks(t: &mut Terrain, w: &mut Water) {
     let mut heap = BinaryHeap::new();
     for (i, &d) in w.depth_m.iter().enumerate() {
         if d > 0.0 {
-            let z = w.surface_m[i] + 0.15;
+            let z = t.heights[i];
             heap.push(Reverse((crate::elevation_key(z), i, z.to_bits())));
         }
     }
     while let Some(Reverse((_, i, bits))) = heap.pop() {
         let z = f32::from_bits(bits);
-        if w.depth_m[i] == 0.0 && z > t.heights[i] + 0.001 {
+        if z > t.heights[i] + 0.001 {
             continue;
         }
         let (x, y) = ((i % n) as isize, (i / n) as isize);
@@ -296,9 +296,8 @@ fn grade_banks(t: &mut Terrain, w: &mut Water) {
                 continue;
             }
             let j = y as usize * n + x as usize;
-            if w.depth_m[j] > 0.0 {
-                continue;
-            }
+            // A wet tributary is not an immutable barrier: widening the lake
+            // can put its bed many metres below that neighbouring platform.
             let cap = z + MAX_BANK_GRADE * t.meters_per_texel / inv;
             if t.heights[j] > cap + 0.001 {
                 t.heights[j] = cap;
@@ -797,6 +796,43 @@ mod tests {
         for x in 18..31 {
             let rise = t.heights[16 * 32 + x] - t.heights[16 * 32 + x - 1];
             assert!(rise <= 2.0 * MAX_BANK_GRADE + 0.001, "wall at {x}: {rise}");
+        }
+    }
+
+    /// A tributary is wet too: skipping wet neighbours leaves its elevated
+    /// platform hanging over the widened lake, even after dry banks are graded.
+    #[test]
+    fn widened_lake_grades_a_wet_tributary_platform() {
+        let mut t = crate::generate(&TerrainParams {
+            size: 32,
+            meters_per_texel: 2.0,
+            relief_m: 0.0,
+            ..Default::default()
+        });
+        t.heights.fill(16.0);
+        let mut w = carve(&mut t);
+        w.depth_m.fill(0.0);
+        w.lake_id.fill(0);
+        for x in 8..24 {
+            let i = 16 * 32 + x;
+            let z = if x < 16 { 0.0 } else { 12.0 };
+            t.heights[i] = z;
+            w.surface_m[i] = z + 0.5;
+            w.depth_m[i] = 0.5;
+            w.lake_id[i] = u16::from(x < 16);
+        }
+        grade_banks(&mut t, &mut w);
+        for y in 1..31 {
+            for x in 1..31 {
+                let i = y * 32 + x;
+                for j in [i + 1, i + 32] {
+                    assert!(
+                        (t.heights[i] - t.heights[j]).abs() <= 2.601,
+                        "wet platform cliff at {x},{y}: {}",
+                        (t.heights[i] - t.heights[j]).abs()
+                    );
+                }
+            }
         }
     }
 
