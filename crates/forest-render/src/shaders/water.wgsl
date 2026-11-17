@@ -93,28 +93,60 @@ fn reflected_scene(p:vec3<f32>,r:vec3<f32>,fallback:vec3<f32>)->vec3<f32> {
     }
     return fallback;
 }
-// Gradient of a continuous, phase-warped height field. Oblique, incommensurate
-// wave vectors avoid the old world-X/world-Y crosshatch; the Gaussian pixel
-// footprint removes unresolved wavelengths instead of letting them alias.
-fn river_ripple(q:vec2<f32>,time:f32,dx:vec2<f32>,dy:vec2<f32>)->vec2<f32> {
-    let k=array<vec2<f32>,4>(vec2<f32>(1.7,0.8),vec2<f32>(-0.93,2.17),
-        vec2<f32>(4.37,3.11),vec2<f32>(-3.53,5.41));
-    let height=array<f32,4>(0.075,0.060,0.012,0.009);
-    let drift=array<f32,4>(0.6,-0.4,-1.0,0.8);
-    let warp_k=vec2<f32>(0.19,-0.13);
-    let warp_phase=dot(q,warp_k)-time*0.12;
-    let warp=sin(warp_phase)*0.65;
-    let warp_grad=cos(warp_phase)*0.65*warp_k;
-    var gradient=vec2<f32>(0.0);
-    for(var i=0u;i<4u;i++) {
-        let w=1.0+f32(i)*0.37;
-        let phase=dot(q,k[i])+drift[i]*time+warp*w+f32(i)*1.73;
-        let g=k[i]+warp_grad*w;
-        let span=vec2<f32>(dot(g,dx),dot(g,dy));
-        let filtered=exp(-0.125*dot(span,span));
-        gradient+=g*(height[i]*cos(phase)*filtered);
+// Value noise with its analytic gradient (quintic fade: C2, no lattice creases
+// in a reflected normal). Returns (value-0.5, d/dx, d/dy).
+fn water_noised(p:vec2<f32>)->vec3<f32> {
+    let i=floor(p); let f=p-i; let c=vec2<i32>(i);
+    let u=f*f*f*(f*(f*6.0-15.0)+10.0);
+    let du=30.0*f*f*(f*(f-2.0)+1.0);
+    let a=edge_hash(c); let b=edge_hash(c+vec2<i32>(1,0));
+    let d=edge_hash(c+vec2<i32>(0,1)); let e=edge_hash(c+vec2<i32>(1,1));
+    return vec3<f32>(a+(b-a)*u.x+(d-a)*u.y+(a-b-d+e)*u.x*u.y-0.5,
+        du*vec2<f32>((b-a)+(a-b-d+e)*u.y,(d-a)+(a-b-d+e)*u.x));
+}
+// One octave of stream chop: gradient (per metre) of amplitude*noise(R q f).
+// A fixed rotation per octave keeps lattice axes from lining up; the Gaussian
+// footprint term removes wavelengths the pixel cannot resolve.
+fn chop_octave(q:vec2<f32>,octave:u32,foot:f32)->vec2<f32> {
+    let freq=array<f32,4>(0.42,0.95,2.15,4.9);
+    let height=array<f32,4>(0.105,0.058,0.026,0.011);
+    let rot=array<vec2<f32>,4>(vec2<f32>(0.819,0.574),vec2<f32>(-0.342,0.940),
+        vec2<f32>(0.966,-0.259),vec2<f32>(0.423,0.906));
+    let r=rot[octave]; let f=freq[octave];
+    let n=water_noised(vec2<f32>(r.x*q.x-r.y*q.y,r.y*q.x+r.x*q.y)*f+f32(octave)*17.3);
+    let span=f*foot;
+    return vec2<f32>(r.x*n.y+r.y*n.z,-r.y*n.y+r.x*n.z)*(f*height[octave]*exp(-2.0*span*span));
+}
+// Irregular turbulent chop. Sums of a few sinusoids interfere into a regular
+// lattice of sky-bright facets (a checkerboard on an inlet chute, evenly
+// spaced transverse bars in a gorge). The largest eddies are standing waves
+// held by the bed, so they stay world-locked and only breathe; finer chop
+// rides the two bounded advection phases. Slopes along the flow are damped:
+// the surface reads as streaks drawn out downstream, without rotating any
+// kilometre-scale coordinate by a varying flow direction.
+fn river_ripple(q:vec2<f32>,qa:vec2<f32>,qb:vec2<f32>,blend:f32,time:f32,
+    direction:vec2<f32>,foot:f32)->vec2<f32> {
+    let breathe=vec2<f32>(sin(time*0.31),cos(time*0.23))*0.35;
+    var standing=chop_octave(q+breathe,0u,foot);
+    var moving=vec2<f32>(0.0);
+    for(var i=1u;i<4u;i++) {
+        moving+=mix(chop_octave(qa,i,foot),chop_octave(qb,i,foot),blend);
     }
-    return gradient;
+    // Two blended phases average to 1/sqrt(2) contrast mid-cycle; restore it.
+    moving*=1.0/sqrt(blend*blend+(1.0-blend)*(1.0-blend));
+    let g=standing+moving;
+    return g-direction*(dot(g,direction)*0.55);
+}
+// Foam texture integrated along the local flow line: continuous streaks a few
+// metres long, well below the 2 m routing grid in width.
+fn foam_streak(q:vec2<f32>,direction:vec2<f32>)->f32 {
+    var sum=0.0;
+    for(var i=0;i<5;i++) {
+        let s=(f32(i)-2.0)*0.55;
+        sum+=edge_noise((q+direction*s)*1.9+vec2<f32>(5.2,1.3))
+            +0.5*edge_noise((q+direction*s*0.5)*4.6+vec2<f32>(2.7,9.1));
+    }
+    return sum/7.5;
 }
 struct WaterOut { @location(0) direct:vec4<f32>, @location(1) albedo:vec4<f32>, @location(2) normal:vec4<f32> };
 @fragment fn fs_main(in:WaterVertex)->WaterOut {
@@ -127,9 +159,13 @@ struct WaterOut { @location(0) direct:vec4<f32>, @location(1) albedo:vec4<f32>, 
     let direction=in.flow/max(speed,0.001);
     // Two bounded advection phases: flow gradients cannot grow with the
     // minutes spent in the window. A phase has zero weight at its reset.
-    let phase=fract(time/6.0);
-    let qa=in.world.xy-in.flow*(phase*6.0);
-    let qb=in.world.xy-in.flow*(fract(phase+0.5)*6.0);
+    // Short cycles and a capped drift: the offset is flow x elapsed time, so
+    // where speed changes across the channel a long cycle shears the chop
+    // into bright arcs. Fast water still reads as fast through the foam.
+    let drift=in.flow*min(1.0,2.5/max(speed,0.001));
+    let phase=fract(time/2.5);
+    let qa=in.world.xy-drift*(phase*2.5);
+    let qb=in.world.xy-drift*(fract(phase+0.5)*2.5);
     let phase_blend=abs(phase*2.0-1.0);
     let q=in.world.xy; // Stable, world-locked foam coverage.
     let lake=clamp(in.kind,0.0,1.0);
@@ -138,12 +174,10 @@ struct WaterOut { @location(0) direct:vec4<f32>, @location(1) albedo:vec4<f32>, 
     let wave_q=q*mix(1.0,0.15,lake);
     let amp=water.surface.x*calm;
     var n=normalize(vec3<f32>(amp*(sin(dot(wave_q,vec2<f32>(1.7,0.8))+time*0.6)*0.16+sin(wave_q.y*6.2-time)*0.07),amp*(cos(dot(wave_q,vec2<f32>(0.6,2.2))-time*0.4)*0.16+cos(wave_q.x*5.7+time)*0.07),1.0));
-    let qa_dx=dpdx(qa); let qa_dy=dpdy(qa);
-    let qb_dx=dpdx(qb); let qb_dy=dpdy(qb);
+    let ripple_foot=max(length(dpdx(q)),length(dpdy(q)));
     if lake<1.0 {
-        let ga=river_ripple(qa,time,qa_dx,qa_dy);
-        let gb=river_ripple(qb,time,qb_dx,qb_dy);
-        let river_n=normalize(vec3<f32>(-amp*mix(ga,gb,phase_blend),1.0));
+        let g=river_ripple(q,qa,qb,phase_blend,time,direction*min(speed*4.0,1.0),ripple_foot);
+        let river_n=normalize(vec3<f32>(-amp*g,1.0));
         n=normalize(mix(river_n,n,smoothstep(0.0,1.0,lake)));
     }
     // Derivatives stay in uniform flow, including bridge pixels.
@@ -246,14 +280,19 @@ struct WaterOut { @location(0) direct:vec4<f32>, @location(1) albedo:vec4<f32>, 
         // sub-metre flecks; farther away keep the same mean cover.
         let foam_foot=max(length(world_dx.xy),length(world_dy.xy));
         let fine_w=clamp(0.45/max(foam_foot,1e-3)-0.5,0.0,1.0);
-        let side=vec2<f32>(-direction.y,direction.x);
-        let streak=edge_noise(vec2<f32>(dot(q,direction)*0.6,dot(q,side)*3.4)+vec2<f32>(5.2,1.3));
-        let fleck=edge_noise(q*4.3+vec2<f32>(2.7,9.1));
-        let fine=smoothstep(0.30,0.80,streak*0.65+fleck*0.35);
-        let foam_cover=smoothstep(0.48,0.92,pattern);
+        var streak=0.5;
+        if in.foam>0.0 && fine_w>0.0 {
+            streak=mix(foam_streak(qa,direction),foam_streak(qb,direction),phase_blend);
+            // Restore the contrast two blended phases lose mid-cycle.
+            streak=0.5+(streak-0.5)/sqrt(phase_blend*phase_blend+(1.0-phase_blend)*(1.0-phase_blend));
+        }
+        // Resolved, the patch outline itself is frayed by the streaks; a
+        // smooth metre-scale blob edge is what read as a white slab.
+        let foam_cover=smoothstep(0.48,0.92,pattern+(streak-0.5)*1.1*fine_w);
+        let fine=smoothstep(0.36,0.66,streak);
         // Applied after the saturating clamp below: strong rapids otherwise
         // stay a solid slab whatever the fine pattern does.
-        let foam_break=mix(0.72,0.25+0.95*fine,fine_w);
+        let foam_break=mix(0.72,0.18+1.02*fine,fine_w);
         let foam=water.optical.z*in.foam*foam_cover*(1.0-lake);
         let whitewater=(sky+sunlight*max(sun_direction().z,0.0)/PI)*pre_exposure()*0.8;
         color=mix(color,whitewater,clamp(foam,0.0,0.85)*foam_break);
