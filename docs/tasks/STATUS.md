@@ -1,4 +1,4 @@
-# 現況交接（2026-11-17 T35 風動畫完成；T34-C 驗證中，見各段）
+# 現況交接（2026-11-17 T35 風動畫完成；T34-C 卵石立體感完成，見各段）
 
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
 
@@ -46,17 +46,40 @@ DISPLAY=:1 tools/capped -- python3 crates/forest-app/tests/wind_capture.py \
 
 **殘留／架構界線**：這是可撤回的基部剛體擺動，同株 flutter 同步，沒有逐枝的柔性彎曲或逐葉獨立樞紐。既有資料沒有可靠逐葉 ID／樞紐；若要進一步自然化，需要另外決定骨架／烘焙契約，本輪未自行新增。細葉的 TAA／alpha 取樣雜訊與既有 voxel 不動畫的交接仍存在，本輪沒有改 LOD 或 voxel 路徑。額度未觸停線。
 
-## T34-C 水中卵石立體感（實作完成，驗證中；Codex Alice，2026-11-17）
+## T34-C 水中卵石立體感（實作／驗證完成，待首腦畫面驗收；Codex Alice，2026-11-17）
 
-基準固定 `out/t33/accepted-scene.bin`＋`.water`；before=`out/t34b/final-app`，after 凍結在 `out/t34c/final-app`。只改 terrain／water 材質 shader；沒有修改 assets、baker、forest-terrain、地形資料或 veg_draw.wgsl。T35 的 app 診斷／植被修改由 codex-jason 管理，不納入本任務提交。三項為可撤回的近距離材質處理，沒有新增 pass、binding、格式或幾何層；terrain prepass／shading 共用 vs_main 與 Equal 契約不變。
+基準仍為 `out/t33/accepted-scene.bin`＋`accepted-scene.water`，SHA256 前綴 **d956d4711ea8／8e13ad56da81**，驗收後重新串流雜湊確認未變。before=`out/t34b/final-app`，after=`out/t34c/final-app`。只提交 terrain／water 材質 shader 與本段文件；沒有修改 assets、baker、forest-terrain、地形資料或 veg_draw.wgsl。歸屬既有支柱 3 的 deferred 地形材質及支柱 4 的近場遮蔽，沒有新增 pass、binding、格式或幾何層；prepass／shading 共用 vs_main 與 Equal 契約不變。
 
-- **a：`79c8963`** 沿用 stone_cells／stone_height 與同一分選／埋深遮罩，boulder／cobble 的高度為 0.35／0.12 m，8 步 POM＋交點內插、4 步向陽自陰影、實際高度梯度法線及石縫天空 AO。pebble 沿用原細節，不 march。計算在既有 bed_w／boulder_fade 條件內，12–22 m 平滑淡出，陡岸 41–63° 淡出，邊界乘 bed_w，非跨距離硬切。POM 不寫 frag_depth：深度仍是重建地形，不能宣稱有真實石塊輪廓／碰撞。
-- **b：`d100eac`** Snell 折射沿水面法線，投影折射／直線溪床交點之差到螢幕；偏移上限 0.012 UV，深度測試拒絕拉入前景岸／樹。Beer–Lambert 改按折射路徑長度吸收，紅光衰減較強、深水偏綠藍；上述新運算 20–40 m 平滑淡出到既有遠水。近床用解析 value noise 的移動焦線，按太陽方向投射到同一 POM 高度，坡面受光及深度衰減控制強度；石縫額外保留冷色吸收。不複製 water.river_ripple 的完整四 octave，避免重複昂貴水面計算；共享既有時間與世界座標，屬程序焦散近似，非實際折射光線聚焦解。
-- **c：`88fb77a`／`073eef1`** 剛出水石面降低粗糙度、保留寬高光；淺水採水／石低 Fresnel（0.008）、高光上限與指數深度衰減，不恢復原先造成 cyan pinpoints 的尖銳 air／stone 高光。新增濕膜指數只在近水 film>0 時計算，遠處不白算。
+- **a／`79c8963`**：沿用 stone_cells／stone_height、同一分選／埋深遮罩，boulder／cobble 高度為 **0.35／0.12 m**。8 步 POM＋交點內插、4 步向陽自陰影、實際高度梯度法線及石縫天空 AO。pebble 保留細節，不 march。全部放在既有 bed_w／boulder_fade 條件內，**12–22 m** 平滑淡出，陡岸 41–63° 淡出，邊界乘 bed_w。POM 不寫 frag_depth，不改幾何水線或碰撞。
+- **b／`d100eac`，補正 `f6c9f0d`／`5fe7866`**：以水面法線作 Snell 折射，將折射／直線溪床交點之差投影到畫面，偏移上限 0.012 UV，深度測試拒絕拉入前景岸／樹。Beer–Lambert 依折射路徑長度吸收，深水及石縫更暗、偏綠藍；新增光學計算 **20–40 m** 平滑淡出為原本遠水。近床程序焦線隨時間移動，沿太陽方向投到同一 POM 高度，石面受光與水深控制亮度；使用現有解析 value noise，不複製整份 water.river_ripple。這是程序焦散近似，非真正折射光線聚焦解。目視發現岸腳外溢，根因是「床高＋線性水深」把乾岸高度也當水位；最後只由四鄰**濕格的床高＋深度**重建水位並按 wet interpolation mass 淡出，再減去重建床面與石面高度，乾面不投水下焦散。地形／水面網格及源資料未改。
+- **c／`88fb77a`／`073eef1`**：剛出水石面降低粗糙度、保留有限亮度的濕膜高光；水下採低 Fresnel（0.008）、寬高光及深度衰減，避免恢復尖銳 air／stone 青色亮點。濕膜指數只在近水 film>0 時計算，遠處不白算。
 
-**d／架構保留**：POM 能改善視差與遮擋，仍不改幾何剪影，水線也不會被程序石頭切開。若驗收還需要真正石頭露出水面的輪廓，可考慮 GPU 近水局部石塊實例：複用 CLOD／indirect，需決定原型來源、局部實例池、深度／水面遮擋與跨距離淡出，會增加幾何與記憶體成本。另一方案是近水 patch 真位移，代價是地形 Equal／水深／散佈支撐契約都要同步。兩者均屬新幾何層／架構選擇，**本輪沒有實作或自行定案**，由使用者按畫面需求決定。
+**1440p GPU timestamp**（RTX3080Ti／Vulkan、預設晴天、TAA／GI／auto exposure、T19 固定 pins、out/t19/manifest.toml；每鏡600幀、30暖機、570平均；逐鏡 before→after、GPU guard 無競爭樣本）：
 
-**驗證進度**：固定 `073eef1` 的 fmt、clippy --workspace --all-targets -D warnings、workspace test **154 passed／0 failed** 與樹皮審核已通過。為隔離 T35 和 LOD viewer 的未完成修改，以 git archive 建立 `/tmp/forest-t34c-source`、獨立 `target/t34c-check`；`embedded-source-audit.json` 核對 binary 內嵌 terrain／water／veg_draw 與此提交逐位元一致。原共享 target 的候選曾被其他副本編譯覆寫，已另存 preflight，**不採為正式 after**。共用工作樹的 clippy 首輪也曾因 wind_geometry／未追蹤 lod_export 的警告失敗，沒有修改他人檔案或拿它冒充通過。正式九鏡位 GPU／五路動態／湖岸／最終圖尚在等待 GPU 與串行驗收；T35／Chrome 重疊樣本由 guard 拒收。初期湖岸預檢為中途候選，不取代最終驗收。
+|鏡位|T34-B ms|T34-C ms|差 ms|上限 ms|
+|---|---:|---:|---:|---:|---:|
+|ground|15.0342|15.0003|-0.0339|25|
+|mid|14.6585|14.7460|+0.0875|25|
+|aerial|10.3815|10.4068|+0.0253|25|
+|river|12.8827|12.8772|-0.0055|25|
+|lake|14.7617|14.7939|+0.0322|25|
+|canyon|11.7539|11.9216|+0.1677|25|
+|canyon-bed|11.0585|12.6102|+1.5517|25|
+|near-river|8.2127|12.9924|+4.7797|25|
+|near-lake|9.2162|9.2733|+0.0571|25|
+
+主三鏡 terrain pass：ground **0.7003→0.7028**、mid **0.8980→0.9097**、aerial **1.5620→1.5695 ms**；water **0.5119→0.5117／0.4617→0.4616／0.6231→0.6231**。成本集中在真正解析卵石的近景：T26 river terrain **2.2180→6.7436**、water **0.9945→1.0063 ms**；canyon-bed terrain **1.3129→2.7976 ms**。總表及所有 pass 的前後／差值在 `gpu-timestamps.csv`／`gpu-passes.csv`，原始 JSON 和 guard logs 保留。這輪依使用者新規格 **25 ms** 驗收，不套舊 14.4／15.3／10.3 或 +0.15 ms 限制。
+
+**來源與量測誠實範圍**：為隔離同時進行的 T35／LOD viewer，正式畫面 binary 由 `073eef1`＋terrain-only `f6c9f0d`／`5fe7866` 建立，保留 T34-B 植被供純材質前後比對；`provenance.json`／`embedded-source-audit.json` 記錄完整 binary／shader／scene hashes，逐位元確認內嵌 shader。早期共享 target 曾被其他來源覆寫候選，沒有採用；T35／Chrome 重疊樣本由 guard 拒收。修正濕格插值前完整一輪（含原始圖／pass／binary）留在 `preflight/first-complete-round/`，不可混入最終表。跨來源共用 target 另曾造成私有 module 的假編譯錯誤；清理**本任務** forest-render／app 快取後，對合併工作樹 **5fe7866（含 T35／LOD viewer）** 重跑整合檢查已通過；後續各來源使用不同 target。沒有改他人程式來遮掩快取問題。
+
+**最終驗證全過**：合併工作樹 fmt --all --check、clippy --workspace --all-targets -D warnings、workspace **156 passed／0 failed／0 ignored**（含 T35 兩項 GPU 回歸測試）、樹皮27材質0失敗。五路＋no-TAA **4440幀**：walk **4.2870**、fern **1.3851**、tree **7.0892**、sky **0.0327**／cloud **0.0382**、handoff **6.3977≤7.5**，對 no-TAA **8.9609<12**，0失敗。湖岸 forest **92.72%≥75%**、cyan **0<150**、孤立反射 **0**（未使用冠邊緣例外）。另加近河 **180幀移動＋動態水／焦散**，固定 **EV10.65**、關風與 auto exposure，光流殘差最大 **1.6028<14**；初次沿預設 EV13.8 過暗的候選不作最終目視，已調正曝光重跑。逐幀 PNG **剩0**，保留報告及最壞相鄰幀比較。ground 前後圖像 MAE **0**、天空缺口 **5.8115%** 與暗部 p20 **0.01746799** 不變。完整驗收摘要 `acceptance.json`。
+
+**目視／交付**：已親自看三張 look-target 照片、最終 river／canyon-bed／T26 river／lake 與主三鏡前後圖、參考照片並排，以及 handoff／near-motion 最壞相鄰幀。`item-a/b/c.jpg` 每項各含 river／canyon-bed／T26 river 固定鏡位；`item-a/b/c-details.jpg` 是相同座標的前景放大，另有 `compare-stone-details.jpg`。a 可見石面視差與凹縫遮擋，b 加入隨石面彎曲的焦線及深水冷色，c 的濕膜變化保守、深水不閃尖光。主山林與遠水未見退化。**2026-11-17 17:19 CST** 已用 tools/discord-post 傳10張比較／動態圖，**HTTP200**（discord-post.log）。
+
+**殘留／d 架構保留**：POM 仍是材質近似，石頭剪影、水線、碰撞不會成為真正幾何；canyon-bed 低鏡位大半溪床仍被原有白水／反射遮住。若需要真正露水輪廓，可選 GPU 近水石塊實例，複用 CLOD／indirect，但要決定原型、局部實例池、深度／水面遮擋與跨距離淡出，增加幾何及記憶體成本；另一選項是近水 patch 真位移，必須同步 Equal／水深／散佈支撐契約。兩者是新幾何層／架構選擇，**本輪未實作或定案**，留使用者按畫面需求決定。
+
+**重跑**：`out/t34c/all.sh`（整合 checks、GPU guard 前後量測、五路／湖岸／近河動態、比較與摘要）；`python3 out/t34c/cap.py APP TAG near-river,canyon-bed` 可快速檢視，`details.py`／`compare.py` 重製圖。Cargo／資產執行均包 tools/capped 12GB，編譯前等 rustc，DISPLAY=:1；逐項檢查 ai-usage，收尾 codex-alice Session54%、Weekly56%，未觸停止線。
+
 
 ## T34-C／T35 舊交接（已由上方實作紀錄取代；Fable 16:00 停止前，2026-11-17）
 
