@@ -4,6 +4,8 @@ struct WaterParams { optical:vec4<f32>, surface:vec4<f32> };
 @group(1) @binding(1) var scene_depth:texture_depth_2d;
 @group(1) @binding(2) var bed_height:texture_2d<f32>;
 @group(1) @binding(3) var<uniform> water:WaterParams;
+// Routed water depth (m) on the terrain grid; zero on dry cells.
+@group(1) @binding(4) var water_depth:texture_2d<f32>;
 struct WaterVertex {
     @builtin(position) clip:vec4<f32>,
     @location(0) world:vec3<f32>, @location(1) flow:vec2<f32>,
@@ -73,7 +75,18 @@ fn reflected_scene(p:vec3<f32>,r:vec3<f32>,fallback:vec3<f32>)->vec3<f32> {
             }
             let edge=smoothstep(0.0,0.12,min(min(hit_uv.x,hit_uv.y),min(1.0-hit_uv.x,1.0-hit_uv.y)));
             let confidence=1.0-smoothstep(0.3,1.5,hit_delta);
-            return mix(fallback,textureSampleLevel(scene_color,linear_clamp,hit_uv,0.0).rgb,edge*confidence);
+            // The scene copy has no water in it. A ray that reaches the bed of
+            // a higher reach upstream has really met that reach's surface:
+            // returning the wet bed prints long dark streaks along ripples.
+            let hit=p+r*hi;
+            let hit_grid=(hit.xy/frame.world.z+0.5)/frame.world.w;
+            // Only over wet cells: on a dry bank the march's own thickness
+            // puts the hit below the ground and proves nothing. Crowns and
+            // bridges above a wet cell remain valid reflections.
+            let hit_depth=textureSampleLevel(water_depth,linear_clamp,hit_grid,0.0).r;
+            let hit_level=textureSampleLevel(bed_height,linear_clamp,hit_grid,0.0).r+hit_depth;
+            let dry=1.0-smoothstep(0.03,0.12,hit_depth)*smoothstep(0.02,0.10,hit_level-hit.z);
+            return mix(fallback,textureSampleLevel(scene_color,linear_clamp,hit_uv,0.0).rgb,edge*confidence*dry);
         }
         previous_delta=delta;
         previous_distance=distance;
@@ -158,7 +171,12 @@ struct WaterOut { @location(0) direct:vec4<f32>, @location(1) albedo:vec4<f32>, 
     } else {
         if depth<=0.001 {discard;}
         let sky=sky_irradiance(vec3<f32>(0.0,0.0,1.0))/PI;
-        let reflected=reflect(-view,n);
+        // A ripple face tilted past the mirror direction sends its ray back
+        // into the water sheet itself (uphill on a sloping reach). That ray
+        // would meet more water, never the bed or bank behind it: keep the
+        // outgoing direction above the reach's own surface plane.
+        let mirror_ray=reflect(-view,n);
+        let reflected=normalize(mirror_ray+surface_n*max(0.08-dot(mirror_ray,surface_n),0.0));
         let fallback=sky*mix(vec3<f32>(0.3,0.48,0.78),vec3<f32>(0.7,0.78,0.92),pow(1.0-max(reflected.z,0.0),3.0))*pre_exposure();
         var reflection=vec3<f32>(0.0);
         let reflection_distance=distance(frame.camera_pos.xyz,in.world);
@@ -203,7 +221,10 @@ struct WaterOut { @location(0) direct:vec4<f32>, @location(1) albedo:vec4<f32>, 
             }
         } else {
             reflection=fallback;
-            let mirror=1.0-smoothstep(0.35,0.8,rapid);
+            // A reach steeper than about ten degrees is a chute, not a tilted
+            // mirror: its coherent ripple faces otherwise smear grazing bank
+            // and stem reflections into long dark streaks down the slope.
+            let mirror=(1.0-smoothstep(0.35,0.8,rapid))*smoothstep(0.972,0.992,surface_n.z);
             if mirror>0.0 {reflection=mix(fallback,reflected_scene(in.world+n*0.04,reflected,fallback),mirror);}
         }
         let refracted=textureSampleLevel(scene_color,linear_clamp,clamp(uv+n.xy*0.003*min(depth,2.0),vec2<f32>(0.001),vec2<f32>(0.999)),0.0).rgb;

@@ -26,6 +26,56 @@ struct Params {
     surface: [f32; 4],
 }
 
+/// Displayed river level. The routed profile is a pool-and-step staircase on
+/// a stepped bed (drops of 1–2 m inside one cell); copied verbatim, the water
+/// is a stack of level terraces with sharp risers. Diffuse the level along
+/// the wet channel so a pool drains towards its lip and the plunge below
+/// fills in, giving one continuous chute. Uniform inclines are left exactly as
+/// routed. Lakes stay exactly level and act as
+/// fixed boundary values; the surface never drops into the bed, and rises by
+/// at most `RISE_M` so it cannot overtop a bank that routing left dry.
+fn cascade_surface(t: &forest_terrain::Terrain, w: &forest_terrain::water::Water) -> Vec<f32> {
+    const PASSES: usize = 8;
+    const RISE_M: f32 = 0.30;
+    const FILM_M: f32 = 0.08;
+    let n = t.size as usize;
+    let mut level = w.surface_m.clone();
+    let river: Vec<usize> = (0..n * n)
+        .filter(|&i| w.depth_m[i] > 0.0 && w.lake_id[i] == 0)
+        .collect();
+    let mut next = vec![0.0f32; river.len()];
+    for _ in 0..PASSES {
+        for (out, &i) in next.iter_mut().zip(&river) {
+            let (x, y) = ((i % n) as isize, (i / n) as isize);
+            // Only opposite wet pairs: their mean equals the centre on any
+            // uniform incline, so a steady reach keeps its exact slope, also
+            // along the channel edge. A one-sided average would tilt it.
+            let mut sum = level[i] * 4.0;
+            let mut weight = 4.0;
+            for (dx, dy, k) in [(1, 0, 2.0), (0, 1, 2.0), (1, 1, 1.0), (1, -1, 1.0)] {
+                let wet = |sx: isize, sy: isize| {
+                    let inside = sx >= 0 && sy >= 0 && sx < n as isize && sy < n as isize;
+                    inside
+                        .then(|| sy as usize * n + sx as usize)
+                        .filter(|&j| w.depth_m[j] > 0.0)
+                };
+                if let (Some(a), Some(b)) = (wet(x + dx, y + dy), wet(x - dx, y - dy)) {
+                    sum += (level[a] + level[b]) * k;
+                    weight += 2.0 * k;
+                }
+            }
+            let bed = w.surface_m[i] - w.depth_m[i];
+            *out = (sum / weight)
+                .min(w.surface_m[i] + RISE_M)
+                .max(bed + w.depth_m[i].min(FILM_M));
+        }
+        for (&i, &value) in river.iter().zip(&next) {
+            level[i] = value;
+        }
+    }
+    level
+}
+
 fn mesh(
     t: &forest_terrain::Terrain,
     w: &forest_terrain::water::Water,
@@ -35,7 +85,8 @@ fn mesh(
     let cell = t.meters_per_texel;
     // Extend surface heights through a two-cell dry halo before cubic
     // reconstruction; dry bed elevations must never bend a shore upwards.
-    let mut surface = w.surface_m.clone();
+    let mut surface = cascade_surface(t, w);
+    let routed = surface.clone();
     for (i, value) in surface.iter_mut().enumerate() {
         if w.depth_m[i] > 0.0 {
             continue;
@@ -49,7 +100,7 @@ fn mesh(
                 if w.depth_m[j] > 0.0 {
                     let d = (xx as f32 - x as f32).powi(2) + (yy as f32 - y as f32).powi(2);
                     let k = 1.0 / d.max(1.0);
-                    sum += w.surface_m[j] * k;
+                    sum += routed[j] * k;
                     weight += k;
                 }
             }
@@ -72,7 +123,7 @@ fn mesh(
                 continue;
             }
             // Dry bed elevations never enter the surface interpolation. Lake IDs are integer loads.
-            let level = wet.iter().map(|&i| w.surface_m[i]).sum::<f32>() / wet.len() as f32;
+            let level = wet.iter().map(|&i| routed[i]).sum::<f32>() / wet.len() as f32;
             // Extend wet elevations to a dry grid vertex using its own stencil,
             // never the current quad. Adjacent patches must share the same z.
             let shore_level = |i: usize| {
@@ -86,7 +137,7 @@ fn mesh(
                             let d =
                                 (xx as f32 - vx as f32).powi(2) + (yy as f32 - vy as f32).powi(2);
                             let k = 1.0 / d.max(1.0);
-                            sum += w.surface_m[j] * k;
+                            sum += routed[j] * k;
                             weight += k;
                         }
                     }
@@ -98,7 +149,7 @@ fn mesh(
                 let z = if id > 0 {
                     w.lakes[id as usize - 1].surface_m
                 } else if w.depth_m[i] > 0.0 {
-                    w.surface_m[i]
+                    routed[i]
                 } else {
                     shore_level(i)
                 };
@@ -167,20 +218,12 @@ fn mesh(
                 out.position[2] = if lake {
                     level + 0.015
                 } else {
-                    forest_terrain::reconstruction::sample_c1(
-                        &surface,
-                        n,
-                        x as f32 + u,
-                        y as f32 + v,
-                    ) + 0.015
+                    crate::reconstruction::sample_c1(&surface, n, x as f32 + u, y as f32 + v)
+                        + 0.015
                 };
                 if wet.len() == 4 && !lake {
-                    let resolved_bed = forest_terrain::reconstruction::sample_c1(
-                        &t.heights,
-                        n,
-                        x as f32 + u,
-                        y as f32 + v,
-                    );
+                    let resolved_bed =
+                        crate::reconstruction::sample_c1(&t.heights, n, x as f32 + u, y as f32 + v);
                     out.position[2] = out.position[2].max(resolved_bed + 0.025);
                 }
                 // Retain the original parent-triangle clearance outside the
@@ -188,7 +231,7 @@ fn mesh(
                 if wet.len() == 4 && !lake {
                     out.parent_height = out.parent_height.max(bed + 0.025);
                 }
-                let gradient = forest_terrain::reconstruction::sample_c1_gradient(
+                let gradient = crate::reconstruction::sample_c1_gradient(
                     &surface,
                     n,
                     x as f32 + u,
@@ -398,6 +441,7 @@ impl Water {
                 texture(0, wgpu::TextureSampleType::Float { filterable: true }),
                 texture(1, wgpu::TextureSampleType::Depth),
                 texture(2, wgpu::TextureSampleType::Float { filterable: true }),
+                texture(4, wgpu::TextureSampleType::Float { filterable: true }),
                 wgpu::BindGroupLayoutEntry {
                     binding: 3,
                     visibility: wgpu::ShaderStages::FRAGMENT,
@@ -511,6 +555,10 @@ impl Water {
                 wgpu::BindGroupEntry {
                     binding: 3,
                     resource: params.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: wgpu::BindingResource::TextureView(&terrain.water_depth_view),
                 },
             ],
         });
@@ -650,12 +698,7 @@ mod tests {
             if u >= 0.0 && v >= 0.0 && u + v <= 1.0 {
                 let z = a.z + (b.z - a.z) * u + (c.z - a.z) * v;
                 assert!(
-                    z > forest_terrain::reconstruction::sample_c1(
-                        &t.heights,
-                        t.size as usize,
-                        p.x,
-                        p.y
-                    ), // ADR 0006 reconstructed near bed.
+                    z > crate::reconstruction::sample_c1(&t.heights, t.size as usize, p.x, p.y), // ADR 0006 reconstructed near bed.
                     "water intersects the bed between wet vertices"
                 );
                 let far_z = triangle[0].parent_height
@@ -805,6 +848,48 @@ mod tests {
             middle.iter().all(|v| (v.position[2] - 1.515).abs() < 1e-5),
             "subdivision still lies on the 2 m parent triangle"
         );
+    }
+
+    /// T31 canyon profile: level pools separated by 1.8 m drops in one cell.
+    #[test]
+    fn pool_and_step_levels_become_one_chute_without_leaving_the_channel() {
+        let n = 16;
+        let t = forest_terrain::generate(&forest_terrain::TerrainParams {
+            size: n as u32,
+            meters_per_texel: 2.0,
+            relief_m: 0.0,
+            ..Default::default()
+        });
+        let wet = |i: usize| (6..9).contains(&(i % n));
+        let routed = |i: usize| 20.0 - 1.8 * ((i / n) / 4) as f32;
+        let w = forest_terrain::water::Water {
+            surface_m: (0..n * n).map(routed).collect(),
+            depth_m: (0..n * n).map(|i| if wet(i) { 0.5 } else { 0.0 }).collect(),
+            velocity_mps: vec![[0.0, 1.0]; n * n],
+            banks: vec![[0; 4]; n * n],
+            lake_id: vec![0; n * n],
+            lakes: vec![],
+            crossings: vec![],
+            river_camera: None,
+            lake_camera: None,
+        };
+        let level = cascade_surface(&t, &w);
+        let mut largest_drop = 0.0f32;
+        for i in (0..n * n).filter(|&i| wet(i)) {
+            let bed = routed(i) - 0.5;
+            assert!(level[i] >= bed + 0.08 - 1e-5, "water sank into its bed");
+            assert!(level[i] <= routed(i) + 0.30 + 1e-5, "water overtops a bank");
+            if i >= n {
+                largest_drop = largest_drop.max(level[i - n] - level[i]);
+            }
+        }
+        assert!(
+            largest_drop < 1.25,
+            "a terrace riser survives: {largest_drop} m"
+        );
+        for (i, value) in level.iter().enumerate().filter(|(i, _)| !wet(*i)) {
+            assert_eq!(*value, routed(i), "dry cells must keep their value");
+        }
     }
 
     #[test]
