@@ -962,8 +962,12 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     // below the surface, extinguished with depth. Never restore the former
     // sharp, unbounded air-interface highlight that caused cyan pinpoints.
     let film = relief_blend*bed_w*wet_core;
-    let rough = mix(dry_rough,max(0.30,dry_rough*0.78),film);
-    let shallow_spec = film*exp(-max(water_depth,0.0)*4.0)*0.12;
+    var rough = dry_rough;
+    var shallow_spec = 0.0;
+    if film > 0.0 {
+        rough = mix(dry_rough,max(0.30,dry_rough*0.78),film);
+        shallow_spec = film*exp(-max(water_depth,0.0)*4.0)*0.12;
+    }
     let fresnel_stone = mix(0.04,0.008,submerged);
     let spec = mix(1.0,shallow_spec,submerged)
         * min(ggx_spec(n,v,l,rough,fresnel_stone),mix(4.0,0.6,film))
