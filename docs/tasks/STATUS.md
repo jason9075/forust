@@ -1,8 +1,43 @@
-# 現況交接（2026-11-17 T36 近水立體卵石實作／驗證完成；T34-D／T35見各段）
+# 現況交接（2026-11-17 T36-B 缺水／石塊極點修復完成；待首腦畫面驗收）
 
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
 
-## T36 近水立體卵石實例（實作／驗證完成，待首腦畫面驗收；Codex Alice，2026-11-17）
+
+## T36-B 峽谷缺水／石塊極點修復（完成，待首腦畫面驗收；Codex Alice，2026-11-17）
+
+T36 散佈與著色主體已由首腦接受，但前一輪目視漏掉 canyon-bed 前景缺水；該輪效能數據不能當作正常水面的加速成果。本輪提交：`7af0216` 水面覆蓋／回歸、`43a9a89` 四個 USD 極點及法線、`a3ac6ab` 石塊比例／傾斜／色調變化。未改 baker 演算法、forest-terrain、accepted scene、貼圖或資產格式；terrain Equal／共用 vs_main 保留。
+
+**根因／隔離**：固定 T33 canyon-bed（pos 3602,3854,61.5；look 3588,3840,75）重現。只關新增的40m opaque光程縮短，水就恢復；關植被仍會缺水，排除石塊整片深度遮擋。RG32的r仍是原深度；問題是將短光程覆寫幾何水深，連帶進入 discard、fwidth(depth) 與岸線淡化，溪床／石面高頻導數把水洗成乾床。改成 bed depth 決定水面存在／岸線，獨立 optical_depth 只供折射與吸收，保留水下石面短光程。GPU production-call-site fixture 舊版紅（覆蓋40/255），新版綠（255/255）。
+
+**水面覆蓋回歸**：新增預設關閉的 `[water] coverage_debug=true`，沿用 water pass／unused uniform slot，不新增pass、attachment或格式。magenta 表示真正水面岸線覆蓋，避免用藍色像素把透明水或石色誤判。參考 binary 以 **T34-D water shader（639571a；含同一修復）＋相同T36 opaque幾何** 建置，只加入同一diagnostic輸出；固定時間／曝光、無風／TAA／air，T33 scene／water不變，參考幾何也保留真正出水石頭的深度遮擋。`crates/forest-app/tests/water_coverage.py` 要求 candidate pixels ≥ reference pixels，沒有容差或降低門檻。水面修復單獨隔離：canyon-bed **24,492→348,581 = T34-D 348,581**，lost reference **0**；river **58,376**、lake **120,373**、canyon **246,189**、近河 **1,569,583**、近湖 **2,566,635**，全部與參考逐像素吻合。正式資產／變化合併後 canyon-bed **354,944≥348,581**，近河 **1,631,818≥1,569,583**；六鏡全部不低於參考，lost reference pixels皆0，見 `out/t36b/coverage-final-*.json`。
+
+**極點／重烘**：經度噪聲在極點仍改變高度，重合的扇形頂點因此分裂（1.5m fixture南北各27.8mm，法線spread約1.2）。將經度擾動隨sin²(latitude)歸零，南北極用精確共同座標，UV接縫維持0／1，按重合位置合併面積加權法線。生成時新增pole位置／法線assert；重新開四份USDZ檢查，所有材質片的南北極spread皆 **0**，法線長度≥0.999。只重生／重烘 cobbles_01–03、moss_boulder_01 的USDA／USDZ；植物、02苔石、textures／sources.json 未改。02也有同型舊接縫，但不在授權四個重烘清單內，暫時species weight=0，class總密度不減、改選已修01，避免可見池還有未修模型。四個rebake **12.10s**，/usr/bin/time最大RSS **162,200KiB**，capped12GB，沒有調高；使用當前來源重新編譯baker，未沿用帶已刪暫存路徑的舊執行檔。
+
+**選做變化**：固定rank決定xyz比例（0.78–1／0.72–1／0.58–0.94）、每軸±2.86°傾斜，法線用逆轉置、切線重新正交，main／shadow／previous共用pose，原包圍球仍保守。埋入增為0.10–0.16×scale m，色調冷／暖混合、亮度0.62–0.92；沒有相機相關形變。未修改manifest密度或原生貼圖，細礫/POM交接與近30m覆蓋規則保留。
+
+**1440p GPU timestamp**：RTX3080Ti／Vulkan、預設晴天、TAA／GI／auto exposure，T19 pins及固定近水鏡位，每鏡600幀／30暖機／570平均，before→after逐鏡背靠背，GPU guard全程無外來compute程序才採用。基準仍 `out/t33/accepted-scene.bin`＋`.water`（SHA前綴 d956d4711ea8／8e13ad56da81）。before=`out/t36b/before-app`（3245e22）＋before-baked四個舊檔，其餘symlink；after=`final-app`（a3ac6ab）＋新baked。內嵌WGSL逐位元核對／binary及scene hash在 `embedded-source-audit.json`、`provenance.json`。完整逐pass `gpu-passes.csv`、石組／三角面 `stone-counts.csv`。
+
+|鏡位|T36 before ms|T36-B ms|石組提交 前→後|石頭三角面 前→後|
+|---|---:|---:|---:|---:|
+|ground|13.8924|14.3802|0→0|0→0|
+|mid|14.4166|15.0143|0→0|0→0|
+|aerial|9.7793|9.6396|0→0|0→0|
+|river|12.1339|12.7720|0→0|0→0|
+|lake|14.4910|14.9976|0→0|0→0|
+|canyon|10.9499|10.8948|12→10|8,500→7,224|
+|canyon-bed|11.5174|11.5849|101→98|83,894→84,168|
+|near-river|11.1871|11.8691|161→158|185,298→167,899|
+|bed-walk|9.4401|10.8501|239→235|414,505→382,397|
+
+全部 **≤25 ms**，最高15.0143ms。水面恢復且石塊縮扁／埋深後，貼床視角可見地形增加：terrain **2.8424→4.6847ms**、water **1.4614→1.4658ms**、veg:phase1 **1.0780→0.7466ms**；canyon-bed water **0.4889→0.5755ms**，近河water **1.0069→1.0201ms**。不把舊版缺水／石塊遮住地形的低耗時當成優化。其他整幀差值也包含頻率／量測漂移，不宣稱全為shader成本。石組數是含相鄰LOD副本的indirect提交，溪石每組9顆、苔石單顆，非唯一物理石頭數；未修02在九鏡提交數全部0。
+
+**全部通過**：fmt --all --check、clippy --workspace --all-targets -D warnings、workspace **160 tests**（含production water shore GPU紅→綠回歸、原T34-D四邊折射GPU測試）、樹皮 **27材質／0失敗／max Y0.135082**。五路：walk **4.2870<14**、fern **1.3851<14**、tree **7.0892<14**、sky **0.032708<0.3**（cloud0.038195），handoff **6.397743≤7.5**、no-TAA參考 **8.960909<12**，無放寬。近床360幀／12m／跨32m tile：最大光流殘差 **1.978603<14**，石組55–244、最大相鄰提交跌幅 **5.63%<35%**；保留MP4／報告／最差相鄰圖。湖岸森林 **92.77%≥75%**、青色亮點 **0<150**、孤立反射 **0**（忽略的樹冠候選亦0）。所有逐幀PNG剩 **0**，只留報告、比較與影片。
+
+**目視／交付**：親自看過 `compare-{canyon-bed,canyon,near-river,bed-walk}.jpg`、`compare-details.jpg`、`compare-main-reference.jpg`，canyon-bed前景連續水／白沫／反射恢復，石頭在水下或部分出水。`water-history.jpg` 對照T34-D／缺水T36／T36-B；`water-coverage.jpg` 是水面pass覆蓋診斷。`pole-proof-dry.jpg` **只為極點驗收故意關水**，同鏡位可見舊星狀裂縫消失，避免用反光掩蓋問題；正常水面仍開。9張比較圖已用tools/discord-post傳送，**HTTP200**（discord-post.log）。`out/t36b/all.sh`重跑完整檢查、五路、近床、GPU guard、湖岸／圖表；`water-validation.py`重跑隔離紅綠覆蓋；`pole-audit.py`／`usd-audit.py`驗極點。重新編譯 `target/release/forest-app`／`forest-bake`，正式app內嵌六個關鍵shader再次核對符合當前來源（default-binary-audit.json），避免只更新隔離驗證檔。
+
+**殘留／接續**：本輪指定四個資產與缺水回歸已修，未新增幾何層或不可逆架構。moss_boulder_02 USD仍是舊版，因本輪只授權重烘四個模型而暫不選用；日後修好／重烘02後可恢復species權重。原T36對使用者歷史截圖只提供T31固定峽谷重現鏡位，沒有偽造當時未記錄的自由相機座標。編譯／資產執行均capped12GB、編譯前檢查rustc、烘焙只有本輪一個程序；每大步驟ai-usage，收尾Session35%／Weekly43%，未觸停止線。
+
+## T36 近水立體卵石實例（主體已接受；缺水回歸由T36-B處理；Codex Alice，2026-11-17）
 
 依使用者已採納的 ADR 0007 方案 A，上線 groundcover 石塊實例，沿用 GPU scatter／Hi-Z／whole LOD／indirect，不新增pass、CPU逐株物件或資產格式。只改 forest-render／forest-app 與本段；USD、baker、forest-terrain、地形／accepted cache、manifest均未改，也未重烘。分項提交：盤點 `67d6254`、散佈 `692f455`、著色 `e6ab96d`、近床路徑 `92a4ee2`；目視補正分散淡出 `e84c049`、石塊專用LOD `3245e22`。
 
