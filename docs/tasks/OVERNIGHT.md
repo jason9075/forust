@@ -130,3 +130,7 @@
 - T34-C（alice；79c8963..566c8b6）：卵石 POM、自陰影、折射、Beer–Lambert 吸收、程序焦散、濕潤高光。主三鏡 ground 15.00、mid 14.75、aerial 10.41 ms；近河 terrain pass 2.2→6.7 ms，在 25 ms 內。156 tests、4440 幀 0 失敗、湖岸全過。退步：canyon-bed 畫面下緣垂直拉絲，派 T34-D 給 alice。
 - 待使用者決定：真正立體卵石要新幾何層（近水石塊實例或近水 patch 真位移）。
 - dd6a6fd（瀏覽器 LOD viewer）不是首腦派的工作，作者是 Sonnet，來自其他 pane。
+
+## 17:45 T34-D 驗收（alice，639571a）
+- 折射偏移在畫面四邊平滑歸零，深度與顏色用同一個取樣座標，下緣拉絲消失（out/t34d/compare-bottom.jpg 已目視）。157 tests、湖岸、近河 180 幀全過；canyon-bed 12.62→12.61 ms。T34 近水系列完成。
+- 仍待使用者決定：真正立體卵石要走的新幾何層方案（A 近水石塊實例，首腦推薦；B 地形真位移）。
