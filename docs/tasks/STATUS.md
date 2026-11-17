@@ -1,6 +1,16 @@
-# 現況交接（2026-11-17 T35 風動畫完成；T34-C 卵石立體感完成，見各段）
+# 現況交接（2026-11-17 T34-D 水面邊緣修復完成；T35／T34-C 見各段）
 
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
+
+## T34-D 折射畫面邊緣拉絲（修復／驗證完成；Codex Alice，2026-11-17）
+
+同一 T33 場景重現 canyon-bed 下緣垂直拉絲。根因是折射越界後固定 clamp 到 0.001–0.999，重複取樣末排／末列；深度檢查的 clamped 座標又與顏色偏移座標不一致。只改 `water.wgsl`：私有 `refraction_sample_uv` 在四邊約 **2.5% UV** 內 smoothstep 收回偏移，預留半 texel 的線性濾波範圍，外圈像素精確退回原座標；深度檢查使用同一最終座標，前景岸／樹或無效深度退回原像素。中央 Snell 折射、POM／吸收／焦散／濕膜保留。無新 pass、格式或幾何，Equal 契約不變。
+
+**回歸與目視**：新增直接執行正式 WGSL 座標函式的 GPU test，涵蓋四邊連續像素及中央偏移；舊 clamp 紅燈（邊緣 0.0001953 被拉到 0.001）、新版綠燈。已親自看同鏡位 `out/t34d/compare-bottom.jpg`、`compare-views.jpg`、`compare-four-edges.jpg`（另有滿版水面的 edge-river／edge-lake）、`compare-foreground.jpg` 與最差相鄰幀：重複末排的拉絲消除，近岸樹／岸線未見被拉入水面。原 canyon-bed 相機 (3602,3854,61.5) 看向 (3588,3840,75)，裁切 (1150,1230)–(1950,1440)。四張比較圖已由 tools/discord-post 傳送（HTTP200，discord-post.log）。
+
+**1440p 晴天 GPU timestamp**：同場次逐鏡 before→after，600 幀／30 暖機／570 平均，GPU guard 無競爭樣本。ground **15.1638→14.8415**、mid **14.7974→14.7949**、aerial **10.4397→10.3745**、river **12.8839→12.9045**、lake **14.8369→14.8170**、canyon-bed **12.6196→12.6128**、T26 near-river **12.9935→13.0172 ms**，全部 <25 ms。water pass 差值介於 **−0.0017～+0.0057 ms**；整幀負差包含量測漂移，不宣稱加速。完整逐 pass 在 `out/t34d/gpu-passes.csv`，整幀表 `gpu-timestamps.csv`。before=`out/t34c/final-app` 的凍結副本，after 沿用其隔離來源只替換 water，terrain／vegetation shader 逐位元相同（embedded-source-audit.json），避免 T35 干擾。基準仍是 `out/t33/accepted-scene.bin`／`.water`，hash 未變（provenance.json）。
+
+**全數通過**：合併工作樹 fmt --all --check、clippy --workspace --all-targets -D warnings、workspace **157 tests**、樹皮審核；湖岸森林 **92.72%≥75%**、青色亮點 **0<150**、孤立反射 **0**。近河 **180 幀**移動＋水／焦散動畫（EV10.65，關風與自動曝光）最大光流殘差 **1.6057<14**，逐幀 PNG 剩 **0**，保留 report／最差相鄰圖。未改共用 shader、相機、植被或地形，依本輪條件不重跑五路；既有 T34-C／T35 五路通過紀錄保留。重跑：`out/t34d/finish-integrated.py checks|shore`、`near-motion.py`、`guarded.py`、`report.py`。編譯／資產執行均 capped 12GB、編譯前等 rustc、DISPLAY=:1；收尾 Session41%／Weekly54%，未觸停止線。
 
 ## T35 風中葉片／樹枝忽胖忽瘦（完成，待首腦畫面驗收；Codex Jason，2026-11-17）
 
@@ -46,7 +56,7 @@ DISPLAY=:1 tools/capped -- python3 crates/forest-app/tests/wind_capture.py \
 
 **殘留／架構界線**：這是可撤回的基部剛體擺動，同株 flutter 同步，沒有逐枝的柔性彎曲或逐葉獨立樞紐。既有資料沒有可靠逐葉 ID／樞紐；若要進一步自然化，需要另外決定骨架／烘焙契約，本輪未自行新增。細葉的 TAA／alpha 取樣雜訊與既有 voxel 不動畫的交接仍存在，本輪沒有改 LOD 或 voxel 路徑。額度未觸停線。
 
-## T34-C 水中卵石立體感（實作／驗證完成，待首腦畫面驗收；Codex Alice，2026-11-17）
+## T34-C 水中卵石立體感（首腦已驗收；邊緣回歸修復見 T34-D；Codex Alice，2026-11-17）
 
 基準仍為 `out/t33/accepted-scene.bin`＋`accepted-scene.water`，SHA256 前綴 **d956d4711ea8／8e13ad56da81**，驗收後重新串流雜湊確認未變。before=`out/t34b/final-app`，after=`out/t34c/final-app`。只提交 terrain／water 材質 shader 與本段文件；沒有修改 assets、baker、forest-terrain、地形資料或 veg_draw.wgsl。歸屬既有支柱 3 的 deferred 地形材質及支柱 4 的近場遮蔽，沒有新增 pass、binding、格式或幾何層；prepass／shading 共用 vs_main 與 Equal 契約不變。
 

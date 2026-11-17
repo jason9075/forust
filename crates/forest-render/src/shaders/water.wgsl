@@ -6,6 +6,16 @@ struct WaterParams { optical:vec4<f32>, surface:vec4<f32> };
 @group(1) @binding(3) var<uniform> water:WaterParams;
 // Routed water depth (m) on the terrain grid; zero on dry cells.
 @group(1) @binding(4) var water_depth:texture_2d<f32>;
+// Screen-space refraction sampling coordinates; shared by depth and colour.
+fn refraction_sample_uv(uv:vec2<f32>,offset:vec2<f32>,texel:vec2<f32>)->vec2<f32> {
+    // Fade before looking up depth: clamping an off-screen candidate repeats
+    // the last bed row/column and validates a different ray from the colour.
+    // Reserve the linear filter footprint. At the outer pixel centre the
+    // offset is exactly zero; smoothstep gives a C1 transition on all sides.
+    let room=max(min(uv,1.0-uv)-0.5*texel,vec2<f32>(0.0));
+    let fade=smoothstep(vec2<f32>(0.0),max(vec2<f32>(0.025),2.0*abs(offset)),room);
+    return uv+offset*min(fade.x,fade.y);
+}
 struct WaterVertex {
     @builtin(position) clip:vec4<f32>,
     @location(0) world:vec3<f32>, @location(1) flow:vec2<f32>,
@@ -261,7 +271,7 @@ struct WaterOut { @location(0) direct:vec4<f32>, @location(1) albedo:vec4<f32>, 
             let mirror=(1.0-smoothstep(0.35,0.8,rapid))*smoothstep(0.972,0.992,surface_n.z);
             if mirror>0.0 {reflection=mix(fallback,reflected_scene(in.world+n*0.04,reflected,fallback),mirror);}
         }
-        var refract_uv=uv+n.xy*0.003*min(depth,2.0);
+        var refract_offset=n.xy*0.003*min(depth,2.0);
         var optical_path=max(depth,0.0);
         let optical_near=1.0-smoothstep(20.0,40.0,distance(frame.camera_pos.xyz,in.world));
         if optical_near>0.0 {
@@ -275,14 +285,19 @@ struct WaterOut { @location(0) direct:vec4<f32>, @location(1) albedo:vec4<f32>, 
             let b=frame.view_proj*vec4<f32>(bent,1.0);
             let delta=(b.xy/max(b.w,0.1)-a.xy/max(a.w,0.1))*vec2<f32>(0.5,-0.5);
             let offset=delta/max(1.0,length(delta)/0.012);
-            let candidate=clamp(uv+offset,vec2<f32>(0.001),vec2<f32>(0.999));
-            let z=textureLoad(scene_depth,vec2<i32>(candidate*frame.resolution.xy),0);
-            // Never pull a foreground bank or a tree into the submerged bed.
-            let valid=select(0.0,1.0,z>0.0 && frame.camera_pos.w/z>(frame.view_proj*vec4<f32>(in.world,1.0)).w+0.02);
-            refract_uv=mix(refract_uv,uv+offset*valid,optical_near);
+            refract_offset=mix(refract_offset,offset,optical_near);
             optical_path=mix(optical_path,path,optical_near);
         }
-        let refracted=textureSampleLevel(scene_color,linear_clamp,clamp(refract_uv,vec2<f32>(0.001),vec2<f32>(0.999)),0.0).rgb;
+        var refract_uv=refraction_sample_uv(uv,refract_offset,frame.resolution.zw);
+        if optical_near>0.0 {
+            // Validate the actual, edge-faded colour coordinate. A foreground
+            // bank/tree or missing depth uses the unshifted bed, never a
+            // clamped off-screen colour sample.
+            let z=textureLoad(scene_depth,vec2<i32>(refract_uv*frame.resolution.xy),0);
+            let valid=z>0.0 && frame.camera_pos.w/z>(frame.view_proj*vec4<f32>(in.world,1.0)).w+0.02;
+            if !valid { refract_uv=uv; }
+        }
+        let refracted=textureSampleLevel(scene_color,linear_clamp,refract_uv,0.0).rgb;
         let absorption=exp(-mix(vec3<f32>(0.75,0.18,0.11),vec3<f32>(0.85,0.23,0.14),optical_near)*optical_path*water.optical.x);
         let body=vec3<f32>(0.012,0.065,0.057)*sky*pre_exposure();
         let fresnel=0.02+0.98*pow(1.0-max(dot(n,view),0.0),5.0);
