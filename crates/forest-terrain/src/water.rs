@@ -278,8 +278,11 @@ fn grade_banks(t: &mut Terrain, w: &mut Water) {
     use std::{cmp::Reverse, collections::BinaryHeap};
     let n = t.size as usize;
     let mut heap = BinaryHeap::new();
-    for (i, &d) in w.depth_m.iter().enumerate() {
-        if d > 0.0 {
+    for (i, bank) in w.banks.iter().enumerate() {
+        // Every existing low point in the corridor must be a source. Otherwise
+        // propagation stops at an already-low dry shelf, leaving the next wet
+        // platform untouched (the lake inlet in the accepted 8 km scene).
+        if bank[0] > 0 || w.depth_m[i] > 0.0 {
             let z = t.heights[i];
             heap.push(Reverse((crate::elevation_key(z), i, z.to_bits())));
         }
@@ -834,6 +837,23 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn low_dry_shelf_does_not_block_bank_grading() {
+        let mut t = crate::generate(&TerrainParams {
+            size: 32,
+            meters_per_texel: 2.0,
+            relief_m: 0.0,
+            ..Default::default()
+        });
+        t.heights.fill(16.0);
+        let mut w = carve(&mut t);
+        w.depth_m.fill(0.0);
+        w.banks.fill([255, 0, 0, 0]);
+        t.heights[16 * 32 + 16] = 0.0; // Already lower than an incoming envelope.
+        grade_banks(&mut t, &mut w);
+        assert!(t.heights[16 * 32 + 17] <= 2.601);
     }
 
     #[test]
