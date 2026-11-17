@@ -120,3 +120,7 @@
 
 ## 15:35 T34-B 驗收（Fable；ab911d3／71cad00／7890c45）
 - 入湖白方格消失，改成湍流與沿流向白沫；岸坡依坡度分材質；卵石改圓形並加高度明暗。首腦目視 compare-lake 通過。入湖低岸仍像一排排碎石脊，留給後續處理。Fable 正在驗證 aerial 地形 pass 的距離閘門（2.13→1.53 ms），之後做 T34-C。
+
+## 15:48 Fable 交接，Codex 恢復
+- Fable 15:45 交接（961d52b T34-B 效能修正、831be34、db1d6ef 交接段落）。T34-C 未實作；T35 留未編譯草稿 out/t35/fable-draft.patch。
+- 恢復 codex-alice（p7）做 T34-C 卵石立體化，codex-jason（p8）做 T35 風動畫；效能上限每鏡位 ≤25 ms。取消 16:02 排程。
