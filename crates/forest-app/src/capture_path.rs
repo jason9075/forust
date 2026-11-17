@@ -5,6 +5,10 @@ use glam::Vec3;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Walk,
+    /// Fixed 10 m view of tree foliage for a 600-frame wind recording.
+    Wind,
+    /// Fixed 5 m view of understorey foliage.
+    WindFern,
     Fern,
     Tree,
     Sky,
@@ -16,6 +20,8 @@ impl Kind {
     pub fn parse(s: &str) -> Result<Self> {
         Ok(match s {
             "walk" => Self::Walk,
+            "wind" => Self::Wind,
+            "wind-fern" => Self::WindFern,
             "fern" => Self::Fern,
             "tree" => Self::Tree,
             "sky" => Self::Sky,
@@ -27,6 +33,8 @@ impl Kind {
     pub fn name(self) -> &'static str {
         match self {
             Self::Walk => "walk",
+            Self::Wind => "wind",
+            Self::WindFern => "wind-fern",
             Self::Fern => "fern",
             Self::Tree => "tree",
             Self::Sky => "sky",
@@ -45,7 +53,7 @@ pub struct Path {
 impl Path {
     pub fn new(kind: Kind, renderer: &Renderer, base: Camera, species: &str) -> Result<Self> {
         let (target, normal, species) = if kind != Kind::Walk && kind != Kind::Sky {
-            let understorey = matches!(kind, Kind::Fern | Kind::Shrub);
+            let understorey = matches!(kind, Kind::Fern | Kind::Shrub | Kind::WindFern);
             let t = renderer
                 .capture_target(base.position, u32::from(understorey), species)
                 .ok_or_else(|| anyhow::anyhow!("no leaf target for {}", kind.name()))?;
@@ -96,6 +104,16 @@ impl Path {
                 let away = (self.base.position - self.target).truncate();
                 let p = self.target.truncate() + away.normalize_or(glam::Vec2::X) * d;
                 c.position = p.extend(terrain.height_at(p.x, p.y) + 1.5);
+                c.look_at(self.target);
+                (c, d)
+            }
+            Kind::Wind | Kind::WindFern => {
+                let d = if self.kind == Kind::Wind { 10.0 } else { 5.0 };
+                let away = (self.base.position - self.target)
+                    .truncate()
+                    .normalize_or(glam::Vec2::X);
+                let p = self.target.truncate() + away * d;
+                c.position = p.extend((self.target.z + 0.4).max(terrain.height_at(p.x, p.y) + 1.6));
                 c.look_at(self.target);
                 (c, d)
             }
