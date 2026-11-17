@@ -431,6 +431,8 @@ impl DebugView {
 #[serde(default)]
 pub struct WaterTuning {
     pub enabled: bool,
+    /// Diagnostic only: paint the resolved water coverage magenta.
+    pub coverage_debug: bool,
     pub absorption: f32,
     pub reflection: f32,
     pub foam: f32,
@@ -443,6 +445,7 @@ impl Default for WaterTuning {
     fn default() -> Self {
         Self {
             enabled: true,
+            coverage_debug: false,
             absorption: 1.0,
             reflection: 1.0,
             foam: 1.0,

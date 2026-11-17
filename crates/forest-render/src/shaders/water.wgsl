@@ -203,7 +203,11 @@ struct WaterOut { @location(0) direct:vec4<f32>, @location(1) albedo:vec4<f32>, 
     var bed=textureSampleLevel(bed_height,linear_clamp,grid_uv,0.0).r;
     let resolved=1.0-smoothstep(80.0,140.0,distance(frame.camera_pos.xyz,in.world));
     if resolved>0.0 {bed=mix(bed,c1_height(bed_height,in.world.xy/frame.world.z),resolved);}
-    var depth=in.world.z-0.015-bed;
+    // Routed bed depth determines surface existence and shore coverage. Opaque
+    // stone silhouettes are not shores: their screen-space derivatives must
+    // never widen the shore fade or discard the continuous water sheet.
+    let depth=in.world.z-0.015-bed;
+    var optical_depth=depth;
     if distance(frame.camera_pos.xyz,in.world)<40.0 {
         // Opaque depth includes the real stones. Raised submerged surfaces have
         // a shorter absorbing path than the underlying heightmap bed.
@@ -211,7 +215,7 @@ struct WaterOut { @location(0) direct:vec4<f32>, @location(1) albedo:vec4<f32>, 
         if z>0.0 {
             let clip=vec4<f32>(uv*vec2<f32>(2.0,-2.0)+vec2<f32>(-1.0,1.0),z,1.0);
             let point=frame.inv_view_proj*clip;
-            depth=min(depth,max(0.0,in.world.z-0.015-point.z/point.w));
+            optical_depth=min(depth,max(0.0,in.world.z-0.015-point.z/point.w));
         }
     }
     let depth_footprint=fwidth(depth);
@@ -281,15 +285,15 @@ struct WaterOut { @location(0) direct:vec4<f32>, @location(1) albedo:vec4<f32>, 
             let mirror=(1.0-smoothstep(0.35,0.8,rapid))*smoothstep(0.972,0.992,surface_n.z);
             if mirror>0.0 {reflection=mix(fallback,reflected_scene(in.world+n*0.04,reflected,fallback),mirror);}
         }
-        var refract_offset=n.xy*0.003*min(depth,2.0);
-        var optical_path=max(depth,0.0);
+        var refract_offset=n.xy*0.003*min(optical_depth,2.0);
+        var optical_path=max(optical_depth,0.0);
         let optical_near=1.0-smoothstep(20.0,40.0,distance(frame.camera_pos.xyz,in.world));
         if optical_near>0.0 {
             // Snell's law in world space; project the difference from the
             // unrefracted bed intersection, so geometry perspective matters.
             let transmitted=refract(-view,n,1.0/1.333);
-            let path=min(max(depth,0.0)/max(-transmitted.z,0.25),8.0);
-            let straight=in.world-view*(max(depth,0.0)/max(view.z,0.25));
+            let path=min(max(optical_depth,0.0)/max(-transmitted.z,0.25),8.0);
+            let straight=in.world-view*(max(optical_depth,0.0)/max(view.z,0.25));
             let bent=in.world+transmitted*path;
             let a=frame.view_proj*vec4<f32>(straight,1.0);
             let b=frame.view_proj*vec4<f32>(bent,1.0);
@@ -348,6 +352,9 @@ struct WaterOut { @location(0) direct:vec4<f32>, @location(1) albedo:vec4<f32>, 
         let shore_width=max(max(water.optical.w,0.01),depth_footprint*2.0);
         let shore=smoothstep(0.0,shore_width,depth);
         color=mix(textureSampleLevel(scene_color,linear_clamp,uv,0.0).rgb,color,shore);
+        // Regression captures measure water coverage independently of stone
+        // albedo, absorption and foam. No extra pass or attachment is needed.
+        if water.surface.w>0.5 {color=vec3<f32>(shore,0.0,shore);}
     }
     o.direct=vec4<f32>(color,1.0);o.albedo=vec4<f32>(0.0,0.0,0.0,1.0);o.normal=vec4<f32>(encode_normal(n),motion_vector(in.world,in.world));return o;
 }

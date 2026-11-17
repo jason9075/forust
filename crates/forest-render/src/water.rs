@@ -585,7 +585,12 @@ impl Water {
             0,
             bytemuck::bytes_of(&Params {
                 optical: [t.absorption, t.reflection, t.foam, t.shore_m],
-                surface: [t.wave_strength, t.flow_speed, f32::from(t.ssr), 0.0],
+                surface: [
+                    t.wave_strength,
+                    t.flow_speed,
+                    f32::from(t.ssr),
+                    f32::from(t.coverage_debug),
+                ],
             }),
         );
         {
