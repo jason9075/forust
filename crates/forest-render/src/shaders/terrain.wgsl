@@ -601,7 +601,7 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
         if boulder_fade > 0.0 {
             var stone_xy = in.world.xy;
             relief_blend = (1.0-smoothstep(12.0,22.0,distance(cam,in.world)))
-                * smoothstep(0.45,0.75,n_geo.z);
+                * smoothstep(0.45,0.75,n_geo.z) * bed_w;
             if relief_blend > 0.0 {
                 let offsets = vec4<f32>(detail.yz*0.10+vec2<f32>(3.1,8.7),
                     vec2<f32>(7.3,1.9)+patches.yz*0.25);
@@ -954,11 +954,20 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     // 雨後（frame.zone.y）：地表變暗、粗糙度下降，遠處樹冠不受影響。
     let wet = frame.zone.y * (1.0 - far_canopy);
     albedo *= mix(1.0, 0.68, wet);
-    let rough = mix(mix(mix(0.9, 0.7, rock_w), mix(0.62, 0.38, wet_core), bed_w), clamp(floor_rough, 0.3, 1.0), floor_cover) * mix(1.0, 0.45, wet);
+    let dry_rough = mix(mix(mix(0.9, 0.7, rock_w), mix(0.62, 0.38, wet_core), bed_w), clamp(floor_rough, 0.3, 1.0), floor_cover) * mix(1.0, 0.45, wet);
     // Submerged stones have no air/stone interface: their sharp air Fresnel
     // highlights otherwise leak through refraction as cyan pinpoints.
     let submerged = smoothstep(0.02, 0.20, water_depth);
-    let spec = (1.0-submerged) * min(ggx_spec(n, v, l, rough, 0.04), 4.0) * clamp(dot(n_geo, v) * 4.0, 0.0, 1.0);
+    // A broad wet film on newly exposed stones; weak water/stone Fresnel
+    // below the surface, extinguished with depth. Never restore the former
+    // sharp, unbounded air-interface highlight that caused cyan pinpoints.
+    let film = relief_blend*bed_w*wet_core;
+    let rough = mix(dry_rough,max(0.30,dry_rough*0.78),film);
+    let shallow_spec = film*exp(-max(water_depth,0.0)*4.0)*0.12;
+    let fresnel_stone = mix(0.04,0.008,submerged);
+    let spec = mix(1.0,shallow_spec,submerged)
+        * min(ggx_spec(n,v,l,rough,fresnel_stone),mix(4.0,0.6,film))
+        * clamp(dot(n_geo,v)*4.0,0.0,1.0);
     // 遠景樹冠：與幾何樹 / voxel 相同的 wrap 漫射 + 葉片透光，亮度才接得上。
     let nl_canopy = max(nl * 0.8 + 0.2, 0.0) + 0.12;
     // Project the moving light field along sunlight onto the relief, rather
