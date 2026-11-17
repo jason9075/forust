@@ -658,6 +658,13 @@ mod tests {
                     ), // ADR 0006 reconstructed near bed.
                     "water intersects the bed between wet vertices"
                 );
+                let far_z = triangle[0].parent_height
+                    + (triangle[1].parent_height - triangle[0].parent_height) * u
+                    + (triangle[2].parent_height - triangle[0].parent_height) * v;
+                assert!(
+                    far_z > 9.8,
+                    "far water must still clear the original parent triangle"
+                );
                 samples += 1;
             }
         }
