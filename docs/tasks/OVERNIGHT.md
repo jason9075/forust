@@ -94,3 +94,8 @@
 - T32（jason）通過：proxy 執行期／烘焙／格式全退役，殼無條件啟用。ground 13.40→13.36、mid 13.90→13.95、aerial 9.30→9.30 ms；138 tests（少的 9 項是 proxy 專屬）、4440 幀 0 失敗、湖岸全過。M6 依 ADR 0005 結案。
 - T31（alice）部分通過：源頭雕刻＋0.5 m C1 近水細分落地，峽谷由直立白水片／條紋壁變成林坡＋連續溪帶（compare-canyon-source.jpg）。新基準 out/t31/accepted-scene.bin。ground 13.82、mid 14.07、aerial 9.38 ms；river +0.71、lake +0.64 ms。146 tests、4440 幀 0 失敗。
 - 首腦目視殘留：river 鏡位 T31 新增水面暗條紋、溪床規則白圓斑、湖面倒影鋸齒與湖岸陡壁尖刺、峽谷低鏡位水面仍成平台、湖岸卵石灘偏白。派 T31-B 給 Fable（p4，/clear 後）。alice 5h 剩 14%，暫停。
+
+## 11:15 T31-B 部分驗收，派 T33
+- T31-B（Fable；d1347a9／d6d22c5／cc14568／8eb29ba）：river 暗條紋退步已修；溪床圓點換成不規則卵石堆疊（近看仍像碎石拼貼）；卵石灘反照率校正；峽谷平台部分改善。ground 13.69、mid 14.02、aerial 9.38 ms；151 tests、4440 幀 0 失敗、湖岸全過。
+- 不接受的部分：lake 倒影由模糊鋸齒變成清楚的梳齒，湖岸陡壁仍有肋紋。根因在資料：2 m 格內落差 12 m 的直立階，近水走廊內 >5 m 落差 854 格。renderer 端無法根治。
+- 派 T33 給 codex-jason（p8）：資料端修湖盆／支流入湖／匯流的岸坡與溪床水位階梯；重建核收斂成 forest-terrain 單一來源；新場景存 out/t33/accepted-scene.bin。
