@@ -6,11 +6,11 @@
 
 依使用者採納的 ADR 0006，同時修源頭雕刻及近水走廊表示；不改 assets／baker。T32 同時移除 proxy，避開其接線檔案。重現提交 `90bc31a`：`crates/forest-app/tests/canyon_water.py`，world position **(3602,3854,66.8)**、look **(3587,3854,76)**、ground 60° FOV；舊場景 `out/t31/canyon-wide.png` 已目視確認白水階梯、壁面拉紋與壁面落葉。舊水位相鄰 2 m 處可差超過 3 m。
 
-**新場景基準是 `out/t31/accepted-scene.bin`＋`.water`，保留 `out/t19b/accepted-scene.bin` 原檔。** 之後前後 renderer timestamp／五路／湖岸皆須顯式指定新檔；水系更動前後畫面另標示不同地形，不能混為同場景效能比較。源頭實作：河道 DAG 剖面低通、單調及最大坡降 0.65 m/m 約束；河段有限投影取代無限切線的互相下切；最小濕槽直徑 12 m；由濕槽向外傳播 1.3 m/m 岸坡上限，避免四米挖掘邊界突然接成崖壁；陡流段寫既有 banks.a cascade。集水區 admission 保留原窄 stencil，拓寬不能取消原溪流。未改公開 Water／Terrain 欄位格式。
+**新場景基準是 `out/t31/accepted-scene.bin`＋`.water`，保留 `out/t19b/accepted-scene.bin` 原檔。** 之後前後 renderer timestamp／五路／湖岸皆須顯式指定新檔；水系更動前後畫面另標示不同地形，不能混為同場景效能比較。源頭實作：河道 DAG 剖面低通、單調及最大坡降 0.65 m/m 約束；河段有限投影取代無限切線的互相下切；最小濕槽直徑 12 m；在溪流雕刻及湖盆拓寬都完成後，由濕槽向外傳播 1.3 m/m 岸坡上限，避免四米挖掘邊界突然接成崖壁；陡流段寫既有 banks.a cascade。集水區 admission 保留原窄 stencil，拓寬不能取消原溪流。未改公開 Water／Terrain 欄位格式。
 
 源頭單元測試第一輪 **30 passed**（新增剖面單調／坡降與谷寬／岸坡）；完整 8 km／4096² 新生成完成，時間與 RSS 見 `out/t31/generate.log`。生成 9.14 s；整個生成＋單幀程序峰值 RSS 3,572,440 KiB（3.41 GiB），未提高 capped 上限。
 
-**近水表示第一版**：既有 CDLOD 葉節點在水系走廊及一格 apron、相機 AABB 距離 <220 m 才分成 16 個 64 m patch，每 patch 保留 128² topology（0.5 m）；沒有新增 pass 或修改 TerrainNode GPU 佈局。相機 80–140 m 內依 banks.r 混入 tensor Catmull–Rom C1 重建，超出時回原網格；prepass／shading 仍共用 `@invariant vs_main`。CPU 水面使用相同 scalar kernel，近床 clearance／水深讀相同重建，遠水保留 parent triangle。散佈 root 在走廊用同一重建，避免近岸浮根。單元測試 **forest-render 67、forest-terrain 31 passed**：含 local refinement coverage、C1 接縫／affine 場與近床 clearance。舊 saddle 測試改驗證核准的 C1 近床，不再拿已被替換的 2 m 母三角面當近床預期。**仍待正式視覺、效能與完整動態／湖岸驗證**。
+**近水表示第一版**：既有 CDLOD 葉節點在水系走廊及一格 apron、相機 AABB 距離 <220 m 才分成 16 個 64 m patch，每 patch 保留 128² topology（0.5 m）；沒有新增 pass 或修改 TerrainNode GPU 佈局。相機 80–140 m 內依 banks.r 混入 tensor Catmull–Rom C1 重建，超出時回原網格；prepass／shading 仍共用 `@invariant vs_main`。CPU 水面使用相同 scalar kernel，近床 clearance／水深讀相同重建，遠水保留 parent triangle。散佈 root 在走廊用同一重建，避免近岸浮根。單元測試 **forest-render 67、forest-terrain 31 passed**：含 local refinement coverage、C1 接縫／affine 場與近床 clearance。後續補上 analytic C1 地形法線（沿既有頂點 varying 內插），避免細分後仍用舊 2 m normal 場受光；GPU readback 跨內部／邊界八點的高度與 XY 導數和 CPU 差 <1e-4。舊 saddle 測試改驗證核准的 C1 近床，不再拿已被替換的 2 m 母三角面當近床預期。**仍待正式視覺、效能與完整動態／湖岸驗證**。
 
 **水面著色修正**：water 私有頂點增 analytic C1 surface normal（44 bytes，新增 location 5 Float32x3；無資產格式變動），近溪 ripple 繞實際斜面，而非一律繞 Z-up。cascade 近處降低鏡面／glint，高湍流跳過 SSR；遠湖維持原反射路徑。原 `world-flow*time` 在長時間窗口會把相鄰流向梯度無限放大，改成兩個六秒相位交替淡入，重設相位的權重為零；泡沫覆蓋 world-locked。新增斜水面 analytic normal 測試，water 7 項過；正式動態／湖岸仍待執行。
 

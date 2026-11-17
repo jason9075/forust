@@ -454,12 +454,13 @@ fn carve(t: &mut Terrain) -> Water {
         }
     }
     drop(closest);
-    grade_banks(t, &mut w);
     // A channel-widening lake is intentional: avoids treating priority-flood
     // routing fill as a physically horizontal reservoir across entire valleys.
     if let Some(i) = pool_candidate {
         widen_lake(t, &mut w, i, &next);
     }
+    // Lake widening excavates its own banks too; grade after both operations.
+    grade_banks(t, &mut w);
     drop((filled, next, area, order));
     for i in 0..len {
         if w.depth_m[i] > 0.0 {
