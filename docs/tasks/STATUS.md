@@ -1,6 +1,20 @@
-# 現況交接（2026-11-17 T34-B 近水材質已合入，待畫面驗收；T34-C／T35 未開始）
+# 現況交接（2026-11-17 T34-B 已合入並解掉效能退步；T34-C／T35 未實作，見交接段落）
 
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
+
+## T34-C 水中卵石立體感／T35 風動畫（**都未實作**；Fable 16:00 停止前的交接，2026-11-17）
+
+沒有任何 T34-C 程式變更，沒有 `out/t34c/wip.patch`（沒有東西可存）。master 乾淨，最後的程式 commit 是 `961d52b`（T34-B 距離閘門，驗證全過）。
+
+**T34-C 從哪開始**（全部在 `crates/forest-render/src/shaders/terrain.wgsl` 的 `shade_terrain` 溪床區塊與 `water.wgsl` 的 `fs_main`）：
+- 現成的高度場：`stone_height(cell, inset)` 回傳 0–1 的石塊輪廓，`boulder_h／cobble_h／pebble_h` 已用於明暗與法線（`grad` 那行）。三層實際高度可取約 0.35／0.12／0.03 m × h。
+- a. POM：march 的是 `stone_cells()`（3×3 Voronoi 搜尋，貴）。建議只對 boulder＋cobble 兩層 march 6–8 步、pebble 不 march；整段放在既有的 `if boulder_fade > 0.0` 內再加 15–20 m 距離條件，否則會重演 T34 的遠處成本。偏移後的座標要同時餵給三層 cell、`fine`／`detail` 取樣不用重算。自陰影沿太陽方向在同一高度場再 march 4 步。石縫 AO 目前只有 `mix(0.5,1.1,h)` 這類明暗，可直接加深。
+- b. 水下光學在 `water.wgsl`：折射目前是 `uv+n.xy*0.003*min(depth,2.0)`，吸收已是 Beer–Lambert（`exp(-vec3(0.75,0.18,0.11)*depth*optical.x)`）。焦散沒有：最省的做法是在 terrain 端對 `water_depth>0` 的像素，用與 `chop_octave` 相同的噪聲梯度算會動的亮紋乘在太陽直射項上（需要把時間與水面波紋函式搬到共用 include，或在 terrain 端複製一份並註明來源）。
+- c. 濕潤高光：`rough` 與 `spec` 那兩行已有 `wet_core`；水下 `submerged` 把 spec 關掉是為了擋青色亮點（`water_pinpoints` 檢查，上限 150），改動後務必重跑該檢查。
+- d.（程序卵石網格實例）屬架構選擇，未做，需先比較取捨再由使用者拍板。
+- 驗證腳本可直接沿用：`out/t34b/all.sh`（把 final-app 換掉）、`out/t34b/cap.py APP TAG near-river,canyon-bed`、`out/t34b/compare.py`。before 用 `out/t34b/final-app`（= `961d52b`）。
+
+**T35**：只有一份**沒編譯、沒跑過**的草稿 `out/t35/fable-draft.patch`（改 `veg_draw.wgsl` 的 `wind_pose`）：整株彎曲由剪切改成繞基部、角度隨高度增加的旋轉；葉片抖動改成以靜止姿態約 12 cm 格子為單位的同相位、沿風向平移，不再沿法線。已知缺口：法線／切線沒有跟著旋轉；陰影 pass 與 `p_prev` 是否走同一個函式沒有查；首腦的四個懷疑**一項都還沒用實驗證實**，重現用的 capture 路徑與量化也還沒做。請當成起點而不是結論。
 
 ## T34-B 近水材質補丁合入（完成，待首腦畫面驗收；Claude Fable，2026-11-17）
 
