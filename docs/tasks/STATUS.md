@@ -4,27 +4,27 @@
 
 ## T34-B 近水材質補丁合入（完成，待首腦畫面驗收；Claude Fable，2026-11-17）
 
-T34 補丁原樣合入 master：`ab911d3`（water.wgsl：湍流波紋＋沿流線白沫）、`71cad00`（terrain.wgsl：岸坡依坡度分類、卵形卵石與高度明暗）。四項畫面結論見下方 T34 段落；最終版四個鏡位前後並排已目視（`out/t34b/compare-{lake,canyon,river,main}.jpg`），已傳 Discord（HTTP 200）。沒有新 pass、格式或 GPU 契約。before＝`out/t33/final-app`，after＝`out/t34b/final-app`，場景 out/t33/accepted-scene.bin。
+T34 補丁合入 master：`ab911d3`（water.wgsl：湍流波紋＋沿流線白沫）、`71cad00`（terrain.wgsl：岸坡依坡度分類、卵形卵石與高度明暗）、以及解掉效能退步的距離閘門（見下）。四項畫面結論見下方 T34 段落；最終版四個鏡位前後並排已目視（`out/t34b/compare-{lake,canyon,river,main}.jpg`），已傳 Discord（HTTP 200）。沒有新 pass、格式或 GPU 契約。before＝`out/t33/final-app`，after＝`out/t34b/final-app`，場景 out/t33/accepted-scene.bin。
 
-**效能**：使用者把上限放寬為每鏡位整幀 ≤ 25 ms，T34-B 因此不再追原本的 +0.15 ms 目標。1440p、600 幀、同場次背靠背（當時機器比 T33 記錄慢約 0.05–0.4 ms，以差值為準）：
+**效能：退步已解，原本的硬上限與 +0.15 ms 目標都達成**（使用者另已把上限放寬為每鏡位 ≤ 25 ms）。1440p、600 幀、同場次背靠背、機器安靜：
 
-|鏡位|T33 ms|T34-B ms|差|
-|---|---:|---:|---:|
-|ground|13.7900|14.3432|+0.55|
-|mid|14.1269|14.8595|+0.73|
-|aerial|9.6179|10.3705|+0.75|
-|river|13.1274|12.4658|−0.66|
-|lake|14.7674|15.0512|+0.28|
-|canyon|11.0441|11.4336|+0.39|
-|canyon-bed|10.2087|10.6242|+0.42|
-|near-river|7.5049|8.1569|+0.65|
-|near-lake|8.7169|9.2070|+0.49|
+|鏡位|T33 ms|T34-B ms|差|原上限|
+|---|---:|---:|---:|---:|
+|ground|13.7298|**13.6932**|−0.04|14.4|
+|mid|14.1322|**14.1485**|+0.02|15.3|
+|aerial|9.4086|**9.4672**|+0.06|10.3|
+|river|12.8628|12.0411|−0.82|—|
+|lake|14.3753|14.3556|−0.02|—|
+|canyon|10.7399|10.7623|+0.02|—|
+|canyon-bed|9.9015|10.0700|+0.17|—|
+|near-river|7.2830|7.6353|+0.35|—|
+|near-lake|8.4235|8.6259|+0.20|—|
 
-逐 pass：terrain ground 0.710→0.908、mid 0.858→1.173、aerial 1.510→2.132；其餘 pass 的差在 0.1 ms 內（veg:phase1／voxel1 約 +0.1，屬場次雜訊，補丁沒有動植被）。整幀差值大於 terrain 差值的部分是雜訊，T34 第一輪安靜時 ground／mid／aerial 只差 +0.11／+0.29／+0.65。
+terrain pass：ground 0.710→0.705、mid 0.861→0.908、aerial 1.486→1.548。近水鏡位的增量是真的在畫卵石與湍流的成本。
 
-**退步來源已定位（未修，留給後續）**：aerial terrain pass 分段量測（200 幀×2）：HEAD 1.50、補丁 2.14；把卵石三層區塊換回舊版 → 1.50；只還原岸坡分類 → 1.97；兩者都還原 → 1.50；拿掉露岩色調無差。也就是**卵石區塊約 +0.47 ms、岸坡分類約 +0.16 ms**，而且是在遠處、石塊早已淡出的像素上付的：`if bed_w > 0.0` 內的運算在遠處沒有被距離閘掉（或被編譯器攤平）。這是畫面不變的純成本，建議下一輪把整個卵石區塊再包一層「boulder_fade > 0」的距離條件，遠處只算礫石底色。
+**退步來源與修法**（第三個 commit）：aerial terrain pass 分段量測（200 幀×2）：HEAD 1.50、補丁 2.14；卵石三層區塊換回舊版 → 1.50；只還原岸坡分類 → 1.97；拿掉露岩色調無差。成本付在遠處、石塊早已淡出的像素上。修法：卵石三層（cell 搜尋、高度輪廓、權重）整段只在 `boulder_fade > 0`（像素還分辨得出大石）時計算，遠處只剩礫石底色；淡出本來就乘在權重上，所以沒有交界或 popping。**畫面與未加閘門的版本逐像素一致**：near-river／near-lake／ground MAE 0、max 0；canyon-bed max 1/255；aerial 3 個像素 >8/255（TAA 抖動等級）。未加閘門那一輪的數字（ground 14.34／mid 14.86／aerial 10.37，terrain aerial 2.13）留在 `out/t34b/all-merged.log` 與 `merged-*.json`。
 
-**驗證全過（針對合入的最終版）**：fmt --all --check；clippy --workspace --all-targets -D warnings；workspace test **154 passed／0 failed**；樹皮審核通過。五路＋no-TAA：walk 4.2870、fern 1.3851、tree 7.0892、sky 0.0327／cloud 0.0382、handoff 6.3977≤7.5、對 no-TAA 8.9609<12（與 T33 相同；這些路徑沒有近水畫面），逐幀 PNG 剩 0。湖岸：forest 92.75%≥75%、cyan 0<150、孤立反射 0。
+**驗證全過（針對含距離閘門的最終版，整套重跑）**：fmt --all --check；clippy --workspace --all-targets -D warnings；workspace test **154 passed／0 failed**；樹皮審核通過。五路＋no-TAA：walk 4.2870、fern 1.3851、tree 7.0892、sky 0.0327／cloud 0.0382、handoff 6.3977≤7.5、對 no-TAA 8.9609<12（與 T33 相同；這些路徑沒有近水畫面），逐幀 PNG 剩 0。湖岸：forest 92.75%≥75%、cyan 0<150、孤立反射 0。
 
 **殘留**：背光陡岸仍是偏糊的深色塊（自陰影）；峽谷右側水舌邊緣（網格／資料）；近河白沫條紋在 near-river 鏡位偏長偏直。T34-C（水中卵石立體感：POM、水下光學與焦散、濕潤高光）與 T35（風的忽胖忽瘦）**尚未開始**。
 
