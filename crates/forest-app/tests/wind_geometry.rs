@@ -130,7 +130,7 @@ fn wind_moves_foliage_without_changing_leaf_or_branch_size() {
             let mut centers = Vec::new();
             let mut areas = Vec::new();
             let mut edge_series = Vec::new();
-            for frame in values.chunks_exact(4) {
+            for frame in values.as_chunks::<4>().0 {
                 let p: Vec<Vec3> = frame.iter().map(|v| Vec3::from_slice(&v[..3])).collect();
                 let mut frame_strain = 0.0_f32;
                 for (a, b, rest) in [

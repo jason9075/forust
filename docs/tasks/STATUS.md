@@ -1,6 +1,50 @@
-# 現況交接（2026-11-17 T34-B 已合入並解掉效能退步；T34-C／T35 未實作，見交接段落）
+# 現況交接（2026-11-17 T35 風動畫完成；T34-C 驗證中，見各段）
 
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
+
+## T35 風中葉片／樹枝忽胖忽瘦（完成，待首腦畫面驗收；Codex Jason，2026-11-17）
+
+只修改 `veg_draw.wgsl` 的風姿態／相關法線，以及 forest-app 的 capture 路徑與測試。沒有修改 assets、baker、terrain／water／材質 shader，也沒有變更 uniform、binding 或烘焙格式。程式提交：`44ba4a2`（固定鏡位與紅燈測試）、`4174b8a`（保尺寸風動畫）、`f9a54f9`（固定葉片鏡位與報告）。Fable 草稿保留在 `out/t35/fable-draft.patch`，沒有直接套用。
+
+**重現與根因**：先對正式 WGSL 作 GPU readback，再錄固定相機 600 幀／10 秒；對照有風、`--no-wind`、關 bend、關 flutter、`--no-taa`。關 bend／flutter 是隔離編譯的正式 shader 變體，不是另一份動畫實作。另有 5 m 枝葉固定鏡位與林下蕨類鏡位；相機座標、ROI、逐幀數值、影片、代表幀都在 `out/t35/`。
+
+- **bend 剪切成立**：關 flutter 後仍有邊長誤差，喬木 0.790%、林下 3.973%、地被 9.650%。把角度設成逐頂點隨高度改變也不是剛體旋轉：草稿地被在關 flutter 時仍有 6.885% 誤差。
+- **flutter 膨脹／伸縮成立**：關 bend 後，原版仍有最大邊長誤差 12.684%。空間相位、逐頂點徑向權重與沿法線位移都會改變同一片葉的尺寸；12 cm 量化相位也會切開葉片。原版全部開啟的地被誤差 13.945%，草稿 14.904%。
+- **沒有找到前一幀時間接錯的證據**：GPU `pose` 測試在舊／新版本都確認，`world_prev` 等於用 `taa.z` 時間重算的 current pose（測試時間 9 s 與前一個 1/60 s）。形變在進入 TAA／LOD 之前已重現；關 TAA 錄影亦保留。TAA 的細葉取樣雜訊沒有藉這次修改消除，不把它與幾何伸縮混為一談。
+- **額外確認法線沒有跟著動**：舊版正式 `pose` 的法線不再垂直於變形後葉面；新測試舊版紅、新版綠。main／shadow 都呼叫同一個 `pose`，逐 pass 的 wind 參數相同，未找到兩套陰影姿態。固定幾何的伸縮測試不經 LOD，故不需要 LOD 切換就能觸發此 bug。
+
+**修法**：整株繞資產基部作同一個保長度旋轉；位置、法線、切線與葉片光照用的解析樹冠法線一起旋轉。板根先套靜態形狀再旋轉。flutter 改成同株葉群同相位、沿風向加少量垂直分量的平移，葉片內不再使用逐頂點相位／徑向權重。current／previous 與 shadow 共用姿態；`--no-wind` 保持精確 identity。保留原本 0.010h／0.05h／0.12h、0.025 m 與各頻率／陣風／強度參數，沒有調小強度。
+
+**量化**（正式 WGSL，600 個時間點、三層，各跑 all／no-bend／no-flutter／no-wind）：葉片面積 CV 原本約 7.15%，修後 <0.00002%；最大邊長誤差修後 <0.00004%（門檻 0.1%）。測試片中心最大位移：喬木 1.51→4.76 cm、林下 3.90→7.97 cm、地被 8.82→14.68 cm，尺寸穩定同時仍在動。見 `geometry-timeseries.png`、`probe-{before,draft,final}.json`。
+
+畫面固定 ROI 的林下層佔用寬度 CV：crown ROI **5.29→3.61%（−32%）**，branch ROI 5.18→4.39%，understorey ROI 2.34→1.63%；crown 的無風底噪 1.63%。樹冠大景寬度 CV 4.27→4.31%，與無風 4.26% 很接近；5 m 葉片大 ROI 的 coverage CV 1.341→1.328%。這兩者沒有可辨識的大幅下降，不能拿包含背景、正常擺動、照明與取樣的整區面積當純尺寸審核。完整數列／定義在 `capture-timeseries.png`、`wind-summary.json` 與各 `report.json`，沒有挑最好的幀冒充整段結果。
+
+**1440p GPU timestamp**：同場景 `out/t33/accepted-scene.bin`＋`accepted-scene.water`、T19 pins、晴天、每鏡 600 幀／30 暖機／570 平均。為隔離同期 T34-C，以 `d100eac` 為共同 renderer 基底；before=`out/t35/before-app`，after=`out/t35/final-app`，只差風 shader。`embedded-source-audit.json` 確認兩者內嵌 terrain／water 都逐位元等於共同基底，風 shader 各自符合快照；`checksums.json` 保存執行檔與場景 hash。錄影計時不作效能依據，正式效能另以 GPU guard 串行錄製，監控全程沒有其他 GPU compute 程序才採用，不挑最快樣本。
+
+|鏡位|before 整幀 ms|after 整幀 ms|shadow:veg 前→後|veg:phase1 前→後|
+|---|---:|---:|---:|---:|
+|ground|14.9772|14.7966|1.5130→1.5985|5.8750→5.8840|
+|mid|15.6863|15.0124|0.4033→0.4044|1.1063→1.1210|
+|aerial|10.5147|10.4983|0.0042→0.0041|0.0022→0.0022|
+|river|12.9362|13.0028|0.0043→0.0045|0.9963→1.0356|
+|lake|14.8215|14.8761|0.7295→0.7273|1.6156→1.6428|
+
+全部符合本輪新上限 **每鏡整幀 ≤25 ms**。整幀負差也包含非植被 pass 與量測雜訊，不宣稱旋轉讓整個 renderer 加速；完整逐 pass before／after 在 `passes.csv` 與十份 JSON。共享工作樹亦重新 release build，`target/release/forest-app` 已恢復正常有風程式，另存 `integrated-app`；正式 A/B 使用上述凍結檔，避免追著別人的材質提交改基準。
+
+**完成驗證**：fmt --all --check、clippy --workspace --all-targets -D warnings、workspace test **156 passed／0 failed**。五路動態使用 T33 場景：walk 4.2870、fern 1.3851、tree 7.0892、sky 0.0327、handoff **6.3977≤7.5**，對 no-TAA 最大差 8.9609<12，均與既有 no-wind 結果一致。風實驗三種固定鏡位、28 組 600 幀錄影（含對照）均有報告，逐幀直接 MAE 均 ≤14，另有保尺寸／法線／前一幀 GPU 回歸門檻。湖岸 forest **92.79%≥75%**、cyan **0<150**、孤立反射 **0**；樹皮 **27 材質／0 failures／max Y 0.135082**。全套逐幀 PNG 已刪，剩 0；JSON／JSONL、代表幀、最差相鄰幀及 MP4 保留。
+
+**圖／重跑**：已親自看 `wind-before-after.jpg`、`fern-before-after.jpg`、`wind-ablation.jpg`、`geometry-timeseries.png`、`landscape-before-after.jpg`；10 秒並排影片 `wind-before-after.mp4`。Discord：已傳 5 張（HTTP 200，`out/t35/discord-post.log`）。`out/t35/build.py` 保存隔離變體建置方式；`probes.py` 重跑舊版紅／新版綠；`bench.py` 重跑 guard 計時；`finish.py checks|shore|dynamic` 重跑驗證。所有編譯前等 rustc、編譯與資產執行包 capped、DISPLAY=:1。報表重建：`tools/capped -- python3 crates/forest-app/tests/wind_report.py out/t35`。
+
+5 m 固定鏡位的原生 capture（後面可加 `--no-wind`／`--no-taa` 作對照）：
+
+```sh
+DISPLAY=:1 tools/capped -- python3 crates/forest-app/tests/wind_capture.py \
+  --app out/t35/final-app --out out/t35/replay-leaf --path wind-fixed -- \
+  --pos 4662.887,3984.0898,565.4328 --look 4666.578,3987.0693,563.8517 \
+  --no-clouds --ev100 12.3
+```
+
+**殘留／架構界線**：這是可撤回的基部剛體擺動，同株 flutter 同步，沒有逐枝的柔性彎曲或逐葉獨立樞紐。既有資料沒有可靠逐葉 ID／樞紐；若要進一步自然化，需要另外決定骨架／烘焙契約，本輪未自行新增。細葉的 TAA／alpha 取樣雜訊與既有 voxel 不動畫的交接仍存在，本輪沒有改 LOD 或 voxel 路徑。額度未觸停線。
 
 ## T34-C 水中卵石立體感（實作完成，驗證中；Codex Alice，2026-11-17）
 
@@ -14,7 +58,7 @@
 
 **驗證進度**：固定 `073eef1` 的 fmt、clippy --workspace --all-targets -D warnings、workspace test **154 passed／0 failed** 與樹皮審核已通過。為隔離 T35 和 LOD viewer 的未完成修改，以 git archive 建立 `/tmp/forest-t34c-source`、獨立 `target/t34c-check`；`embedded-source-audit.json` 核對 binary 內嵌 terrain／water／veg_draw 與此提交逐位元一致。原共享 target 的候選曾被其他副本編譯覆寫，已另存 preflight，**不採為正式 after**。共用工作樹的 clippy 首輪也曾因 wind_geometry／未追蹤 lod_export 的警告失敗，沒有修改他人檔案或拿它冒充通過。正式九鏡位 GPU／五路動態／湖岸／最終圖尚在等待 GPU 與串行驗收；T35／Chrome 重疊樣本由 guard 拒收。初期湖岸預檢為中途候選，不取代最終驗收。
 
-## T34-C 水中卵石立體感／T35 風動畫（**都未實作**；Fable 16:00 停止前的交接，2026-11-17）
+## T34-C／T35 舊交接（已由上方實作紀錄取代；Fable 16:00 停止前，2026-11-17）
 
 沒有任何 T34-C 程式變更，沒有 `out/t34c/wip.patch`（沒有東西可存）。master 乾淨，最後的程式 commit 是 `961d52b`（T34-B 距離閘門，驗證全過）。
 
