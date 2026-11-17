@@ -1,6 +1,36 @@
-# 現況交接（2026-11-17 T30-B 林下淡出，待畫面驗收）
+# 現況交接（2026-11-17 T32 M6 定案，待畫面驗收）
 
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
+
+## T32 M6 定案：地形樹冠殼（實作／驗證完成，待首腦畫面驗收；codex-jason，2026-11-17）
+
+依使用者已採納的 **ADR 0005（fc5aee9）** 退役獨立 proxy，不新增架構決定。`b8c92e6` 最小地形／renderer 接線移除後立刻提交；`2277929` 刪 CLI／資源／shader；`18975bf` 在首腦明確授權後單獨提交 vegetation proxy 接線；`c65fce2` 刪 baker／asset 契約。`4b5c7c1` 更新面板／說明；`c9b32a8`／`7eb384b` 清掉最後的 proxy GPU fixture；`0fdda8c` 保留原 stage IO 成本。沒有改植被散佈、LOD、地形生成或水面演算法；T31 的 terrain／water／scatter 修改均留給 codex-alice。
+
+**執行期**：移除 `--proxy`／`--no-proxy`、load API、`forest_proxy.rs`、`proxy.wgsl`、獨立 pipeline／網格索引／group(3) 資源／telemetry。地形殼無條件沿用 2400→3000m 的 T20 路徑，主 pass 與 prepass 共用原 `vs_main`、保留 `@invariant` 與 Equal 深度契約。`FrameUniforms.canopy` 整欄刪除（16 bytes）；CullView 改為只含 geometry→voxel 的 vec2 距離，Rust 顯式對齊 padding 與 WGSL 同步，proxy coverage 的 bit14..21 不再產生／讀取。共用幾何淡出常數移至 representations.rs，沒有相容 alias 或可啟用的殘留 proxy 路徑。
+
+**效能候選**：把 voxel stage 的 coverage 載體直接縮為 scalar，無並行 GPU 時仍讓 mid voxel1 約 **5.963→6.238ms**；雲參數對齊 padding 候選未改善，已撤回。最後維持原雙分量 stage IO，第二分量固定零，移除其 proxy 權重來源、剔除與 resolve 分支，geometry coverage 規則不變。mid 恢復原成本（候選13.86ms、正式見表），不是把獨立 proxy 藏回 padding；所有 proxy uniform／resource 均已刪除。沒有自行宣稱已證明 NVIDIA register／cache 的底層原因。
+
+**烘焙／格式**：刪除 `forest-bake proxy`／forest.fproxy producer、MappedForestProxy／ProxyView／ProxyWriteData 等格式、proxy_recipe_hash 與專屬測試；移除 asset 的 sha2 與 baker 的 forest-terrain 依賴。`.fasset`／`.fvox` 格式版本及 voxel 編解碼不變，沒有重烘或修改 baked 資產；contract-audit.json 另確認全部 voxel 編解碼與 voxelizer 原始碼與開工版相同。舊 forest.fproxy 留在磁碟也不會載入；無須轉檔。docs/assets、asset／render README 與面板文案已更新；歷史 ADR 0004 由 0005 取代 M6 部分。
+
+**固定驗收來源**：移除前為開工凍結的 T30-B 預設 binary（338bc64，原 proxy=false），不是把 T30-B 的既有林下成本算成 T32 退步；T30 原紀錄13.05／13.94／9.337ms仍保留。正式 T32 runtime patch 為0fdda8c；在 7eb384b 上只套這筆 patch 建立獨立驗證來源 **c70d34e**，隔離同時進行的 T31。所有 workspace checks／圖／動態皆由此固定來源驗收，不宣稱涵蓋未提交的 T31 工作。binary、scene／water／manifest／fvox hashes、tree hash 與完整 pins 在 measurement.json。
+
+**1440p GPU timestamp**：RTX3080Ti／Vulkan，晴天、TAA／GI／auto exposure，out/t19b/accepted-scene.bin＋water、out/t19/manifest.toml、原 T19 pins；每鏡600幀／30暖機／570平均。正式樣本依預先定義的規則：取第一個全程未出現其他 GPU compute 程序的 capture，不挑最快數字。監控確實捕捉 out/t31/before-app／water-app 並拒收，只終止自己的該次 capture。首輪 mid16.2639、後輪 aerial15.5146 等異常與全部原值仍留 all_samples／各 log；未以其作無退步結論。逐 pass CSV、frame與pass總和的差、完整 GPU 程序 guard logs 均保留。
+
+| 鏡位 | 移除前 ms | T32 ms | 上限 ms |
+|---|---:|---:|---:|
+| ground | 13.4023 | 13.3601 | 14.4 |
+| mid | 13.9025 | 13.9480 | 15.3 |
+| aerial | 9.2983 | 9.3015 | 10.3 |
+| lake | 13.4968 | 13.4184 | — |
+
+前後差在既有約0.5ms雜訊內，未宣稱加速。mid／aerial 前後並排與稜線放大、topimg01／009 參考均已親自目視，未見新增剪影或交接差異。ground逐像素相同；正式mid／aerial的 RGB8 平均絕對差分別 0.00000244／0.00001166，不是宣稱兩者逐位元完全相同；另與T30凍結圖比較亦<0.0001。移除 retired telemetry 後，四鏡提交統計全部相同。圖在 out/t32/compare-{ground,mid,aerial,lake}.jpg、skyline-{mid,aerial}.jpg、reference-{mid,aerial}.jpg。
+
+**完整驗證**：fmt --all --check；clippy --workspace --all-targets -D warnings；workspace **138 tests、0 failed、0 ignored**（app9／asset10／bake16／render66／GPU9／terrain28）。原147項減少的9項僅為已退役 proxy 專屬測試；原地形 invariant／prepass、GPU資產與 ABI 測試保留。verification-final.log 與各 *-isolated.log 為最終結果。所有資產執行、cargo build／clippy／test包 tools/capped，編譯前等待 rustc，DISPLAY=:1。
+
+五路＋no-TAA共 **4440幀、0失敗**：walk max4.2868、fern max1.3851、tree max7.0892、sky max0.0327、handoff max6.3984；handoff/no-TAA差 8.9609<12，handoff上限7.5不變。三項湖岸檢查全過（森林85.33%、cyan4、孤立岸反射0；忽略前景樹冠剪影2）。每路 report 算完即刪逐幀 PNG；dynamic-final 保留報告、telemetry、timing與末幀，無 frame-*.png。CLI smoke確認兩個舊runtime旗標與bake proxy均拒絕，且不產生fproxy。
+
+**重跑／交付**：`DISPLAY=:1 tools/capped -- python3 out/t32/run.py out/t32/final-app replay ground,mid,aerial,lake 600`；五路以 temporal_suite.py run --app out/t32/final-app --out out/t32/replay-dynamic --scene-cache out/t19b/accepted-scene.bin（預設刪逐幀PNG）。guard-final.py可在並行GPU工作下重跑；report-final.py重建量化與圖。重建隔離來源可先git worktree add --detach /tmp/rust-forest-t32-validation 7eb384b，再於其中cherry-pick 0fdda8c、執行out/t32/build-isolated.py。已用tools/discord-post傳圖（discord.log）。本輪沒有未完成的 proxy 清理或待拍板架構；林相／遠稜既有精細度議題沿用T30，T31新幾何不納入本輪固定場景比較。
+
 
 ## T31 峽谷近水重建（進行中；Codex Alice，2026-11-17）
 

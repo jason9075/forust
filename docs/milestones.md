@@ -2,6 +2,8 @@
 
 各 milestone 的截圖路徑與量測數據。每個 agent 只編輯自己的段落。
 
+M6 最新定案為地形樹冠殼（ADR 0005、T32，見下方 M6 段落）。早期 T5／T6 的 `--proxy` 與 `forest.fproxy` 數據僅保留為歷史，該獨立路徑已移除。
+
 ## M0 / M1
 
 ### T1 — 2026-11-14
@@ -232,18 +234,28 @@ Hornbeam Forest 01（一般網格、原始 LOD0 **27,858 pixels**）的正式 `o
 - `cargo fmt -p forest-terrain --check`、`cargo clippy -p forest-terrain --all-targets -- -D warnings`、`cargo test -p forest-terrain` 均通過；**11 tests**。測試涵蓋預設參數與 900 m 高差、trees 平均 ≥0.85、開口與 bare 3–6%、40–55°坡樹密度、林相值範圍／確定性、水文守恆與邊界。
 - 限制：4096² 是輸出網格，水文／主地形解算仍以 1024² 核心加 halo 執行（本預設約 8 m 解算間距），再插值到 2 m；1–8 m 以下地形細節與細溝沒有被模擬。這是滿足 8 秒生成目標的精度取捨，後續可在不變更輸出 API 下追加高頻細節層。
 
-### M5/M6 — 2026-11-14（烘焙端首版；renderer 已接線、預設關閉）
+### M5 — voxel sidecars（2026-11-14 首版，T32 不變）
 
-**T25 補記（2026-11-17，仍未通過正式預設驗收）**：已統一producer／runtime recipe helper，重烘與accepted-scene相同含水系地形，新的 `baked/forest.fproxy` 1796 chunks／28.10 MiB，0.67 s、峰值295704 KiB。修正proxy內坡短追蹤缺口與hit depth，`--proxy`現在確實載入／繪製；預設改為明確關閉。1440p強制proxy ground16.6487／mid15.8357／aerial11.7294 ms仍超上限，部分遠稜鋸齒較T24明顯，不能把有效烘焙當作M6預設上線通過。正式fallback 13.0923／12.9709／9.0330 ms。詳細圖、逐pass、驗證與提交見`docs/tasks/STATUS.md` T25、`out/t25/`。舊版尺寸／數據保留為以下歷史。
+M5 仍以每資產 `.fvox` 表達樹冠體積；dense RGBA8 的 v1 header、hash、mmap view、編解碼與 voxelizer 均保留。首版13個sidecar合計7.00MiB、0.53秒／84,512KiB峰值的歷史量測不變；RGB材質factor／A近似光學密度的限制仍在。這次不重烘或改動`.fvox`。
 
+### M6 — 地形樹冠殼，ADR 0005（T32，2026-11-17）
 
-- 依 `docs/adr/0004-voxel-and-landscape-proxy-sidecars.md` 新增可選 sidecar 契約；`.fasset` v2 header、table 與 64-byte geometry footer 保持不變。`forest-asset` 提供 `.fvox`／`.fproxy` 的 little-endian header、範圍／溢位／排序驗證、hash 檢查與 mmap view。
-- M5 用整棵樹最細 whole-tree LOD 產生本地 64-cell 長軸、RGBA8 volume；缺少 whole-tree LOD 時才展開來源最低 level 的網格與 prototype transforms，保留四百萬面上限。13 個喬木、竹與棕櫚 sidecar 全數生成於 `baked/*.fvox`，合計 **7.00 MiB**；最後重建 **0.53 秒、最大 RSS 84,512 KiB**，0 swap。RGB 是 material base-color factor 平均，A 是近似光學密度；首版不解 BC7 貼圖或 cutout alpha。
-- M6 `baked/forest.fproxy` 使用 default 4096² @ 2 m、900 m relief，網格 **512×512×57**、cell **16 m**、每 chunk **16³**，只保存非空區塊，共 **1,483 / 4,096 chunks、23.21 MiB**。RGBA = forest character／moisture／tree density／冠層佔據率；無逐棵 transform。生成、序列化、mmap 回讀共 **1.39 秒**，`time -v` 最大 RSS **774,720 KiB**，無 swap；全程 `tools/capped 8 --`。
-- `cargo test -p forest-asset -p forest-bake -p forest-terrain` 通過 **30 tests**（10／9／11），`cargo clippy -p forest-asset -p forest-bake -p forest-terrain --all-targets -- -D warnings` 通過；格式以各 p3 crate `cargo fmt` 完成。測試包含兩種 sidecar 的 ABI／round-trip／錯誤輸入、葉片體素密度、稀疏 terrain proxy 與原地形密度／確定性。
-- 本輪只產生遠景烘焙資料，未更動 renderer，也沒有 GPU 畫面或 GPU timestamp 可供比較；M5/M6 runtime 選取、shader 解碼與視覺驗收仍待接線。proxy 是粗略森林包絡，不保留單棵樹形；voxel 色彩／alpha 近似限制如上，不能視為貼圖精確替身。
+使用者已定案：[ADR 0005](adr/0005-m6-terrain-crown-shell.md)。正式M6是地形樹冠殼：地形mask／林相／植物帶與canopy_mood驅動無實例的宏觀冠場，2400→3000m漸入；prepass切稜線缺口，主terrain pass共用同一個vs_main並以Equal比對深度。地形殼無條件啟用，不再存在獨立proxy pass、`--proxy`或`forest.fproxy` producer／reader／recipe hash。M5不變。
 
-Renderer 接線（之後）：`--voxels` 讀 `.fvox` 做 GPU 剔除 + 半解析度 volume ray march，`--proxy` 從 `forest.fproxy` 產生無實例樹冠表面，與幾何樹以共用的全解析度 dither 互補交接。兩者預設關閉；量測與缺陷見上方「T5 / T6 收工狀態」（p2 / Fable 的逐輪中間量測已併入該段，產物在 `out/p2/`）。
+獨立proxy的舊T25有效路徑曾為16.6487／15.8357／11.7294ms，三鏡超限且遠稜較差，現已退役；那些數字不是正式M6成本。歷史格式決定見ADR0004／STATUS T25，M6部分由ADR0005取代。
+
+本輪固定scene／water／manifest／T19 pins、1440p晴天、600幀／30暖機／570平均；移除前為T30-B的proxy=false預設。排除同時進行的T31，固定驗證來源c70d34e（7eb384b＋0fdda8c）；完整hash、GPU程序互斥監控、逐pass與所有原始重測在out/t32。
+
+| 鏡位 | 移除前 ms | T32 ms | 上限 ms |
+|---|---:|---:|---:|
+| ground | 13.4023 | 13.3601 | 14.4 |
+| mid | 13.9025 | 13.9480 | 15.3 |
+| aerial | 9.2983 | 9.3015 | 10.3 |
+| lake | 13.4968 | 13.4184 | — |
+
+mid／aerial的前後與稜線放大已親自目視；ground逐像素相同，mid／aerial RGB8 MAE<0.0001，四鏡提交統計一致（僅刪retired telemetry）。圖：`out/t32/compare-mid.jpg`、`compare-aerial.jpg`、`skyline-mid.jpg`、`skyline-aerial.jpg`；參考照片並排在reference-{mid,aerial}.jpg。直接縮小voxel stage IO的候選會增加約0.27ms，已改保留雙分量載體（第二量固定0），沒有proxy權重或控制留下。
+
+fmt／workspace clippy all-targets -D warnings／138 tests（含9項實際GPU資產測試）全過；五路＋no-TAA4440幀與湖岸三項全過，handoff max6.3984≤7.5。逐幀PNG在report完成後刪除。已用tools/discord-post傳前後圖。額度／重跑細節／範圍見STATUS T32。
 
 ## 2026-11-15 — T7 A1 與 generated 貼地卡片交付
 
