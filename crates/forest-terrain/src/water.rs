@@ -172,7 +172,7 @@ fn camera(t: &Terrain, target: Vec3, flow: Vec2, min_distance: f32) -> Camera {
 }
 
 fn river_radius(area: f32, cell: f32) -> f32 {
-    (2.5 + (area / 80_000.0).sqrt() * 0.95)
+    (6.0 + (area / 80_000.0).sqrt() * 0.65)
         .min(11.0)
         .max(cell * 0.72)
 }
@@ -191,7 +191,11 @@ fn profile(
         if area[i] < 80_000.0 {
             continue;
         }
-        let radius = river_radius(area[i], cell);
+        // Catchment admission uses the original narrow routing stencil.
+        // Widening the rendered valley must not reject an existing catchment.
+        let radius = (2.5 + (area[i] / 80_000.0).sqrt() * 0.95)
+            .min(11.0)
+            .max(cell * 0.72);
         let r = (radius / cell).ceil() as isize;
         for dy in -r..=r {
             for dx in -r..=r {
@@ -209,6 +213,98 @@ fn profile(
         let j = next[i] as usize;
         if area[i] >= 80_000.0 && i != j {
             filled[j] = filled[j].min(filled[i] - 0.002);
+        }
+    }
+}
+
+// A directed, bounded-grade profile rather than independently lowered disks.
+// Work downstream-to-upstream: lowering an upstream node cannot introduce a
+// dam below it. The following forward sweep removes any remaining confluence
+// rise. Four one-sided low-pass passes remove grid-scale grade oscillations.
+const MAX_STREAM_GRADE: f32 = 0.65;
+const MAX_BANK_GRADE: f32 = 1.3; // 52.4 degrees, measured across the valley.
+fn smooth_profile(z: &mut [f32], next: &[u32], area: &[f32], order: &[usize], n: usize, cell: f32) {
+    for &i in order.iter().rev() {
+        let j = next[i] as usize;
+        if i == j || area[i] < 80_000.0 {
+            continue;
+        }
+        let distance = Vec2::new(
+            (i % n) as f32 - (j % n) as f32,
+            (i / n) as f32 - (j / n) as f32,
+        )
+        .length()
+            * cell;
+        z[i] = z[i].min(z[j] + MAX_STREAM_GRADE * distance);
+    }
+    for _ in 0..4 {
+        // Reading downstream values before changing them makes this independent
+        // of tributary enumeration and avoids a full-grid scratch allocation.
+        for &i in order {
+            let j = next[i] as usize;
+            let k = next[j] as usize;
+            if area[i] >= 80_000.0 && i != j && j != k {
+                z[i] = z[i].min((z[i] + 2.0 * z[j] + z[k]) * 0.25);
+            }
+        }
+    }
+    for &i in order {
+        let j = next[i] as usize;
+        if area[i] >= 80_000.0 && i != j {
+            z[j] = z[j].min(z[i] - 0.002);
+        }
+    }
+    // The low-pass changes downstream nodes too; reapply the grade constraint
+    // after it, not just before it.
+    for &i in order.iter().rev() {
+        let j = next[i] as usize;
+        if i == j || area[i] < 80_000.0 {
+            continue;
+        }
+        let distance = Vec2::new(
+            (i % n) as f32 - (j % n) as f32,
+            (i / n) as f32 - (j / n) as f32,
+        )
+        .length()
+            * cell;
+        z[i] = z[i].min(z[j] + MAX_STREAM_GRADE * distance);
+    }
+}
+
+// Lower-envelope propagation gives banks a bounded cross-section instead of
+// stopping a four-metre excavation abruptly at a nearly vertical wall. Only
+// lowered cells enter the queue; no whole-grid heap or extra height copy.
+fn grade_banks(t: &mut Terrain, w: &mut Water) {
+    use std::{cmp::Reverse, collections::BinaryHeap};
+    let n = t.size as usize;
+    let mut heap = BinaryHeap::new();
+    for (i, &d) in w.depth_m.iter().enumerate() {
+        if d > 0.0 {
+            let z = w.surface_m[i] + 0.15;
+            heap.push(Reverse((crate::elevation_key(z), i, z.to_bits())));
+        }
+    }
+    while let Some(Reverse((_, i, bits))) = heap.pop() {
+        let z = f32::from_bits(bits);
+        if w.depth_m[i] == 0.0 && z > t.heights[i] + 0.001 {
+            continue;
+        }
+        let (x, y) = ((i % n) as isize, (i / n) as isize);
+        for (dx, dy, inv) in NEIGHBORS {
+            let (x, y) = (x + dx, y + dy);
+            if x < 0 || y < 0 || x >= n as isize || y >= n as isize {
+                continue;
+            }
+            let j = y as usize * n + x as usize;
+            if w.depth_m[j] > 0.0 {
+                continue;
+            }
+            let cap = z + MAX_BANK_GRADE * t.meters_per_texel / inv;
+            if t.heights[j] > cap + 0.001 {
+                t.heights[j] = cap;
+                w.banks[j][0] = w.banks[j][0].max(64);
+                heap.push(Reverse((crate::elevation_key(cap), j, cap.to_bits())));
+            }
         }
     }
 }
@@ -257,6 +353,8 @@ fn carve(t: &mut Terrain) -> Water {
     }
     drop(open);
     profile(&original, &mut filled, &next, &area, &order, n, cell);
+    smooth_profile(&mut filled, &next, &area, &order, n, cell);
+    let mut closest = vec![f32::INFINITY; len];
     // Source area 0.08 km²: mountain streams, not every rainfall rill.
     let threshold = 80_000.0;
     let mut river_target = None;
@@ -284,7 +382,8 @@ fn carve(t: &mut Terrain) -> Water {
         .length()
             * cell;
         let next_slope = ((filled[j] - filled[jj]) / next_distance.max(cell)).max(0.0);
-        let fall = smooth(0.14, 0.5, (slope - next_slope).abs()) * smooth(0.16, 0.6, slope);
+        let fall = smooth(0.12, 0.45, slope)
+            .max(smooth(0.14, 0.5, (slope - next_slope).abs()) * smooth(0.16, 0.6, slope));
         let speed = (0.35 + 4.0 * slope.sqrt()).min(5.0);
         let bend = 0.5 + 0.5 * (p.x * 0.031 + (p.y * 0.047).sin() * 1.7).sin();
         let beach =
@@ -298,24 +397,26 @@ fn carve(t: &mut Terrain) -> Water {
                 }
                 let k = y as usize * n + x as usize;
                 let delta = Vec2::new(dx as f32, dy as f32) * cell;
-                let dist = delta.length();
-                let z = centre_z - slope * delta.dot(v);
+                let along = delta.dot(v).clamp(0.0, p.distance(q));
+                let dist = (delta - v * along).length();
+                let z = centre_z - slope * along;
                 let bank = (1.0 - smooth(radius, radius + beach + 12.0, dist))
                     * (1.0 - smooth(1.0, 9.0, (t.heights[k] - filled[i]).max(0.0)));
                 w.banks[k][0] = w.banks[k][0].max((bank * 255.0) as u8);
                 if dist <= radius + beach {
                     let cobble = 1.0 - smooth(radius, radius + beach, dist);
                     // Narrow channels sit in the bottom, with a dry cobble bench.
-                    if dist <= radius && original[k] - z <= 12.0 {
+                    if dist <= radius {
                         let bed = z - depth * (1.0 - 0.7 * (dist / radius).powi(2));
-                        t.heights[k] = t.heights[k].min(bed);
-                        if w.depth_m[k] == 0.0 || z < w.surface_m[k] {
+                        if dist < closest[k] {
+                            closest[k] = dist;
+                            t.heights[k] = original[k].min(bed);
                             w.surface_m[k] = z;
                             w.velocity_mps[k] = (v * speed).to_array();
+                            w.banks[k][3] = (fall * 255.0) as u8;
                         }
                         w.depth_m[k] = (w.surface_m[k] - t.heights[k]).max(0.0);
-                        w.banks[k][3] = (fall * 255.0) as u8;
-                    } else {
+                    } else if w.depth_m[k] == 0.0 {
                         // Dry flood bench: shallow grade, bounded excavation on steep banks.
                         let bench = z + 0.15 + (dist - radius).max(0.0) * 0.04;
                         let join = smooth(radius, radius + beach, dist);
@@ -352,6 +453,8 @@ fn carve(t: &mut Terrain) -> Water {
             }
         }
     }
+    drop(closest);
+    grade_banks(t, &mut w);
     // A channel-widening lake is intentional: avoids treating priority-flood
     // routing fill as a physically horizontal reservoir across entire valleys.
     if let Some(i) = pool_candidate {
@@ -364,6 +467,7 @@ fn carve(t: &mut Terrain) -> Water {
                 w.surface_m[i] = w.surface_m[i].min(t.heights[i] + 1.8);
             }
             w.depth_m[i] = (w.surface_m[i] - t.heights[i]).max(0.0);
+            w.banks[i][0] = 255;
             t.scatter_masks[i] = [0, 0, 0, 255];
             t.channels[i] = 1.0;
         } else {
@@ -648,6 +752,52 @@ fn adapt_trail(t: &Terrain, w: &Water, trail: &mut Trail, tread: &mut [f32]) -> 
 mod tests {
     use super::*;
     #[test]
+    fn routed_profile_is_monotone_and_has_bounded_grade() {
+        let n = 64usize;
+        let mut z: Vec<_> = (0..n * n)
+            .map(|i| (i / n) as f32 * 0.4 + if i / n > 30 { 12.0 } else { 0.0 })
+            .collect();
+        let next: Vec<_> = (0..n * n).map(|i| i.saturating_sub(n) as u32).collect();
+        let area = vec![80_000.0; n * n];
+        let order: Vec<_> = (0..n * n).rev().collect();
+        smooth_profile(&mut z, &next, &area, &order, n, 2.0);
+        for i in n..n * n {
+            let drop = z[i] - z[next[i] as usize];
+            assert!(drop >= 0.0, "uphill stream at {i}: {drop}");
+            assert!(
+                drop <= 2.0 * MAX_STREAM_GRADE + 0.0001,
+                "grid-scale waterfall at {i}: {drop}"
+            );
+            // A constant-depth bed shares the monotone surface profile.
+            assert!(z[i] - 0.37 >= z[next[i] as usize] - 0.37);
+        }
+    }
+
+    #[test]
+    fn channel_cross_section_resolves_at_least_six_cells() {
+        assert!(river_radius(80_000.0, 2.0) * 2.0 >= 12.0);
+        let p = TerrainParams {
+            size: 32,
+            meters_per_texel: 2.0,
+            relief_m: 0.0,
+            ..Default::default()
+        };
+        let mut t = crate::generate(&p);
+        t.heights.fill(100.0);
+        let mut w = carve(&mut t);
+        let center = 16 * 32 + 16;
+        w.surface_m[center] = 20.0;
+        w.depth_m[center] = 0.5;
+        t.heights[center] = 19.5;
+        grade_banks(&mut t, &mut w);
+        assert!(t.heights[16 * 32 + 17] <= 20.15 + 2.0 * MAX_BANK_GRADE + 0.001);
+        for x in 18..31 {
+            let rise = t.heights[16 * 32 + x] - t.heights[16 * 32 + x - 1];
+            assert!(rise <= 2.0 * MAX_BANK_GRADE + 0.001, "wall at {x}: {rise}");
+        }
+    }
+
+    #[test]
     fn gentle_stream_does_not_turn_into_level_steps() {
         let n = 512;
         let mut t = crate::generate(&TerrainParams {
@@ -668,6 +818,11 @@ mod tests {
             let a = y * n + 256;
             let b = a + n;
             if w.depth_m[a] > 0.0 && w.depth_m[b] > 0.0 && w.lake_id[a] == 0 && w.lake_id[b] == 0 {
+                assert!(
+                    t.heights[b] >= t.heights[a] - 0.0001,
+                    "uphill centreline bed"
+                );
+                assert!(w.surface_m[b] >= w.surface_m[a] - 0.0001, "uphill surface");
                 let drop = (w.surface_m[a] - w.surface_m[b]).abs();
                 drops.push(drop);
             }

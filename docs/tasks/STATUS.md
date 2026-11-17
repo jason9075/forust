@@ -2,6 +2,14 @@
 
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
 
+## T31 峽谷近水重建（進行中；Codex Alice，2026-11-17）
+
+依使用者採納的 ADR 0006，同時修源頭雕刻及近水走廊表示；不改 assets／baker。T32 同時移除 proxy，避開其接線檔案。重現提交 `90bc31a`：`crates/forest-app/tests/canyon_water.py`，world position **(3602,3854,66.8)**、look **(3587,3854,76)**、ground 60° FOV；舊場景 `out/t31/canyon-wide.png` 已目視確認白水階梯、壁面拉紋與壁面落葉。舊水位相鄰 2 m 處可差超過 3 m。
+
+**新場景基準是 `out/t31/accepted-scene.bin`＋`.water`，保留 `out/t19b/accepted-scene.bin` 原檔。** 之後前後 renderer timestamp／五路／湖岸皆須顯式指定新檔；水系更動前後畫面另標示不同地形，不能混為同場景效能比較。源頭實作：河道 DAG 剖面低通、單調及最大坡降 0.65 m/m 約束；河段有限投影取代無限切線的互相下切；最小濕槽直徑 12 m；由濕槽向外傳播 1.3 m/m 岸坡上限，避免四米挖掘邊界突然接成崖壁；陡流段寫既有 banks.a cascade。集水區 admission 保留原窄 stencil，拓寬不能取消原溪流。未改公開 Water／Terrain 欄位格式。
+
+源頭單元測試第一輪 **30 passed**（新增剖面單調／坡降與谷寬／岸坡）；完整 8 km／4096² 新生成完成，時間與 RSS 見 `out/t31/generate.log`。近水細分／共享 C1 重建仍在實作，**尚未宣稱視覺、效能或完整驗證通過**。
+
 ## T30 Ground 效能餘裕（實作／驗證完成，待首腦畫面驗收；Claude Fable，2026-11-17）
 
 提交 `de652a9` 陰影樹 LOD、`e1bd7c4` 相機 LOD 階梯；渲染來源 e1bd7c4（`out/t30/final-app`）。只改 crates/forest-render（兩個 WGSL＋一個 GPU 測試）與本段；assets、baker、地形、checker 與門檻都沒動。沒有新 pass、GPU 欄位、格式或難以反悔的選擇。proxy=false、T20 prepass Equal、T26 近溪待決事項不變。
