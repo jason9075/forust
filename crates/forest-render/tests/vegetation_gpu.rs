@@ -535,4 +535,3 @@ fn weather_volumes_occlude_geometry_and_reset_without_stale_fog() {
         "reset must remove all weather volumes"
     );
 }
-
