@@ -53,6 +53,7 @@ fn height_at(xy: vec2<f32>, lod: f32) -> f32 {
 struct TerrainVertex {
     world: vec3<f32>,
     morph: f32,
+    normal: vec3<f32>,
 };
 
 fn terrain_vertex_grid(vid: u32, inst: u32, n:u32) -> TerrainVertex {
@@ -68,15 +69,22 @@ fn terrain_vertex_grid(vid: u32, inst: u32, n:u32) -> TerrainVertex {
     let xy = node.origin + (g - frac * k) * spacing;
     // Equal world positions must sample equal heights on both sides of a seam.
     var h = height_at(xy, 0.0);
+    if node.size<tp.grid.x*tp.grid.w {h=terrain_parent_height(height_tex,xy/tp.grid.w);}
+    var reconstructed_normal=vec3<f32>(0.0);
     let near = 1.0-smoothstep(80.0,140.0,distance(frame.camera_pos.xyz,vec3<f32>(xy,h)));
     if near > 0.0 && all(xy>=vec2<f32>(0.0)) && all(xy<vec2<f32>(tp.grid.z*tp.grid.w)) {
         let bank = textureSampleLevel(banks_tex,material_sampler,terrain_uv(xy),0.0).r;
         let corridor = smoothstep(0.05,0.25,bank)*near;
-        if corridor>0.0 {h=mix(h,c1_height(height_tex,xy/tp.grid.w),corridor);}
+        if corridor>0.0 {
+            let r=c1_reconstruct(height_tex,xy/tp.grid.w);
+            h=mix(h,r.x,corridor);
+            reconstructed_normal=normalize(vec3<f32>(-r.yz/tp.grid.w,1.0))*corridor;
+        }
     }
     var o: TerrainVertex;
     o.world = vec3<f32>(xy, h);
     o.morph = k;
+    o.normal = reconstructed_normal;
     return o;
 }
 
@@ -89,6 +97,7 @@ struct VsOut {
     @location(1) @interpolate(flat) lod:u32,
     // T20 far crown shell lift above the mesh ground (0 outside the band).
     @location(2) lift: f32,
+    @location(3) reconstructed_normal: vec3<f32>,
 };
 
 // ---- T20 遠景樹冠殼（ADR 0005）：樹實例範圍外，地形頂點抬到冠頂，
@@ -119,6 +128,7 @@ fn vs_main(@builtin(vertex_index) vid: u32, @builtin(instance_index) inst: u32) 
     v.world.z += lift;
     var o: VsOut;
     o.lift = lift;
+    o.reconstructed_normal = v.normal;
     o.pos = frame.view_proj * vec4<f32>(v.world, 1.0);
     o.world = v.world;
     o.lod = nodes[inst].lod;
@@ -187,6 +197,19 @@ fn fbm(p: vec2<f32>, base_freq: f32, octaves: i32, footprint: f32) -> vec3<f32> 
         amp *= 0.5;
     }
     return sum;
+}
+
+// Blend evaluated fields, never their world-coordinate frequencies: varying
+// a frequency across a kilometre-offset position creates contour-like bands.
+fn rock_field(world:vec3<f32>,n:vec3<f32>,frequency:f32,footprint:f32)->vec4<f32> {
+    let w0=pow(abs(n),vec3<f32>(4.0));
+    let w=w0/max(dot(w0,vec3<f32>(1.0)),1e-4);
+    let a=fbm(world.yz+vec2<f32>(21.3,8.2),frequency,4,footprint);
+    let b=fbm(world.zx+vec2<f32>(3.4,41.1),frequency,4,footprint);
+    let c=fbm(world.xy,frequency,4,footprint);
+    let gradient=vec3<f32>(0.0,a.y,a.z)*w.x+vec3<f32>(b.z,0.0,b.y)*w.y
+        +vec3<f32>(c.y,c.z,0.0)*w.z;
+    return vec4<f32>(a.x*w.x+b.x*w.y+c.x*w.z,gradient);
 }
 
 // 遠景樹冠的「一球一球」：每個 Worley cell 當作一顆樹冠。
@@ -312,7 +335,11 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     let conifer = zone_conifer(elev);
     let alpine = zone_alpine(elev);
     let ns = textureSample(normal_tex, material_sampler, uv);
-    let n_geo = normalize(ns.xyz);
+    var n_geo = normalize(ns.xyz);
+    let reconstruction_weight=clamp(length(in.reconstructed_normal),0.0,1.0);
+    if reconstruction_weight>0.0 {
+        n_geo=normalize(mix(n_geo,normalize(in.reconstructed_normal),reconstruction_weight));
+    }
     let cavity = ns.w;
     let masks = textureSample(mask_tex, material_sampler, uv);
     let aux = textureSample(aux_tex, material_sampler, uv);
@@ -334,6 +361,14 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     let world_dy = dpdy(in.world);
     let wdx = world_dx.xy;
     let wdy = world_dy.xy;
+    // A smoothed heightfield normal can average opposing sides of a narrow
+    // gorge into an upward-facing receiver. Near vertical faces must receive
+    // light and triplanar materials in their actual surface frame.
+    let actual0=normalize(cross(world_dx,world_dy));
+    let actual=select(-actual0,actual0,actual0.z>=0.0);
+    let wall_frame=(1.0-smoothstep(0.34202015,0.57,actual.z))
+        *(1.0-smoothstep(80.0,150.0,distance(cam,in.world)))*(1.0-reconstruction_weight);
+    n_geo=normalize(mix(n_geo,actual,wall_frame));
 
     // 多尺度噪聲：macro（~90 m）、patches（~7 m 斑塊）、detail（~2.5 m）、fine（~0.6 m）。
     let macro_n = fbm(in.world.xy, 1.0 / 90.0, 3, footprint);
@@ -347,8 +382,9 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     // Near water, parent-triangle face normals turn the cobble / rock
     // classification into a checkerboard visible through refraction. The
     // resolved normal field stays continuous; reserve face correction for LODs.
-    let face_weight = 1.0-(1.0-smoothstep(80.0,180.0,distance(frame.camera_pos.xyz,in.world)))
-        * clamp(banks.r+banks.b,0.0,1.0);
+    let face_weight = max(1.0-smoothstep(0.34202015,0.57,face_up),
+        1.0-(1.0-smoothstep(80.0,180.0,distance(frame.camera_pos.xyz,in.world)))
+        * clamp(banks.r+banks.b,0.0,1.0));
     let bank_cliff = smoothstep(0.5, 0.7, 1.0-min(n_geo.z,mix(n_geo.z,face_up,face_weight)));
     let exposure = smoothstep(vec2<f32>(0.12),vec2<f32>(0.78),
         exposure_raw + (patches.x*0.34+detail.x*0.15+macro_n.x*0.10) * min(exposure_raw*4.0,vec2<f32>(1.0)));
@@ -410,33 +446,35 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     // Three world-space projections retain metre-sized joints on steep walls.
     // Filter octaves by the pixel footprint, so distant scree does not sparkle.
     let rock_distant = smoothstep(2.0,8.0,footprint);
-    let rock_frequency = mix(0.045,0.00625,rock_distant);
-    let rock_relief_scale = mix(1.3,24.0,rock_distant);
+    let rock_relief_scale = mix(0.35,24.0,rock_distant);
     var rock_relief = vec3<f32>(0.0);
     var stone = 0.5;
     var joints = 0.0;
     let scree_exposure = max(exposure.g,dry_channel*(1.0-smoothstep(0.25,0.45,slope)));
     let exposed = max(rock_w, scree_exposure);
     if exposed > 0.01 {
-        let weights0 = pow(abs(n_geo), vec3<f32>(4.0));
-        let weights = weights0 / max(dot(weights0,vec3<f32>(1.0)),1e-4);
-        let a = fbm(in.world.yz+vec2<f32>(21.3,8.2),rock_frequency,4,footprint);
-        let b = fbm(in.world.zx+vec2<f32>(3.4,41.1),rock_frequency,4,footprint);
-        let c = fbm(in.world.xy,rock_frequency,4,footprint);
-        let strata = a*weights.x+b*weights.y+c*weights.z;
-        stone = clamp(0.5+strata.x*2.2+macro_n.x*0.22,0.0,1.0);
+        var strata=rock_field(in.world,n_geo,select(0.14,0.00625,rock_distant>=1.0),footprint);
+        if rock_distant>0.0 && rock_distant<1.0 {
+            strata=mix(strata,rock_field(in.world,n_geo,0.00625,footprint),rock_distant);
+        }
+        stone = clamp(0.5+strata.x*2.2,0.0,1.0);
         joints = (1.0-smoothstep(0.015,0.10,abs(strata.x))) * clamp(4.0/footprint-0.3,0.0,1.0);
-        rock_relief = vec3<f32>(0.0,a.y,a.z)*weights.x
-            + vec3<f32>(b.z,0.0,b.y)*weights.y + vec3<f32>(c.y,c.z,0.0)*weights.z;
+        rock_relief = strata.yzw;
     }
     // Water's bar mask also identifies the exposed cut-bank faces. Reuse
     // triplanar joints/relief there: a steep bed is not a flat brown beach.
     let bank_stone = smoothstep(0.08,0.65,banks.b);
     let damp_face = smoothstep(0.15,0.85,banks.r + patches.x*0.20);
-    let river_rock = mix(vec3<f32>(0.075,0.083,0.078),vec3<f32>(0.32,0.33,0.30),stone)
+    // The old 0.46 reflectance at metre-scale colour peaks made shaded
+    // gorge walls look covered in luminous fog. Keep the close stone range
+    // restrained; retain the accepted distant rock response beyond 300 m.
+    let rock_near=1.0-smoothstep(120.0,300.0,distance(cam,in.world));
+    let river_high=mix(vec3<f32>(0.32,0.33,0.30),vec3<f32>(0.20,0.21,0.19),rock_near);
+    let river_rock = mix(vec3<f32>(0.075,0.083,0.078),river_high,stone)
         * (1.0-joints*0.65) * mix(1.0,0.38,damp_face);
-    let rock = mix(mix(vec3<f32>(0.16,0.18,0.17),vec3<f32>(0.46,0.47,0.43),stone)
-        * (1.0-joints*0.5),river_rock,bank_stone);
+    let dry_low=mix(vec3<f32>(0.16,0.15,0.13),vec3<f32>(0.10,0.095,0.085),rock_near);
+    let dry_high=mix(vec3<f32>(0.46,0.44,0.40),vec3<f32>(0.22,0.21,0.19),rock_near);
+    let rock = mix(mix(dry_low,dry_high,stone)*(1.0-joints*0.5),river_rock,bank_stone);
     // 溪床：濕潤的暗色岩石。大小不一的石塊（每顆有自己的色調，只有一部分是凸出的大石），
     // 其間是礫石與砂；水線附近最暗最濕，邊緣與石面長苔。不是整片等大、發亮的圓球。
     var cobble = vec3<f32>(0.0);
@@ -534,7 +572,8 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     let forest_w = smoothstep(0.06, 0.3, max(masks.x, masks.y));
     // 路肩在植被遮罩被步道清掉的範圍內仍是林床，不退回草地色。
     let floor_cover = max(forest_w, 1.0 - smoothstep(2.5, 4.5, trail_d)) * (1.0 - far_canopy) * (1.0 - under)
-        * (1.0 - smoothstep(70.0, 150.0, dist)) * (1.0 - rock_w) * (1.0 - bed_w) * (1.0 - scree_w);
+        * (1.0 - smoothstep(70.0, 150.0, dist)) * (1.0 - rock_w) * (1.0 - bed_w) * (1.0 - scree_w)
+        * smoothstep(0.34202015,0.57,min(n_geo.z,face_up));
     var floor_nm = vec2<f32>(0.0);
     var floor_rough = 0.9;
     var floor_ao = 1.0;
@@ -662,6 +701,8 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     // 草叢的起伏（遠看有明暗，不是平面）；溪床改用石塊本身的凹凸。
     grad += (detail.yz * 0.30 + patches.yz * 0.45) * open_meadow * (1.0 - shrub_w) + shrub.yz * 1.5 * shrub_w * open_meadow;
     grad = mix(grad, cobble.yz * cobble_w * 0.9 + boulder.yz * boulder_w * 1.5 + fine.yz * 0.04, bed_w);
+    // Rock uses its three tangent projections, never the stretched XY floor bump.
+    grad *= 1.0-exposed;
     // 樹冠球：球頂朝天、側面朝外，縫隙暗。像素涵蓋範圍接近樹冠大小時淡出成平均值。
     let crown_fade = far_canopy * clamp(CROWN_CELL / (footprint * 2.2) - 0.35, 0.0, 1.0);
     var crown = vec3<f32>(1.0, 0.0, 0.0);
@@ -711,7 +752,7 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     // fine heightfield normal is no longer the slope of the selected LOD mesh.
     let face_n0 = normalize(cross(world_dx,world_dy));
     let face_n = select(-face_n0,face_n0,dot(face_n0,n_geo)>=0.0);
-    n_light = normalize(mix(n_light,face_n,rock_w*(1.0-canopy_like)*0.6*face_weight));
+    n_light = normalize(mix(n_light,face_n,rock_w*(1.0-canopy_like)*0.6*face_weight*(1.0-reconstruction_weight)));
     let rock_grad = rock_relief - n_light*dot(rock_relief,n_light);
     let base_n = normalize(n_light - mix(vec3<f32>(grad,0.0),crown_grad,far_canopy)
         - rock_grad * exposed * (1.0-canopy_like) * rock_relief_scale);

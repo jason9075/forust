@@ -261,6 +261,127 @@ fn audit_bark(@builtin(local_invocation_index) i:u32) {
     }
 
     #[test]
+    fn c1_surface_and_derivatives_match_cpu_reconstruction() {
+        let Ok(gpu) = crate::gpu::Gpu::headless() else {
+            return;
+        };
+        let source = format!(
+            "{}\n{}",
+            include_str!("shaders/terrain_reconstruction.wgsl"),
+            r#"
+@group(0) @binding(0) var heights:texture_2d<f32>;
+@group(0) @binding(1) var<storage,read_write> result:array<vec4<f32>>;
+@compute @workgroup_size(8)
+fn audit(@builtin(local_invocation_index) i:u32) {
+    let p=array<vec2<f32>,8>(vec2<f32>(0.0),vec2<f32>(0.25,0.75),
+        vec2<f32>(1.0,1.0),vec2<f32>(1.999,1.4),vec2<f32>(2.001,1.4),
+        vec2<f32>(2.8,2.2),vec2<f32>(3.0),vec2<f32>(1.5,0.0));
+    result[i]=vec4<f32>(c1_reconstruct(heights,p[i]),terrain_parent_height(heights,p[i]));
+}
+"#
+        );
+        let d = &gpu.device;
+        let tex = d.create_texture(&wgpu::TextureDescriptor {
+            label: Some("c1-test"),
+            size: wgpu::Extent3d {
+                width: 4,
+                height: 4,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::R32Float,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        let values = [
+            0.0f32, 3.0, -1.0, 7.0, 2.0, 2.5, 4.0, 9.0, 1.0, 6.0, 8.0, 10.0, -2.0, 0.0, 4.0, 12.0,
+        ];
+        gpu.queue.write_texture(
+            tex.as_image_copy(),
+            bytemuck::cast_slice(&values),
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(16),
+                rows_per_image: Some(4),
+            },
+            tex.size(),
+        );
+        let module = super::module(d, "c1-contract", &source);
+        let pipeline = d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: None,
+            layout: None,
+            module: &module,
+            entry_point: Some("audit"),
+            compilation_options: Default::default(),
+            cache: None,
+        });
+        let output = d.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: 128,
+            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
+            mapped_at_creation: false,
+        });
+        let readback = d.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: 128,
+            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let view = tex.create_view(&Default::default());
+        let group = d.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: None,
+            layout: &pipeline.get_bind_group_layout(0),
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(&view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: output.as_entire_binding(),
+                },
+            ],
+        });
+        let mut encoder = d.create_command_encoder(&Default::default());
+        {
+            let mut pass = encoder.begin_compute_pass(&Default::default());
+            pass.set_pipeline(&pipeline);
+            pass.set_bind_group(0, &group, &[]);
+            pass.dispatch_workgroups(1, 1, 1);
+        }
+        encoder.copy_buffer_to_buffer(&output, 0, &readback, 0, 128);
+        gpu.queue.submit([encoder.finish()]);
+        readback.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+        d.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+        let bytes = readback.slice(..).get_mapped_range().unwrap();
+        let rows: &[[f32; 4]] = bytemuck::cast_slice(&bytes);
+        assert!(
+            (rows[1][3] - 1.625).abs() < 0.0001,
+            "fine patch failed to return to its exact parent triangle"
+        );
+        for (row, (x, y)) in rows.iter().zip([
+            (0.0, 0.0),
+            (0.25, 0.75),
+            (1.0, 1.0),
+            (1.999, 1.4),
+            (2.001, 1.4),
+            (2.8, 2.2),
+            (3.0, 3.0),
+            (1.5, 0.0),
+        ]) {
+            let expected = forest_terrain::reconstruction::sample_c1_gradient(&values, 4, x, y);
+            for j in 0..3 {
+                assert!(
+                    (row[j] - expected[j]).abs() < 0.0001,
+                    "CPU/GPU C1 mismatch at {x},{y}: {row:?} vs {expected:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn shaders_validate() {
         validate("atmosphere_luts", &super::atmosphere_luts());
         validate("sky", &super::sky());

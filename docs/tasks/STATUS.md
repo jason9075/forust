@@ -44,6 +44,11 @@
 
 **水面著色修正**：water 私有頂點增 analytic C1 surface normal（44 bytes，新增 location 5 Float32x3；無資產格式變動），近溪 ripple 繞實際斜面，而非一律繞 Z-up。cascade 近處降低鏡面／glint，高湍流跳過 SSR；遠湖維持原反射路徑。原 `world-flow*time` 在長時間窗口會把相鄰流向梯度無限放大，改成兩個六秒相位交替淡入，重設相位的權重為零；泡沫覆蓋 world-locked。新增斜水面 analytic normal 測試，water 7 項過；正式動態／湖岸仍待執行。
 
+
+**陡壁材質／法線**：`--no-air`、`--no-gi`、鏡面關閉與 bump 關閉仍保留白斑；fog debug 在近壁幾乎為零。固定 EV10.65 的常數灰反照率控制使白斑消失（`probe-fixed-material.png`／`probe-gray-material.png`），故修材質，不加霧／GI 補丁。近岩石反照率改為較窄暖灰褐區間、300 m 外保留遠岩色域；岩石沿 YZ／ZX／XY 三向取樣，不再疊 XY 林床 bump。尺度過渡混合固定頻率的場，不插值世界座標頻率（曾試後者出現木紋相位條帶，已撤回）。近乎垂直面用實際受光 frame，C1 區域保留 analytic normal、不再混回平面 normal。落葉林床覆蓋在 55–70° 淡出。
+
+**近水細分接縫補強**：C1 權重歸零時，細頂點必須落回原 2 m 母三角面；不能回雙線性 saddle，否則 CPU 在 220 m 停細分時仍會改形。共用 `terrain_parent_height` 也供 scatter root 使用，GPU contract 鎖住非雙線性 saddle 的母三角面高度。未新增 pass、格式或 renderer.rs 接線；Equal 契約不變。
+
 ## T30 Ground 效能餘裕（實作／驗證完成，待首腦畫面驗收；Claude Fable，2026-11-17）
 
 提交 `de652a9` 陰影樹 LOD、`e1bd7c4` 相機 LOD 階梯；渲染來源 e1bd7c4（`out/t30/final-app`）。只改 crates/forest-render（兩個 WGSL＋一個 GPU 測試）與本段；assets、baker、地形、checker 與門檻都沒動。沒有新 pass、GPU 欄位、格式或難以反悔的選擇。proxy=false、T20 prepass Equal、T26 近溪待決事項不變。
