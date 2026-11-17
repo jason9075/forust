@@ -22,6 +22,8 @@ GPU測試直接呼叫正式 eval_site：傾斜平床深0.2m，慢流638組／平
 
 **目視補正／分散淡出**：首輪全套量測／五路雖通過，但canyon-bed放大看到18–30m整片石頭同時半覆蓋，經水面折射後形成砂點帶，因此沒有以自動通過當成最終畫面。改沿用既有植被的逐實例rank漸變：距離仍18–30m、每組尺寸固定，群體coverage在此範圍分散啟閉，每組仍以smoothstep連續淡出，避免全走廊同時寫破碎深度。新增正式 vegetation_coverage GPU回歸：24m部分覆蓋組數 **64/64→10/64**，原版紅、新版綠；0.1m密集取樣檢查各rank單調、步差<0.25且18m全滿／30m全空，禁止硬切。已看同鏡位staggered-canyon-bed砂點帶明顯消退。首輪所有最終圖、binary、GPU／動態報告完整移到 `out/t36/preflight/full-band/`，不可混入補正後最終表；接著對補正版重跑全套。
 
+**近石LOD補正**：近景亦暴露原植被預算（預設lod_px=96、非喬木×2）對實體溪石過寬。只對bit29石組在既有view_lod把main投影誤差限到 **4px**，既有LOD交叉流程／1.5m內L0保留；森林與shadow預算不動，沒有改資產或baker。GPU回歸7m合成石組從最粗runtime level6改保留level5，未標記植被仍level6；舊版紅、新版綠。已看 `lod-quality.jpg` 及近河／近床實景，快速80幀近景仍約9.64–11.60ms。上一個補正版的中途量測與完整自動檢查留 `preflight/staggered-coarse/`；正式最終數據會對此4px版重新量測，不混用前輪。
+
 ## T34-D 折射畫面邊緣拉絲（修復／驗證完成；Codex Alice，2026-11-17）
 
 同一 T33 場景重現 canyon-bed 下緣垂直拉絲。根因是折射越界後固定 clamp 到 0.001–0.999，重複取樣末排／末列；深度檢查的 clamped 座標又與顏色偏移座標不一致。只改 `water.wgsl`：私有 `refraction_sample_uv` 在四邊約 **2.5% UV** 內 smoothstep 收回偏移，預留半 texel 的線性濾波範圍，外圈像素精確退回原座標；深度檢查使用同一最終座標，前景岸／樹或無效深度退回原像素。中央 Snell 折射、POM／吸收／焦散／濕膜保留。無新 pass、格式或幾何，Equal 契約不變。

@@ -228,7 +228,11 @@ fn view_lod(a:VegAsset,inst:VegInstance,camera:vec3<f32>,projection:f32,dist:f32
         // trees keep the skipped levels' place in the sequence, so their
         // remaining levels arrive at unchanged distances; understorey plants
         // go straight on, or level 1 would be held for twice as long.
-        let metres=inst.scale*projection/max(budget,1e-6);
+        // Opaque stream stones expose their silhouette and waterline, unlike
+        // foliage clumps. Keep their projected simplification error within
+        // four pixels; the broad forest budget remains unchanged.
+        let stone_budget=select(budget,min(budget,4.0),(inst.tint & RIPARIAN_STONE)!=0u);
+        let metres=inst.scale*projection/max(stone_budget,1e-6);
         var previous=1.0;
         for(var level=2u;level<a.lod_count;level++) {
             if level<=a.flags && !tree { continue; }

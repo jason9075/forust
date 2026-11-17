@@ -233,6 +233,16 @@ fn stone_coverage_staggers_partial_depths_and_stays_continuous() {
  var a:VegAsset; a.layer=LAYER_GROUND;
  var inst:VegInstance; inst.tint=RIPARIAN_STONE; inst.scale=1.0; inst.rank=f32(id.x)/63.0;
  output[id.y*64u+id.x]=vegetation_coverage(a,inst,vec3<f32>(0.0,0.0,f32(id.y)*0.1),1000.0,vec4<f32>(0.0));
+ if id.x==0u && id.y==0u {
+  var rock:VegAsset; rock.layer=LAYER_GROUND; rock.flags=3u; rock.lod_count=7u;
+  rock.lod_error_a=vec4<f32>(0.0,0.005,0.0113,0.0113);
+  rock.lod_error_b=vec4<f32>(0.0113,0.030,0.057,0.0);
+  inst.scale=0.6;
+  output[321u*64u]=view_lod(rock,inst,vec3<f32>(0.0,0.0,7.0),1247.0,7.0,192.0).x;
+  inst.tint=0u;
+  output[321u*64u+1u]=view_lod(rock,inst,vec3<f32>(0.0,0.0,7.0),1247.0,7.0,192.0).x;
+ }
+
 }
 "#;
     let module = shaders::module(d, "stone-coverage-regression", &source);
@@ -244,7 +254,7 @@ fn stone_coverage_staggers_partial_depths_and_stays_continuous() {
         compilation_options: Default::default(),
         cache: None,
     });
-    let size = 321 * 64 * 4;
+    let size = (321 * 64 + 2) * 4;
     let output = d.create_buffer(&wgpu::BufferDescriptor {
         label: None,
         size,
@@ -279,6 +289,15 @@ fn stone_coverage_staggers_partial_depths_and_stays_continuous() {
     let values: Vec<f32> =
         bytemuck::cast_slice(&read.slice(..).get_mapped_range().unwrap()).to_vec();
     read.unmap();
+    assert!(
+        values[321 * 64] < 6.0,
+        "seven-metre stones must retain more than the coarsest geometry"
+    );
+    assert_eq!(
+        values[321 * 64 + 1],
+        6.0,
+        "ordinary vegetation LOD budget changed"
+    );
     for rank in 0..64 {
         assert_eq!(values[180 * 64 + rank], 1.0);
         assert_eq!(values[300 * 64 + rank], 0.0);
