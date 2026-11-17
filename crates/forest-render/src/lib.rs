@@ -14,7 +14,7 @@ mod gi;
 pub mod gpu;
 pub mod presets;
 pub mod renderer;
-mod representations;
+pub mod representations;
 pub mod shaders;
 pub mod shadow;
 mod taa;

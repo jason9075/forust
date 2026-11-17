@@ -60,3 +60,8 @@ bench-compare before after:
 # 將最近完成的 benchmark 寫入 docs/bench-baseline.json
 bench-baseline:
     python3 tools/bench.py baseline
+
+# 植被 LOD 檢視器（瀏覽器）：單獨叫出資產，用 WASDQE 移動看不同距離的 LOD；例如 just lod-viewer --port 8765 --open
+lod-viewer *args:
+    tools/capped 12 -- cargo build --release -p forest-render --example lod_export
+    python3 tools/lod-viewer/server.py "$@"

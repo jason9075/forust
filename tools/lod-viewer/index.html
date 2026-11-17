@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>rust-forest LOD 檢視器</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<aside id="sidebar">
+  <header>
+    <h1>LOD 檢視器</h1>
+    <select id="manifest-filter" title="manifest"></select>
+  </header>
+  <input id="search" type="search" placeholder="搜尋資產 id／種類…" autocomplete="off">
+  <div id="asset-list"></div>
+</aside>
+
+<main>
+  <canvas id="view" tabindex="0"></canvas>
+  <div id="status"></div>
+
+  <section id="readout" class="panel">
+    <div class="big"><span id="r-dist">–</span><small>m（到包圍球）</small></div>
+    <dl>
+      <dt>目前級別</dt><dd id="r-level">–</dd>
+      <dt>交叉淡化</dt><dd id="r-fade">–</dd>
+      <dt>投影誤差</dt><dd id="r-error">–</dd>
+      <dt>三角形</dt><dd id="r-tris">–</dd>
+      <dt>根部距離</dt><dd id="r-root">–</dd>
+      <dt>移動速度</dt><dd id="r-speed">–</dd>
+      <dt>FPS</dt><dd id="r-fps">–</dd>
+    </dl>
+  </section>
+
+  <section id="controls" class="panel">
+    <h2 id="asset-title">尚未選擇資產</h2>
+    <p id="asset-sub"></p>
+    <table id="levels">
+      <thead><tr><th></th><th>級別</th><th>誤差 m</th><th>三角形</th><th>起始 m</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p class="hint">點一列可鎖定該級；再點一次回到自動。</p>
+
+    <label class="row"><span>LOD 預算（px）</span>
+      <input id="c-budget" type="range" min="8" max="400" step="1"><output id="o-budget"></output></label>
+    <label class="row"><span>參考畫面高度</span>
+      <select id="c-height">
+        <option value="0">目前畫布</option>
+        <option value="1080">1080p</option>
+        <option value="1440">1440p</option>
+        <option value="2160">2160p</option>
+      </select></label>
+    <label class="row"><span>實例縮放</span>
+      <input id="c-scale" type="range" min="0.5" max="1.5" step="0.01" value="1"><output id="o-scale"></output></label>
+    <label class="row" id="row-rank"><span>稀疏化 rank</span>
+      <input id="c-rank" type="range" min="0" max="1" step="0.01" value="0.5"><output id="o-rank"></output></label>
+    <div class="checks">
+      <label><input id="c-voxels" type="checkbox" checked> voxel 中遠景</label>
+      <label><input id="c-dither" type="checkbox" checked> 交叉淡化 dither</label>
+      <label><input id="c-tint" type="checkbox"> LOD 著色 <kbd>L</kbd></label>
+      <label><input id="c-wire" type="checkbox"> 線框 <kbd>X</kbd></label>
+      <label><input id="c-textures" type="checkbox" checked> 貼圖 <kbd>T</kbd></label>
+    </div>
+    <p class="hint keys">
+      <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 移動　<kbd>Q</kbd>／<kbd>E</kbd> 下／上　拖曳滑鼠轉向<br>
+      滾輪調速　<kbd>Shift</kbd> 加速　<kbd>F</kbd> 重置視角　<kbd>R</kbd> 對準資產<br>
+      點下方距離尺可直接跳到該距離。
+    </p>
+  </section>
+
+  <div id="ruler-wrap">
+    <canvas id="ruler"></canvas>
+  </div>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>
