@@ -218,12 +218,12 @@ fn mesh(
                 out.position[2] = if lake {
                     level + 0.015
                 } else {
-                    crate::reconstruction::sample_c1(&surface, n, x as f32 + u, y as f32 + v)
+                    forest_terrain::reconstruction::sample_c1(&surface, n, x as f32 + u, y as f32 + v)
                         + 0.015
                 };
                 if wet.len() == 4 && !lake {
                     let resolved_bed =
-                        crate::reconstruction::sample_c1(&t.heights, n, x as f32 + u, y as f32 + v);
+                        forest_terrain::reconstruction::sample_c1(&t.heights, n, x as f32 + u, y as f32 + v);
                     out.position[2] = out.position[2].max(resolved_bed + 0.025);
                 }
                 // Retain the original parent-triangle clearance outside the
@@ -231,7 +231,7 @@ fn mesh(
                 if wet.len() == 4 && !lake {
                     out.parent_height = out.parent_height.max(bed + 0.025);
                 }
-                let gradient = crate::reconstruction::sample_c1_gradient(
+                let gradient = forest_terrain::reconstruction::sample_c1_gradient(
                     &surface,
                     n,
                     x as f32 + u,
@@ -698,7 +698,7 @@ mod tests {
             if u >= 0.0 && v >= 0.0 && u + v <= 1.0 {
                 let z = a.z + (b.z - a.z) * u + (c.z - a.z) * v;
                 assert!(
-                    z > crate::reconstruction::sample_c1(&t.heights, t.size as usize, p.x, p.y), // ADR 0006 reconstructed near bed.
+                    z > forest_terrain::reconstruction::sample_c1(&t.heights, t.size as usize, p.x, p.y), // ADR 0006 reconstructed near bed.
                     "water intersects the bed between wet vertices"
                 );
                 let far_z = triangle[0].parent_height
