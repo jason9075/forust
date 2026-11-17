@@ -2,6 +2,18 @@
 
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
 
+## T34-C 水中卵石立體感（實作完成，驗證中；Codex Alice，2026-11-17）
+
+基準固定 `out/t33/accepted-scene.bin`＋`.water`；before=`out/t34b/final-app`，after 凍結在 `out/t34c/final-app`。只改 terrain／water 材質 shader；沒有修改 assets、baker、forest-terrain、地形資料或 veg_draw.wgsl。T35 的 app 診斷／植被修改由 codex-jason 管理，不納入本任務提交。三項為可撤回的近距離材質處理，沒有新增 pass、binding、格式或幾何層；terrain prepass／shading 共用 vs_main 與 Equal 契約不變。
+
+- **a：`79c8963`** 沿用 stone_cells／stone_height 與同一分選／埋深遮罩，boulder／cobble 的高度為 0.35／0.12 m，8 步 POM＋交點內插、4 步向陽自陰影、實際高度梯度法線及石縫天空 AO。pebble 沿用原細節，不 march。計算在既有 bed_w／boulder_fade 條件內，12–22 m 平滑淡出，陡岸 41–63° 淡出，邊界乘 bed_w，非跨距離硬切。POM 不寫 frag_depth：深度仍是重建地形，不能宣稱有真實石塊輪廓／碰撞。
+- **b：`d100eac`** Snell 折射沿水面法線，投影折射／直線溪床交點之差到螢幕；偏移上限 0.012 UV，深度測試拒絕拉入前景岸／樹。Beer–Lambert 改按折射路徑長度吸收，紅光衰減較強、深水偏綠藍；上述新運算 20–40 m 平滑淡出到既有遠水。近床用解析 value noise 的移動焦線，按太陽方向投射到同一 POM 高度，坡面受光及深度衰減控制強度；石縫額外保留冷色吸收。不複製 water.river_ripple 的完整四 octave，避免重複昂貴水面計算；共享既有時間與世界座標，屬程序焦散近似，非實際折射光線聚焦解。
+- **c：`88fb77a`／`073eef1`** 剛出水石面降低粗糙度、保留寬高光；淺水採水／石低 Fresnel（0.008）、高光上限與指數深度衰減，不恢復原先造成 cyan pinpoints 的尖銳 air／stone 高光。新增濕膜指數只在近水 film>0 時計算，遠處不白算。
+
+**d／架構保留**：POM 能改善視差與遮擋，仍不改幾何剪影，水線也不會被程序石頭切開。若驗收還需要真正石頭露出水面的輪廓，可考慮 GPU 近水局部石塊實例：複用 CLOD／indirect，需決定原型來源、局部實例池、深度／水面遮擋與跨距離淡出，會增加幾何與記憶體成本。另一方案是近水 patch 真位移，代價是地形 Equal／水深／散佈支撐契約都要同步。兩者均屬新幾何層／架構選擇，**本輪沒有實作或自行定案**，由使用者按畫面需求決定。
+
+**驗證進度**：固定 `073eef1` 的 fmt、clippy --workspace --all-targets -D warnings、workspace test **154 passed／0 failed** 與樹皮審核已通過。為隔離 T35 和 LOD viewer 的未完成修改，以 git archive 建立 `/tmp/forest-t34c-source`、獨立 `target/t34c-check`；`embedded-source-audit.json` 核對 binary 內嵌 terrain／water／veg_draw 與此提交逐位元一致。原共享 target 的候選曾被其他副本編譯覆寫，已另存 preflight，**不採為正式 after**。共用工作樹的 clippy 首輪也曾因 wind_geometry／未追蹤 lod_export 的警告失敗，沒有修改他人檔案或拿它冒充通過。正式九鏡位 GPU／五路動態／湖岸／最終圖尚在等待 GPU 與串行驗收；T35／Chrome 重疊樣本由 guard 拒收。初期湖岸預檢為中途候選，不取代最終驗收。
+
 ## T34-C 水中卵石立體感／T35 風動畫（**都未實作**；Fable 16:00 停止前的交接，2026-11-17）
 
 沒有任何 T34-C 程式變更，沒有 `out/t34c/wip.patch`（沒有東西可存）。master 乾淨，最後的程式 commit 是 `961d52b`（T34-B 距離閘門，驗證全過）。
