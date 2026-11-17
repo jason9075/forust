@@ -8,16 +8,20 @@ struct WaterVertex {
     @builtin(position) clip:vec4<f32>,
     @location(0) world:vec3<f32>, @location(1) flow:vec2<f32>,
     @location(2) foam:f32, @location(3) kind:f32,
+    @location(4) surface_normal:vec3<f32>,
 };
 @vertex fn vs_main(@location(0) position:vec3<f32>, @location(1) parent_height:f32,
-    @location(2) flow:vec2<f32>, @location(3) foam:f32, @location(4) kind:f32)->WaterVertex {
+    @location(2) flow:vec2<f32>, @location(3) foam:f32, @location(4) kind:f32,
+    @location(5) normal:vec3<f32>)->WaterVertex {
     // The extra scalar was previously an unused vertex depth. Keep the
     // accepted routed triangles at distance; reconstruct only resolved water.
     let near=1.0-smoothstep(80.0,140.0,distance(frame.camera_pos.xyz,position));
     var p=position;
     if kind<1.5 { p.z=mix(parent_height,position.z,near); }
     var o:WaterVertex; o.world=p; o.clip=frame.view_proj*vec4<f32>(p,1.0);
-    o.flow=flow; o.foam=foam; o.kind=kind; return o;
+    o.flow=flow; o.foam=foam; o.kind=kind;
+    o.surface_normal=normalize(mix(vec3<f32>(0.0,0.0,1.0),normal,near));
+    return o;
 }
 // Interpolate reciprocal view depth on continuous surfaces. Nearest depth
 // makes a grazing reflection's thickness jump once per source pixel. Never
@@ -108,23 +112,36 @@ struct WaterOut { @location(0) direct:vec4<f32>, @location(1) albedo:vec4<f32>, 
     let time=frame.exposure.z*water.surface.y;
     let speed=length(in.flow);
     let direction=in.flow/max(speed,0.001);
-    let q=in.world.xy-direction*time*speed;
+    // Two bounded advection phases: flow gradients cannot grow with the
+    // minutes spent in the window. A phase has zero weight at its reset.
+    let phase=fract(time/6.0);
+    let qa=in.world.xy-in.flow*(phase*6.0);
+    let qb=in.world.xy-in.flow*(fract(phase+0.5)*6.0);
+    let phase_blend=abs(phase*2.0-1.0);
+    let q=in.world.xy; // Stable, world-locked foam coverage.
     let lake=clamp(in.kind,0.0,1.0);
     let calm=mix(1.0,0.06,lake);
     // Broad, low-amplitude lake ripples keep the opposite shore legible in SSR.
     let wave_q=q*mix(1.0,0.15,lake);
     let amp=water.surface.x*calm;
     var n=normalize(vec3<f32>(amp*(sin(dot(wave_q,vec2<f32>(1.7,0.8))+time*0.6)*0.16+sin(wave_q.y*6.2-time)*0.07),amp*(cos(dot(wave_q,vec2<f32>(0.6,2.2))-time*0.4)*0.16+cos(wave_q.x*5.7+time)*0.07),1.0));
-    let wave_dx=dpdx(wave_q);
-    let wave_dy=dpdy(wave_q);
+    let qa_dx=dpdx(qa); let qa_dy=dpdy(qa);
+    let qb_dx=dpdx(qb); let qb_dy=dpdy(qb);
     if lake<1.0 {
-        let river_n=normalize(vec3<f32>(-amp*river_ripple(wave_q,time,wave_dx,wave_dy),1.0));
+        let ga=river_ripple(qa,time,qa_dx,qa_dy);
+        let gb=river_ripple(qb,time,qb_dx,qb_dy);
+        let river_n=normalize(vec3<f32>(-amp*mix(ga,gb,phase_blend),1.0));
         n=normalize(mix(river_n,n,smoothstep(0.0,1.0,lake)));
     }
     // Derivatives stay in uniform flow, including bridge pixels.
     let world_dx=dpdx(in.world);
     let world_dy=dpdy(in.world);
     let geometric=normalize(cross(world_dx,world_dy));
+    let surface_n=normalize(in.surface_normal);
+    let surface_t=normalize(vec3<f32>(surface_n.z,0.0,-surface_n.x));
+    if lake<0.5 {n=normalize(surface_t*n.x+cross(surface_n,surface_t)*n.y+surface_n*n.z);}
+    let rapid=clamp(in.foam,0.0,1.0)*(1.0-lake)
+        *(1.0-smoothstep(80.0,140.0,distance(frame.camera_pos.xyz,in.world)));
     let grid_uv=(in.world.xy/frame.world.z+0.5)/frame.world.w;
     var bed=textureSampleLevel(bed_height,linear_clamp,grid_uv,0.0).r;
     let resolved=1.0-smoothstep(80.0,140.0,distance(frame.camera_pos.xyz,in.world));
@@ -185,17 +202,18 @@ struct WaterOut { @location(0) direct:vec4<f32>, @location(1) albedo:vec4<f32>, 
                 reflection=mix(center,reflection,smoothstep(250.0,350.0,reflection_distance));
             }
         } else {
-            reflection=reflected_scene(in.world+n*0.04,reflected,fallback);
+            reflection=fallback;
+            if rapid<0.8 {reflection=reflected_scene(in.world+n*0.04,reflected,fallback);}
         }
         let refracted=textureSampleLevel(scene_color,linear_clamp,clamp(uv+n.xy*0.003*min(depth,2.0),vec2<f32>(0.001),vec2<f32>(0.999)),0.0).rgb;
         let absorption=exp(-vec3<f32>(0.75,0.18,0.11)*depth*water.optical.x);
         let body=vec3<f32>(0.012,0.065,0.057)*sky*pre_exposure();
         let fresnel=0.02+0.98*pow(1.0-max(dot(n,view),0.0),5.0);
-        color=mix(refracted*absorption+body*(1.0-absorption),reflection,clamp(fresnel*water.optical.y,0.0,1.0));
+        color=mix(refracted*absorption+body*(1.0-absorption),reflection,clamp(fresnel*water.optical.y*(1.0-rapid*0.8),0.0,1.0));
         let glint=pow(max(dot(normalize(sun_direction()+view),n),0.0),mix(180.0,650.0,clamp(in.kind,0.0,1.0)));
         let sunlight=sun_illuminance()*cloud_transmittance(in.world)
             * sun_shadow(in.world,vec3<f32>(0.0,0.0,1.0));
-        color+=sunlight*pre_exposure()*glint*0.16;
+        color+=sunlight*pre_exposure()*glint*0.16*(1.0-rapid*0.95);
         // World-space, warped multi-scale patches, never a sinusoidal grid.
         // Routing supplies changes in longitudinal slope, not slope itself:
         // a uniform incline is reflective water, not an evenly spaced rapid.

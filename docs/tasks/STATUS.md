@@ -12,6 +12,8 @@
 
 **近水表示第一版**：既有 CDLOD 葉節點在水系走廊及一格 apron、相機 AABB 距離 <220 m 才分成 16 個 64 m patch，每 patch 保留 128² topology（0.5 m）；沒有新增 pass 或修改 TerrainNode GPU 佈局。相機 80–140 m 內依 banks.r 混入 tensor Catmull–Rom C1 重建，超出時回原網格；prepass／shading 仍共用 `@invariant vs_main`。CPU 水面使用相同 scalar kernel，近床 clearance／水深讀相同重建，遠水保留 parent triangle。散佈 root 在走廊用同一重建，避免近岸浮根。單元測試 **forest-render 67、forest-terrain 31 passed**：含 local refinement coverage、C1 接縫／affine 場與近床 clearance。舊 saddle 測試改驗證核准的 C1 近床，不再拿已被替換的 2 m 母三角面當近床預期。**仍待正式視覺、效能與完整動態／湖岸驗證**。
 
+**水面著色修正**：water 私有頂點增 analytic C1 surface normal（44 bytes，新增 location 5 Float32x3；無資產格式變動），近溪 ripple 繞實際斜面，而非一律繞 Z-up。cascade 近處降低鏡面／glint，高湍流跳過 SSR；遠湖維持原反射路徑。原 `world-flow*time` 在長時間窗口會把相鄰流向梯度無限放大，改成兩個六秒相位交替淡入，重設相位的權重為零；泡沫覆蓋 world-locked。新增斜水面 analytic normal 測試，water 7 項過；正式動態／湖岸仍待執行。
+
 ## T30 Ground 效能餘裕（實作／驗證完成，待首腦畫面驗收；Claude Fable，2026-11-17）
 
 提交 `de652a9` 陰影樹 LOD、`e1bd7c4` 相機 LOD 階梯；渲染來源 e1bd7c4（`out/t30/final-app`）。只改 crates/forest-render（兩個 WGSL＋一個 GPU 測試）與本段；assets、baker、地形、checker 與門檻都沒動。沒有新 pass、GPU 欄位、格式或難以反悔的選擇。proxy=false、T20 prepass Equal、T26 近溪待決事項不變。

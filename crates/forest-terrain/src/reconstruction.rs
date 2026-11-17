@@ -3,19 +3,28 @@
 fn tangent(a: f32, b: f32) -> f32 {
     (a + b) * 0.5
 }
-fn cubic(p: [f32; 4], t: f32) -> f32 {
+fn cubic(p: [f32; 4], t: f32) -> [f32; 2] {
     let d = p[2] - p[1];
     let a = tangent(p[1] - p[0], d);
     let b = tangent(d, p[3] - p[2]);
-    p[1] + t * (a + t * (3.0 * d - 2.0 * a - b + t * (a + b - 2.0 * d)))
+    let c = 3.0 * d - 2.0 * a - b;
+    let e = a + b - 2.0 * d;
+    [
+        p[1] + t * (a + t * (c + t * e)),
+        a + t * (2.0 * c + t * 3.0 * e),
+    ]
 }
 /// Interpolates vertices exactly, has shared first derivatives at cell edges,
 /// using the tensor Catmull–Rom kernel. Boundary taps extrapolate the edge slope (affine fields stay affine).
 pub fn sample_c1(values: &[f32], n: usize, x: f32, y: f32) -> f32 {
+    sample_c1_gradient(values, n, x, y)[0]
+}
+/// Height and analytic XY derivatives (height per texel), from the same kernel.
+pub fn sample_c1_gradient(values: &[f32], n: usize, x: f32, y: f32) -> [f32; 3] {
     let x = x.clamp(0.0, (n - 1) as f32);
     let y = y.clamp(0.0, (n - 1) as f32);
     let (ix, iy) = (x.floor() as isize, y.floor() as isize);
-    let row = std::array::from_fn(|r| {
+    let row: [[f32; 2]; 4] = std::array::from_fn(|r| {
         let yy = iy + r as isize - 1;
         let y0 = yy.clamp(0, n as isize - 1);
         let dy = yy - y0;
@@ -36,7 +45,9 @@ pub fn sample_c1(values: &[f32], n: usize, x: f32, y: f32) -> f32 {
             x - ix as f32,
         )
     });
-    cubic(row, y - iy as f32)
+    let height_dy = cubic(row.map(|r| r[0]), y - iy as f32);
+    let dx = cubic(row.map(|r| r[1]), y - iy as f32)[0];
+    [height_dy[0], dx, height_dy[1]]
 }
 
 #[cfg(test)]

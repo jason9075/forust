@@ -17,6 +17,7 @@ struct Vertex {
     flow: [f32; 2],
     foam: f32,
     kind: f32,
+    normal: [f32; 3],
 }
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -111,6 +112,7 @@ fn mesh(
                     flow: w.velocity_mps[i],
                     foam: w.banks[i][3] as f32 / 255.0,
                     kind: f32::from(id > 0),
+                    normal: [0.0, 0.0, 1.0],
                 }
             });
             // Subcell patches interpolate the routed profile rather
@@ -180,6 +182,19 @@ fn mesh(
                 if wet.len() == 4 && !lake {
                     out.parent_height = out.parent_height.max(bed + 0.025);
                 }
+                let gradient = forest_terrain::reconstruction::sample_c1_gradient(
+                    &surface,
+                    n,
+                    x as f32 + u,
+                    y as f32 + v,
+                );
+                out.normal = if lake {
+                    [0.0, 0.0, 1.0]
+                } else {
+                    Vec3::new(-gradient[1] / cell, -gradient[2] / cell, 1.0)
+                        .normalize()
+                        .to_array()
+                };
                 out.kind = corners[nearest].kind;
                 out
             };
@@ -296,6 +311,7 @@ fn wood_quad(v: &mut Vec<Vertex>, q: [Vec3; 4]) {
             flow: [0.0; 2],
             foam: 0.0,
             kind: 2.0,
+            normal: [0.0, 0.0, 1.0],
         });
     }
 }
@@ -326,11 +342,11 @@ impl Water {
         // Reuse patch vertices: subcell refinement must not run the vertex
         // shader six times at each shared water sample.
         let mut unique = Vec::new();
-        let mut lookup = std::collections::HashMap::<[u32; 8], u32>::new();
+        let mut lookup = std::collections::HashMap::<[u32; 11], u32>::new();
         let indices: Vec<u32> = data
             .iter()
             .map(|v| {
-                let key = bytemuck::cast::<Vertex, [u32; 8]>(*v);
+                let key = bytemuck::cast::<Vertex, [u32; 11]>(*v);
                 *lookup.entry(key).or_insert_with(|| {
                     let index = unique.len() as u32;
                     unique.push(*v);
@@ -400,8 +416,7 @@ impl Water {
             bind_group_layouts: &[Some(&shared.frame_layout), Some(&layout)],
             immediate_size: 0,
         });
-        let attributes =
-            wgpu::vertex_attr_array![0=>Float32x3,1=>Float32,2=>Float32x2,3=>Float32,4=>Float32];
+        let attributes = wgpu::vertex_attr_array![0=>Float32x3,1=>Float32,2=>Float32x2,3=>Float32,4=>Float32,5=>Float32x3];
         let pipeline = d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("water"),
             layout: Some(&pipeline_layout),
@@ -706,6 +721,34 @@ mod tests {
                     v.position[2]
                 );
             }
+        }
+    }
+
+    #[test]
+    fn sloping_stream_normals_follow_the_continuous_surface() {
+        let t = forest_terrain::generate(&forest_terrain::TerrainParams {
+            size: 2,
+            meters_per_texel: 2.0,
+            relief_m: 0.0,
+            ..Default::default()
+        });
+        let w = forest_terrain::water::Water {
+            surface_m: vec![2.0, 1.0, 2.0, 1.0],
+            depth_m: vec![1.0; 4],
+            velocity_mps: vec![[1.0, 0.0]; 4],
+            banks: vec![[255, 0, 0, 255]; 4],
+            lake_id: vec![0; 4],
+            lakes: vec![],
+            crossings: vec![],
+            river_camera: None,
+            lake_camera: None,
+        };
+        let expected = Vec3::new(0.5, 0.0, 1.0).normalize();
+        for v in mesh(&t, &w, &[]) {
+            assert!(
+                (Vec3::from_array(v.normal) - expected).length() < 1e-5,
+                "sloping water still reflects as a horizontal plane"
+            );
         }
     }
 
