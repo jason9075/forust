@@ -18,11 +18,17 @@ OUT = Path('assets/riparian')
 ROCK_RINGS, ROCK_SIDES = 14, 28
 
 
-def normals(g):
+def normals(g, weld=False):
     p=np.asarray(g.points); f=np.asarray(g.indices).reshape(-1,3)
     n=np.cross(p[f[:,1]]-p[f[:,0]],p[f[:,2]]-p[f[:,0]])
     total=np.zeros_like(p)
     for k in range(3): np.add.at(total,f[:,k],n)
+    if weld:
+        # UV seams and pole fans duplicate positions, but share a smooth normal.
+        _, inverse=np.unique(np.round(p,12),axis=0,return_inverse=True)
+        merged=np.zeros((int(inverse.max())+1,3))
+        np.add.at(merged,inverse,total)
+        total=merged[inverse]
     total/=np.maximum(np.linalg.norm(total,axis=1,keepdims=True),1e-12)
     g.normals=[tuple(v) for v in total]
 
@@ -59,12 +65,15 @@ def add_rock(g, center, diameter, rng, aspect=(1,.72,.55)):
     for i in range(rings+1):
         t=math.pi*i/rings
         for j in range(sides+1):
-            a=2*math.pi*j/sides
-            warp=1+.07*math.sin(3*a+phase)*math.sin(t)**2+.035*math.cos(7*a+t*3)
+            a=2*math.pi*(j % sides)/sides
+            warp=1+.07*math.sin(3*a+phase)*math.sin(t)**2+.035*math.cos(7*a+t*3)*math.sin(t)**2
             local=np.array([math.sin(t)*math.cos(a),math.sin(t)*math.sin(a),math.cos(t)])*np.array(aspect)*diameter*.5*warp
+            if i==0 or i==rings:
+                # Every sector must meet the exact same pole (sin(pi) is not 0).
+                local=np.array([0.,0.,(1. if i==0 else -1.)*aspect[2]*diameter*.5])
             # Origin cuts the lower 25%: pieces can be partly buried naturally.
             g.points.append(tuple(local+center))
-            g.uvs.append((a/(2*math.pi)*diameter, t/math.pi*diameter))
+            g.uvs.append((j/sides*diameter, t/math.pi*diameter))
     local=np.asarray(g.points[start:])-center
     local*=diameter/float(np.ptp(local,axis=0).max())
     g.points[start:]=[tuple(p+center) for p in local]
@@ -144,7 +153,14 @@ def generate(name):
                 kind='wet' if (rock_index+variant)%3==2 else 'dry'
             else: kind='wet' if center[2]<0.0 else 'dry'
             buckets[kind].extend(tri.tolist())
-        normals(g)
+        normals(g,weld=True)
+        # Fail generation if a later deformation reopens either pole fan.
+        stride=(ROCK_RINGS+1)*(ROCK_SIDES+1)
+        for start in range(0,len(g.points),stride):
+            for offset in (0,ROCK_RINGS*(ROCK_SIDES+1)):
+                pole=slice(start+offset,start+offset+ROCK_SIDES+1)
+                assert np.ptp(np.asarray(g.points)[pole],axis=0).max()<1e-10
+                assert np.ptp(np.asarray(g.normals)[pole],axis=0).max()<1e-10
         for kind,indices in buckets.items():
             if not indices:continue
             piece=gt.Geometry();piece.points=g.points;piece.normals=g.normals;piece.uvs=g.uvs;piece.indices=indices
