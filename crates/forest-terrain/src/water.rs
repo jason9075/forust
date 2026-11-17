@@ -424,11 +424,37 @@ fn continuous_water(t: &mut Terrain, w: &mut Water) {
             }
         }
     }
+    // The nearest-segment cross section leaves half-metre depths at its
+    // outermost wet vertex. Resolve a shallow stream apron, too: an abrupt
+    // deep wet/dry wedge makes subpixel all-sky SSR at distant outlets.
+    // Inward distance is conservative on diagonals; it never deepens a bed.
+    let mut shore_distance = vec![u16::MAX; n * n];
+    let mut shore_queue = std::collections::VecDeque::new();
+    for &i in &wet {
+        if neighbours(i).any(|(j, _)| w.depth_m[j] == 0.0) {
+            shore_distance[i] = 0;
+            shore_queue.push_back(i);
+        }
+    }
+    while let Some(i) = shore_queue.pop_front() {
+        for (j, _) in neighbours(i) {
+            if w.depth_m[j] > 0.0 && shore_distance[j] == u16::MAX {
+                shore_distance[j] = shore_distance[i] + 1;
+                shore_queue.push_back(j);
+            }
+        }
+    }
+    for &i in &wet {
+        if w.lake_id[i] == 0 {
+            let apron = 0.08 + shore_distance[i] as f32 * t.meters_per_texel * 0.20;
+            depths[i] = depths[i].min(apron);
+        }
+    }
     for (i, &z) in levels.iter().enumerate() {
         if w.depth_m[i] > 0.0 {
             w.surface_m[i] = z;
             if w.lake_id[i] == 0 {
-                t.heights[i] = z - depths[i].clamp(0.12, 1.8);
+                t.heights[i] = z - depths[i].clamp(0.08, 1.8);
             }
             w.depth_m[i] = z - t.heights[i];
         }
@@ -1130,6 +1156,23 @@ mod tests {
                 if w.lake_id[i] > 0 {
                     assert!(w.depth_m[i] > 0.0);
                     assert_eq!(w.surface_m[i], w.lakes[w.lake_id[i] as usize - 1].surface_m);
+                }
+                if w.depth_m[i] > 0.0 && w.lake_id[i] == 0 {
+                    let edge = NEIGHBORS.iter().any(|&(dx, dy, _)| {
+                        let (xx, yy) = (x as isize + dx, y as isize + dy);
+                        xx >= 0
+                            && yy >= 0
+                            && xx < n as isize
+                            && yy < n as isize
+                            && w.depth_m[yy as usize * n + xx as usize] == 0.0
+                    });
+                    if edge {
+                        assert!(
+                            w.depth_m[i] <= 0.082,
+                            "deep wet/dry reflection wedge at {x},{y}: {}",
+                            w.depth_m[i]
+                        );
+                    }
                 }
                 for j in [
                     if x + 1 < n { i + 1 } else { i },
