@@ -17,6 +17,8 @@ pub enum Kind {
     Handoff,
     /// Walk-speed approach to one understorey whole-plant asset (`--capture-species`).
     Shrub,
+    /// Twelve-metre near-bed walk, following the explicit camera heading.
+    Riverbed,
 }
 impl Kind {
     pub fn parse(s: &str) -> Result<Self> {
@@ -30,6 +32,7 @@ impl Kind {
             "sky" => Self::Sky,
             "handoff" => Self::Handoff,
             "shrub" => Self::Shrub,
+            "riverbed" => Self::Riverbed,
             _ => bail!("unknown capture path {s}"),
         })
     }
@@ -44,6 +47,7 @@ impl Kind {
             Self::Sky => "sky",
             Self::Handoff => "handoff",
             Self::Shrub => "shrub",
+            Self::Riverbed => "riverbed",
         }
     }
 }
@@ -56,8 +60,10 @@ pub struct Path {
 }
 impl Path {
     pub fn new(kind: Kind, renderer: &Renderer, base: Camera, species: &str) -> Result<Self> {
-        let (target, normal, species) = if !matches!(kind, Kind::Walk | Kind::Sky | Kind::WindFixed)
-        {
+        let (target, normal, species) = if !matches!(
+            kind,
+            Kind::Walk | Kind::Sky | Kind::WindFixed | Kind::Riverbed
+        ) {
             let understorey = matches!(kind, Kind::Fern | Kind::Shrub | Kind::WindFern);
             let t = renderer
                 .capture_target(base.position, u32::from(understorey), species)
@@ -93,6 +99,14 @@ impl Path {
                 c.position = p.extend(terrain.height_at(p.x, p.y) + 1.6);
                 c.look_at(q.extend(terrain.height_at(q.x, q.y) + 1.0));
                 (c, 200.0 * f)
+            }
+            Kind::Riverbed => {
+                let heading = self.base.forward().truncate().normalize_or(glam::Vec2::X);
+                let p = self.base.position.truncate() + heading * (12.0 * f);
+                let q = p + heading * 3.0;
+                c.position = p.extend(terrain.height_at(p.x, p.y) + 1.2);
+                c.look_at(q.extend(terrain.height_at(q.x, q.y) + 0.15));
+                (c, 12.0 * f)
             }
             Kind::Fern | Kind::Tree => {
                 // Log spacing gives the last centimetres the same relative pixel motion
