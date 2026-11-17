@@ -371,7 +371,7 @@ fn audit(@builtin(local_invocation_index) i:u32) {
             (3.0, 3.0),
             (1.5, 0.0),
         ]) {
-            let expected = forest_terrain::reconstruction::sample_c1_gradient(&values, 4, x, y);
+            let expected = crate::reconstruction::sample_c1_gradient(&values, 4, x, y);
             for j in 0..3 {
                 assert!(
                     (row[j] - expected[j]).abs() < 0.0001,

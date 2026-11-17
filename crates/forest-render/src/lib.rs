@@ -13,6 +13,7 @@ pub mod frame;
 mod gi;
 pub mod gpu;
 pub mod presets;
+mod reconstruction;
 pub mod renderer;
 mod representations;
 pub mod shaders;
