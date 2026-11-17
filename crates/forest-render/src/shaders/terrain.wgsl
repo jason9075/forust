@@ -234,6 +234,47 @@ fn crown_cells(p: vec2<f32>) -> vec3<f32> {
     return vec3<f32>(clamp(1.0 - best * 1.25, 0.0, 1.0), to_center);
 }
 
+// 溪床石塊：加權、逐顆拉長的 Voronoi 分割。rim = 到最近石縫的（加權）距離差，0 在縫上；
+// id = 該顆石頭固定的亂數；to_center = 指向石心的水平向量（cell 單位）。
+struct StoneCell { rim: f32, id: f32, to_center: vec2<f32>, };
+fn stone_cells(p: vec2<f32>) -> StoneCell {
+    let g = vec2<i32>(floor(p));
+    var f1 = 9.0;
+    var f2 = 9.0;
+    var o = StoneCell(0.0, 0.0, vec2<f32>(0.0));
+    for (var y = -1; y <= 1; y++) {
+        for (var x = -1; x <= 1; x++) {
+            let c = g + vec2<i32>(x, y);
+            let h = pcg2d(bitcast<vec2<u32>>(c));
+            // Centres stay inside their cell, so the 3x3 search is complete
+            // for the size and stretch ranges below.
+            let d = vec2<f32>(c) + 0.15 + 0.7 * vec2<f32>(h) * (1.0 / 4294967296.0) - p;
+            let axis = normalize(vec2<f32>(f32(h.x & 4095u), f32(h.y & 4095u)) / 2047.5 - 1.0 + 1e-3);
+            let stretch = mix(1.0, 1.8, f32((h.y >> 12u) & 255u) / 255.0);
+            let size = mix(0.74, 1.22, f32((h.x >> 12u) & 255u) / 255.0);
+            let q = vec2<f32>(dot(d, axis), dot(d, vec2<f32>(-axis.y, axis.x)) * stretch);
+            let dist = length(q) / size;
+            if dist < f1 {
+                f2 = f1;
+                f1 = dist;
+                o.to_center = d;
+                o.id = f32(h.y >> 8u) * (1.0 / 16777216.0);
+            } else if dist < f2 {
+                f2 = dist;
+            }
+        }
+    }
+    o.rim = f2 - f1;
+    return o;
+}
+// 乾燥石面的反照率：板岩灰到砂岩灰褐為主，少數深色頁岩與淺色石英岩。
+fn stone_tone(id: f32) -> vec3<f32> {
+    let t = fract(id * 5.3);
+    var tone = mix(vec3<f32>(0.048, 0.049, 0.051), vec3<f32>(0.135, 0.128, 0.117), t * (0.35 + 0.65 * t));
+    tone *= mix(vec3<f32>(1.0), vec3<f32>(1.16, 1.0, 0.80), fract(id * 3.7));
+    return mix(tone, vec3<f32>(0.20, 0.193, 0.178), step(0.94, fract(id * 17.1)));
+}
+
 // World-locked far crowns: jittered centres alone still share the same radius
 // and peak. Vary both; radii stay below one cell so the 3x3 search is complete
 // across cell boundaries (a cell two away cannot contribute positive height).
@@ -478,38 +519,45 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     let dry_low=mix(vec3<f32>(0.16,0.15,0.13),vec3<f32>(0.10,0.095,0.085),rock_near);
     let dry_high=mix(vec3<f32>(0.46,0.44,0.40),vec3<f32>(0.22,0.21,0.19),rock_near);
     let rock = mix(mix(dry_low,dry_high,stone)*(1.0-joints*0.5),river_rock,bank_stone);
-    // 溪床：濕潤的暗色岩石。大小不一的石塊（每顆有自己的色調，只有一部分是凸出的大石），
-    // 其間是礫石與砂；水線附近最暗最濕，邊緣與石面長苔。不是整片等大、發亮的圓球。
-    var cobble = vec3<f32>(0.0);
-    var boulder = vec3<f32>(0.0);
-    var cobble_id = 0.5;
-    var boulder_id = 0.0;
+    // 溪床：大小、形狀、明暗都不規則的卵石緊密堆疊，石縫是砂礫。三個尺度（細礫、卵石、大石）
+    // 各是一層加權、逐顆拉長的 Voronoi；幾公尺的分選斑塊決定哪裡是細礫灘、哪裡是粗石堆。
+    // 不是暗底上一顆顆等大的亮圓點。
+    var pebble = StoneCell(0.0, 0.0, vec2<f32>(0.0));
+    var cobble = StoneCell(0.0, 0.0, vec2<f32>(0.0));
+    var boulder = StoneCell(0.0, 0.0, vec2<f32>(0.0));
+    let pebble_fade = clamp(0.24 / (footprint * 2.5) - 0.3, 0.0, 1.0);
+    let cobble_fade = clamp(0.8 / (footprint * 2.5) - 0.3, 0.0, 1.0);
+    let boulder_fade = clamp(2.6 / (footprint * 2.5) - 0.3, 0.0, 1.0);
     if bed_w > 0.0 {
-        let pc = in.world.xy / 0.9 + detail.yz * 0.08;
-        let pb = in.world.xy / 3.1 + vec2<f32>(7.3, 1.9) + patches.yz * 0.25;
-        cobble = crown_cells(pc);
-        boulder = crown_cells(pb);
-        // 石塊中心（cell 單位）是每顆石頭固定的值，拿來當該顆的隨機數。
-        cobble_id = edge_hash(vec2<i32>(floor((pc + cobble.yz) * 64.0)));
-        boulder_id = edge_hash(vec2<i32>(floor((pb + boulder.yz) * 64.0)));
+        if pebble_fade > 0.0 { pebble = stone_cells(in.world.xy / 0.24 + detail.yz * 0.30 + vec2<f32>(1.7, 5.3)); }
+        if cobble_fade > 0.0 { cobble = stone_cells(in.world.xy / 0.8 + detail.yz * 0.10 + vec2<f32>(3.1, 8.7)); }
+        if boulder_fade > 0.0 { boulder = stone_cells(in.world.xy / 2.6 + vec2<f32>(7.3, 1.9) + patches.yz * 0.25); }
     }
-    let cobble_fade = clamp(0.9 / (footprint * 2.5) - 0.3, 0.0, 1.0);
-    let boulder_fade = clamp(3.1 / (footprint * 2.5) - 0.3, 0.0, 1.0);
-    // 四成的大 cell 是露出的大石，其餘是礫灘；卵石的大小（圓頂範圍）逐顆不同。
-    let boulder_w = step(0.6, boulder_id) * smoothstep(0.66, 0.82 + 0.3 * (boulder_id - 0.6), boulder.x) * boulder_fade;
-    let cobble_w = smoothstep(0.64 + 0.12 * cobble_id, 0.90, cobble.x) * step(0.25, cobble_id) * cobble_fade * (1.0 - boulder_w);
+    // 0 = 細礫灘 … 1 = 粗石堆（world-locked，與像素無關）。
+    let sorting = smoothstep(-0.30, 0.30, patches.x + macro_n.x * 0.6);
+    // 每顆石頭在自己的 cell 裡縮進不同的量：輪廓是帶圓角的不規則多邊形，石縫寬窄不一。
+    let boulder_inset = mix(0.10, 0.42, fract(boulder.id * 13.7));
+    let boulder_w = step(mix(0.82, 0.48, sorting), boulder.id)
+        * smoothstep(boulder_inset, boulder_inset + 0.09, boulder.rim) * boulder_fade;
+    let cobble_inset = mix(0.03, 0.26, fract(cobble.id * 9.1));
+    let cobble_w = step(mix(0.72, 0.10, sorting), cobble.id)
+        * smoothstep(cobble_inset, cobble_inset + 0.08, cobble.rim) * cobble_fade * (1.0 - boulder_w);
+    let pebble_w = step(0.18, pebble.id) * smoothstep(0.04, 0.14, pebble.rim) * pebble_fade
+        * (1.0 - boulder_w) * (1.0 - cobble_w);
     // Moist bank soils are not an entirely soaked gravel beach. Water depth
-    // keeps submerged cobbles dark; the exposed bar dries to a pale stone grey.
+    // keeps submerged cobbles dark; the exposed bar dries to a grey-brown,
+    // not to plaster white: Taiwan stream bars are slate and sandstone.
     let wet_core = max(banks.r*(1.0-banks.b*0.85),smoothstep(0.02,0.25,water_depth));
-    let gravel = mix(vec3<f32>(0.16,0.157,0.14),vec3<f32>(0.060,0.055,0.047),wet_core)
+    let gravel = mix(vec3<f32>(0.092,0.083,0.069),vec3<f32>(0.060,0.055,0.047),wet_core)
         * (0.75+0.5*clamp(0.5+fine.x*1.2,0.0,1.0));
-    // Cell IDs are world-locked stone centres, independent of the pixel grid.
-    // A range of dry mineral tones survives after subpixel pebbles filter out.
-    let cobble_color = mix(vec3<f32>(0.065,0.071,0.066),vec3<f32>(0.31,0.30,0.27),cobble_id);
-    let boulder_color = mix(vec3<f32>(0.080,0.088,0.082),vec3<f32>(0.34,0.33,0.30),fract(boulder_id*7.3));
-    var bed = mix(gravel, cobble_color * mix(0.55,1.08,cobble.x), cobble_w);
-    bed = mix(bed, boulder_color * mix(0.45,1.12,boulder.x), boulder_w);
-    bed *= mix(1.0, 0.45, wet_core) * mix(0.8, 1.0, clamp(0.5 + macro_n.x + patches.x * 0.5, 0.0, 1.0));
+    // Each stone darkens into its joint (contact shadow and silt) and carries
+    // its own mottling; the tone survives after sub-pixel stones filter out.
+    let mottle = 0.86 + 0.28 * clamp(0.5 + fine.x * 1.3, 0.0, 1.0);
+    var bed = gravel;
+    bed = mix(bed, stone_tone(pebble.id) * mix(0.60, 1.0, smoothstep(0.04, 0.30, pebble.rim)), pebble_w);
+    bed = mix(bed, stone_tone(cobble.id) * mottle * mix(0.55, 1.05, smoothstep(cobble_inset, cobble_inset + 0.30, cobble.rim)), cobble_w);
+    bed = mix(bed, stone_tone(boulder.id) * mottle * mix(0.50, 1.08, smoothstep(boulder_inset, boulder_inset + 0.35, boulder.rim)), boulder_w);
+    bed *= mix(1.0, 0.72, wet_core) * mix(0.8, 1.0, clamp(0.5 + macro_n.x + patches.x * 0.5, 0.0, 1.0));
     // 水邊與石面上的苔。
     bed = mix(bed, vec3<f32>(0.030, 0.052, 0.018), smoothstep(0.2, 0.7, patches.x * 0.7 + detail.x * 0.4 + (0.6 - bed_w) * 1.2) * 0.65 * (1.0 - wet_core));
     var albedo = veg * veg_w + dirt * dirt_w + rock * rock_w + bed * bed_w;
@@ -703,7 +751,7 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     var grad = (detail.yz * bump + fine.yz * 0.05) * (1.0 - 0.75 * floor_cover);
     // 草叢的起伏（遠看有明暗，不是平面）；溪床改用石塊本身的凹凸。
     grad += (detail.yz * 0.30 + patches.yz * 0.45) * open_meadow * (1.0 - shrub_w) + shrub.yz * 1.5 * shrub_w * open_meadow;
-    grad = mix(grad, cobble.yz * cobble_w * 0.9 + boulder.yz * boulder_w * 1.5 + fine.yz * 0.04, bed_w);
+    grad = mix(grad, pebble.to_center * pebble_w * 0.6 + cobble.to_center * cobble_w * 0.9 + boulder.to_center * boulder_w * 1.5 + fine.yz * 0.04, bed_w);
     // Rock uses its three tangent projections, never the stretched XY floor bump.
     grad *= 1.0-exposed;
     // 樹冠球：球頂朝天、側面朝外，縫隙暗。像素涵蓋範圍接近樹冠大小時淡出成平均值。
