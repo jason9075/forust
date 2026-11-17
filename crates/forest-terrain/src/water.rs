@@ -311,6 +311,165 @@ fn grade_banks(t: &mut Terrain, w: &mut Water) {
     }
 }
 
+// A shared wet-cell field, not independent nearest-segment planes. The lower
+// envelope bounds the cross-channel discontinuity at a confluence as well as
+// the longitudinal grade. A second, lake-seeded upper envelope pins reservoirs
+// exactly while extending their outlet smoothly into the downstream channel.
+const MAX_WATER_GRADE: f32 = 0.50;
+fn continuous_water(t: &mut Terrain, w: &mut Water) {
+    use std::{cmp::Reverse, collections::BinaryHeap};
+    let n = t.size as usize;
+    let wet: Vec<_> = (0..n * n).filter(|&i| w.depth_m[i] > 0.0).collect();
+    let neighbours = |i: usize| {
+        let (x, y) = ((i % n) as isize, (i / n) as isize);
+        NEIGHBORS.into_iter().filter_map(move |(dx, dy, inv)| {
+            let (xx, yy) = (x + dx, y + dy);
+            (xx >= 0 && yy >= 0 && xx < n as isize && yy < n as isize)
+                .then(|| (yy as usize * n + xx as usize, inv))
+        })
+    };
+    // Diffuse height and depth at the same physical scale. Only opposing wet
+    // pairs contribute, so affine reaches stay affine and dry heights never
+    // enter a shore. Lake surface/depth remain fixed boundary conditions.
+    let mut depths = w.depth_m.clone();
+    for &i in &wet {
+        if w.lake_id[i] == 0 {
+            depths[i] = depths[i].clamp(0.12, 1.8);
+        }
+    }
+    let mut updates = Vec::with_capacity(wet.len());
+    let passes = (24.0 / t.meters_per_texel).ceil().clamp(4.0, 24.0) as usize;
+    for _ in 0..passes {
+        updates.clear();
+        for &i in &wet {
+            if w.lake_id[i] > 0 {
+                continue;
+            }
+            let mut z = w.surface_m[i];
+            let mut d = depths[i];
+            let mut count = 1.0;
+            let (x, y) = (i % n, i / n);
+            for (dx, dy) in [(1isize, 0isize), (0, 1), (1, 1), (1, -1)] {
+                let (a, b) = (
+                    (x as isize + dx, y as isize + dy),
+                    (x as isize - dx, y as isize - dy),
+                );
+                if [a, b]
+                    .iter()
+                    .any(|&(x, y)| x < 0 || y < 0 || x >= n as isize || y >= n as isize)
+                {
+                    continue;
+                }
+                let (a, b) = (
+                    a.1 as usize * n + a.0 as usize,
+                    b.1 as usize * n + b.0 as usize,
+                );
+                if w.depth_m[a] > 0.0 && w.depth_m[b] > 0.0 {
+                    z += (w.surface_m[a] + w.surface_m[b]) * 0.5;
+                    d += (depths[a] + depths[b]) * 0.5;
+                    count += 1.0;
+                }
+            }
+            updates.push((i, z / count, d / count));
+        }
+        for &(i, z, d) in &updates {
+            w.surface_m[i] = z;
+            depths[i] = d;
+        }
+    }
+    let mut levels = w.surface_m.clone();
+    for (i, z) in levels.iter_mut().enumerate() {
+        if w.depth_m[i] <= 0.0 {
+            *z = f32::INFINITY;
+        }
+    }
+    let mut heap = BinaryHeap::new();
+    for &i in &wet {
+        let z = levels[i];
+        heap.push(Reverse((crate::elevation_key(z), i, z.to_bits())));
+    }
+    while let Some(Reverse((_, i, bits))) = heap.pop() {
+        let z = f32::from_bits(bits);
+        if z > levels[i] + 1e-5 {
+            continue;
+        }
+        for (j, inv) in neighbours(i) {
+            let cap = z + MAX_WATER_GRADE * t.meters_per_texel / inv;
+            if (w.depth_m[j] > 0.0 || w.banks[j][0] > 0)
+                && w.lake_id[j] == 0
+                && levels[j] > cap + 1e-5
+            {
+                levels[j] = cap;
+                heap.push(Reverse((crate::elevation_key(cap), j, cap.to_bits())));
+            }
+        }
+    }
+    for &i in &wet {
+        if w.lake_id[i] > 0 {
+            let z = w.lakes[w.lake_id[i] as usize - 1].surface_m;
+            levels[i] = z;
+            heap.push(Reverse((crate::elevation_key(-z), i, z.to_bits())));
+        }
+    }
+    while let Some(Reverse((_, i, bits))) = heap.pop() {
+        let z = f32::from_bits(bits);
+        if z < levels[i] - 1e-5 {
+            continue;
+        }
+        for (j, inv) in neighbours(i) {
+            let floor = z - MAX_WATER_GRADE * t.meters_per_texel / inv;
+            if (w.depth_m[j] > 0.0 || w.banks[j][0] > 0) && levels[j] < floor - 1e-5 {
+                levels[j] = floor;
+                heap.push(Reverse((crate::elevation_key(-floor), j, floor.to_bits())));
+            }
+        }
+    }
+    for (i, &z) in levels.iter().enumerate() {
+        if w.depth_m[i] > 0.0 {
+            w.surface_m[i] = z;
+            if w.lake_id[i] == 0 {
+                t.heights[i] = z - depths[i].clamp(0.12, 1.8);
+            }
+            w.depth_m[i] = z - t.heights[i];
+        }
+    }
+    // Keep dry neighbours above the local surface, not an entire valley fill.
+    // Grade any required fill outwards as well as grading excavation: merely
+    // lifting the immediate bank would transfer the cliff to its outer edge.
+    for (i, bank) in w.banks.iter_mut().enumerate() {
+        if w.depth_m[i] > 0.0 {
+            continue;
+        }
+        let target = neighbours(i)
+            .filter(|&(j, _)| w.depth_m[j] > 0.0)
+            .map(|(j, _)| w.surface_m[j] + 0.15)
+            .fold(f32::INFINITY, f32::min);
+        if target.is_finite() && target > t.heights[i] {
+            t.heights[i] = target;
+            bank[0] = bank[0].max(64);
+            heap.push(Reverse((
+                crate::elevation_key(-target),
+                i,
+                target.to_bits(),
+            )));
+        }
+    }
+    while let Some(Reverse((_, i, bits))) = heap.pop() {
+        let z = f32::from_bits(bits);
+        if z < t.heights[i] - 0.001 {
+            continue;
+        }
+        for (j, inv) in neighbours(i) {
+            let floor = z - MAX_BANK_GRADE * t.meters_per_texel / inv;
+            if w.depth_m[j] == 0.0 && t.heights[j] < floor - 0.001 {
+                t.heights[j] = floor;
+                w.banks[j][0] = w.banks[j][0].max(64);
+                heap.push(Reverse((crate::elevation_key(-floor), j, floor.to_bits())));
+            }
+        }
+    }
+}
+
 fn carve(t: &mut Terrain) -> Water {
     let n = t.size as usize;
     let cell = t.meters_per_texel;
@@ -357,6 +516,7 @@ fn carve(t: &mut Terrain) -> Water {
     profile(&original, &mut filled, &next, &area, &order, n, cell);
     smooth_profile(&mut filled, &next, &area, &order, n, cell);
     let mut closest = vec![f32::INFINITY; len];
+    let mut owner = vec![u32::MAX; len];
     // Source area 0.08 km²: mountain streams, not every rainfall rill.
     let threshold = 80_000.0;
     let mut river_target = None;
@@ -414,6 +574,7 @@ fn carve(t: &mut Terrain) -> Water {
                             || (dist == closest[k] && (bed < t.heights[k] || k == i))
                         {
                             closest[k] = dist;
+                            owner[k] = i as u32;
                             t.heights[k] = original[k].min(bed);
                             w.surface_m[k] = z;
                             w.velocity_mps[k] = (v * speed).to_array();
@@ -463,14 +624,49 @@ fn carve(t: &mut Terrain) -> Water {
     if let Some(i) = pool_candidate {
         widen_lake(t, &mut w, i, &next);
     }
+    // The lake is excavated after routing. Feed its boundary levels back into
+    // the DAG before sampling tributary planes; otherwise the pre-lake profile
+    // remains suspended above the new reservoir. Ownership records only the
+    // generating centreline segment, not a persistent instance/asset format.
+    let before_lake = filled.clone();
+    for &i in &order {
+        if w.lake_id[i] > 0 && area[i] >= threshold {
+            filled[i] = filled[i].min(w.surface_m[i]);
+        }
+    }
+    for &i in order.iter().rev() {
+        let j = next[i] as usize;
+        if i == j || area[i] < threshold {
+            continue;
+        }
+        let distance = Vec2::new(
+            (i % n) as f32 - (j % n) as f32,
+            (i / n) as f32 - (j / n) as f32,
+        )
+        .length()
+            * cell;
+        filled[i] = filled[i].min(filled[j] + MAX_WATER_GRADE * distance);
+    }
+    for &i in &order {
+        let j = next[i] as usize;
+        if i != j && area[i] >= threshold {
+            filled[j] = filled[j].min(filled[i] - 0.002);
+        }
+    }
+    for (k, &source) in owner.iter().enumerate() {
+        if source != u32::MAX && w.depth_m[k] > 0.0 && w.lake_id[k] == 0 {
+            let drop = (before_lake[source as usize] - filled[source as usize]).max(0.0);
+            w.surface_m[k] -= drop;
+            t.heights[k] -= drop;
+        }
+    }
+    drop((owner, before_lake));
+    continuous_water(t, &mut w);
     // Lake widening excavates its own banks too; grade after both operations.
     grade_banks(t, &mut w);
     drop((filled, next, area, order));
     for i in 0..len {
         if w.depth_m[i] > 0.0 {
-            if w.lake_id[i] == 0 {
-                w.surface_m[i] = w.surface_m[i].min(t.heights[i] + 1.8);
-            }
             w.depth_m[i] = (w.surface_m[i] - t.heights[i]).max(0.0);
             w.banks[i][0] = 255;
             t.scatter_masks[i] = [0, 0, 0, 255];
@@ -578,7 +774,7 @@ fn widen_lake(t: &mut Terrain, w: &mut Water, i: usize, next: &[u32]) {
         if d > 1.0 + coves || t.heights[k] > level + 4.0 {
             continue;
         }
-        let bed = level - (0.35 + 7.5 * (1.0 - d * d));
+        let bed = level - (0.35 + 7.5 * (1.0 - d * d)).max(0.12);
         t.heights[k] = t.heights[k].min(bed);
         w.surface_m[k] = level;
         w.depth_m[k] = level - t.heights[k];
@@ -854,6 +1050,119 @@ mod tests {
         t.heights[16 * 32 + 16] = 0.0; // Already lower than an incoming envelope.
         grade_banks(&mut t, &mut w);
         assert!(t.heights[16 * 32 + 17] <= 2.601);
+    }
+
+    #[test]
+    fn tributaries_converge_without_pool_steps_and_lake_stays_level() {
+        let n = 32;
+        let mut t = crate::generate(&TerrainParams {
+            size: n as u32,
+            meters_per_texel: 2.0,
+            relief_m: 0.0,
+            ..Default::default()
+        });
+        let mut w = carve(&mut t);
+        w.lakes.push(Lake {
+            surface_m: 10.0,
+            area_m2: 0.0,
+            center: [16.0, 32.0, 10.0],
+            outlet: [16.0, 30.0, 10.0],
+        });
+        for y in 0..n {
+            for x in 0..n {
+                let i = y * n + x;
+                // Two differently elevated tributaries, a 1.8m stair every
+                // three cells, and a fixed lake between upstream and outlet.
+                let z = 10.0
+                    + (y as f32 - 16.0) * 0.65
+                    + if x > 16 { 4.0 } else { 0.0 }
+                    + ((y as f32 - 16.0) / 3.0).floor() * 1.8;
+                w.surface_m[i] = z;
+                w.depth_m[i] = 0.5;
+                t.heights[i] = z - 0.5;
+                if (14..=17).contains(&y) {
+                    w.lake_id[i] = 1;
+                    w.surface_m[i] = 10.0;
+                    t.heights[i] = 9.5;
+                }
+            }
+        }
+        continuous_water(&mut t, &mut w);
+        for y in 0..n {
+            for x in 0..n {
+                let i = y * n + x;
+                if w.lake_id[i] > 0 {
+                    assert_eq!(w.surface_m[i], 10.0);
+                }
+                assert!(w.depth_m[i] > 0.0);
+                for j in [
+                    if x + 1 < n { i + 1 } else { i },
+                    if y + 1 < n { i + n } else { i },
+                ] {
+                    assert!(
+                        (w.surface_m[i] - w.surface_m[j]).abs() <= 1.0001,
+                        "water step at {x},{y}"
+                    );
+                    assert!(
+                        (t.heights[i] - t.heights[j]).abs() <= 1.0001,
+                        "bed step at {x},{y}"
+                    );
+                }
+            }
+        }
+        assert!(w.surface_m[13 * n + 16] <= 10.0, "outlet blocked");
+        assert!(w.surface_m[18 * n + 16] >= 10.0, "inlet below lake");
+    }
+
+    /// Full-resolution regression: the reported cliff only exists after the
+    /// 8km lake widening, not in a coarse or hand-authored routing fixture.
+    #[test]
+    fn mountain_corridors_have_no_cliffs_or_water_stairs() {
+        let (t, _, _, w) = generate_with_water(&TerrainParams::default());
+        let n = t.size as usize;
+        let mut corridor_edges = 0;
+        let mut outer_cliffs = 0;
+        let mut wet_edges = 0;
+        for y in 0..n {
+            for x in 0..n {
+                let i = y * n + x;
+                assert!(w.depth_m[i] >= 0.0);
+                if w.lake_id[i] > 0 {
+                    assert!(w.depth_m[i] > 0.0);
+                    assert_eq!(w.surface_m[i], w.lakes[w.lake_id[i] as usize - 1].surface_m);
+                }
+                for j in [
+                    if x + 1 < n { i + 1 } else { i },
+                    if y + 1 < n { i + n } else { i },
+                ] {
+                    if i == j {
+                        continue;
+                    }
+                    let step = (t.heights[i] - t.heights[j]).abs();
+                    if w.banks[i][0] > 0 && w.banks[j][0] > 0 {
+                        corridor_edges += 1;
+                        assert!(
+                            step <= MAX_BANK_GRADE * t.meters_per_texel + 0.002,
+                            "corridor cliff at {x},{y}: {step}"
+                        );
+                    } else if (w.banks[i][0] > 0 || w.banks[j][0] > 0) && step > 5.0 {
+                        outer_cliffs += 1;
+                    }
+                    if w.depth_m[i] > 0.0 && w.depth_m[j] > 0.0 {
+                        wet_edges += 1;
+                        assert!(
+                            (w.surface_m[i] - w.surface_m[j]).abs()
+                                <= MAX_WATER_GRADE * t.meters_per_texel + 0.002,
+                            "water stair at {x},{y}"
+                        );
+                    }
+                }
+            }
+        }
+        assert!(corridor_edges > 100_000 && wet_edges > 10_000);
+        // Also audit the outer edge against untouched terrain, outside the
+        // graded corridor. T31 had >850 cliffs inside the corridor alone.
+        assert!(outer_cliffs <= 4, "outer apron cliffs: {outer_cliffs}");
     }
 
     #[test]
