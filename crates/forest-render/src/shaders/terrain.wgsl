@@ -292,6 +292,29 @@ fn bed_relief(p: vec2<f32>, offsets: vec4<f32>, sorting: f32, sparse: f32) -> f3
         * step(mix(0.72,0.10,sorting)+sparse*0.30,c.id);
     return max(bh*0.35, ch*0.12);
 }
+// A dry bank's bed height is NOT a water level. Reconstruct only from wet
+// routing samples; otherwise bilinear depth + bed raises caustics up the bank.
+// xy is world metres; return (water elevation metres, wet interpolation mass).
+fn bed_water_level(xy: vec2<f32>) -> vec2<f32> {
+    let q = xy / tp.grid.w;
+    let base = vec2<i32>(floor(q));
+    let f = fract(q);
+    let dims = vec2<i32>(textureDimensions(height_tex));
+    var sum = 0.0;
+    var mass = 0.0;
+    for (var y=0; y<2; y++) {
+        for (var x=0; x<2; x++) {
+            let g = clamp(base+vec2<i32>(x,y),vec2<i32>(0),dims-1);
+            let d = textureLoad(water_depth_tex,g,0).r;
+            if d > 0.002 {
+                let w = select(1.0-f.x,f.x,x==1)*select(1.0-f.y,f.y,y==1);
+                sum += (textureLoad(height_tex,g,0).r+d)*w;
+                mass += w;
+            }
+        }
+    }
+    return vec2<f32>(sum/max(mass,1e-6),mass);
+}
 // 乾燥石面的反照率：板岩灰到砂岩灰褐為主，少數深色頁岩與淺色石英岩。
 fn stone_tone(id: f32) -> vec3<f32> {
     let t = fract(id * 5.3);
@@ -983,14 +1006,15 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
         // Routed depths are bilinearly filtered across wet/dry grid cells.
         // Test against the reconstructed surface too: a positive depth texel
         // alone must not project caustics up a dry C1 bank or an exposed stone.
-        let water_column = height_at(in.world.xy,0.0)+water_depth-in.world.z;
+        let water_level = bed_water_level(in.world.xy);
+        let water_column = water_level.x-in.world.z;
         let optical_depth = max(0.0,water_column-relief_height);
         let hit = relief_world-l.xy/max(l.z,0.2)*optical_depth;
         let warp = noised(hit*1.7+vec2<f32>(t*0.23,-t*0.17));
         let focus = noised(hit*4.2+warp.yz*0.28+vec2<f32>(-t*0.31,t*0.19));
         let ridge = 1.0-smoothstep(0.025,0.16,abs(focus.x));
         let strength = relief_blend*bed_w*smoothstep(0.015,0.12,optical_depth)
-            * exp(-optical_depth*0.9)*smoothstep(0.0,0.4,dot(n,l));
+            * smoothstep(0.0,0.2,water_level.y) * exp(-optical_depth*0.9)*smoothstep(0.0,0.4,dot(n,l));
         caustic += (ridge*1.8-0.22)*strength;
         // Crevices retain a longer, greener water path than raised summits.
         albedo *= mix(vec3<f32>(1.0),vec3<f32>(0.74,0.89,0.93),
