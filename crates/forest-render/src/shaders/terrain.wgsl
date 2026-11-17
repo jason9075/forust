@@ -236,12 +236,12 @@ fn crown_cells(p: vec2<f32>) -> vec3<f32> {
 
 // 溪床石塊：加權、逐顆拉長的 Voronoi 分割。rim = 到最近石縫的（加權）距離差，0 在縫上；
 // id = 該顆石頭固定的亂數；to_center = 指向石心的水平向量（cell 單位）。
-struct StoneCell { rim: f32, id: f32, to_center: vec2<f32>, };
+struct StoneCell { rim: f32, id: f32, to_center: vec2<f32>, core: f32, };
 fn stone_cells(p: vec2<f32>) -> StoneCell {
     let g = vec2<i32>(floor(p));
     var f1 = 9.0;
     var f2 = 9.0;
-    var o = StoneCell(0.0, 0.0, vec2<f32>(0.0));
+    var o = StoneCell(0.0, 0.0, vec2<f32>(0.0), 9.0);
     for (var y = -1; y <= 1; y++) {
         for (var x = -1; x <= 1; x++) {
             let c = g + vec2<i32>(x, y);
@@ -265,7 +265,21 @@ fn stone_cells(p: vec2<f32>) -> StoneCell {
         }
     }
     o.rim = f2 - f1;
+    o.core = f1;
     return o;
+}
+// 石塊的高度輪廓（0 = 埋在砂礫裡 … 1 = 石頂）。Voronoi cell 是直邊多邊形，直接拿來當石頭
+// 就是鋪石板；與石心的圓盤取平滑交集後，輪廓是被鄰石略為擠壓的卵形，石縫寬窄不一。
+// `inset` 越大石頭越小、埋得越深。
+fn strata_mix(stone: f32, detail: f32, fine: f32) -> f32 {
+    return (stone-0.5)*0.9 + detail*0.55 + fine*0.45;
+}
+fn stone_height(c: StoneCell, inset: f32) -> f32 {
+    let disc = (0.78 - inset - c.core) * 2.4;
+    let joint = (c.rim - inset * 0.5) * 3.2;
+    let k = 0.35;
+    let h = clamp(0.5 + 0.5 * (disc - joint) / k, 0.0, 1.0);
+    return clamp(mix(disc, joint, h) - k * h * (1.0 - h), 0.0, 1.0);
 }
 // 乾燥石面的反照率：板岩灰到砂岩灰褐為主，少數深色頁岩與淺色石英岩。
 fn stone_tone(id: f32) -> vec3<f32> {
@@ -440,7 +454,16 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     // Only true Water bars, or gently sloping legacy channels, use cobbles.
     // Only Water identifies an alluvial bar. Legacy drainage/exposure is
     // often a dry landslide face, even on a moderate 35-degree slope.
-    let bed_w = banks.b * (1.0-bank_cliff);
+    // A graded shore is not one material. Under water and on the flat bar it
+    // is alluvium; a bank steeper than about forty degrees cannot hold loose
+    // cobbles and is cut rock; in between it is earth carrying litter.
+    let submerged_bank = smoothstep(0.02, 0.20, water_depth);
+    // Resolved range only: beyond it a bank is a few pixels and keeps the
+    // distant classification (and its cost) unchanged.
+    let bank_near = 1.0-smoothstep(120.0,260.0,distance(cam,in.world));
+    let bank_rock = max(bank_cliff, (1.0-submerged_bank) * bank_near
+        * smoothstep(0.28,0.46,slope + patches.x*0.16 + detail.x*0.08));
+    let bed_w = banks.b * (1.0-bank_rock);
     let dry_channel = smoothstep(0.25,0.80,aux.y) * (1.0-banks.r) * smoothstep(0.5,0.66,slope);
     // 空地（草生地 / 高草灌叢）：0 林內 … 1 空地中央；fringe 是林緣過渡帶。
     let clearing = clearing_core(aux.z);
@@ -449,7 +472,7 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     // 林下的陡坡（含步道上切邊坡）是土、苔與腐植質，不是裸岩：林內要到 ~68° 以上才露岩。
     // 森林界線以上相反，緩坡也是岩屑。
     let wooded = smoothstep(0.06, 0.3, max(masks.x, masks.y)) * (1.0 - alpine);
-    let rock_w = (1.0 - bed_w) * max(max(max(exposure.r,dry_channel),banks.b*bank_cliff), smoothstep(mix(0.30, 0.62, wooded), mix(0.45, 0.80, wooded),
+    let rock_w = (1.0 - bed_w) * max(max(max(exposure.r,dry_channel),banks.b*bank_rock), smoothstep(mix(0.30, 0.62, wooded), mix(0.45, 0.80, wooded),
         slope + macro_n.x * 0.08 + detail.x * 0.04 + bare * 0.25));
     // 空地的坡面長滿高草，不露土（只留零星的裸土斑）。
     let dirt_w = (1.0 - rock_w) * smoothstep(0.14, 0.26, slope + macro_n.x * 0.06 + detail.x * 0.05 + patches.x * 0.04)
@@ -515,51 +538,80 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     let rock_near=1.0-smoothstep(120.0,300.0,distance(cam,in.world));
     let river_high=mix(vec3<f32>(0.32,0.33,0.30),vec3<f32>(0.20,0.21,0.19),rock_near);
     let river_rock = mix(vec3<f32>(0.075,0.083,0.078),river_high,stone)
-        * (1.0-joints*0.65) * mix(1.0,0.38,damp_face);
+        * (1.0-joints*0.65) * mix(1.0,mix(0.72,0.38,bank_cliff),damp_face);
     let dry_low=mix(vec3<f32>(0.16,0.15,0.13),vec3<f32>(0.10,0.095,0.085),rock_near);
     let dry_high=mix(vec3<f32>(0.46,0.44,0.40),vec3<f32>(0.22,0.21,0.19),rock_near);
-    let rock = mix(mix(dry_low,dry_high,stone)*(1.0-joints*0.5),river_rock,bank_stone);
+    // Low bank outcrops are seen from a few metres, where the cliff strata
+    // (metres per joint) leave a blank face, and they are not the soaked
+    // gorge wall: mid-grey bedrock with decimetre mottling and weathering.
+    let low_bank = banks.b * (1.0-bank_cliff);
+    let outcrop = mix(vec3<f32>(0.105,0.101,0.091),vec3<f32>(0.210,0.200,0.178),
+            clamp(0.5+strata_mix(stone,detail.x,fine.x),0.0,1.0))
+        * (1.0-joints*0.5) * mix(1.0,0.82,damp_face)
+        * (1.0-0.30*smoothstep(0.05,0.45,-detail.x-fine.x*0.6));
+    let rock = mix(mix(dry_low,dry_high,stone)*(1.0-joints*0.5),mix(river_rock,outcrop,rock_near),bank_stone);
     // 溪床：大小、形狀、明暗都不規則的卵石緊密堆疊，石縫是砂礫。三個尺度（細礫、卵石、大石）
     // 各是一層加權、逐顆拉長的 Voronoi；幾公尺的分選斑塊決定哪裡是細礫灘、哪裡是粗石堆。
     // 不是暗底上一顆顆等大的亮圓點。
-    var pebble = StoneCell(0.0, 0.0, vec2<f32>(0.0));
-    var cobble = StoneCell(0.0, 0.0, vec2<f32>(0.0));
-    var boulder = StoneCell(0.0, 0.0, vec2<f32>(0.0));
+    var pebble = StoneCell(0.0, 0.0, vec2<f32>(0.0), 9.0);
+    var cobble = StoneCell(0.0, 0.0, vec2<f32>(0.0), 9.0);
+    var boulder = StoneCell(0.0, 0.0, vec2<f32>(0.0), 9.0);
     let pebble_fade = clamp(0.24 / (footprint * 2.5) - 0.3, 0.0, 1.0);
     let cobble_fade = clamp(0.8 / (footprint * 2.5) - 0.3, 0.0, 1.0);
     let boulder_fade = clamp(2.6 / (footprint * 2.5) - 0.3, 0.0, 1.0);
-    if bed_w > 0.0 {
-        if pebble_fade > 0.0 { pebble = stone_cells(in.world.xy / 0.24 + detail.yz * 0.30 + vec2<f32>(1.7, 5.3)); }
-        if cobble_fade > 0.0 { cobble = stone_cells(in.world.xy / 0.8 + detail.yz * 0.10 + vec2<f32>(3.1, 8.7)); }
-        if boulder_fade > 0.0 { boulder = stone_cells(in.world.xy / 2.6 + vec2<f32>(7.3, 1.9) + patches.yz * 0.25); }
-    }
-    // 0 = 細礫灘 … 1 = 粗石堆（world-locked，與像素無關）。
-    let sorting = smoothstep(-0.30, 0.30, patches.x + macro_n.x * 0.6);
-    // 每顆石頭在自己的 cell 裡縮進不同的量：輪廓是帶圓角的不規則多邊形，石縫寬窄不一。
-    let boulder_inset = mix(0.10, 0.42, fract(boulder.id * 13.7));
-    let boulder_w = step(mix(0.82, 0.48, sorting), boulder.id)
-        * smoothstep(boulder_inset, boulder_inset + 0.09, boulder.rim) * boulder_fade;
-    let cobble_inset = mix(0.03, 0.26, fract(cobble.id * 9.1));
-    let cobble_w = step(mix(0.72, 0.10, sorting), cobble.id)
-        * smoothstep(cobble_inset, cobble_inset + 0.08, cobble.rim) * cobble_fade * (1.0 - boulder_w);
-    let pebble_w = step(0.18, pebble.id) * smoothstep(0.04, 0.14, pebble.rim) * pebble_fade
-        * (1.0 - boulder_w) * (1.0 - cobble_w);
     // Moist bank soils are not an entirely soaked gravel beach. Water depth
     // keeps submerged cobbles dark; the exposed bar dries to a grey-brown,
     // not to plaster white: Taiwan stream bars are slate and sandstone.
     let wet_core = max(banks.r*(1.0-banks.b*0.85),smoothstep(0.02,0.25,water_depth));
-    let gravel = mix(vec3<f32>(0.092,0.083,0.069),vec3<f32>(0.060,0.055,0.047),wet_core)
-        * (0.75+0.5*clamp(0.5+fine.x*1.2,0.0,1.0));
-    // Each stone darkens into its joint (contact shadow and silt) and carries
-    // its own mottling; the tone survives after sub-pixel stones filter out.
-    let mottle = 0.86 + 0.28 * clamp(0.5 + fine.x * 1.3, 0.0, 1.0);
-    var bed = gravel;
-    bed = mix(bed, stone_tone(pebble.id) * mix(0.60, 1.0, smoothstep(0.04, 0.30, pebble.rim)), pebble_w);
-    bed = mix(bed, stone_tone(cobble.id) * mottle * mix(0.55, 1.05, smoothstep(cobble_inset, cobble_inset + 0.30, cobble.rim)), cobble_w);
-    bed = mix(bed, stone_tone(boulder.id) * mottle * mix(0.50, 1.08, smoothstep(boulder_inset, boulder_inset + 0.35, boulder.rim)), boulder_w);
-    bed *= mix(1.0, 0.72, wet_core) * mix(0.8, 1.0, clamp(0.5 + macro_n.x + patches.x * 0.5, 0.0, 1.0));
-    // 水邊與石面上的苔。
-    bed = mix(bed, vec3<f32>(0.030, 0.052, 0.018), smoothstep(0.2, 0.7, patches.x * 0.7 + detail.x * 0.4 + (0.6 - bed_w) * 1.2) * 0.65 * (1.0 - wet_core));
+    // Everything below is alluvium only: outside a Water bar the terrain
+    // pass must not pay for three stone layers it then multiplies by zero.
+    var boulder_h = 0.0;
+    var cobble_h = 0.0;
+    var pebble_h = 0.0;
+    var boulder_w = 0.0;
+    var cobble_w = 0.0;
+    var pebble_w = 0.0;
+    var bank_soil = 0.0;
+    var bed = vec3<f32>(0.0);
+    if bed_w > 0.0 {
+        if pebble_fade > 0.0 { pebble = stone_cells(in.world.xy / 0.24 + detail.yz * 0.30 + vec2<f32>(1.7, 5.3)); }
+        if cobble_fade > 0.0 { cobble = stone_cells(in.world.xy / 0.8 + detail.yz * 0.10 + vec2<f32>(3.1, 8.7)); }
+        if boulder_fade > 0.0 { boulder = stone_cells(in.world.xy / 2.6 + vec2<f32>(7.3, 1.9) + patches.yz * 0.25); }
+        // 0 = 細礫灘 … 1 = 粗石堆（world-locked，與像素無關）。
+        let sorting = smoothstep(-0.30, 0.30, patches.x + macro_n.x * 0.6);
+        // 乾岸：離水越遠、越陡，石塊越少，剩下礫石與土；水裡與水邊才是成堆的卵石。
+        let dry_bar = 1.0 - smoothstep(0.0, 0.12, water_depth);
+        let sparse = dry_bar * clamp(0.35 + (1.0 - banks.b) * 0.8 + slope * 2.0, 0.0, 1.0);
+        // 每顆石頭埋進砂礫的深度不同：大小分布拉開，石縫寬窄不一。
+        let boulder_inset = mix(0.04, 0.34, fract(boulder.id * 13.7));
+        let cobble_inset = mix(0.0, 0.36, fract(cobble.id * 9.1));
+        let pebble_inset = mix(0.0, 0.30, fract(pebble.id * 7.3));
+        boulder_h = stone_height(boulder, boulder_inset) * step(mix(0.82, 0.48, sorting) + sparse * 0.14, boulder.id) * boulder_fade;
+        cobble_h = stone_height(cobble, cobble_inset) * step(mix(0.72, 0.10, sorting) + sparse * 0.30, cobble.id) * cobble_fade;
+        pebble_h = stone_height(pebble, pebble_inset) * step(0.18 + sparse * 0.10, pebble.id) * pebble_fade;
+        // 石頭由砂礫裡柔和地冒出來，不是貼上去的色片。
+        boulder_w = smoothstep(0.0, 0.30, boulder_h);
+        cobble_w = smoothstep(0.0, 0.30, cobble_h) * (1.0 - boulder_w);
+        pebble_w = smoothstep(0.0, 0.35, pebble_h) * (1.0 - boulder_w) * (1.0 - cobble_w);
+        let gravel = mix(vec3<f32>(0.092,0.083,0.069),vec3<f32>(0.060,0.055,0.047),wet_core)
+            * (0.70+0.6*clamp(0.5+fine.x*1.2+detail.x*0.5,0.0,1.0));
+        // 石面：往石縫變暗（接觸陰影與淤泥），石頂略亮；各自的色調與斑駁在次像素濾掉後仍留下。
+        let mottle = 0.86 + 0.28 * clamp(0.5 + fine.x * 1.3, 0.0, 1.0);
+        bed = gravel;
+        // 大石腳下的砂礫照不到天空。
+        bed *= 1.0 - 0.35 * smoothstep(0.30, 0.0, boulder.rim) * boulder_fade * (1.0 - boulder_w)
+            * step(mix(0.82, 0.48, sorting) + sparse * 0.14, boulder.id);
+        bed = mix(bed, stone_tone(pebble.id) * mix(0.62, 1.04, pebble_h), pebble_w);
+        bed = mix(bed, stone_tone(cobble.id) * mottle * mix(0.55, 1.08, cobble_h), cobble_w);
+        bed = mix(bed, stone_tone(boulder.id) * mottle * mix(0.50, 1.10, boulder_h), boulder_w);
+        bed *= mix(1.0, 0.72, wet_core) * mix(0.8, 1.0, clamp(0.5 + macro_n.x + patches.x * 0.5, 0.0, 1.0));
+        // 水邊與石面上的苔。
+        bed = mix(bed, vec3<f32>(0.030, 0.052, 0.018), smoothstep(0.2, 0.7, patches.x * 0.7 + detail.x * 0.4 + (0.6 - bed_w) * 1.2) * 0.65 * (1.0 - wet_core));
+        // 乾岸混入林床：土與腐植質由岸上蓋下來，越陡、離水越遠越多；下面的林床材質層接手細節。
+        bank_soil = dry_bar * smoothstep(0.30, 0.85, patches.x * 0.8 + detail.x * 0.35 + fine.x * 0.15
+            + (1.0 - banks.b) * 0.9 + slope * 2.6 - 0.05) * (1.0 - max(boulder_w, cobble_w) * 0.8);
+        bed = mix(bed, mix(dirt * 0.62, litter, 0.45 + 0.4 * patches.x), bank_soil * 0.85);
+    }
     var albedo = veg * veg_w + dirt * dirt_w + rock * rock_w + bed * bed_w;
     // 地形外圈（鏡像延伸、沒有樹實例）：以樹密度著上遠景樹冠色。
     // 地形外：沒有樹實例，完全以樹冠色代表；地形內遠處：填補稀疏化 LOD 之間的縫隙（地面本來就看不到）。
@@ -622,8 +674,8 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     let trail_w = 1.0 - smoothstep(0.30, 1.20, trail_d);
     let forest_w = smoothstep(0.06, 0.3, max(masks.x, masks.y));
     // 路肩在植被遮罩被步道清掉的範圍內仍是林床，不退回草地色。
-    let floor_cover = max(forest_w, 1.0 - smoothstep(2.5, 4.5, trail_d)) * (1.0 - far_canopy) * (1.0 - under)
-        * (1.0 - smoothstep(70.0, 150.0, dist)) * (1.0 - rock_w) * (1.0 - bed_w) * (1.0 - scree_w)
+    let floor_cover = max(max(forest_w, banks.b * bank_soil), 1.0 - smoothstep(2.5, 4.5, trail_d)) * (1.0 - far_canopy) * (1.0 - under)
+        * (1.0 - smoothstep(70.0, 150.0, dist)) * (1.0 - rock_w) * (1.0 - bed_w * (1.0 - bank_soil * 0.7)) * (1.0 - scree_w)
         * smoothstep(0.34202015,0.57,min(n_geo.z,face_up));
     var floor_nm = vec2<f32>(0.0);
     var floor_rough = 0.9;
@@ -751,9 +803,12 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     var grad = (detail.yz * bump + fine.yz * 0.05) * (1.0 - 0.75 * floor_cover);
     // 草叢的起伏（遠看有明暗，不是平面）；溪床改用石塊本身的凹凸。
     grad += (detail.yz * 0.30 + patches.yz * 0.45) * open_meadow * (1.0 - shrub_w) + shrub.yz * 1.5 * shrub_w * open_meadow;
-    grad = mix(grad, pebble.to_center * pebble_w * 0.6 + cobble.to_center * cobble_w * 0.9 + boulder.to_center * boulder_w * 1.5 + fine.yz * 0.04, bed_w);
+    grad = mix(grad, (pebble.to_center * pebble_w * (1.0 - pebble_h) * 1.1 + cobble.to_center * cobble_w * (1.0 - cobble_h) * 1.6
+        + boulder.to_center * boulder_w * (1.0 - boulder_h) * 2.4) * (1.0 - bank_soil * 0.6) + fine.yz * 0.06 + detail.yz * 0.05, bed_w);
     // Rock uses its three tangent projections, never the stretched XY floor bump.
-    grad *= 1.0-exposed;
+    // A low bank outcrop is under sixty degrees: the XY bump is not stretched
+    // there, and it is the only decimetre relief such a face has.
+    grad = mix(grad*(1.0-exposed), (detail.yz*0.34+fine.yz*0.13)*exposed+grad*(1.0-exposed), low_bank);
     // 樹冠球：球頂朝天、側面朝外，縫隙暗。像素涵蓋範圍接近樹冠大小時淡出成平均值。
     let crown_fade = far_canopy * clamp(CROWN_CELL / (footprint * 2.2) - 0.35, 0.0, 1.0);
     var crown = vec3<f32>(1.0, 0.0, 0.0);
@@ -829,6 +884,7 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     albedo = mix(albedo,talus,scree_exposure*(1.0-far_canopy)*0.85);
     albedo = mix(albedo, albedo * vec3<f32>(0.65,0.83,0.6), banks.g * (1.0 - bed_w) * 0.35);
     albedo *= mix(1.0, 0.62, banks.r * (1.0-banks.b*0.85) * (1.0 - far_canopy));
+
     // 雨後（frame.zone.y）：地表變暗、粗糙度下降，遠處樹冠不受影響。
     let wet = frame.zone.y * (1.0 - far_canopy);
     albedo *= mix(1.0, 0.68, wet);
