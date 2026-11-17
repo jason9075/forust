@@ -1,6 +1,37 @@
-# 現況交接（2026-11-17 T31 峽谷近水完成，T32 M6 待畫面驗收）
+# 現況交接（2026-11-17 T31-B 近水殘留：1／2／5 完成，3／4 部分改善）
 
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
+
+## T31-B 近水殘留（1、2、5 完成；3、4 部分改善，待首腦畫面驗收；Claude Fable，2026-11-17）
+
+基準 `out/t31/accepted-scene.bin`＋`.water`，前後皆同一份 scene；before＝`out/t31/final-app`（0a51b3a），after＝`out/t31b/final-app`（cc14568）。提交 `d1347a9` 重建核、`d6d22c5` 水面／反射、`cc14568` 溪床材質。只改 crates/forest-render；assets、baker、forest-terrain、地形資料、checker 與門檻都沒動。沒有新 pass、資產格式或 GPU 契約；水面 pass 多綁一張既有的 water depth 貼圖（binding 4）。
+
+**逐項結論**（鏡位同 T31；`out/t31b/compare-{river,lake,canyon,main}.jpg`，已自行目視）：
+1. **暗色條紋：確認是 T31 退步，已修。** river 鏡位是均勻 14° 的斜槽（每 2 m 降 0.5 m）。T31 把波紋法線轉進水面斜面後，部分波面的反射線掠射到上游溪床與對岸草莖，SSR 把它們拉成長條（除錯圖：命中點為水下溪床＋遠岸）。修法三項：反射線不得低於該河段自己的水面；命中點落在濕格水位以下視為打到水面而非溪床；坡度約 >10° 的河段鏡面反射連續淡出為天空 fallback（急流不是傾斜的鏡子）。
+2. **溪床圓點：已改。** 原本是暗底上等大的 `crown_cells` 圓頂。改為三個尺度（0.24／0.8／2.6 m）加權、逐顆拉長的 Voronoi 緊密堆疊，逐顆內縮量、色調、明暗不同，幾公尺的分選斑塊決定細礫灘或粗石堆。水下石塊對比保留，水沒有變平板。殘留：近看石縫偏「碎石拼貼」，石面仍是平面著色，沒有做視差／高度。
+3. **湖面反射鋸齒：根因是幾何／資料，不是 SSR；部分改善。** 該陡壁在近水細分走廊內（banks.r=255），但資料是**一個 2 m 格內落差 12 m** 的直立階（y≈2416–2428、x≈4220–4236；頂上是匯入湖的支流平台）。(a) Catmull–Rom 在階上過衝，形成頂端尖刺與底部溝；(b) 斜向的牆在 2 m 格上只能存成階梯，內插曲面必須通過每個轉角，變成 2 m 一道的凹槽。修法：切線限制為相鄰差較小者的 3 倍；鄰點高差 >3–5 m 的頂點混入同一組 taps 的 cubic B-spline（逼近而非內插），混合權重在格邊法向導數為零，維持 C1。T31 合法岸坡（軸向 ≤2.6 m）完全不變。**結果：牆面尖刺與凹槽消失；倒影仍有一排細長亮縫**（除錯圖顯示整片都是有效命中，不是 SSR 漏洞，是牆頂殘餘的 2 m 波浪被掠射反射放大）。牆左段落差較小處仍有肋紋，支流水面穿過牆面的藍色水片也還在。**要根治需資料端**：湖盆拓寬與支流交會處套用岸坡限制；全圖走廊內落差 >5 m 的格 854 個、>8 m 55 個。
+4. **峽谷平台：部分改善。** 資料的水位是「水池＋一格內 1.3–1.8 m 落差」，溪床同樣是階；另有相鄰兩條水道水位差 4 m。renderer 端把顯示水位沿濕格擴散（只取對向濕格對，均勻斜面逐位元不變；不低於床面＋8 cm、不高於原水位＋0.30 m 以免溢上乾岸；湖面不動），加上重建核不再過衝。低鏡位由數層平台變成連續斜面，但**仍看得到幾道水舌邊緣，匯流處有細長暗色月牙**。溪床本身的階要資料端才能去掉。
+5. **卵石灘：已校正。** 乾礫／石色反照率降到約 0.05–0.14 的板岩灰／砂岩灰褐（原 0.16–0.34），濕潤係數 0.45→0.72 使水下石塊亮度大致不變。湖岸仍偏淡，是自動曝光對暗水面／陰影牆的結果，沒有再壓。
+
+**重建核的歸屬（請首腦留意）**：renderer 現在用自己的 CPU 鏡像 `crates/forest-render/src/reconstruction.rs`（與 `terrain_reconstruction.wgsl` 同核，GPU／CPU 誤差測試 <1e-4），不再呼叫 `forest_terrain::reconstruction`。因為不能改 forest-terrain，**兩份核目前不一致**（forest-terrain 仍是未限制的 Catmull–Rom，只剩它自己的單元測試在用）。建議由 forest-terrain 擁有者把新核搬回去或刪掉舊檔；屬可逆的程式整理，不是格式或架構決定。
+
+**1440p GPU timestamp**（RTX3080Ti／Vulkan、晴天、TAA／GI／auto exposure、T19 pins、每鏡 600 幀／30 暖機，同一場次兩個 binary 背靠背）：
+
+| 鏡位 | T31 ms | T31-B ms | 上限 ms |
+|---|---:|---:|---:|
+| ground | 13.7528 | **13.6914** | 14.4 |
+| mid | 14.0135 | **14.0202** | 15.3 |
+| aerial | 9.3847 | **9.3846** | 10.3 |
+| river | 12.6620 | 12.6298 | — |
+| lake | 14.1873 | 14.1797 | — |
+| canyon | 10.6907 | 10.7126 | — |
+| canyon-bed | 10.0814 | 10.0751 | — |
+
+差異都在雜訊內，不宣稱加速。**當天機器有漂移**：較早兩輪 T31 binary 自己量到 ground 14.11／14.63、mid 14.60／15.10（當時 after 為 14.32／14.63、14.53／14.98，同樣沒有可分辨的差），原因未查明；那幾輪的 JSON 留在 `out/t31b/{before,final}{2,3}-*.json`，表中是最後安靜狀態的背靠背數值。T26 近水鏡位 120 幀：river 6.85→7.16、lake 7.75→8.05 ms（單次、未重複，約 +0.3 ms，來源是溪床三層石塊與重建核）。
+
+**驗證全過**：fmt --all --check；clippy --workspace --all-targets -D warnings；workspace **151 passed／0 failed**（app9／asset10／bake16／render74／GPU10／terrain32；render 新增重建核 4 項與水位擴散 1 項）；樹皮 27 材質、0 失敗、maxY 0.135082。五路＋no-TAA **4440 幀、0 失敗**：walk max 4.2868、fern 1.3851、tree 7.0892、sky 0.0327／cloud 0.0382、handoff 6.3977≤7.5、對 no-TAA 8.9609<12（與 T31 相同，這五條路徑沒有近水畫面）。湖岸：forest **83.36%≥75%**、cyan **6<150**、孤立反射 **0**（排除 1 個冠邊緣）。中途一個「匯流溢流染白」的候選讓孤立反射變 17，已撤回，不在提交內；checker 沒改。逐幀 PNG 已刪。
+
+**重跑**：`DISPLAY=:1 python3 out/t31b/run.py out/t31b/final-app final ground,mid,aerial,river,lake,canyon,canyon-bed 600`；T26／峽谷鏡位 `python3 out/t31b/cap.py out/t31b/final-app near-final river,lake,canyon,canyon-bed 120`；`python3 out/t31b/finish.py checks|shore|dynamic`；`python3 out/t31b/compare.py`。
 
 ## T31 峽谷近水：源頭雕刻＋C1 局部重建（實作／驗證完成，待首腦畫面驗收；Codex Alice，2026-11-17）
 
