@@ -58,6 +58,9 @@ MATURE = {'competitive', 'dominant', 'subcanopy'}
 FORK_LEADERS = {'dominant': (2, 3, 3), 'competitive': (2, 2, 3), 'subcanopy': (2, 3, 2),
                 'suppressed': (2, 1, 2)}
 FORK_HEIGHT = .88
+# Branchlet spray scale: closes the crown gaps a near camera sees through
+# (side-view crown fill ~0.70 at 1.0), so near crowns match the far canopy mass.
+SPRAY_SCALE = {'dominant': 1.3, 'competitive': 1.3, 'subcanopy': 1.3, 'suppressed': 1.3}
 FORM_SPREAD = .42
 UNDERSTORY = {'tree_fern', 'suppressed', 'shade_tree', 'sapling'}
 DENSITY = {'competitive': .004, 'dominant': .007, 'subcanopy': .003,
@@ -528,7 +531,7 @@ def generate(family, variant, seed, out, config):
                         geometry.tube([on,point],[.0025,.0018],4)
                     positions.append(tuple(point))
                     rotations.append(orientation(rng))
-                    scale = rng.uniform(.88, 1.12)
+                    scale = rng.uniform(.88, 1.12)*SPRAY_SCALE.get(family, 1.0)
                     scales.append((scale, scale, scale))
                     colour = int(rng.random() < .13)
                     proto_ids.append((rng.randrange(len(tiles))*len(leaf_mats))+min(colour, len(leaf_mats)-1))
