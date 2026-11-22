@@ -36,3 +36,5 @@
 - spray card 平面化：枝內葉片的前後深度（約 ±5 cm）被壓平，誤差已計入 LOD error。
 - override 卡片沒有 per-vertex 風權重（與 whole LOD 相同）：中景枝不再個別擺動。
 - 重新產生原始 USD（`gen_*`）會覆蓋 spray 結果，之後必須重跑 `spray_cards.py`；腳本拒絕重複套用。
+- mid 視角 veg:phase1 +0.2 ms 來自 alpha-test 透明像素（spray 只佔矩形約 35%）。試過以貼合 alpha 的最小凸四邊形取代矩形：橢圓形的枝在矩形內的最小外接四邊形就是矩形本身（任何外接四邊形面積 ≥ 外接矩形），沒有收益；要削角需八邊形卡，超出目前成對三角形卡片格式，暫不做。
+
