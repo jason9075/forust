@@ -153,20 +153,22 @@ class AssetPreview:
             mat = self.materials[material_id]; image = self.images[mat[10]]; factor = np.array(mat[2:6],dtype=np.float32)
             self.render(vertices.ctypes.data,indices.ctypes.data,len(indices),transforms.ctypes.data,len(transforms),camera.ctypes.data,self.size,rgb.ctypes.data,depth.ctypes.data,image.ctypes.data,image.shape[1],image.shape[0],factor.ctypes.data,mat[8])
             faces += len(indices)//3*len(transforms)
-        def geometry(id):
+        def geometry(id, transforms=None):
+            transforms = self.identity if transforms is None else transforms
             vertices,indices,materials = self.geometry(id)
             if positions is not None and id in positions:
                 vertices = vertices.copy(); vertices[:,:3] = positions[id]
             triangle_mats = materials[indices.reshape(-1,3)[:,0]]
             for material in np.unique(triangle_mats):
                 selected = np.ascontiguousarray(indices.reshape(-1,3)[triangle_mats==material].flatten())
-                submit(vertices,selected,self.identity,int(material))
+                submit(vertices,selected,transforms,int(material))
         if whole is not None:
             geometry(whole)
         else:
             for mesh_id,mesh in enumerate(self.meshes):
                 lod_id = mesh[8]+min(level,mesh[9]-1)
-                if corrected and lod_id in self.overrides: geometry(self.overrides[lod_id])
+                # Prototype overrides are prototype-local: draw once per instance.
+                if corrected and lod_id in self.overrides: geometry(self.overrides[lod_id],self.legacy(mesh_id,level)[2])
                 else: submit(*self.legacy(mesh_id,level))
         return Image.fromarray(rgb),np.isfinite(depth),faces
 

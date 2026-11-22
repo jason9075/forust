@@ -10,6 +10,8 @@ struct Vertex {
     normal: [f32; 3],
     uv: [f32; 2],
     material: u32,
+    // Zero means "no authored UV frame"; append() then uses its fixed default.
+    tangent: [f32; 3],
 }
 type Triangle = [Vertex; 3];
 
@@ -33,6 +35,7 @@ fn decode(v: PackedVertex, mesh: &MeshRecord) -> Vertex {
         normal: n.map(|x| x / len),
         uv: std::array::from_fn(|a| mesh.uv_min[a] + f32::from(v.uv[a]) * mesh.uv_scale[a]),
         material: mesh.material_id,
+        tangent: [0.0; 3],
     }
 }
 
@@ -60,6 +63,13 @@ fn transformed(mut v: Vertex, m: [f32; 16]) -> Vertex {
     });
     let len = n.iter().map(|x| x * x).sum::<f32>().sqrt().max(1e-10);
     v.normal = n.map(|x| x / len);
+    if v.tangent != [0.0; 3] {
+        let t: [f32; 3] = std::array::from_fn(|i| {
+            a[i] * v.tangent[0] + b[i] * v.tangent[1] + c[i] * v.tangent[2]
+        });
+        let len = t.iter().map(|x| x * x).sum::<f32>().sqrt().max(1e-10);
+        v.tangent = t.map(|x| x / len);
+    }
     v
 }
 
@@ -294,6 +304,7 @@ fn build_authored_cards(
                 if length < 1e-8 || !length.is_finite() {
                     bail!("degenerate authored leaf card");
                 }
+                let tangent = card_tangent(card);
                 cards.push(std::array::from_fn(|i| {
                     transformed(
                         Vertex {
@@ -301,6 +312,7 @@ fn build_authored_cards(
                             normal: n.map(|v| v / length),
                             uv: card.uvs[i],
                             material: mesh.material_id,
+                            tangent,
                         },
                         instance.transform,
                     )
@@ -363,7 +375,110 @@ fn build_authored_cards(
     }
     output.whole_lod_count = output.lods.len() as u32;
     output.switch_error = output.lods[0].geometric_error;
+    spray_card_overrides(&mut output, data, sources)?;
     Ok(output)
+}
+
+// +U direction of an authored card (p0 -> p1 spans u0 -> u1); its normal-map
+// tangent frame. The fixed world-X fallback misreads card-space normal maps.
+fn card_tangent(card: &SourceLeafCard) -> [f32; 3] {
+    let sign = if card.uvs[1][0] >= card.uvs[0][0] {
+        1.0
+    } else {
+        -1.0
+    };
+    let t: [f32; 3] = std::array::from_fn(|i| sign * (card.points[1][i] - card.points[0][i]));
+    let len = t.iter().map(|x| x * x).sum::<f32>().sqrt();
+    if len < 1e-8 {
+        [0.0; 3]
+    } else {
+        t.map(|x| x / len)
+    }
+}
+
+// A prototype authored with one card (or two crossed ones) is a spray card:
+// the card texture is the whole prototype rendered offline (tools/spray_cards.py).
+// Per-leaf authored prototypes always carry many cards.
+// Simplifying a ~240-face leaf spray to 3-20 faces deletes most leaves, so
+// mid-range prototype levels thinned the crown to 30-75% coverage before the
+// whole-tree switch restored it. Replace such levels with the 2-triangle card:
+// exact coverage, fewer faces. Error = max(original, card flatness) stays
+// monotonic per mesh, so selection only moves these levels farther out.
+const SPRAY_OVERRIDE_MAX_TRIANGLES: u32 = 24;
+
+fn spray_card_overrides(
+    output: &mut GeometryWriteData,
+    data: &AssetWriteData,
+    sources: &[SourceMesh],
+) -> Result<()> {
+    for (mesh, source) in data.meshes.iter().zip(sources) {
+        if mesh.prototype_id == NO_PROTOTYPE || !(1..=2).contains(&source.leaf_cards.len()) {
+            continue;
+        }
+        let mut planes = Vec::new();
+        let mut quads = Vec::new();
+        for card in &source.leaf_cards {
+            let a: [f32; 3] = std::array::from_fn(|i| card.points[1][i] - card.points[0][i]);
+            let b: [f32; 3] = std::array::from_fn(|i| card.points[3][i] - card.points[0][i]);
+            let n = [
+                a[1] * b[2] - a[2] * b[1],
+                a[2] * b[0] - a[0] * b[2],
+                a[0] * b[1] - a[1] * b[0],
+            ];
+            let length = n.iter().map(|v| v * v).sum::<f32>().sqrt();
+            if length < 1e-8 || !length.is_finite() {
+                bail!("degenerate spray card");
+            }
+            let normal = n.map(|v| v / length);
+            planes.push((card.points[0], normal));
+            let tangent = card_tangent(card);
+            let corner = |i: usize| Vertex {
+                position: card.points[i],
+                normal,
+                uv: card.uvs[i],
+                material: mesh.material_id,
+                tangent,
+            };
+            quads.push([corner(0), corner(1), corner(2)]);
+            quads.push([corner(0), corner(2), corner(3)]);
+        }
+        // Distance of the detailed prototype to its nearest card plane.
+        let first = &data.lods[mesh.first_lod as usize];
+        let flatness = triangles(data, mesh, first)
+            .iter()
+            .flatten()
+            .map(|v| {
+                planes
+                    .iter()
+                    .map(|(origin, normal)| {
+                        (0..3)
+                            .map(|i| (v.position[i] - origin[i]) * normal[i])
+                            .sum::<f32>()
+                            .abs()
+                    })
+                    .fold(f32::MAX, f32::min)
+            })
+            .fold(0.0f32, f32::max);
+        // A strongly arched frond flattened to one card is worse than the
+        // whole-tree chain itself; keep near levels below the switch error.
+        if flatness >= output.switch_error {
+            continue;
+        }
+        for id in mesh.first_lod..mesh.first_lod + mesh.lod_count {
+            let lod = &data.lods[id as usize];
+            if lod.level == 0 || lod.triangle_count > SPRAY_OVERRIDE_MAX_TRIANGLES {
+                continue;
+            }
+            append(
+                output,
+                &quads,
+                id,
+                lod.level,
+                lod.geometric_error.max(flatness),
+            )?;
+        }
+    }
+    Ok(())
 }
 
 fn simplify_bark(group: &[Triangle], target: usize) -> Result<(Vec<Triangle>, f32)> {
@@ -545,7 +660,13 @@ fn append(
     for tri in triangles {
         for v in tri {
             out.indices.push(out.vertices.len() as u32);
-            let tangent = orthogonal_tangent([1.0, 0.0, 0.0, 1.0], v.normal);
+            let authored = if v.tangent == [0.0; 3] {
+                [1.0, 0.0, 0.0]
+            } else {
+                v.tangent
+            };
+            let tangent =
+                orthogonal_tangent([authored[0], authored[1], authored[2], 1.0], v.normal);
             out.vertices.push(GeometryVertex {
                 packed: PackedVertex {
                     position: std::array::from_fn(|a| {
@@ -591,6 +712,7 @@ mod tests {
             material,
             normal: [0.0, 0.0, 1.0],
             uv: [0.0; 2],
+            tangent: [0.0; 3],
         };
         let mut group = Vec::new();
         for material in [0, 1] {
@@ -622,6 +744,7 @@ mod tests {
             normal: [0.0, 0.0, 1.0],
             uv: [0.0; 2],
             material: 0,
+            tangent: [0.0; 3],
         };
         let a = [
             vertex([0.0, 0.0, 0.0]),
@@ -778,6 +901,106 @@ mod tests {
             assert_ne!(pair[0].packed.uv, pair[2].packed.uv);
         }
         assert_eq!(data.instances.len(), 4096); // near geometry stays instanced
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn single_spray_card_replaces_coarse_prototype_levels_only() {
+        let mut data = AssetWriteData {
+            bounds_max: [1.0; 3],
+            ..Default::default()
+        };
+        data.vertices = vec![PackedVertex::zeroed(); 3];
+        data.vertices[1].position = [u16::MAX, 0, 0];
+        // 0.1 m off the card plane: the override error must cover it.
+        data.vertices[2].position = [0, u16::MAX, 6554];
+        data.indices = vec![0, 1, 2, 0, 1, 2];
+        data.materials = vec![MaterialRecord {
+            flags: MATERIAL_LEAF,
+            ..MaterialRecord::zeroed()
+        }];
+        data.meshes = vec![MeshRecord {
+            vertex_count: 3,
+            index_count: 3,
+            lod_count: 3,
+            prototype_id: 0,
+            position_scale: [1.0 / 65535.0; 3],
+            ..MeshRecord::zeroed()
+        }];
+        let level = |level, triangles, error| LodRecord {
+            first_index: 0,
+            index_count: 3,
+            triangle_count: triangles,
+            level,
+            geometric_error: error,
+            ..LodRecord::zeroed()
+        };
+        // Level 1 is still detailed (> 24 faces); level 2 is a gutted spray.
+        data.lods = vec![level(0, 240, 0.0), level(1, 120, 0.002), level(2, 6, 0.04)];
+        let mut transform = [0.0; 16];
+        for a in 0..4 {
+            transform[a * 5] = 1.0;
+        }
+        data.instances.push(InstanceRecord {
+            prototype_id: 0,
+            flags: 0,
+            transform,
+        });
+        let card = SourceLeafCard {
+            points: [
+                [0.0, 0.0, 0.0],
+                [1.0, 0.0, 0.0],
+                [1.0, 1.0, 0.0],
+                [0.0, 1.0, 0.0],
+            ],
+            uvs: [[0.5, 0.0], [1.0, 0.0], [1.0, 1.0], [0.5, 1.0]],
+        };
+        let source = |cards: Vec<SourceLeafCard>| SourceMesh {
+            name: "spray".into(),
+            material: 0,
+            prototype_id: 0,
+            leaf_cards: cards,
+            vertex_offset: 0,
+            vertex_count: 0,
+            index_offset: 0,
+            index_count: 0,
+            triangles: 0,
+        };
+        let directory =
+            std::env::temp_dir().join(format!("forest-spray-test-{}", std::process::id()));
+        fs::create_dir_all(&directory).unwrap();
+        let spray = build(
+            &data,
+            &directory,
+            &[source(vec![card.clone()])],
+            0,
+            default_whole_targets(),
+        )
+        .unwrap();
+        let overrides: Vec<_> = spray
+            .lods
+            .iter()
+            .filter(|l| l.source_lod != NO_SOURCE_LOD)
+            .collect();
+        assert_eq!(overrides.len(), 1);
+        let o = overrides[0];
+        assert_eq!((o.source_lod, o.level, o.index_count), (2, 2, 6));
+        assert!(o.geometric_error >= 0.099); // flatness 0.1 m > original 0.04
+        // Card-space normal maps need the +U tangent, not the world-X default.
+        let v = &spray.vertices[o.first_vertex as usize];
+        let t = v.packed.tangent_oct;
+        assert!(t[0] > 32000 && t[1].abs() < 100, "tangent {t:?}");
+
+        // Per-leaf authored cards are not spray cards: no overrides.
+        let leaves = build(
+            &data,
+            &directory,
+            &[source(vec![card.clone(), card.clone(), card])],
+            0,
+            default_whole_targets(),
+        )
+        .unwrap();
+        assert!(leaves.lods.iter().all(|l| l.source_lod == NO_SOURCE_LOD));
         fs::remove_dir_all(directory).unwrap();
     }
 }

@@ -209,9 +209,18 @@ pub(super) fn flatten(
                 continue;
             }
             let first_index = indices.len() as u32;
-            for id in &source_indices
-                [source.first_index as usize..(source.first_index + source.index_count) as usize]
-            {
+            // Coverage-corrected / spray-card overrides replace this prototype
+            // level (asset contract: select with the effective record).
+            let corrected = a.corrected_lod(mesh.first_lod + chosen as u32)?;
+            if let Some(g) = corrected {
+                append_geometry(a, g, material_base, &mut vertices, &mut indices)?;
+            }
+            let range = if corrected.is_some() {
+                0..0
+            } else {
+                source.first_index as usize..(source.first_index + source.index_count) as usize
+            };
+            for id in &source_indices[range] {
                 let next = *remaps[mi].entry(*id).or_insert_with(|| {
                     let next = vertices.len() as u32;
                     vertices.push(unpack(
@@ -228,7 +237,7 @@ pub(super) fn flatten(
             }
             draws.push(PartDraw {
                 first_index,
-                index_count: source.index_count,
+                index_count: indices.len() as u32 - first_index,
                 inner_first,
                 inner_count,
                 masked: u32::from(
@@ -261,7 +270,8 @@ pub(super) fn flatten(
                         )
                 })
                 .fold(1.0, f32::max);
-            error = error.max(source.geometric_error * scale);
+            let effective = corrected.map_or(source.geometric_error, |g| g.geometric_error);
+            error = error.max(effective * scale);
         }
         lods.push((indices, Vec::new(), error));
         parts.push(draws);
@@ -336,7 +346,7 @@ mod tests {
                 transform: Mat4::from_translation(Vec3::new(i as f32, 0.0, 0.0)).to_cols_array(),
             });
         }
-        let geometry = GeometryWriteData {
+        let mut geometry = GeometryWriteData {
             vertices: data
                 .vertices
                 .iter()
@@ -371,5 +381,34 @@ mod tests {
         assert_eq!(flattened.lods[flattened.near_lods as usize].1.len(), 3);
         assert_eq!(flattened.lods[flattened.near_lods as usize].2, 0.5);
         assert_eq!(flattened.inner_transforms[501].transform[3][0], 500.0);
+
+        // A prototype-level override (spray card) replaces that level's
+        // instanced draw and its error; other levels keep the source mesh.
+        data.meshes[0].lod_count = 2;
+        data.lods.push(LodRecord {
+            level: 1,
+            geometric_error: 0.02,
+            ..data.lods[0]
+        });
+        geometry.vertices.push(geometry.vertices[1]);
+        geometry.indices.extend([0, 1, 2, 0, 2, 3]);
+        geometry.lods.push(GeometryLod {
+            source_lod: 1,
+            level: 1,
+            vertex_count: 4,
+            first_index: 3,
+            index_count: 6,
+            geometric_error: 0.08,
+            ..geometry.lods[0]
+        });
+        let bytes = encode_asset_with_geometry(&data, &geometry).unwrap();
+        let asset = AssetView::from_bytes(&bytes).unwrap();
+        let flattened = flatten(&asset, 0, vec![gpu_material]).unwrap();
+        // near_levels = [fine, level 0, level 1]
+        assert_eq!(flattened.near_lods, 3);
+        assert_eq!(flattened.parts[1][0].index_count, 3);
+        assert_eq!(flattened.parts[2][0].index_count, 6);
+        assert_eq!(flattened.parts[2][0].inner_count, 1000);
+        assert!((flattened.lods[2].2 - 0.08).abs() < 1e-6);
     }
 }
