@@ -2,6 +2,14 @@
 
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
 
+## T37-D 畫面閃爍（TAA 收斂；Claude，2026-11-22）
+
+- TAA 在葉緣幾乎不保留 history，已修正：靜止閃爍 6.7→1.35。數據見 milestones.md T37-D。
+- 剩餘的是移動中次像素葉片的鋸齒。要根除需植被 MSAA＋alpha-to-coverage（與 visibility buffer 衝突），待使用者決定。
+- 量測工具：
+  - `out/t39/static/run.sh APP TAG [flags]`：靜止閃爍。
+  - temporal suite：運動補償誤差。
+
 ## T37-C 遠密近疏（完成，待使用者目視；Claude，2026-11-22）
 
 - voxel 樹冠（`veg_voxel.wgsl`）改為依射線不透明度做 stochastic transparency，並加自遮蔭：遠景不再是實心亮球。
