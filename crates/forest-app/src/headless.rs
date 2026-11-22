@@ -93,9 +93,11 @@ pub fn run(args: &Args) -> Result<()> {
             anyhow::ensure!(
                 matches!(
                     kind,
-                    crate::capture_path::Kind::Handoff | crate::capture_path::Kind::Shrub
+                    crate::capture_path::Kind::Handoff
+                        | crate::capture_path::Kind::Flyin
+                        | crate::capture_path::Kind::Shrub
                 ),
-                "--capture-target requires handoff or shrub"
+                "--capture-target requires handoff, flyin or shrub"
             );
             path.target = target;
         }

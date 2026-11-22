@@ -15,6 +15,8 @@ pub enum Kind {
     Tree,
     Sky,
     Handoff,
+    /// Continuous 2.5 km -> 4 m fly-in to the handoff leaf target, for showcase videos.
+    Flyin,
     /// Walk-speed approach to one understorey whole-plant asset (`--capture-species`).
     Shrub,
     /// Twelve-metre near-bed walk, following the explicit camera heading.
@@ -31,6 +33,7 @@ impl Kind {
             "tree" => Self::Tree,
             "sky" => Self::Sky,
             "handoff" => Self::Handoff,
+            "flyin" => Self::Flyin,
             "shrub" => Self::Shrub,
             "riverbed" => Self::Riverbed,
             _ => bail!("unknown capture path {s}"),
@@ -46,6 +49,7 @@ impl Kind {
             Self::Tree => "tree",
             Self::Sky => "sky",
             Self::Handoff => "handoff",
+            Self::Flyin => "flyin",
             Self::Shrub => "shrub",
             Self::Riverbed => "riverbed",
         }
@@ -143,6 +147,14 @@ impl Path {
             }
             Kind::Handoff => {
                 let d = 30.0 * 100.0_f32.powf(f);
+                let direction = Vec3::new(-0.5, -0.8, 0.30).normalize();
+                c.position = self.target + direction * d;
+                c.look_at(self.target);
+                (c, d)
+            }
+            Kind::Flyin => {
+                // Log spacing keeps the apparent approach speed constant from 2.5 km to 4 m.
+                let d = 2500.0 * (4.0_f32 / 2500.0).powf(f);
                 let direction = Vec3::new(-0.5, -0.8, 0.30).normalize();
                 c.position = self.target + direction * d;
                 c.look_at(self.target);
