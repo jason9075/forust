@@ -41,6 +41,8 @@ pub struct Args {
     pub lod_px: Option<f32>,
     pub hiz: bool,
     pub voxels: bool,
+    /// 植被 pass 4× MSAA + alpha-to-coverage（覆寫調參檔）。
+    pub veg_msaa: bool,
     pub terrain_prepass: bool,
     pub clouds: bool,
     pub shadow_tiles: bool,
@@ -78,7 +80,7 @@ pub struct Args {
 }
 
 const USAGE: &str = "用法: forest-app [--headless] [--camera ground|mid|aerial|closeup|river|lake] [--size WxH] \
-[--tuning FILE.toml] [--weather clear|cloudy|foggy|sea-of-clouds] [--frames N] [--out x.png] [--timings x.json] [--depth-out x.f32] [--sun-azimuth 度] [--sun-elevation 度] [--ev100 EV] [--seed N] [--baked DIR] [--manifest TOML] [--no-veg] [--no-hiz] [--voxels] [--no-clouds] [--no-shadow-tiles] [--no-main-tiles] [--freeze-time] [--no-wind] [--no-air] [--no-auto-exposure] [--no-terrain-prepass] [--no-taa] [--no-gi] [--motion-test] [--capture-frames] [--capture-path walk|fern|tree|sky|handoff|shrub|riverbed|wind|wind-fern|wind-fixed] [--capture-target X,Y,Z] [--capture-species ID前綴] [--scene-cache FILE] [--walk-distance METRES] [--walk-start METRES] [--base-elevation METRES] [--pos X,Y,Z] [--look X,Y,Z] [--yaw 度] [--pitch 度] [--lod-px N]";
+[--tuning FILE.toml] [--weather clear|cloudy|foggy|sea-of-clouds] [--frames N] [--out x.png] [--timings x.json] [--depth-out x.f32] [--sun-azimuth 度] [--sun-elevation 度] [--ev100 EV] [--seed N] [--baked DIR] [--manifest TOML] [--no-veg] [--no-hiz] [--voxels] [--no-clouds] [--no-shadow-tiles] [--no-main-tiles] [--freeze-time] [--no-wind] [--no-air] [--no-auto-exposure] [--no-terrain-prepass] [--no-taa] [--veg-msaa] [--no-gi] [--motion-test] [--capture-frames] [--capture-path walk|fern|tree|sky|handoff|shrub|riverbed|wind|wind-fern|wind-fixed] [--capture-target X,Y,Z] [--capture-species ID前綴] [--scene-cache FILE] [--walk-distance METRES] [--walk-start METRES] [--base-elevation METRES] [--pos X,Y,Z] [--look X,Y,Z] [--yaw 度] [--pitch 度] [--lod-px N]";
 
 fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args> {
     let mut a = Args {
@@ -101,6 +103,7 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args> {
         lod_px: None,
         hiz: true,
         voxels: true,
+        veg_msaa: false,
         terrain_prepass: true,
         clouds: true,
         shadow_tiles: true,
@@ -167,6 +170,7 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args> {
             "--no-hiz" => a.hiz = false,
             "--voxels" => a.voxels = true,
             "--no-voxels" => a.voxels = false,
+            "--veg-msaa" => a.veg_msaa = true,
             "--clouds" => a.clouds = true,
             "--no-clouds" => a.clouds = false,
             "--no-shadow-tiles" => a.shadow_tiles = false,
@@ -341,6 +345,7 @@ pub fn settings_from(args: &Args) -> Result<RenderSettings> {
     if args.no_wind {
         t.vegetation.wind_strength = 0.0;
     }
+    t.vegetation.msaa |= args.veg_msaa;
     // 開關類旗標只會關掉東西：調參檔裡已關的維持關。
     t.exposure.auto &= args.auto_exposure;
     t.clouds.enabled &= args.clouds;
@@ -484,6 +489,7 @@ mod tests {
         assert!(parse("--size 100").is_err());
         assert!(parse("--frames").is_err());
         assert!(parse("--bogus").is_err());
+        assert!(parse("--veg-msaa").unwrap().veg_msaa);
     }
 
     #[test]

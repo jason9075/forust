@@ -395,15 +395,25 @@ fn bark_reflectance(base:vec3<f32>, mottling:f32)->vec3<f32> {
     return grey_brown*mix(0.35,0.80,smoothstep(0.35,0.65,mottling));
 }
 
-fn leaf_alpha_coverage(alpha:f32,cutoff:f32,pixel:vec2<f32>) {
+// Returns the coverage written to the colour alpha. Single-sample: a dithered
+// alpha test (coverage 1). MSAA alpha-to-coverage: the alpha edge sharpened to
+// one pixel wide, so the hardware turns it into 0-4 covered samples instead of
+// a hard cut that crawls as sub-pixel leaves move.
+fn leaf_alpha_coverage(alpha:f32,cutoff:f32,pixel:vec2<f32>,a2c:bool)->f32 {
     let w=max(fwidth(alpha),1e-4);
+    if a2c {
+        let coverage=clamp((alpha-cutoff)/w+0.5,0.0,1.0);
+        if coverage<=0.0 { discard; }
+        return coverage;
+    }
     var threshold=cutoff;
     if frame.taa.w>0.5 && abs(alpha-threshold)<0.5*w {
         threshold+=(representation_noise(pixel+vec2<f32>(97.0,53.0))-0.5)*w;
     }
     if alpha<threshold { discard; }
+    return 1.0;
 }
-fn shade(in: VsOut, front: bool, masked: bool) -> GOut {
+fn shade(in: VsOut, front: bool, masked: bool, a2c: bool) -> GOut {
     let mat = materials[in.material];
     temporal_coverage(in,(mat.flags & MAT_LEAF)==0u && (in.keep_wood&1u)!=0u);
     let dx = dpdx(in.uv);
@@ -432,7 +442,8 @@ fn shade(in: VsOut, front: bool, masked: bool) -> GOut {
             base.a = mix(cubic, base.a, smoothstep(0.4, 0.75, footprint));
         }
     }
-    if masked { leaf_alpha_coverage(base.a,mat.alpha_cutoff,in.pos.xy); }
+    var coverage = 1.0;
+    if masked { coverage = leaf_alpha_coverage(base.a,mat.alpha_cutoff,in.pos.xy,a2c); }
     let leaf = (mat.flags & MAT_LEAF) != 0u;
     let tint = vec3<f32>(f32(in.tint & 255u), f32((in.tint >> 8u) & 255u), f32((in.tint >> 16u) & 255u)) / 128.0;
     let crown_leaf = leaf && in.layer == LAYER_TREE;
@@ -649,17 +660,24 @@ fn shade(in: VsOut, front: bool, masked: bool) -> GOut {
         o.direct = select(vec4<f32>(0.0,4.0,4.0,1.0), vec4<f32>(4.0,0.2,0.0,1.0), (in.tint >> 24u) == 1u);
         o.albedo = vec4<f32>(0.0,0.0,0.0,1.0);
     }
+    o.direct.a = coverage;
     return o;
 }
 
 @fragment
 fn fs_opaque(in: VsOut, @builtin(front_facing) front: bool) -> GOut {
-    return shade(in, front, false);
+    return shade(in, front, false, false);
 }
 
 @fragment
 fn fs_masked(in: VsOut, @builtin(front_facing) front: bool) -> GOut {
-    return shade(in, front, true);
+    return shade(in, front, true, false);
+}
+
+// MSAA pipelines only (alpha_to_coverage_enabled).
+@fragment
+fn fs_masked_a2c(in: VsOut, @builtin(front_facing) front: bool) -> GOut {
+    return shade(in, front, true, true);
 }
 
 // Counts submitted triangle fragments before alpha testing. No depth test in this diagnostic pass.

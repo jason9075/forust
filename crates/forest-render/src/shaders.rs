@@ -113,6 +113,16 @@ pub fn exposure() -> String {
     include_str!("shaders/exposure.wgsl").to_owned()
 }
 
+/// Copies the opaque targets into the vegetation MSAA targets.
+pub fn veg_msaa_load() -> String {
+    include_str!("shaders/veg_msaa_load.wgsl").to_string()
+}
+
+/// Resolves the vegetation MSAA targets back to the opaque targets.
+pub fn veg_msaa_resolve() -> String {
+    include_str!("shaders/veg_msaa_resolve.wgsl").to_string()
+}
+
 pub fn voxel_resolve() -> String {
     [
         COMMON_TYPES,
@@ -391,6 +401,8 @@ fn audit(@builtin(local_invocation_index) i:u32) {
         validate("sky", &super::sky());
         validate("water", &super::water());
         validate("terrain", &super::terrain());
+        validate("veg-msaa-load", &super::veg_msaa_load());
+        validate("veg-msaa-resolve", &super::veg_msaa_resolve());
         validate("tonemap", &super::tonemap());
         validate("exposure", &super::exposure());
         validate("taa", &super::taa());

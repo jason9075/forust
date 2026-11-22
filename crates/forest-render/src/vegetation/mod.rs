@@ -12,6 +12,8 @@ mod voxels;
 
 mod voxel_pass;
 
+mod msaa;
+
 #[cfg(test)]
 mod mask_tests;
 #[cfg(test)]

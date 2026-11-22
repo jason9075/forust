@@ -2,6 +2,11 @@
 
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
 
+## T37-E 植被 MSAA 選項（ADR 0009；Claude，2026-11-22）
+
+- `[vegetation] msaa`／面板／`--veg-msaa`，預設關閉。
+- ground 視角 +10 ms（次像素葉片三角形被光柵化），用於錄影或截圖。
+
 ## T37-D 畫面閃爍（TAA 收斂；Claude，2026-11-22）
 
 - TAA 在葉緣幾乎不保留 history，已修正：靜止閃爍 6.7→1.35。數據見 milestones.md T37-D。

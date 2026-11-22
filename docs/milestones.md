@@ -401,3 +401,12 @@ fmt／workspace clippy all-targets -D warnings／138 tests（含9項實際GPU資
   - 屏幕空間 dither 不是移動閃爍來源：固定 dither 或完全移除，400 幀飛入的二階時間差都不變（32.4／31.9／32.3），因此不做物體空間 hashed dither。
   - 該指標在飛入時被放射狀運動主導，不適合當閃爍指標；以 temporal suite 的運動補償誤差為準。
 - **剩餘**：移動中次像素葉片的幾何鋸齒。根本解法是更多取樣（植被 MSAA＋alpha-to-coverage 或超取樣），與 visibility buffer 支柱衝突，需使用者決定。
+
+## 2026-11-22 — T37-E 植被 MSAA 4× + alpha-to-coverage（選項，ADR 0009）
+
+- 使用者要求加入此選項：面板「植被」群組、`[vegetation] msaa`、`--veg-msaa`，預設關閉。
+- 數據見 ADR 0009：
+  - ground 15.07 → 25.28 ms、mid 14.46 → 16.02 ms、aerial 9.49 → 10.24 ms。
+  - 靜止閃爍 1.35 → 0.89。
+  - 五路 0 失敗，誤差全降。
+- 對照影片 `out/t39/msaa-compare.mp4` 已傳 Discord。

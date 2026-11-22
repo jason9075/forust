@@ -488,6 +488,10 @@ impl Panel {
                 {
                     slider(ui, label, &mut v.density[i], 0.0..=1.0, " ×", false);
                 }
+                ui.checkbox(&mut v.msaa, "MSAA 4× + alpha-to-coverage")
+                    .on_hover_text(
+                        "植被 pass 多重取樣：葉緣與次像素葉片移動時較不閃，GPU 成本較高",
+                    );
                 slider(ui, "LOD 像素門檻", &mut v.lod_px, 16.0..=400.0, " px", true)
                     .on_hover_text("螢幕誤差預算：越大越粗、越快");
                 slider(

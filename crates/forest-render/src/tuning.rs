@@ -324,6 +324,8 @@ pub struct VegetationTuning {
     /// 風向（度）與強度。
     pub wind_dir_deg: f32,
     pub wind_strength: f32,
+    /// 植被 pass 4× MSAA + alpha-to-coverage（葉緣與次像素葉片的移動閃爍）。
+    pub msaa: bool,
 }
 
 impl Default for VegetationTuning {
@@ -340,6 +342,7 @@ impl Default for VegetationTuning {
             tree_max_m: 2600.0,
             wind_dir_deg: 36.87,
             wind_strength: 1.0,
+            msaa: false,
         }
     }
 }

@@ -36,6 +36,8 @@ pub struct VegetationSettings {
     /// 兩階段 Hi-Z 遮擋剔除。關掉時所有視錐內實例一次畫完。
     pub hiz: bool,
     pub voxels: bool,
+    /// 4× MSAA + alpha-to-coverage for the vegetation opaque passes.
+    pub msaa: bool,
     pub shadow_tile_culling: bool,
     pub main_tile_culling: bool,
     /// LOD 選擇的螢幕誤差預算（像素）。
@@ -65,7 +67,9 @@ impl VegetationSettings {
             self.understory_shadow_distance,
             self.tree_max_distance,
             self.wind,
+            self.msaa,
         );
+        self.msaa = t.msaa;
         self.lod_budget_px = t.lod_px.max(1.0);
         self.shadow_lod_scale = t.shadow_lod_scale.max(1.0);
         self.understory_pixels = (
@@ -85,6 +89,7 @@ impl VegetationSettings {
                 self.understory_shadow_distance,
                 self.tree_max_distance,
                 self.wind,
+                self.msaa,
             )
     }
 }
@@ -96,6 +101,7 @@ impl Default for VegetationSettings {
             baked_dir: super::library::default_baked_dir(),
             hiz: true,
             voxels: false,
+            msaa: false,
             shadow_tile_culling: true,
             main_tile_culling: true,
             lod_budget_px: 96.0,
@@ -188,6 +194,9 @@ pub struct VegetationFeature {
     overdraw: wgpu::RenderPipeline,
     main_opaque: wgpu::RenderPipeline,
     main_masked: wgpu::RenderPipeline,
+    msaa_opaque: wgpu::RenderPipeline,
+    msaa_masked: wgpu::RenderPipeline,
+    msaa: super::msaa::VegMsaa,
     main_voxel: wgpu::RenderPipeline,
     voxel_pass: super::voxel_pass::VoxelPass,
     shadow_opaque: wgpu::RenderPipeline,
@@ -1064,7 +1073,7 @@ impl VegetationFeature {
             bind_group_layouts: &[Some(&shared.shadow_pass_layout), Some(&draw_layout)],
             immediate_size: 0,
         });
-        let main_pipe = |vs: &str, fs: &str| {
+        let main_pipe_ms = |vs: &str, fs: &str, multisample: wgpu::MultisampleState| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(fs),
                 layout: Some(&main_pl),
@@ -1079,7 +1088,7 @@ impl VegetationFeature {
                     ..Default::default()
                 },
                 depth_stencil: Some(shared.opaque_depth_state()),
-                multisample: Default::default(),
+                multisample,
                 fragment: Some(wgpu::FragmentState {
                     module: &draw_module,
                     entry_point: Some(fs),
@@ -1090,6 +1099,7 @@ impl VegetationFeature {
                 cache: None,
             })
         };
+        let main_pipe = |vs: &str, fs: &str| main_pipe_ms(vs, fs, Default::default());
         let shadow_pipe = |fs: Option<&str>| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some("veg-shadow"),
@@ -1154,6 +1164,9 @@ impl VegetationFeature {
         });
         let main_opaque = main_pipe("vs_main", "fs_opaque");
         let main_masked = main_pipe("vs_main", "fs_masked");
+        let msaa_opaque = main_pipe_ms("vs_main", "fs_opaque", super::msaa::multisample(false));
+        let msaa_masked = main_pipe_ms("vs_main", "fs_masked_a2c", super::msaa::multisample(true));
+        let msaa = super::msaa::VegMsaa::new(gpu, shared);
         let main_voxel = main_pipe("vs_voxel", "fs_voxel");
         let shadow_opaque = shadow_pipe(None);
         let shadow_masked = shadow_pipe(Some("fs_shadow_masked"));
@@ -1221,6 +1234,9 @@ impl VegetationFeature {
             main_opaque,
             overdraw,
             main_masked,
+            msaa_opaque,
+            msaa_masked,
+            msaa,
             main_voxel,
             voxel_pass,
             shadow_opaque,
@@ -1770,6 +1786,23 @@ impl VegetationFeature {
         }
     }
 
+    /// One main vegetation phase, single-sample or through the MSAA targets.
+    fn phase(&mut self, ctx: &mut FrameCtx, p: usize, label: &str) {
+        let shared = ctx.shared;
+        if self.settings.msaa {
+            self.msaa.load(ctx, &format!("{label}:msaa-load"));
+            let mut pass = self.msaa.pass(ctx, label);
+            pass.set_bind_group(0, &shared.frame_bind_group, &[]);
+            self.draw(&mut pass, p, &self.msaa_opaque, &self.msaa_masked);
+            drop(pass);
+            self.msaa.resolve(ctx, &format!("{label}:msaa-resolve"));
+        } else {
+            let mut pass = ctx.begin_opaque(label);
+            pass.set_bind_group(0, &shared.frame_bind_group, &[]);
+            self.draw(&mut pass, p, &self.main_opaque, &self.main_masked);
+        }
+    }
+
     fn draw_voxels(&self, pass: &mut wgpu::RenderPass<'_>, p: usize, band: usize) {
         let nb = self.command_capacity as u64;
         let stride = size_of::<DrawArgsGpu>() as u64;
@@ -1956,12 +1989,8 @@ impl RenderFeature for VegetationFeature {
     }
 
     fn opaque(&mut self, ctx: &mut FrameCtx) {
-        let shared = ctx.shared;
         if self.settings.hiz {
-            let mut pass = ctx.begin_opaque("veg:phase1");
-            pass.set_bind_group(0, &shared.frame_bind_group, &[]);
-            self.draw(&mut pass, 0, &self.main_opaque, &self.main_masked);
-            drop(pass);
+            self.phase(ctx, 0, "veg:phase1");
             self.build_hiz(ctx);
             if self.settings.voxels {
                 self.voxel_bands(ctx, 0);
@@ -1971,11 +2000,7 @@ impl RenderFeature for VegetationFeature {
             let mut pass = ctx.begin_compute("veg:cull2");
             self.run_cull(&mut pass, 1);
         }
-        {
-            let mut pass = ctx.begin_opaque("veg:phase2");
-            pass.set_bind_group(0, &shared.frame_bind_group, &[]);
-            self.draw(&mut pass, 1, &self.main_opaque, &self.main_masked);
-        }
+        self.phase(ctx, 1, "veg:phase2");
         if self.settings.voxels {
             if !self.settings.hiz {
                 self.build_hiz(ctx);
