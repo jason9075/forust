@@ -349,3 +349,4 @@ fmt／workspace clippy all-targets -D warnings／138 tests（含9項實際GPU資
 - 12 個資產重新產生→spray card→重烘；whole 放大 ×1.03–2.45、IoU 0.63–0.77。1440p 同場次交錯：before／spray-only／spray+fork ground 14.521／14.419／14.609、mid 14.531／14.721／14.518、aerial 9.772／9.771／9.677 ms（`out/t37/gpu-timings-form.txt`）。
 - 動態：walk 3.839、fern 1.042、tree 2.878、sky 0.0327 全過。handoff 自動選葉目標因樹形改變移動約 2 m，30 m→3 km 視線改穿過鄰樹冠，前 40 幀鏡頭前掠葉（MAE 23，非 LOD 跳變）；以 T37 前同一目標點重放：6.215≤7.5、no-TAA 參考 8.640<12。`temporal_suite.py` 從此固定 handoff 目標點（HANDOFF_TARGET）。
 - 既有問題（未改）：`tools/validate_trees.py` 的 bamboo_grove coarse 19k–60k 斷言在 T37 前的 baked 也失敗（coarse 4000），是過時的 T8 檢查。
+- 樹蕨改用 `--crossed`：whole 輪廓 IoU 0.42/0.46（單卡）→ 0.49/0.53（原逐葉 0.56/0.54），放大 ≤×1.01（原 ×4.4），whole0–3 面數 29k/12k/4k/2k → 1.6k/1.6k/0.9k/0.5k，遠景保持拱形葉輪廓（`out/t37/treefern-chain.png`）。
