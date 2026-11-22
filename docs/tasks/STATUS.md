@@ -1,6 +1,12 @@
-# 現況交接（2026-11-22 T37 植被 LOD spray card 完成；待使用者目視驗收）
+# 現況交接（2026-11-22 T37／T37-C 植被 LOD 與 voxel 樹冠不透明度完成；待使用者目視驗收）
 
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
+
+## T37-C 遠密近疏（完成，待使用者目視；Claude，2026-11-22）
+
+- voxel 樹冠（`veg_voxel.wgsl`）改為依射線不透明度做 stochastic transparency，並加自遮蔭：遠景不再是實心亮球。
+- 闊葉喬木 spray 放大 1.3 倍（`gen_tree.py` `SPRAY_SCALE`）。
+- 數據見 milestones.md T37-C；GPU 三視角持平。展示用飛入：`forest-app --headless --capture-path flyin --capture-target X,Y,Z --capture-frames --frames 1500`。
 
 ## T37 植被 LOD 交接：Blender spray card（完成，待使用者目視；Claude，2026-11-22）
 

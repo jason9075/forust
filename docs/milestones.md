@@ -350,3 +350,28 @@ fmt／workspace clippy all-targets -D warnings／138 tests（含9項實際GPU資
 - 動態：walk 3.839、fern 1.042、tree 2.878、sky 0.0327 全過。handoff 自動選葉目標因樹形改變移動約 2 m，30 m→3 km 視線改穿過鄰樹冠，前 40 幀鏡頭前掠葉（MAE 23，非 LOD 跳變）；以 T37 前同一目標點重放：6.215≤7.5、no-TAA 參考 8.640<12。`temporal_suite.py` 從此固定 handoff 目標點（HANDOFF_TARGET）。
 - 既有問題（未改）：`tools/validate_trees.py` 的 bamboo_grove coarse 19k–60k 斷言在 T37 前的 baked 也失敗（coarse 4000），是過時的 T8 檢查。
 - 樹蕨改用 `--crossed`：whole 輪廓 IoU 0.42/0.46（單卡）→ 0.49/0.53（原逐葉 0.56/0.54），放大 ≤×1.01（原 ×4.4），whole0–3 面數 29k/12k/4k/2k → 1.6k/1.6k/0.9k/0.5k，遠景保持拱形葉輪廓（`out/t37/treefern-chain.png`）。
+
+## 2026-11-22 — T37-C 遠密近疏：voxel 樹冠不透明度與近景葉量
+
+- 使用者看 2.5 km→4 m 飛入影片（`forest-app --capture-path flyin`，新增的展示路徑）仍覺得「遠景樹密、拉近變疏」。
+- 量測：同一棵樹在 LOD0 到 whole3 各層的側面樹冠填滿率一致（dominant_01 皆約 0.70），所以不是 LOD 跳變。固定鏡位切換 `--voxels`／`--no-voxels` 後，300–700 m 的 voxel 樹冠是實心亮綠球，網格樹冠則較暗、有縫隙（`out/t38/vox/grid.jpg`）。
+- 根因：`veg_voxel.wgsl` 把 cell 密度 ×2.5，射線不透明度達 0.25 就輸出不透明像素，也沒有樹冠內部自遮蔭。
+- 修正（shader）：
+  - 每步不透明度改為 `1-(1-a)^step_cells`（不再乘增益）。
+  - 每像素以 representation noise 抽一個門檻，射線累積不透明度越過門檻即保留並停止，否則 discard（stochastic transparency，TAA 平均）。這樣保留機率等於射線不透明度，dense 樹冠只要幾步。
+  - 步距 0.85→1.2 cell。
+  - 命中點往太陽方向取 3 個濾波樣本做自遮蔭。
+  - 結果：voxel 與網格畫面平均亮度差 ≤3%（原約 +11% G），見 `out/t38/vox/a3-grid.jpg`。
+- 近景：`gen_tree.py` `SPRAY_SCALE` 讓 dominant／competitive／subcanopy／suppressed 的枝葉 spray 實例放大 1.3 倍。12 棵重新產生並重新套用 spray card；dominant_01 側面填滿率 0.70→0.77，whole LOD 補償倍率 ≤2.84。
+- GPU（RTX 3080、2560×1440，before/after 交錯 2 輪平均，`out/t38/bench/`），before→after，單位 ms：
+
+  | 視角 | 整幀 | veg:voxel1 | veg:phase1 | shadow:veg |
+  |---|---|---|---|---|
+  | ground | 14.667→14.764 | 1.546→1.390 | 6.454→6.577 | 1.410→1.592 |
+  | mid | 14.441→14.294 | 5.830→5.350 | 1.362→1.603 | — |
+  | aerial | 9.554→9.398 | 2.413→2.200 | — | — |
+
+  - phase1／shadow 增加來自 spray 變大。
+  - 第一版沒有提前終止、自遮蔭用 16 步，mid 整幀為 17.91 ms，已捨棄。
+- 動態五路 0 失敗：walk 3.42、fern 0.74、tree 2.21、sky 0.033、handoff 6.24（≤7.5）。
+- 前後飛入對照 `out/t38/flyin-compare.mp4` 已傳 Discord。

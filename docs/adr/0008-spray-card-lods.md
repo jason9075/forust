@@ -38,3 +38,4 @@
 - 重新產生原始 USD（`gen_*`）會覆蓋 spray 結果，之後必須重跑 `spray_cards.py`；腳本拒絕重複套用。
 - mid 視角 veg:phase1 +0.2 ms 來自 alpha-test 透明像素（spray 只佔矩形約 35%）。試過以貼合 alpha 的最小凸四邊形取代矩形：橢圓形的枝在矩形內的最小外接四邊形就是矩形本身（任何外接四邊形面積 ≥ 外接矩形），沒有收益；要削角需八邊形卡，超出目前成對三角形卡片格式，暫不做。
 
+- T37-C 補充：spray card 讓各 LOD 的樹冠填滿率一致後，剩下的「遠密近疏」來自 M5 voxel 樹冠（密度 ×2.5、不透明度 0.25 即實心）。已改為 stochastic transparency 加自遮蔭，見 milestones.md T37-C。
