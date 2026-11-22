@@ -5,7 +5,7 @@
     {
       "material": "/Tree/Materials/FernFoliage",
       "atlas_px": [
-        1536,
+        2048,
         1024
       ],
       "sprays": [
@@ -16,9 +16,17 @@
             2.0696897821455305
           ],
           "flatness_m": 0.8264269145302597
+        },
+        {
+          "prototype": "Cluster_0_0_leaf_mesh_x",
+          "size_m": [
+            1.1993445211402745,
+            2.0696897821455305
+          ],
+          "flatness_m": 0.4352538820789316
         }
       ]
     }
   ],
-  "sha256": "69311f0070531a4533b18984405952b67fde3284677be2df7e270fa41ce03844"
+  "sha256": "677b7be24e6141aad34957c2b8516c9dbc08b6c8d4745133bae64a66ac22c21a"
 }
