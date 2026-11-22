@@ -37,6 +37,8 @@ struct VoxelOutput {
     @location(2) normal:vec4<f32>,
     @builtin(frag_depth) depth:f32,
 };
+// Ray-march step in cells along the dominant axis.
+const VOXEL_STEP_CELLS:f32=1.2;
 @fragment
 fn fs_voxel(in:VoxelVertex,@builtin(front_facing) front:bool)->VoxelOutput {
     if !front || (in.blend.x+in.blend.y)<=0.0 { discard; }
@@ -59,18 +61,25 @@ fn fs_voxel(in:VoxelVertex,@builtin(front_facing) front:bool)->VoxelOutput {
     if exit<=max(entry,0.0) { discard; }
     let dimensions=vec3<f32>(textureDimensions(volumes[volume]));
     let cell=extent/dimensions;
-    let step=0.85/max(max(abs(ray.x)/cell.x,abs(ray.y)/cell.y),abs(ray.z)/cell.z);
+    let step=VOXEL_STEP_CELLS/max(max(abs(ray.x)/cell.x,abs(ray.y)/cell.y),abs(ray.z)/cell.z);
+    // Stochastic transparency: a pixel keeps the crown with probability equal
+    // to the ray's opacity, so voxel crowns keep the leaf geometry's sky gaps
+    // (TAA resolves the dither). The ray stops as soon as it crosses its
+    // per-pixel threshold, so dense crowns cost few samples.
+    let keep=max(representation_noise(in.clip.xy+vec2<f32>(71.0,29.0))*0.95,0.02);
     var t=max(entry,0.0)+0.5*step;var opacity=0.0;var color=vec3<f32>(0.0);var hit=t;
     for(var i=0u;i<128u;i++) {
-        if t>=exit || opacity>=0.7 { break; }
+        if t>=exit || opacity>=keep { break; }
         let uv=(cam+ray*t-minimum)/extent;
         let sample=textureLoad(volumes[volume],clamp(vec3<i32>(uv*dimensions),vec3<i32>(0),vec3<i32>(dimensions)-1),0);
-        let alpha=1.0-exp(-sample.a*2.5);
+        // A cell stores the fraction of a one-cell path its leaves block; a
+        // step of `step_cells` cells transmits (1-a)^step_cells. No gain.
+        let alpha=1.0-pow(1.0-min(sample.a,0.999),VOXEL_STEP_CELLS);
         let weight=(1.0-opacity)*alpha;
-        if opacity<0.25 { hit=t; }
+        hit=t;
         color+=sample.rgb*weight;opacity+=weight;t+=step;
     }
-    if opacity<0.25 { discard; }
+    if opacity<keep { discard; }
     let local=cam+ray*hit;
     let uv=clamp((local-minimum)/extent,vec3<f32>(0.0),vec3<f32>(1.0));
     let texel=1.0/dimensions;
@@ -89,14 +98,28 @@ fn fs_voxel(in:VoxelVertex,@builtin(front_facing) front:bool)->VoxelOutput {
     }
     let tint=vec3<f32>(f32(inst.tint&255u),f32((inst.tint>>8u)&255u),f32((inst.tint>>16u)&255u))/128.0;
     albedo=canopy_reflectance(albedo*tint*crown_top_tint(uv.z));
-    let sunlight=sun_illuminance()*cloud_transmittance(world)*sun_shadow(world,n);
+    // Self-shadow: leaves inside a geometry crown sit in the shade of the
+    // leaves above them. March from the hit toward the sun through the same
+    // volume so the voxel crown is not lit as an opaque, fully sunlit shell.
+    let to_sun=rotate_z(sun_direction(),-inst.yaw);
+    let sun_step=step*4.0;
+    var sun_t=0.0;
+    for(var i=1u;i<=3u;i++) {
+        // Filtered samples average 2x2x2 cells, enough for a soft occlusion term.
+        let q=(local+to_sun*sun_step*f32(i)-minimum)/extent;
+        if any(q<vec3<f32>(0.0)) || any(q>vec3<f32>(1.0)) { break; }
+        let a=textureSampleLevel(volumes[volume],linear_clamp,q,0.0).a;
+        sun_t+=(1.0-sun_t)*(1.0-pow(1.0-min(a,0.999),VOXEL_STEP_CELLS*4.0));
+    }
+    let sunlight=sun_illuminance()*cloud_transmittance(world)*sun_shadow(world,n)*(1.0-sun_t);
     // Wrapped diffuse plus leaf transmission, matching the geometry crowns' brightness.
     let radiance=albedo/PI*sunlight*(max(dot(n,sun_direction())*0.8+0.2,0.0)+albedo_trans(n));
     var out:VoxelOutput;
     // Geometry/voxel coverage [0,1], resolved from the instance, not hit depth.
-    out.direct=vec4<f32>(radiance*pre_exposure(),in.blend.x+in.blend.y);
+    let coverage=in.blend.x+in.blend.y;
+    out.direct=vec4<f32>(radiance*pre_exposure(),coverage);
     out.albedo=vec4<f32>(albedo,mix(0.3,0.8,uv.z));
-    if u32(frame.zone.z)==5u { out.direct=vec4<f32>(debug_lod_color(6u)*2.5,in.blend.x+in.blend.y);out.albedo=vec4<f32>(0.0,0.0,0.0,1.0); }
+    if u32(frame.zone.z)==5u { out.direct=vec4<f32>(debug_lod_color(6u)*2.5,coverage);out.albedo=vec4<f32>(0.0,0.0,0.0,1.0); }
     out.normal=vec4<f32>(encode_normal(n),motion_vector(world,world));
     let clip=frame.view_proj*vec4<f32>(world,1.0);out.depth=clip.z/clip.w;
     return out;
