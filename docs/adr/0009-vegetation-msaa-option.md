@@ -12,7 +12,7 @@ T37-D 修好 TAA 收斂後，移動中剩下的閃爍來自次像素葉片的幾
   - 每個 phase 前用全螢幕 pass 把單取樣的 HDR／albedo／法線＋motion／深度載入每個 sample。
   - 畫完再 resolve 回單取樣 target：輻射與 albedo 取平均；深度、法線、motion 取最近的 sample，因為平均後的八面體法線或深度不對應任何真實表面。
 - 葉片 masked pipeline 開 alpha-to-coverage（`fs_masked_a2c`）：alpha 邊緣銳化成一像素寬，由硬體轉成 0–4 個 sample。單取樣路徑不變（dither alpha test）。
-- 開關：`[vegetation] msaa`（調參檔與面板）、`--veg-msaa`。預設關閉。
+- 開關：`[vegetation] msaa`（調參檔；面板「反鋸齒（AA）」區，與 TAA 並列，植被群組的重設不動它）、`--veg-msaa`。預設關閉。
 - 其他 pass（地形、voxel、GI、TAA、陰影）維持單取樣。
   - 這是對支柱 3「visibility buffer／延遲著色、壓低 overdraw」的有限例外：只影響植被，且是選項。
   - 開啟時植被 overdraw 成本明顯上升。

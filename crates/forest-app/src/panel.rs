@@ -475,59 +475,53 @@ impl Panel {
             },
         );
 
-        group(
-            ui,
-            "植被",
-            false,
-            &mut t.vegetation,
-            d.vegetation,
-            |ui, v| {
-                for (i, label) in ["喬木保留比例", "林下保留比例", "地被保留比例"]
-                    .into_iter()
-                    .enumerate()
-                {
-                    slider(ui, label, &mut v.density[i], 0.0..=1.0, " ×", false);
-                }
-                ui.checkbox(&mut v.msaa, "MSAA 4× + alpha-to-coverage")
-                    .on_hover_text(
-                        "植被 pass 多重取樣：葉緣與次像素葉片移動時較不閃，GPU 成本較高",
-                    );
-                slider(ui, "LOD 像素門檻", &mut v.lod_px, 16.0..=400.0, " px", true)
-                    .on_hover_text("螢幕誤差預算：越大越粗、越快");
-                slider(
-                    ui,
-                    "陰影 LOD 倍數",
-                    &mut v.shadow_lod_scale,
-                    1.0..=32.0,
-                    " ×",
-                    true,
-                );
-                pair(ui, "林下層出現", &mut v.understory_px, 4.0..=300.0, " px")
-                    .on_hover_text("螢幕高度低於左值不畫，高於右值完整出現");
-                pair(ui, "地被層出現", &mut v.ground_px, 4.0..=300.0, " px");
-                slider(
-                    ui,
-                    "林下層陰影距離",
-                    &mut v.understory_shadow_m,
-                    2.0..=80.0,
-                    " m",
-                    false,
-                );
-                slider(
-                    ui,
-                    "樹最遠距離",
-                    &mut v.tree_max_m,
-                    400.0..=6000.0,
-                    " m",
-                    false,
-                );
-                slider(ui, "風向", &mut v.wind_dir_deg, 0.0..=360.0, "°", false);
-                slider(ui, "風強度", &mut v.wind_strength, 0.0..=3.0, "", false);
-                ui.label(
-                    RichText::new("保留比例由 GPU 即時稀疏既有散佈；極遠景地形樹冠殼不變。").weak(),
-                );
-            },
-        );
+        // MSAA 在「反鋸齒」區設定，這裡的重設不動它。
+        let mut veg = t.vegetation;
+        let msaa = std::mem::replace(&mut veg.msaa, d.vegetation.msaa);
+        group(ui, "植被", false, &mut veg, d.vegetation, |ui, v| {
+            for (i, label) in ["喬木保留比例", "林下保留比例", "地被保留比例"]
+                .into_iter()
+                .enumerate()
+            {
+                slider(ui, label, &mut v.density[i], 0.0..=1.0, " ×", false);
+            }
+            slider(ui, "LOD 像素門檻", &mut v.lod_px, 16.0..=400.0, " px", true)
+                .on_hover_text("螢幕誤差預算：越大越粗、越快");
+            slider(
+                ui,
+                "陰影 LOD 倍數",
+                &mut v.shadow_lod_scale,
+                1.0..=32.0,
+                " ×",
+                true,
+            );
+            pair(ui, "林下層出現", &mut v.understory_px, 4.0..=300.0, " px")
+                .on_hover_text("螢幕高度低於左值不畫，高於右值完整出現");
+            pair(ui, "地被層出現", &mut v.ground_px, 4.0..=300.0, " px");
+            slider(
+                ui,
+                "林下層陰影距離",
+                &mut v.understory_shadow_m,
+                2.0..=80.0,
+                " m",
+                false,
+            );
+            slider(
+                ui,
+                "樹最遠距離",
+                &mut v.tree_max_m,
+                400.0..=6000.0,
+                " m",
+                false,
+            );
+            slider(ui, "風向", &mut v.wind_dir_deg, 0.0..=360.0, "°", false);
+            slider(ui, "風強度", &mut v.wind_strength, 0.0..=3.0, "", false);
+            ui.label(
+                RichText::new("保留比例由 GPU 即時稀疏既有散佈；極遠景地形樹冠殼不變。").weak(),
+            );
+        });
+        veg.msaa = msaa;
+        t.vegetation = veg;
 
         let started = self.started_elevation;
         group(
@@ -597,9 +591,33 @@ impl Panel {
             slider(ui, "波紋強度", &mut w.wave_strength, 0.0..=3.0, " ×", false);
             slider(ui, "流動速度", &mut w.flow_speed, 0.0..=3.0, " ×", false);
         });
-        group(ui, "TAA", false, &mut t.taa, d.taa, |ui, taa| {
-            ui.checkbox(taa, "啟用時間性反鋸齒");
-        });
+        egui::CollapsingHeader::new(RichText::new("反鋸齒（AA）").strong())
+            .default_open(false)
+            .show(ui, |ui| {
+                sub(ui, "TAA（全畫面）", &mut t.taa, d.taa, |ui, taa| {
+                    ui.checkbox(taa, "啟用時間性反鋸齒").on_hover_text(
+                        "累積歷史幀：消除鋸齒與靜止時的葉片閃爍；關閉會看到抖動與接觸陰影雜訊",
+                    );
+                });
+                sub(
+                    ui,
+                    "植被 MSAA",
+                    &mut t.vegetation.msaa,
+                    d.vegetation.msaa,
+                    |ui, msaa| {
+                        ui.checkbox(msaa, "MSAA 4× + alpha-to-coverage")
+                            .on_hover_text(
+                                "只作用在植被主 pass：葉緣與次像素葉片移動時較不閃，\
+                             可與 TAA 疊加",
+                            );
+                        ui.label(
+                            RichText::new("成本：茂密地面約 +10 ms、中景 +1.6 ms、鳥瞰 +0.8 ms")
+                                .small()
+                                .color(Color32::from_rgb(230, 190, 110)),
+                        );
+                    },
+                );
+            });
 
         group(
             ui,
