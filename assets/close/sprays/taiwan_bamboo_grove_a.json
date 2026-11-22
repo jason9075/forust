@@ -1,0 +1,32 @@
+{
+  "id": "taiwan_bamboo_grove_a",
+  "revision": "T37 Blender spray cards",
+  "materials": [
+    {
+      "material": "/Tree/Materials/Foliage",
+      "atlas_px": [
+        2048,
+        1024
+      ],
+      "sprays": [
+        {
+          "prototype": "Prototypes_Attached",
+          "size_m": [
+            0.20593203434871393,
+            0.5369376342057023
+          ],
+          "flatness_m": 0.04421277431631053
+        },
+        {
+          "prototype": "Prototypes_Attached_x",
+          "size_m": [
+            0.0764247445718147,
+            0.5369376342057023
+          ],
+          "flatness_m": 0.10311892963427458
+        }
+      ]
+    }
+  ],
+  "sha256": "c8edc53a2f9fe57ddd994eae3b82ec9772bcb74b714bd87951ff6067ba139314"
+}

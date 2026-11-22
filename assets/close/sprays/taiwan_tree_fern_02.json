@@ -1,0 +1,24 @@
+{
+  "id": "taiwan_tree_fern_02",
+  "revision": "T37 Blender spray cards",
+  "materials": [
+    {
+      "material": "/Tree/Materials/FernFoliage",
+      "atlas_px": [
+        1536,
+        1024
+      ],
+      "sprays": [
+        {
+          "prototype": "Cluster_0_0_leaf_mesh",
+          "size_m": [
+            0.8647004428214677,
+            2.0696897821455305
+          ],
+          "flatness_m": 0.8264269145302597
+        }
+      ]
+    }
+  ],
+  "sha256": "1f2923639d3b1f16ec188554941293d175a0d4c21fe8415327dde5508f84b882"
+}

@@ -1,0 +1,32 @@
+{
+  "id": "taiwan_shade_tree_03",
+  "revision": "T37 Blender spray cards",
+  "materials": [
+    {
+      "material": "/Tree/Materials/Foliage0",
+      "atlas_px": [
+        2048,
+        1024
+      ],
+      "sprays": [
+        {
+          "prototype": "Cluster_0_0_leaf_mesh",
+          "size_m": [
+            0.22527233880826242,
+            0.508914606860853
+          ],
+          "flatness_m": 0.04638779303082958
+        },
+        {
+          "prototype": "Cluster_1_0_leaf_mesh",
+          "size_m": [
+            0.23467144446207472,
+            0.5163742910685016
+          ],
+          "flatness_m": 0.047331473066748474
+        }
+      ]
+    }
+  ],
+  "sha256": "eec41666d67c19b6bd7bf5ae2f5ca2d44d92cfe9dbce889032480affc47d5415"
+}

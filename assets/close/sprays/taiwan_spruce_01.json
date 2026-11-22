@@ -1,0 +1,32 @@
+{
+  "id": "taiwan_spruce_01",
+  "revision": "T37 Blender spray cards",
+  "materials": [
+    {
+      "material": "/Tree/Materials/Foliage",
+      "atlas_px": [
+        2048,
+        1024
+      ],
+      "sprays": [
+        {
+          "prototype": "Prototypes_Branchlet",
+          "size_m": [
+            0.40652815320371105,
+            0.5662622805335678
+          ],
+          "flatness_m": 0.020773072149975355
+        },
+        {
+          "prototype": "Prototypes_Branchlet_x",
+          "size_m": [
+            0.04273974582706942,
+            0.5662622805335678
+          ],
+          "flatness_m": 0.21004520592503978
+        }
+      ]
+    }
+  ],
+  "sha256": "8077b1bd0911f9583512a57b6475b2644bd94ca8267d737e1c7125df995dc06c"
+}

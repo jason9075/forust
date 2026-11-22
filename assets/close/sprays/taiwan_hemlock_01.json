@@ -1,0 +1,24 @@
+{
+  "id": "taiwan_hemlock_01",
+  "revision": "T37 Blender spray cards",
+  "materials": [
+    {
+      "material": "/Tree/Materials/Foliage",
+      "atlas_px": [
+        1536,
+        1024
+      ],
+      "sprays": [
+        {
+          "prototype": "Prototypes_Branchlet",
+          "size_m": [
+            0.41557502754330555,
+            0.5684470715721285
+          ],
+          "flatness_m": 0.01085167514207399
+        }
+      ]
+    }
+  ],
+  "sha256": "e2d9a97d6dd4dbbba0a00541cf07403c5c9f50ed5819b70388d6c010c1d9df63"
+}

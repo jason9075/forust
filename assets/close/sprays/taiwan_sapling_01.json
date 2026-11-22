@@ -1,0 +1,32 @@
+{
+  "id": "taiwan_sapling_01",
+  "revision": "T37 Blender spray cards",
+  "materials": [
+    {
+      "material": "/Tree/Materials/Foliage0",
+      "atlas_px": [
+        2048,
+        1024
+      ],
+      "sprays": [
+        {
+          "prototype": "Cluster_0_0_leaf_mesh",
+          "size_m": [
+            0.2251267108952245,
+            0.42235988112646033
+          ],
+          "flatness_m": 0.04673169258297715
+        },
+        {
+          "prototype": "Cluster_1_0_leaf_mesh",
+          "size_m": [
+            0.23451411407994424,
+            0.4297999398527183
+          ],
+          "flatness_m": 0.047665940938661146
+        }
+      ]
+    }
+  ],
+  "sha256": "a35a95f80ece54668f4e49dfd7160e3118947b0f88d055cab197d620a3f9f345"
+}

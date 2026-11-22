@@ -1,0 +1,32 @@
+{
+  "id": "taiwan_subcanopy_01",
+  "revision": "T37 Blender spray cards",
+  "materials": [
+    {
+      "material": "/Tree/Materials/Foliage0",
+      "atlas_px": [
+        2048,
+        1024
+      ],
+      "sprays": [
+        {
+          "prototype": "Cluster_0_0_leaf_mesh",
+          "size_m": [
+            0.22531344764122155,
+            0.5522941443198723
+          ],
+          "flatness_m": 0.04625438304815245
+        },
+        {
+          "prototype": "Cluster_1_0_leaf_mesh",
+          "size_m": [
+            0.23471610672393217,
+            0.5597608287548823
+          ],
+          "flatness_m": 0.04719733248813869
+        }
+      ]
+    }
+  ],
+  "sha256": "24ae58326512fccd819f5f369aba03c7ee2838e178ac18ca2db8766e0ba3d05d"
+}

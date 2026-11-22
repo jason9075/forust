@@ -1,0 +1,49 @@
+{
+  "id": "taiwan_competitive_02",
+  "revision": "T37 Blender spray cards",
+  "materials": [
+    {
+      "material": "/Tree/Materials/Foliage0",
+      "atlas_px": [
+        2048,
+        1024
+      ],
+      "sprays": [
+        {
+          "prototype": "Cluster_0_0_leaf_mesh",
+          "size_m": [
+            0.22533264421622123,
+            0.5783415833509923
+          ],
+          "flatness_m": 0.04618366521928935
+        },
+        {
+          "prototype": "Cluster_1_0_leaf_mesh",
+          "size_m": [
+            0.23473701855481888,
+            0.5858119050379835
+          ],
+          "flatness_m": 0.047125357211690144
+        }
+      ]
+    },
+    {
+      "material": "/Tree/Materials/EpiphyticFernFoliage",
+      "atlas_px": [
+        1536,
+        1024
+      ],
+      "sprays": [
+        {
+          "prototype": "EpiphyticFern_leaf_mesh",
+          "size_m": [
+            0.8647004428214677,
+            2.0696897821455305
+          ],
+          "flatness_m": 0.8264269145302597
+        }
+      ]
+    }
+  ],
+  "sha256": "5a108736a44b3ebbbf421f99551658aaca82c7d38210a583af0b870c458dd1e8"
+}
