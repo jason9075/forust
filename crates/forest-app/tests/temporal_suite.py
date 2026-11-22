@@ -19,6 +19,7 @@ COUNTS={'walk':1200,'fern':360,'tree':360,'sky':120,'handoff':1200,'bamboo':360,
 # Optional (--paths bamboo,sapling,shade): a 14 m -> 1 m approach to one understorey whole-plant asset.
 # The camera pushes through neighbouring leaves, so only the general flow gate and target presence apply.
 DEFAULT_PATHS='walk,fern,tree,sky,handoff'
+HANDOFF_TARGET='4666.578,3987.0693,563.8517'
 SHRUBS={'bamboo':'taiwan_arrow_bamboo','sapling':'taiwan_sapling','shade':'taiwan_shade_tree'}
 
 
@@ -86,6 +87,11 @@ def run(args):
         directory=args.out/kind;directory.mkdir(exist_ok=True)
         command=[str(args.app.resolve()),'--headless','--camera','mid' if kind=='sky' else 'ground','--capture-path','shrub' if kind in SHRUBS else kind,'--capture-frames','--size','960x540','--frames',str(COUNTS[kind]),'--scene-cache',str(args.scene_cache or args.out/'scene.bin'),'--no-auto-exposure','--out',str(directory/'frame.png'),'--timings',str(directory/'timing.json')]
         if kind in SHRUBS:command+=['--capture-species',SHRUBS[kind]]
+        # Pin the handoff line. The automatic leaf target follows tree geometry,
+        # so regenerating a tree moved the 30 m->3 km line through neighbouring
+        # crowns (T37) and measured lens-grazing leaves instead of LOD popping.
+        # This is the point the automatic pick chose before T37.
+        if kind=='handoff':command+=['--capture-target',HANDOFF_TARGET]
         if kind!='sky':command+=['--freeze-time','--no-wind']
         with (directory/'run.log').open('w') as log:subprocess.run(['tools/capped','--',*command],env=dict(os.environ,DISPLAY=':1'),stdout=log,stderr=subprocess.STDOUT,check=True)
         passed=check(directory,kind)
