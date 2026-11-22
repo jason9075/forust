@@ -9,7 +9,7 @@
 - **流程**：`tools/capped 8 -- python3 tools/spray_cards.py [--crossed] ID...` → `forest-bake bake`。腳本讀 `assets/close/ID.usda`，呼叫 `blender -b` 渲染每個葉原型（albedo／normal／roughness／transmission／back），寫 `assets/close/sprays/ID-*.png` 與報告 `ID.json`，改寫 USDA／USDZ 並標 `forest:sprayCards`（拒絕重複套用）。**重新執行 `gen_*` 產生器會蓋掉 spray 結果，之後要重跑此腳本。**
 - **套用範圍**：32 個喬木／林下樹（dominant／competitive／subcanopy／suppressed／shade／sapling／tree_fern／banyan／trema／hemlock／fir／hinoki／red_cypress／taiwania／pine_two）；spruce、pine_five、bamboo_grove_a/c 用 `--crossed`。arrow_bamboo、juniper、rhododendron 試後還原（地被近景 overdraw +1.4ms）。
 - **程式**：`forest-bake/whole.rs` 一或兩張卡的原型 → ≤24 面原型層級 override（平整度 ≥ whole 切換誤差時跳過）、卡片真實切線；`forest-render/vegetation/v2.rs` 依契約讀 `corrected_lod`；`tools/preview_lods.py` override 依實例繪製。
-- **殘留**：tree_fern 拱形葉壓成單卡，whole 輪廓 IoU 0.56→0.42；mid 視角 veg:phase1 +0.2ms（中景樹冠恢復覆蓋的成本）；可再以貼合 alpha 的四邊形卡減少透明 overdraw。`moss_boulder_02` 等 T36-B 殘留不變。照片比對（`~/Downloads/taiwan_mountains_photo/`）顯示實景樹幹更細長、多分叉且樹冠較通透，本輪未改樹形。
+- **殘留**：tree_fern 拱形葉壓成單卡，whole 輪廓 IoU 0.56→0.42；mid 視角 veg:phase1 +0.2ms（中景樹冠恢復覆蓋的成本）；可再以貼合 alpha 的四邊形卡減少透明 overdraw。`moss_boulder_02` 等 T36-B 殘留不變。依照片（`~/Downloads/taiwan_mountains_photo/`）在 T37-B 把成熟闊葉樹改為樹冠下分叉的 2–3 支 leader（`gen_tree.py` FORK_LEADERS／FORK_HEIGHT／FORM_SPREAD），冠幅與葉量不變；`temporal_suite.py` handoff 改固定目標點。`tools/validate_trees.py` 的竹叢 coarse 斷言在 T37 前就失敗，屬過時檢查。
 
 
 

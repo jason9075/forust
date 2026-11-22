@@ -342,3 +342,10 @@ fmt／workspace clippy all-targets -D warnings／138 tests（含9項實際GPU資
 - whole0–3 放大倍率：dominant_01 4.1/7.1/12.1/17.1 → 1.05/1.05/1.70/2.39；全部 32 資產 ≤×2.8（原最高 ×20）；逐資產前後在 `out/t37/scales.txt`。dominant_01 原型 L4 30.7k→12.2k 面、覆蓋率 0.023→0.052。
 - 1440p RTX3080Ti、300 幀／30 暖機、前後交錯兩輪：ground 14.302→14.420（+0.12）、mid 14.511→14.721（+0.21；veg:phase1 1.117→1.320，中景樹冠恢復完整覆蓋的像素成本，舊值來自被掏空的 L4/L5）、aerial 9.744→9.771 ms；main 植被三角形 ground 6.38M→5.48M。原始 JSON／截圖 `out/t37/bench/`，摘要 `gpu-timings.txt`。
 - 驗證：fmt／clippy --workspace --all-targets -D warnings／workspace 161 tests（新增 baker spray override、runtime v2 override 回歸）；五路動態全 0 失敗：walk 3.659、fern 0.773、tree 6.988、sky 0.0327、handoff 6.379≤7.5。比較圖 `out/t37/dominant01-chain-light.png`、`cmp-{ground,mid,aerial}.jpg` 已傳 Discord。
+
+## 2026-11-22 — T37-B 樹形：分叉主幹（依使用者登山照片）
+
+- 照片（`~/Downloads/taiwan_mountains_photo/`，次生闊葉林林內）：細長主幹在樹冠下分成 2–3 支上揚的共同主幹，非一根直桿頂一顆球。`tools/gen_tree.py`：dominant／competitive／subcanopy 與 suppressed（變體 01、03）在 clear bole ×0.88 處分叉成 2–3 支微弓 leader（面積守恆半徑），冠團 scaffold 改由 leader 長出；冠團中心、冠幅、葉量不變以保持鳥瞰「花椰菜」閉合樹冠（look-target）。葉 spray 沿小枝外 30% 分布。suppressed_02（單 leader）輸出逐位元不變，證明未分叉樹不受影響。
+- 12 個資產重新產生→spray card→重烘；whole 放大 ×1.03–2.45、IoU 0.63–0.77。1440p 同場次交錯：before／spray-only／spray+fork ground 14.521／14.419／14.609、mid 14.531／14.721／14.518、aerial 9.772／9.771／9.677 ms（`out/t37/gpu-timings-form.txt`）。
+- 動態：walk 3.839、fern 1.042、tree 2.878、sky 0.0327 全過。handoff 自動選葉目標因樹形改變移動約 2 m，30 m→3 km 視線改穿過鄰樹冠，前 40 幀鏡頭前掠葉（MAE 23，非 LOD 跳變）；以 T37 前同一目標點重放：6.215≤7.5、no-TAA 參考 8.640<12。`temporal_suite.py` 從此固定 handoff 目標點（HANDOFF_TARGET）。
+- 既有問題（未改）：`tools/validate_trees.py` 的 bamboo_grove coarse 19k–60k 斷言在 T37 前的 baked 也失敗（coarse 4000），是過時的 T8 檢查。
