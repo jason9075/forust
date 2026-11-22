@@ -53,6 +53,12 @@ DBH = {'competitive': (.08,.19,.30), 'dominant': (.23,.32,.40),
        'subcanopy': (.10,.17,.27), 'suppressed': (.08,.105,.14),
        'shade_tree': (.04,.065,.095), 'sapling': (.014,.023,.035)}
 MATURE = {'competitive', 'dominant', 'subcanopy'}
+# Co-dominant leaders per variant (age index), fork height as a fraction of the
+# clear bole, and leader top spread as a fraction of the crown radius.
+FORK_LEADERS = {'dominant': (2, 3, 3), 'competitive': (2, 2, 3), 'subcanopy': (2, 3, 2),
+                'suppressed': (2, 1, 2)}
+FORK_HEIGHT = .88
+FORM_SPREAD = .42
 UNDERSTORY = {'tree_fern', 'suppressed', 'shade_tree', 'sapling'}
 DENSITY = {'competitive': .004, 'dominant': .007, 'subcanopy': .003,
            'tree_fern': .006, 'suppressed': .008, 'shade_tree': .05, 'sapling': .035}
@@ -411,11 +417,34 @@ def generate(family, variant, seed, out, config):
     def trunk(z):
         t = z/height
         return np.array([*(bend*t + curl*math.sin(t*math.pi*1.7)*t), z])
-    zs = sorted(set([0, .12, .35, .7, 1.3, *np.linspace(1.8, height*(1 if fern else .94), 30)]))
-    radii = [dbh/2 * (1.8 if z < .05 else max(.12, ((height-z)/(height-1.3))**.82)) for z in zs]
+    def trunk_radius_at(z):
+        return dbh/2 * (1.8 if z < .05 else max(.12, ((height-z)/(height-1.3))**.82))
+    # T37: lowland secondary-forest stems (field photos) fork just below the
+    # crown into 2-3 ascending, slightly bowed co-dominant leaders instead of
+    # one pole running through a ball crown. Crown size stays (closed canopy).
+    leaders = FORK_LEADERS.get(family, (1, 1, 1))[(variant-1) % 3] if not fern else 1
+    fork_z = (1.0 if family=='shade_tree' else height*form.clear)*FORK_HEIGHT if leaders > 1 else None
+    top = height*(1 if fern else .94)
+    zs = sorted(set([0, .12, .35, .7, 1.3, *np.linspace(1.8, top if fork_z is None else fork_z+.35, 30)]))
+    radii = [trunk_radius_at(z) for z in zs]
     if fern:
         radii = [dbh*.5*(1.04-.1*z/height+.025*math.sin(z*28)) for z in zs]
     geometry.tube([trunk(z) for z in zs], radii, 18 if not fern else 14, buttress=not fern)
+    leader_paths = []
+    if fork_z is not None:
+        base = trunk(fork_z)
+        base_radius = trunk_radius_at(fork_z)/math.sqrt(leaders)*1.08
+        spread = FORM_SPREAD*FORMS[family].radius
+        phase = rng.uniform(0, 2*math.pi)
+        for i in range(leaders):
+            phi = phase + i*2*math.pi/leaders + rng.uniform(-.35, .35)
+            outward = np.array([math.cos(phi), math.sin(phi), 0.])
+            tip = base + outward*spread*rng.uniform(.8, 1.15)
+            tip[2] = height*rng.uniform(.90, .98)
+            ts = np.linspace(0, 1, 14)
+            leader = np.array([base*(1-t) + tip*t + outward*spread*.28*math.sin(math.pi*t) for t in ts])
+            leader_paths.append(leader)
+            geometry.tube(leader, [base_radius*max(.12, (1-t)**.9) for t in ts], 10)
     if fern:
         for i in range(22):
             angle = i*137.507764+rng.uniform(-14,14)
@@ -466,6 +495,11 @@ def generate(family, variant, seed, out, config):
             axes[2] = min(axes[2], height-center[2])
             lobes.append((center, axes))
             attach = trunk(clear + (height-clear)*(.02+.58*lobe/max(1, form.lobes-1)))
+            if leader_paths:
+                # Scaffolds grow from the leaders; lobe centres are unchanged so
+                # the crown keeps its rounded, closed mass from above.
+                leader = leader_paths[lobe % len(leader_paths)]
+                attach = leader[int(round((.35+.45*((lobe*.618034) % 1))*(len(leader)-1)))]
             fork = attach*.34+center*.66
             # Area-conserving radius hierarchy: branch r² divides at forks.
             trunk_radius = dbh*.5*max(.12,((height-attach[2])/(height-1.3))**.82)
@@ -484,11 +518,14 @@ def generate(family, variant, seed, out, config):
                 secondary_node.children.append(branch_node(secondary,endpoint,terminal_radius,rng,sides=5))
                 scaffold.children.append(secondary_node)
                 for cluster in range(form.clusters):
-                    point = endpoint + np.array([rng.uniform(-.28, .28) for _ in range(3)])
+                    # Leaf sprays line the outer third of the twig (sky gaps
+                    # between sprays) rather than one dense ball at its tip.
+                    on = secondary + (endpoint-secondary)*rng.uniform(.70, 1.0) if leader_paths else endpoint
+                    point = on + np.array([rng.uniform(-.28, .28) for _ in range(3)])
                     if config.get('geometry_builder'):
                         # The prototype starts at its twig base, rather than a
                         # floating crossed-card centre. Connect every base.
-                        geometry.tube([endpoint,point],[.0025,.0018],4)
+                        geometry.tube([on,point],[.0025,.0018],4)
                     positions.append(tuple(point))
                     rotations.append(orientation(rng))
                     scale = rng.uniform(.88, 1.12)
