@@ -64,18 +64,34 @@ fn resolve(@builtin(global_invocation_id) id:vec3<u32>) {
     var result=now;
     if p.controls.x>0.5 && all(previous_uv>vec2<f32>(0.0)) && all(previous_uv<vec2<f32>(1.0)) {
         let old_at=clamp(vec2<i32>(previous_uv*vec2<f32>(size)),vec2<i32>(0),size-1);
-        let old_z=textureLoad(old_depth,old_at,0).r;
-        if (z==0.0 && old_z==0.0) || (z>0.0 && expected>0.0 && abs(old_z-expected)<max(0.1,expected*0.015)) {
+        // Last frame's depth came from a different jitter offset, so a leaf
+        // edge pixel can hold the leaf in one frame and the far crown in the
+        // next. With a still or slow camera, accept history when any 3x3
+        // neighbour matches the reprojected depth; a strict single-pixel test
+        // rejects nearly every foliage edge. Moving views keep the strict test
+        // so disocclusions do not drag stale leaves along (ghost trails).
+        let speed=length((previous_uv-uv)*vec2<f32>(size));
+        let reach=select(0,1,speed<1.5);
+        var matched=false;
+        for(var y=-reach;y<=reach;y++) {for(var x=-reach;x<=reach;x++) {
+            let old_z=textureLoad(old_depth,clamp(old_at+vec2<i32>(x,y),vec2<i32>(0),size-1),0).r;
+            matched=matched || (z==0.0 && old_z==0.0) || (z>0.0 && expected>0.0 && abs(old_z-expected)<max(0.1,expected*0.015));
+        }}
+        if matched {
             var mean=vec3<f32>(0.0);var square=vec3<f32>(0.0);var lo=vec3<f32>(1e20);var hi=vec3<f32>(-1e20);
             for(var y=-1;y<=1;y++) {for(var x=-1;x<=1;x++) {
                 let v=yc(textureLoad(current,clamp(raster_at+vec2<i32>(x,y),vec2<i32>(0),size-1),0).rgb);
                 mean+=v;square+=v*v;lo=min(lo,v);hi=max(hi,v);
             }}
             mean/=9.0;let sigma=sqrt(max(square/9.0-mean*mean,vec3<f32>(0.0)));
-            lo=max(lo,mean-1.25*sigma);hi=min(hi,mean+1.25*sigma);
+            // Variance clip tightens only with motion: a still view keeps the
+            // full 3x3 range, so sub-pixel leaves and dither converge instead
+            // of being snapped back to the current frame every frame.
+            let moving=clamp(speed/4.0,0.0,1.0);
+            let gamma=mix(2.5,1.25,moving);
+            lo=max(lo,mean-gamma*sigma);hi=min(hi,mean+gamma*sigma);
             let old=rgb(clamp(yc(history_at(previous_uv,size)*p.controls.y),lo,hi));
-            let speed=length((previous_uv-uv)*vec2<f32>(size));
-            let weight=mix(0.90,0.65,clamp(speed/20.0,0.0,1.0));
+            let weight=mix(0.97,0.65,clamp(speed/20.0,0.0,1.0));
             // Luminance weighting keeps bright alpha edges from dominating history.
             let a=1.0/(1.0+yc(now).x);let b=1.0/(1.0+max(yc(old).x,0.0));
             result=(now*a*(1.0-weight)+old*b*weight)/(a*(1.0-weight)+b*weight);
