@@ -72,3 +72,7 @@
 ## 遠景資料（T32／ADR 0005）
 
 M5 每資產 `.fvox` 維持原格式與烘焙流程。M6 使用執行期地形樹冠殼，不需要額外 sidecar；`forest.fproxy` 的 producer／reader／recipe hash 已退役，舊檔不再載入，不需重烘或轉檔。見 [ADR 0005](adr/0005-m6-terrain-crown-shell.md)。
+
+## 遠中景 spray card（T37／ADR 0008）
+
+`assets/close` 的喬木資產在產生後還要跑 `tools/spray_cards.py`：每個葉原型以 Blender 渲染成整枝 spray card，whole LOD 與中景原型層級改用它，避免葉卡被覆蓋率校正放大。重新產生 USD 後必須重跑；地被層不套用。

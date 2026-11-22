@@ -334,3 +334,11 @@ fmt／workspace clippy all-targets -D warnings／138 tests（含9項實際GPU資
 ## T19 renderer 進度（2026-11-16；未完成驗收）
 
 水面連續化、陡岸AO／根部三角面取高與真木質補畫、乾侵蝕溝岩質／漸稀林緣均已提交，正式程式d834a94。1440p晴天ground13.0834／mid11.6556／aerial7.6380／river7.1873／lake9.8344 ms；前後逐pass、固定相機與hash在out/t19/。workspace fmt／clippy／131 tests通過；tree動態路徑第340–342幀葉面距離檢查失敗，handoff未完成。Session4%依停止線停工，接續與圖像限制詳見docs/tasks/STATUS.md的T19段。
+
+## 2026-11-22 — T37 植被 LOD 交接：Blender spray card（ADR 0008）
+
+- 問題：使用者在 LOD viewer 看到「遠看枝葉粗大、最細模型反而細碎，靠近劇變」。量測：whole LOD 一葉一卡，預算只留 1/4–1/30 葉卡，覆蓋率校正把葉放大 ×4（whole0）到 ×17–20（whole3）；中景原型 L4/L5 被 meshopt 削到每枝 3–6 面，樹冠覆蓋率 0.055→0.023→0.016，接 whole0 又回 0.054。
+- 修法：`tools/spray_cards.py` + `tools/blender_spray_render.py`（Blender 5.2 headless Cycles）把每個葉原型渲染成整枝 spray card（每資產自帶葉 atlas）；baker 以卡片 override ≤24 面的原型層級並給卡片真實 +U 切線；runtime v2 原型路徑讀取 override。32 個喬木資產套用（spruce／pine_five／兩個竹叢用正交雙卡），地被 arrow_bamboo／juniper／rhododendron 因 overdraw 還原。
+- whole0–3 放大倍率：dominant_01 4.1/7.1/12.1/17.1 → 1.05/1.05/1.70/2.39；全部 32 資產 ≤×2.8（原最高 ×20）；逐資產前後在 `out/t37/scales.txt`。dominant_01 原型 L4 30.7k→12.2k 面、覆蓋率 0.023→0.052。
+- 1440p RTX3080Ti、300 幀／30 暖機、前後交錯兩輪：ground 14.302→14.420（+0.12）、mid 14.511→14.721（+0.21；veg:phase1 1.117→1.320，中景樹冠恢復完整覆蓋的像素成本，舊值來自被掏空的 L4/L5）、aerial 9.744→9.771 ms；main 植被三角形 ground 6.38M→5.48M。原始 JSON／截圖 `out/t37/bench/`，摘要 `gpu-timings.txt`。
+- 驗證：fmt／clippy --workspace --all-targets -D warnings／workspace 161 tests（新增 baker spray override、runtime v2 override 回歸）；五路動態全 0 失敗：walk 3.659、fern 0.773、tree 6.988、sky 0.0327、handoff 6.379≤7.5。比較圖 `out/t37/dominant01-chain-light.png`、`cmp-{ground,mid,aerial}.jpg` 已傳 Discord。
