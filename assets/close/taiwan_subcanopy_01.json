@@ -4,7 +4,7 @@
   "variant": 1,
   "seed": 8329,
   "height_m": 11.883057806116586,
-  "dbh_m": 0.13,
+  "dbh_m": 0.15,
   "clear_bole_m": 5.703867746935961,
   "clear_bole_fraction": 0.48,
   "crown_radius_m": 3.3783866719053366,
@@ -17,6 +17,6 @@
   "crown_depth_m": 6.635499478935501,
   "card_width_m": 0.55,
   "placeholder": false,
-  "sha256": "24c600505670739e641b6ae97524e120e171042d398ccca938d81106b3018427",
+  "sha256": "02721c3d5b182343b12a4923934138dc0811ce5b499ebd10f8a15402012e320d",
   "spray_cards": "T37 Blender spray cards"
 }

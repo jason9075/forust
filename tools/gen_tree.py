@@ -49,8 +49,8 @@ FORMS = {
 
 # Purposeful variants, not almost identical random draws. Mature stems span
 # 8–40 cm and differ in lean/bend, while small regeneration stays truly small.
-DBH = {'competitive': (.10,.24,.37), 'dominant': (.30,.42,.52),
-       'subcanopy': (.13,.21,.33), 'suppressed': (.08,.105,.14),
+DBH = {'competitive': (.16,.24,.37), 'dominant': (.30,.42,.52),
+       'subcanopy': (.15,.21,.33), 'suppressed': (.08,.105,.14),
        'shade_tree': (.04,.065,.095), 'sapling': (.014,.023,.035)}
 MATURE = {'competitive', 'dominant', 'subcanopy'}
 # Co-dominant leaders per variant (age index), fork height as a fraction of the

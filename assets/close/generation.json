@@ -175,7 +175,7 @@
     "variant": 1,
     "seed": 8129,
     "height_m": 17.81219147765578,
-    "dbh_m": 0.1,
+    "dbh_m": 0.16,
     "clear_bole_m": 9.262339568381005,
     "clear_bole_fraction": 0.52,
     "crown_radius_m": 3.2495273051189373,
@@ -188,7 +188,7 @@
     "crown_depth_m": 9.290839074745255,
     "card_width_m": 0.58,
     "placeholder": false,
-    "sha256": "05416bd81f5eb53683e92aaa9558078dd464cfb77615e101c97dd8d0531832bd",
+    "sha256": "e3079b3031360c75a235cb4a87e3e41b19d176ee6f36f3b593fce2c1d83661c4",
     "spray_cards": "T37 Blender spray cards"
   },
   {
@@ -307,7 +307,7 @@
     "variant": 1,
     "seed": 8329,
     "height_m": 11.883057806116586,
-    "dbh_m": 0.13,
+    "dbh_m": 0.15,
     "clear_bole_m": 5.703867746935961,
     "clear_bole_fraction": 0.48,
     "crown_radius_m": 3.3783866719053366,
@@ -320,8 +320,7 @@
     "crown_depth_m": 6.635499478935501,
     "card_width_m": 0.55,
     "placeholder": false,
-    "sha256": "24c600505670739e641b6ae97524e120e171042d398ccca938d81106b3018427",
-    "spray_cards": "T37 Blender spray cards"
+    "sha256": "f656fa7b71f62377b80a8c36ac660327d733704b9c9e69d31487577c3cba9da9"
   },
   {
     "id": "taiwan_subcanopy_02",
