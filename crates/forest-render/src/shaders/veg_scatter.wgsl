@@ -137,7 +137,10 @@ fn suitability(sp: Species, layer: u32, moisture: f32, canopy: f32, slope: f32, 
     // between the tall trunks. Existing species clumps break up the spacing;
     // low ferns/taro and the root exclusion on the path remain unchanged.
     if sp.mid_layer > 0.5 {
-        suit *= mix(0.085, 0.55, smoothstep(4.0, 14.0, trail_d));
+        // T47: the reference trail (out/t46/ref/broadleaf_trail.png) is lined
+        // by a dense 3-10 m subcanopy; halving it inside the forest left long
+        // sunlit corridors between bare trunks. Keep the clear trail margin.
+        suit *= mix(0.18, 1.0, smoothstep(4.0, 14.0, trail_d));
     }
     if sp.floor_detail == 1u || sp.floor_detail == 2u {
         suit *= 1.0 + 5.0 * (1.0-smoothstep(8.0, 16.0, trail_d));

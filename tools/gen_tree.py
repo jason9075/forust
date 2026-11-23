@@ -39,9 +39,9 @@ class Form:
 
 
 FORMS = {
-    'competitive': Form(19.5, .19, .52, 3.6, 6.6, 7, 62, 8, .58),
-    'dominant': Form(19.5, .32, .47, 5.0, 7.8, 9, 64, 8, .6),
-    'subcanopy': Form(13.0, .17, .48, 3.8, 5.2, 7, 56, 8, .55),
+    'competitive': Form(19.5, .19, .42, 3.6, 6.6, 7, 62, 8, .58),
+    'dominant': Form(19.5, .32, .38, 5.0, 7.8, 9, 64, 8, .6),
+    'subcanopy': Form(13.0, .17, .38, 3.8, 5.2, 7, 56, 8, .55),
     # T46: crown from half height, wider and deeper (was clear .65, r 1.5,
     # depth 3.5): a small tuft on a 7 m bare pole read as a lollipop.
     'suppressed': Form(10.5, .13, .50, 1.8, 4.8, 4, 26, 3, .5),

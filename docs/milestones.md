@@ -628,3 +628,4 @@ fmt／workspace clippy all-targets -D warnings／138 tests（含9項實際GPU資
 
   1440p：ground 16.05、mid 14.93、aerial 10.05 ms；EV ground 9.29→9.53、mid 12.81→12.70、aerial 13.39→13.37。
 - T47-E 蕨 whole LOD [12000,4000,1500,700]：ground 16.05→15.06/14.98 ms，veg:phase1 7.37→6.40，主 pass 三角形 6.32M→5.44M。
+- T47-F mid_layer 林內 1.0／步道邊 0.18；成熟枝下高 0.38/0.42/0.38。地面樹冠／林下 2.48→2.08；1440p ground 14.92、mid 14.95、aerial 10.02 ms。

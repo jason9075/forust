@@ -5,8 +5,8 @@
   "seed": 8229,
   "height_m": 17.67942524214099,
   "dbh_m": 0.3,
-  "clear_bole_m": 8.309329863806266,
-  "clear_bole_fraction": 0.47000000000000003,
+  "clear_bole_m": 6.718181592013576,
+  "clear_bole_fraction": 0.38,
   "crown_radius_m": 4.378525339393882,
   "leaf_instances": 4608,
   "prototypes": 2,
@@ -14,9 +14,9 @@
   "expanded_triangles": 1246832,
   "epiphytic_fronds": 0,
   "lean_m": 0.5409904124095143,
-  "crown_depth_m": 9.370095378334725,
+  "crown_depth_m": 10.961243650127415,
   "card_width_m": 0.6,
   "placeholder": false,
-  "sha256": "5e1f1a098c70c39ec475f5391b4f09aae976c3e0dfea792ad3b7216a1e894311",
+  "sha256": "e7504ff73d42cf0869599f4994b9e74adbcd276a88211da42f3fb2d0494b0044",
   "spray_cards": "T37 Blender spray cards"
 }
