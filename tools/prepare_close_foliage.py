@@ -49,6 +49,10 @@ def pbr(name, rgb, alpha=None):
 JUNIPER_TARGET=np.array([.050,.078,.060])
 
 
+def spruce_twig_gain(rgb):
+    return np.where(rgb[...,1]>rgb[...,0]*1.05,1.,.45)
+
+
 def juniper_gain(colour,alpha):
     return JUNIPER_TARGET/colour[alpha>230].mean(axis=0)
 
@@ -105,6 +109,11 @@ def main():
         rgb[pad]=rgb[tuple(near[:,pad])]
         rgb[a==0]=np.where(pad[a==0,None],rgb[a==0],0)
         if name in ['scale_fern','micro']: rgb*=np.array([.78,.76,.83])
+        if name=='spruce_twig':
+            # T46: the bright orange twig is a quarter of the opaque texels and
+            # made spruce crowns read yellow-speckled; shade it like a twig
+            # mostly hidden under the needles.
+            rgb=srgb(linear(rgb)*spruce_twig_gain(rgb)[...,None])
         if name=='juniper_twig':
             # T46: Yushan juniper is glaucous blue-green but still dark foliage;
             # the uncalibrated source (linear mean ~0.2/0.25/0.19) glowed white.
