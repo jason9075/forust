@@ -124,7 +124,7 @@ fn classify(@builtin(global_invocation_id) id: vec3<u32>) {
     if view.mode==0u && a.layer==LAYER_UNDERSTORY && dist>view.shadow_understory_distance { return; }
 
     // Same projected-footprint coverage as the vertex/fragment path.
-    if vegetation_coverage(a,inst,view.camera.xyz,view.camera.w,vec4<f32>(view.lod.zw,view.fade.xy))<0.5/63.0 { return; }
+    if vegetation_coverage(a,inst,view.camera.xyz,view.camera.w,vec4<f32>(view.lod.zw,view.fade.xy),view.density.w)<0.5/63.0 { return; }
     if a.layer==LAYER_TREE && dist>view.fade.z { return; }
     let in_frustum = sphere_in_frustum(center, radius);
     if view.mode == 1u {
@@ -258,7 +258,7 @@ fn compact(@builtin(global_invocation_id) id: vec3<u32>) {
         let lod=u32(state.x);let coarse=state.y;
         // Picks have been compacted. Reuse this scratch buffer as per-instance
         // draw metadata, saving repeated vertex calculations and another buffer.
-        let coverage=vegetation_coverage(a,inst,view.camera.xyz,view.camera.w,vec4<f32>(view.lod.zw,view.fade.xy));
+        let coverage=vegetation_coverage(a,inst,view.camera.xyz,view.camera.w,vec4<f32>(view.lod.zw,view.fade.xy),view.density.w);
         let geometry=smoothstep(view.geometry_fade.x,view.geometry_fade.y,root_distance);
         let packed=u32(round(coverage*63.0)) | (u32(round(geometry*255.0))<<6u) | (u32(round(coarse*255.0))<<22u) | (select(0u,1u,a.voxel_bucket!=INVALID)<<30u);
         picks[i]=vec4<u32>(packed,lod,0u,0u);

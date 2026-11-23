@@ -23,6 +23,9 @@ pub enum Kind {
     Riverbed,
     /// Fixed position, yaw turning 30 degrees over the path: rotation-only TAA noise.
     Pan,
+    /// Straight 280 m flight along the explicit view direction: what appears
+    /// while zooming in on a clearing.
+    Approach,
 }
 impl Kind {
     pub fn parse(s: &str) -> Result<Self> {
@@ -39,6 +42,7 @@ impl Kind {
             "shrub" => Self::Shrub,
             "riverbed" => Self::Riverbed,
             "pan" => Self::Pan,
+            "approach" => Self::Approach,
             _ => bail!("unknown capture path {s}"),
         })
     }
@@ -56,6 +60,7 @@ impl Kind {
             Self::Shrub => "shrub",
             Self::Riverbed => "riverbed",
             Self::Pan => "pan",
+            Self::Approach => "approach",
         }
     }
 }
@@ -70,7 +75,7 @@ impl Path {
     pub fn new(kind: Kind, renderer: &Renderer, base: Camera, species: &str) -> Result<Self> {
         let (target, normal, species) = if !matches!(
             kind,
-            Kind::Walk | Kind::Sky | Kind::WindFixed | Kind::Riverbed | Kind::Pan
+            Kind::Walk | Kind::Sky | Kind::WindFixed | Kind::Riverbed | Kind::Pan | Kind::Approach
         ) {
             let understorey = matches!(kind, Kind::Fern | Kind::Shrub | Kind::WindFern);
             let t = renderer
@@ -145,6 +150,10 @@ impl Path {
                 (c, d)
             }
             Kind::WindFixed => (c, 0.0),
+            Kind::Approach => {
+                c.position = self.base.position + self.base.forward() * (280.0 * f);
+                (c, 280.0 * f)
+            }
             Kind::Pan => {
                 c.yaw += 30.0_f32.to_radians() * f;
                 (c, 30.0 * f)

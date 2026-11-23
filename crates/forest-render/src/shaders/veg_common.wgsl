@@ -99,7 +99,7 @@ struct CullView {
     work:vec4<u32>, // count, regional tree slots, global understory base, tree slots/tile (0=identity)
     region:vec4<u32>, // min tile x/y, width, full terrain tile width
     geometry_fade:vec2<f32>, // geometry/voxel transition start/end; density aligned to 16 bytes
-    density:vec4<f32>, // retained fractions: tree, understory, groundcover
+    density:vec4<f32>, // retained fractions: tree, understory, groundcover; w = open-site understorey reach (m)
 };
 
 fn decode_oct(e: u32) -> vec3<f32> {
@@ -153,7 +153,10 @@ fn terrain_orient(p: vec3<f32>, inst: VegInstance, a: VegAsset) -> vec3<f32> {
 }
 
 // Visibility changes coverage, never the plant's world-space dimensions.
-fn vegetation_coverage(a:VegAsset,inst:VegInstance,camera:vec3<f32>,projection:f32,fade:vec4<f32>)->f32 {
+// Understorey rooted in an open clearing (veg_scatter): few, fully exposed.
+const OPEN_SITE: u32 = 1u << 30u;
+// `open_reach` = metres to which the understorey stream is always resident.
+fn vegetation_coverage(a:VegAsset,inst:VegInstance,camera:vec3<f32>,projection:f32,fade:vec4<f32>,open_reach:f32)->f32 {
     if a.layer==LAYER_TREE { return 1.0; }
     let p=instance_pos(inst);
     if (inst.tint & RIPARIAN_STONE)!=0u {
@@ -170,7 +173,16 @@ fn vegetation_coverage(a:VegAsset,inst:VegInstance,camera:vec3<f32>,projection:f
     // Narrow per-instance ramp centred where the old 0.35-wide one was: the mean
     // coverage at a given distance is unchanged, but far fewer instances are
     // submitted mostly-discarded (each still costs its full triangle count).
-    let far=smoothstep(inst.rank*0.65+0.125,inst.rank*0.65+0.225,population);
+    var far=smoothstep(inst.rank*0.65+0.125,inst.rank*0.65+0.225,population);
+    // T45: a clearing's shrubs are its only texture from a distance. Fading
+    // them by projected size at 30-80 m made them pop in while the terrain's
+    // painted stand-ins (at other positions) faded out. Keep them to the
+    // stream edge instead, staggered per plant; the terrain takes over beyond
+    // (terrain.wgsl, same band).
+    if (inst.tint & OPEN_SITE)!=0u && open_reach>0.0 {
+        let start=open_reach*(0.65+0.25*inst.rank);
+        far=max(far,1.0-smoothstep(start,start+open_reach*0.05,distance(camera,p)));
+    }
     // No camera-proximity fade: a plant the camera stands inside or hovers over
     // must still be drawn (close-up viewing).
     return far;

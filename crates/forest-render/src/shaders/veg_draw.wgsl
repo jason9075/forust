@@ -657,7 +657,7 @@ fn shade(in: VsOut, front: bool, masked: bool, a2c: bool) -> GOut {
         o.albedo = vec4<f32>(0.0, 0.0, 0.0, 1.0);
     }
     if FLOOR_DETAIL_DEBUG && detail_kind != 0u {
-        o.direct = select(vec4<f32>(0.0,4.0,4.0,1.0), vec4<f32>(4.0,0.2,0.0,1.0), (in.tint >> 24u) == 1u);
+        o.direct = select(vec4<f32>(0.0,4.0,4.0,1.0), vec4<f32>(4.0,0.2,0.0,1.0), ((in.tint >> 24u) & 7u) == 1u);
         o.albedo = vec4<f32>(0.0,0.0,0.0,1.0);
     }
     o.direct.a = coverage;

@@ -843,6 +843,10 @@ impl TerrainFeature {
         }
     }
 
+    pub fn set_open_site_reach(&mut self, gpu: &Gpu, metres: f32) {
+        self.floor.set_open_site_reach(gpu, metres);
+    }
+
     pub fn load_forest_floor(&mut self, gpu: &Gpu, baked: &std::path::Path) -> anyhow::Result<()> {
         self.floor.load(gpu, baked)
     }

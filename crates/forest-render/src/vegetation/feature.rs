@@ -1344,6 +1344,13 @@ impl VegetationFeature {
             .collect()
     }
 
+    /// Metres around the camera inside which the understorey stream is always
+    /// resident: the camera may sit anywhere in its own tile, so one tile of
+    /// the window radius is margin. Open-clearing shrubs stay drawn to here.
+    pub fn open_site_reach(&self) -> f32 {
+        (self.understory.radius - 1).max(0) as f32 * TILE_SIZE
+    }
+
     pub fn stats(&self) -> &VegStats {
         &self.stats
     }
@@ -1692,7 +1699,12 @@ impl VegetationFeature {
             shadow_understory_distance: s.understory_shadow_distance,
             work,
             region,
-            density: [self.density[0], self.density[1], self.density[2], 0.0],
+            density: [
+                self.density[0],
+                self.density[1],
+                self.density[2],
+                self.open_site_reach(),
+            ],
             geometry_fade: [
                 crate::representations::GEOMETRY_FADE_START,
                 crate::representations::GEOMETRY_FADE_END,

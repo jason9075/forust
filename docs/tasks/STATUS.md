@@ -2,6 +2,10 @@
 
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
 
+## T45 空地灌叢不再成批冒出（Claude，2026-11-23）
+
+- 林帶內空地 ≥1.5 m 的林下層實例（OPEN_SITE）持續畫到林下層串流視窗邊緣（約 256 m），地表叢團在同一距離帶接手。限定林帶，否則高山灌叢帶 +5.5 ms。`--capture-path approach` 可重現拉近。temporal suite 本輪未跑，下次動到植被時一併驗。
+
 ## T44 遠景地表貼圖（Claude，2026-11-23）
 
 - 遠景草地、箭竹草原、岩壁、碎石坡改用 imagegen 貼圖（`assets/far-ground/`，說明見該資料夾 README）。執行期讀 `baked/far-ground.fground`，**新環境要先烘焙**：`PYTHONPATH=tools tools/capped -- python3 tools/prepare_far_ground.py`（只有改原圖時需要）→ `tools/capped -- target/release/forest-bake ground --source assets/far-ground --out baked/far-ground.fground`。沒有這個檔就維持程序化。

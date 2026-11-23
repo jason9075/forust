@@ -538,16 +538,24 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     if clearing > 0.0 {
         shrub = crown_cells(in.world.xy / 3.0 + vec2<f32>(3.7, 9.1) + patches.yz * 0.9);
         let fade = clamp(3.0 / (footprint * 2.2) - 0.35, 0.0, 1.0);
-        let present = smoothstep(0.57, 0.66, edge_noise(in.world.xy / 4.5 + 31.0) * 0.5 + edge_noise(in.world.xy / 26.0 + 3.0) * 0.5 + fringe * 0.14);
+        // Clearing shrub cover is dense (T45 measured ~half the meadow from
+        // 100-250 m); the stand-in matches it so the hand-off keeps the tone.
+        let present = smoothstep(0.36, 0.52, edge_noise(in.world.xy / 4.5 + 31.0) * 0.5 + edge_noise(in.world.xy / 26.0 + 3.0) * 0.5 + fringe * 0.14);
         // T44: these painted clumps stand in for the clearing's real shrub
         // instances, so they take over as those fade out by projected size
         // (understory_pixels 32 -> 84 px for a ~2 m shrub) rather than
         // doubling them near the camera, and they share their dark, self-
         // shaded tone: lit like the meadow they read as grass hummocks.
-        let stand_in = 1.0 - smoothstep(32.0, 84.0, 2.0 / footprint);
-        shrub_w = present * smoothstep(0.15, 0.45, shrub.x) * fade * clearing * stand_in;
+        // T45: open-clearing shrub instances stay drawn to the understorey
+        // stream edge (floor_params.controls.w), fading out per plant between
+        // 0.65 and 0.95 of it; the painted clumps take over over that band.
+        let reach = floor_params.controls.w;
+        let forest_clearing = reach > 0.0 && clearing > 0.3 && zone_trees > 0.5;
+        let stand_in = select(1.0 - smoothstep(32.0, 84.0, 2.0 / footprint),
+            smoothstep(reach * 0.65, reach * 0.95, distance(cam, in.world)), forest_clearing);
+        shrub_w = present * smoothstep(0.05, 0.35, shrub.x) * fade * clearing * stand_in;
         // 太遠看不出單叢時，以平均覆蓋率壓暗。
-        meadow = mix(meadow, vec3<f32>(0.022, 0.046, 0.012), present * 0.45 * (1.0 - fade) * stand_in);
+        meadow = mix(meadow, vec3<f32>(0.022, 0.046, 0.012), present * 0.7 * (1.0 - fade) * stand_in);
         meadow = mix(meadow, vec3<f32>(0.018, 0.040, 0.011) * mix(0.45, 1.15, shrub.x), shrub_w);
     }
     var grass = mix(meadow, mix(bamboo_col * mix(0.9, 0.56, tuft * 0.6), meadow, shrub_w), bamboo_belt);

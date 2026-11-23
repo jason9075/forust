@@ -156,6 +156,9 @@ struct Site {
     h3: u32,
     scale: f32,
     ground_normal: vec3<f32>,
+    // Understorey in an open clearing (no crown overhead): drawn out to the
+    // streaming edge, see vegetation_coverage.
+    open: bool,
 };
 
 fn eval_site(layer: u32, tx: u32, ty: u32, origin: vec2<f32>, c: u32) -> Site {
@@ -360,6 +363,10 @@ fn eval_site(layer: u32, tx: u32, ty: u32, origin: vec2<f32>, c: u32) -> Site {
     site.h3 = h3;
     site.scale = scale;
     site.ground_normal = ground_normal;
+    // Only clearings inside the forest belt: above the treeline every shrub
+    // is "open" and drawing them all to the stream edge costs ~5 ms (T45).
+    site.open = layer == LAYER_UNDERSTORY && canopy < 0.15 && open_core > 0.3
+        && zone_tree_cover(elev, zone.y) > 0.5;
     if bank_group > 0u {
         let xy=ground_normal.xy/max(ground_normal.z,0.001);
         let limit=select(0.14,0.21256,bank_group==3u);
@@ -531,6 +538,7 @@ fn scatter(@builtin(workgroup_id) wg: vec3<u32>, @builtin(num_workgroups) groups
         inst.asset = sp.asset;
         inst.tint = t8.x | (t8.y << 8u) | (t8.z << 16u) | (detail << 24u);
         if sp.bank_class==1u || sp.bank_class==2u { inst.tint |= RIPARIAN_STONE; }
+        if site.open && sp.bank_class == 0u && sp.height * scale >= 1.5 { inst.tint |= OPEN_SITE; }
         inst.rank = hash_f(h3 ^ 0xf00du);
         inst.terrain_normal = pack2x16snorm(encode_normal(site.ground_normal));
         if req.layer == LAYER_TREE {

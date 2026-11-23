@@ -13,12 +13,18 @@ struct Params {
     /// 每層一次平鋪涵蓋的公尺數（落葉、土、苔、小徑）。
     tile_m: [f32; 4],
     /// x = 法線強度，y = 覆蓋率量測半徑（`FOREST_COVER_DEBUG=公尺`，0 = 關），
-    /// z = 遠景地表材質一次平鋪的公尺數（0 = 沒有遠景材質），w 保留。
+    /// z = 遠景地表材質一次平鋪的公尺數（0 = 沒有遠景材質），
+    /// w = 空地灌叢實例持續繪製到的距離（公尺；0 = 沒有植被）。
     controls: [f32; 4],
 }
+/// Bind group, its parameter buffer and the parameters it holds.
+type Bound = (wgpu::BindGroup, wgpu::Buffer, Params);
+
 pub(crate) struct ForestFloor {
     pub layout: wgpu::BindGroupLayout,
     pub group: wgpu::BindGroup,
+    params: wgpu::Buffer,
+    current: Params,
 }
 impl ForestFloor {
     pub fn new(gpu: &Gpu) -> Self {
@@ -89,12 +95,17 @@ impl ForestFloor {
             label: Some("forest-floor"),
             entries: &entries,
         });
-        let group = Self::procedural(gpu, &layout);
-        Self { layout, group }
+        let (group, params, current) = Self::procedural(gpu, &layout);
+        Self {
+            layout,
+            group,
+            params,
+            current,
+        }
     }
 
     /// 程序化備援：四層各自在執行緒上產生後上傳。
-    fn procedural(gpu: &Gpu, layout: &wgpu::BindGroupLayout) -> wgpu::BindGroup {
+    fn procedural(gpu: &Gpu, layout: &wgpu::BindGroupLayout) -> Bound {
         let layers: Vec<floor_gen::LayerMips> = std::thread::scope(|s| {
             let jobs: Vec<_> = (0..floor_gen::LAYERS)
                 .map(|l| s.spawn(move || floor_gen::generate(l)))
@@ -161,7 +172,7 @@ impl ForestFloor {
         layout: &wgpu::BindGroupLayout,
         path: &Path,
         far: Option<&(Vec<wgpu::TextureView>, f32)>,
-    ) -> Result<wgpu::BindGroup> {
+    ) -> Result<Bound> {
         let (views, tile_size_m) = Self::upload(gpu, path)?;
         Ok(Self::bind(
             gpu,
@@ -233,7 +244,7 @@ impl ForestFloor {
         views: [&wgpu::TextureView; 3],
         far: Option<[&wgpu::TextureView; 2]>,
         p: Params,
-    ) -> wgpu::BindGroup {
+    ) -> Bound {
         // Without far materials the shader never samples bindings 7/8
         // (controls.z = 0); bind a 1x1 four-layer placeholder.
         let placeholder = far.is_none().then(|| {
@@ -262,7 +273,7 @@ impl ForestFloor {
             .create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: Some("forest-floor"),
                 contents: bytemuck::bytes_of(&p),
-                usage: wgpu::BufferUsages::UNIFORM,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             });
         let overlay = floor_gen::leaf_overlay();
         let overlay_texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
@@ -330,7 +341,7 @@ impl ForestFloor {
             anisotropy_clamp: 16,
             ..Default::default()
         });
-        gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+        let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("forest-floor"),
             layout,
             entries: &[
@@ -371,7 +382,18 @@ impl ForestFloor {
                     resource: wgpu::BindingResource::TextureView(&overlay_view),
                 },
             ],
-        })
+        });
+        (group, params, p)
+    }
+
+    /// Distance to which open-clearing shrub instances stay drawn; the terrain's
+    /// painted shrub clumps take over beyond it (T45).
+    pub fn set_open_site_reach(&mut self, gpu: &Gpu, metres: f32) {
+        if self.current.controls[3] != metres {
+            self.current.controls[3] = metres;
+            gpu.queue
+                .write_buffer(&self.params, 0, bytemuck::bytes_of(&self.current));
+        }
     }
 
     /// 有 `baked/ground.fground` 且支援 BC 就換成烘焙材質；否則維持程序化備援。
@@ -402,8 +424,13 @@ impl ForestFloor {
             None
         };
         match Self::baked(gpu, &self.layout, &path, far.as_ref()) {
-            Ok(group) => {
+            Ok((group, params, mut current)) => {
+                current.controls[3] = self.current.controls[3];
+                gpu.queue
+                    .write_buffer(&params, 0, bytemuck::bytes_of(&current));
                 self.group = group;
+                self.params = params;
+                self.current = current;
                 eprintln!("forest floor: {}", path.display());
             }
             Err(e) => eprintln!("forest floor: procedural fallback ({e})"),

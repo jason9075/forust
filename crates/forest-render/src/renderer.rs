@@ -222,6 +222,8 @@ impl Renderer {
             &self.terrain_gpu,
             settings,
         )?;
+        self.terrain_feature
+            .set_open_site_reach(&self.gpu, veg.open_site_reach());
         for (id, why) in &veg.rejected {
             eprintln!("植被：排除 {id}（{why}）");
         }
