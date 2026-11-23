@@ -586,3 +586,4 @@ fmt／workspace clippy all-targets -D warnings／138 tests（含9項實際GPU資
 - 1440p GPU（RTX 3080 Ti）：ground 15.75→15.18 ms、mid 14.85→14.78、aerial 9.83→9.78。
 - 未採用：闊葉喬木 spray 朝光，whole LOD 側視覆蓋 −22%。
 - T46-B 闊葉喬木樹冠：依 imagegen 參考照片改圓頂分團（`gen_tree.py` MATURE 分支：lobe 0 居中頂部、其餘 dist 0.40–0.82 冠半徑、z 隨序下降 0.5 冠深；lobe 軸 0.39/0.37 冠半徑、0.26 冠深）；冠深=樹高−0.92×枝下高；DBH dominant 0.30/0.42/0.52。1440p GPU：mid 14.85→15.24（voxel1 5.45→5.97）、aerial 9.83→10.06、ground 15.75→15.02。冠幅 ×1.3 時 mid +2.7 ms、×1.15 時 +1.8 ms，不採用；occupancy-mip 空格跳躍使 voxel1 5.4→12.5 ms，不採用。
+- T46-C floor_seedling／elderberry_03：branchlet yaw 由 a 改 a−90°（放射向外），半徑 0.06–0.16 m 隨高度縮、俯仰 −14…22°；幼苗基部半徑 0.025→0.011 m。

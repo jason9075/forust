@@ -197,10 +197,15 @@ def plant(name):
             t=i/(count-1);p=np.array([.06*math.cos(t*9),.06*math.sin(t*9),t*1.7]);add(p,i*137.5)
     else:
         height=1.9 if 'elderberry' in name else .5
-        body.tube([[0,0,0],[0,0,height]],[.025,.003],7)
+        body.tube([[0,0,0],[0,0,height]],[.025 if 'elderberry' in name else .011,.003],7)
         for i in range(count):
-            a=i*2.39996;z=height*(.3+.6*i/count);p=np.array([.15*math.cos(a),.15*math.sin(a),z])
-            gt.branch(body,[0,0,z*.8],p,.004,rng,sides=4);add(p,math.degrees(a),rng.uniform(.8,1.1))
+            # T46: twigs point radially out (yaw a-90°; the branchlet grows
+            # along +Y). yaw=a laid every twig tangentially, a hollow pinwheel
+            # from above. Reach and droop vary so tiers are not a stacked ring.
+            a=i*2.39996+rng.uniform(-.3,.3);z=height*(.3+.6*i/count);r=(.06+.10*rng.random())*(1.4-.6*i/count)
+            p=np.array([r*math.cos(a),r*math.sin(a),z])
+            gt.branch(body,[0,0,z*.92],p,.004,rng,sides=4,jitter=(0,0))
+            add(p,math.degrees(a)-90,rng.uniform(.8,1.1),rng.uniform(-14,22))
     proto.mesh(stage,'/Tree/Leaves/Prototypes/Attached',leaf)
     if bamboo:
         root.GetPrim().CreateAttribute('forest:wholeLodMinimumTriangles',Sdf.ValueTypeNames.Int).Set(4000)

@@ -364,7 +364,8 @@
     "crown_depth_m": 7.803507083037375,
     "card_width_m": 0.55,
     "placeholder": false,
-    "sha256": "441dc12538265bcf983624e4cbe35ffcd8403008344c07a323517f745ef40429"
+    "sha256": "28d66be60fe02d01d52e50b74a35fecd19d43596be9bdc08197992502ae72aa9",
+    "spray_cards": "T37 Blender spray cards"
   },
   {
     "id": "taiwan_suppressed_01",
@@ -627,14 +628,14 @@
     "unique_triangles": 844,
     "expanded_triangles": 4504,
     "instances": 16,
-    "sha256": "9b4d3e14c4e109230e1eb20257b35b5118bf9e943feb8577a8044e03a0ae6ca3"
+    "sha256": "4fea050855034926b290661f1efac1cf5818dff3f669a049c5b5e595160a55ee"
   },
   {
     "id": "floor_seedling",
     "unique_triangles": 628,
     "expanded_triangles": 2824,
     "instances": 10,
-    "sha256": "06e4a8e8622ded2a4a9b40e918957cddba740689e22af20970542d9624fde309"
+    "sha256": "10c536432ae1dc55e0272d650e14a7d206e809300d2e474a5b5d9b6f75b4d178"
   },
   {
     "id": "floor_feather_fern",
