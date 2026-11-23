@@ -500,3 +500,25 @@ fmt／workspace clippy all-targets -D warnings／138 tests（含9項實際GPU資
 
   - 除 TAA pass 以外的差異是機器噪音（1900 aerial 的 TAA 只 +0.12）。
 - 證據：`out/t43/`（compare.jpg 改前後閃爍熱圖，views.log，dyn-old／dyn-new，static-old／static-new）。
+
+### T43-B 轉動鏡頭時的遠景雜訊
+
+- 使用者回報：轉動鏡頭時遠景樹仍有雜訊。
+- 根因：遠景樹冠的 dither 要靠 TAA 累積約 30 幀才平滑。舊 TAA 以**螢幕速度**判斷是否在動；一轉鏡頭（0.25°/幀 ≈ 3.5 px）就改用單像素嚴格深度比對、1.25σ clip、較低混合權重，dither 像素的 history 幾乎全被丟掉。但只有**平移視差**會揭露被遮住的面，純轉動不會。
+- 修正（`taa.wgsl`）：
+  - 算每像素的平移視差（實際重投影位置 − 純旋轉重投影位置，像素）。深度判定範圍、variance clip、混合權重都改依視差，不依螢幕速度。
+  - history 改用 Catmull-Rom 4×4 取樣（原為 bilinear）。只改視差判定時，轉動中每幀 bilinear 重取樣讓樹冠明顯糊掉；cubic 的 overshoot 由後面的 clip 去除。
+- 新增 `--capture-path pan`：固定位置，yaw 在整段轉 30°。量測 `out/t43/pan.sh`（2900 mid 位姿）＋ `out/t43/panflick.py`：以已知 yaw 精確反投影前一幀，算轉動補償後的逐幀差（/255，下方 2/3 畫面）。
+
+| 120 幀轉 30° | 轉動補償閃爍 |
+|---|---|
+| 改前（T43） | 4.65 |
+| 只放寬深度判定 | 1.80 |
+| 視差決定判定／clip／權重（bilinear） | 1.10，但明顯糊 |
+| 再加 Catmull-Rom（採用） | 1.26，接近靜止收斂畫面 |
+
+  - 40 幀轉 30°（約 10 px/幀）同樣 1.1 左右。
+- 靜止六視角與 closeup 閃爍與 T43 相同（純靜止時視差 = 0，行為不變）。
+- temporal suite 五路 0 失敗：walk 1.70→1.60、fern 0.44→0.51、tree 0.66→0.73、handoff 2.56→2.91（max 4.59→4.97，門檻 7.5）；no-TAA 對照 10.29→10.05（≤12）。
+- GPU（1440p，交錯 2 輪）：TAA pass 0.40→0.50 ms（16 個 history 讀取）；整幀 +0.06～0.10 ms。
+- 證據：`out/t43/pan-compare.jpg`（上：改前／改後轉動閃爍熱圖；下：轉動中畫面 改前／bilinear／Catmull-Rom／靜止收斂），`out/t43/suiteF.log`、`dyn-F/`。

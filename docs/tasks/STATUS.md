@@ -5,6 +5,7 @@
 ## T43 遠景樹靜止雜訊（Claude，2026-11-23）
 
 - TAA 在 dither 交接的遠景樹冠丟棄 history；慢速時改為舊深度落在當前 3×3 深度範圍內也沿用。靜止閃爍 2900 ground 4.21→0.82，TAA pass +0.1 ms。數據見 milestones.md T43。
+- T43-B：轉動鏡頭時改依平移視差（非螢幕速度）判斷 history，history 改 Catmull-Rom；轉 30° 的閃爍 4.65→1.26，TAA pass 再 +0.1 ms（共 0.5 ms）。`--capture-path pan` ＋ `out/t43/pan.sh`／`panflick.py` 量轉動閃爍。
 - 量測：`out/t43/views.sh`（六視角靜止閃爍＋1440p 計時）、`out/t43/static.sh`（同 T37-D 指標）。
 
 ## T42 每種植物自己的貼圖（Claude，2026-11-23）

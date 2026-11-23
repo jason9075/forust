@@ -21,6 +21,8 @@ pub enum Kind {
     Shrub,
     /// Twelve-metre near-bed walk, following the explicit camera heading.
     Riverbed,
+    /// Fixed position, yaw turning 30 degrees over the path: rotation-only TAA noise.
+    Pan,
 }
 impl Kind {
     pub fn parse(s: &str) -> Result<Self> {
@@ -36,6 +38,7 @@ impl Kind {
             "flyin" => Self::Flyin,
             "shrub" => Self::Shrub,
             "riverbed" => Self::Riverbed,
+            "pan" => Self::Pan,
             _ => bail!("unknown capture path {s}"),
         })
     }
@@ -52,6 +55,7 @@ impl Kind {
             Self::Flyin => "flyin",
             Self::Shrub => "shrub",
             Self::Riverbed => "riverbed",
+            Self::Pan => "pan",
         }
     }
 }
@@ -66,7 +70,7 @@ impl Path {
     pub fn new(kind: Kind, renderer: &Renderer, base: Camera, species: &str) -> Result<Self> {
         let (target, normal, species) = if !matches!(
             kind,
-            Kind::Walk | Kind::Sky | Kind::WindFixed | Kind::Riverbed
+            Kind::Walk | Kind::Sky | Kind::WindFixed | Kind::Riverbed | Kind::Pan
         ) {
             let understorey = matches!(kind, Kind::Fern | Kind::Shrub | Kind::WindFern);
             let t = renderer
@@ -141,6 +145,10 @@ impl Path {
                 (c, d)
             }
             Kind::WindFixed => (c, 0.0),
+            Kind::Pan => {
+                c.yaw += 30.0_f32.to_radians() * f;
+                (c, 30.0 * f)
+            }
             Kind::Sky => {
                 c.pitch = 55.0_f32.to_radians();
                 (c, 0.0)
