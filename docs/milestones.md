@@ -598,3 +598,12 @@ fmt／workspace clippy all-targets -D warnings／138 tests（含9項實際GPU資
 - T46-K fir spray scale 1.1→1.35。1440p 2900：ground 15.11→15.33、mid 10.53→10.54；aerial 前 8.54/9.19 → 後 8.63/8.56 ms。
 - T46-L 成熟闊葉 bend/curl ×1.7、leader bow 0.42；elderberry 莖 bamboo_culm。1440p：ground 15.15→15.14、mid 15.31→15.32、aerial 10.03→10.09。
 - T46-M rhododendron：9 莖基點 0.06–0.22 m、8 點上彎路徑、葉 t≥0.5、每莖 30 葉簇；中央葉簇短枝。LOD0 76,040→96,200 三角面。
+- T46 總計（1440p RTX 3080 Ti，T46 前 baked vs 現在，各 2 次平均，freeze-time/no-wind）：
+
+  | 視角 | 總 GPU ms | veg:phase1 | veg:voxel1 |
+  |---|---|---|---|
+  | ground | 15.37 → 14.70 | 6.83 → 6.24 | 1.38 → 1.30 |
+  | mid | 14.86 → 15.35 | 1.60 → 1.57 | 5.43 → 6.04 |
+  | aerial | 9.87 → 10.00 | 0 → 0 | 2.22 → 2.45 |
+
+  mid +0.49 ms 來自闊葉樹冠加深（voxel 盒內射線較長）。
