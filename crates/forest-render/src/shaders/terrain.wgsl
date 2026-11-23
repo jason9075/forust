@@ -46,6 +46,12 @@ const FAR_SCREE: i32 = 3;
 // Physical repeat of each layer relative to the baked tile (the generated
 // images show tussocks, shrubs, blocks and fragments at these scales).
 const FAR_SCALE: vec4<f32> = vec4<f32>(0.75, 0.75, 1.0, 0.4);
+// Mean linear albedo each layer was calibrated to (tools/prepare_far_ground.py):
+// grass layers modulate the procedural sward by texture / mean, so near and far
+// ground keep one tone and the procedural shrub clumps that stand in for faded
+// understorey instances remain.
+const FAR_MEADOW_MEAN: vec3<f32> = vec3<f32>(0.058, 0.092, 0.021);
+const FAR_BAMBOO_MEAN: vec3<f32> = vec3<f32>(0.100, 0.128, 0.030);
 
 const CROWN_CELL: f32 = 12.0;
 
@@ -364,6 +370,19 @@ fn far_plane(layer: i32, p: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec3<f32
     let b = textureSampleGrad(far_base, ground_sampler, r * p / t2 + vec2<f32>(0.37, 0.71), layer, r * dx / t2, r * dy / t2).rgb;
     return mix(a, b, smoothstep(0.3, 0.7, edge_noise(p / (tile * 3.1) + vec2<f32>(f32(layer) * 7.3, 2.9))));
 }
+// Grass on any slope: the photograph projected along the dominant axes, so a
+// steep meadow is not smeared into downhill streaks by a vertical projection.
+fn far_slope(layer: i32, world: vec3<f32>, n: vec3<f32>, dx: vec3<f32>, dy: vec3<f32>) -> vec3<f32> {
+    let w0 = pow(abs(n), vec3<f32>(4.0));
+    let w = w0 / max(dot(w0, vec3<f32>(1.0)), 1e-4);
+    if w.z > 0.98 { return far_plane(layer, world.xy, dx.xy, dy.xy); }
+    var c = vec3<f32>(0.0);
+    var total = 0.0;
+    if w.x > 0.02 { c += far_plane(layer, world.yz, dx.yz, dy.yz) * w.x; total += w.x; }
+    if w.y > 0.02 { c += far_plane(layer, world.zx, dx.zx, dy.zx) * w.y; total += w.y; }
+    if w.z > 0.02 { c += far_plane(layer, world.xy, dx.xy, dy.xy) * w.z; total += w.z; }
+    return c / max(total, 1e-4);
+}
 fn far_plane_normal(layer: i32, p: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec2<f32> {
     let tile = floor_params.controls.z * FAR_SCALE[layer];
     return textureSampleGrad(far_normal, ground_sampler, p / tile, layer, dx / tile, dy / tile).rg * 2.0 - 1.0;
@@ -517,13 +536,19 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     var shrub = vec3<f32>(0.0);
     var shrub_w = 0.0;
     if clearing > 0.0 {
-        shrub = crown_cells(in.world.xy / 4.5 + vec2<f32>(3.7, 9.1) + patches.yz * 0.9);
-        let fade = clamp(4.5 / (footprint * 2.2) - 0.35, 0.0, 1.0);
+        shrub = crown_cells(in.world.xy / 3.0 + vec2<f32>(3.7, 9.1) + patches.yz * 0.9);
+        let fade = clamp(3.0 / (footprint * 2.2) - 0.35, 0.0, 1.0);
         let present = smoothstep(0.57, 0.66, edge_noise(in.world.xy / 4.5 + 31.0) * 0.5 + edge_noise(in.world.xy / 26.0 + 3.0) * 0.5 + fringe * 0.14);
-        shrub_w = present * smoothstep(0.15, 0.45, shrub.x) * fade * clearing;
+        // T44: these painted clumps stand in for the clearing's real shrub
+        // instances, so they take over as those fade out by projected size
+        // (understory_pixels 32 -> 84 px for a ~2 m shrub) rather than
+        // doubling them near the camera, and they share their dark, self-
+        // shaded tone: lit like the meadow they read as grass hummocks.
+        let stand_in = 1.0 - smoothstep(32.0, 84.0, 2.0 / footprint);
+        shrub_w = present * smoothstep(0.15, 0.45, shrub.x) * fade * clearing * stand_in;
         // 太遠看不出單叢時，以平均覆蓋率壓暗。
-        meadow = mix(meadow, vec3<f32>(0.030, 0.062, 0.015), present * 0.4 * (1.0 - fade));
-        meadow = mix(meadow, vec3<f32>(0.036, 0.078, 0.017) * mix(0.55, 1.2, shrub.x), shrub_w);
+        meadow = mix(meadow, vec3<f32>(0.022, 0.046, 0.012), present * 0.45 * (1.0 - fade) * stand_in);
+        meadow = mix(meadow, vec3<f32>(0.018, 0.040, 0.011) * mix(0.45, 1.15, shrub.x), shrub_w);
     }
     var grass = mix(meadow, mix(bamboo_col * mix(0.9, 0.56, tuft * 0.6), meadow, shrub_w), bamboo_belt);
     // T44: beyond a few tens of metres the procedural sward reads as smooth
@@ -549,12 +574,13 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     // Each far layer is sampled at most once per pixel and shared below.
     var far_bamboo = vec3<f32>(0.0);
     if far_w > 0.0 && (bamboo_belt > 0.0 || (tree_cover(masks.x) > 0.0 && zone_trees < 1.0)) {
-        far_bamboo = far_plane(FAR_BAMBOO, in.world.xy, wdx, wdy);
+        far_bamboo = far_slope(FAR_BAMBOO, in.world, n_geo, world_dx, world_dy);
     }
     if far_w > 0.0 {
-        let meadow_tex = select(far_plane(FAR_MEADOW, in.world.xy, wdx, wdy), far_bamboo, bamboo_belt >= 1.0);
-        let far_grass = mix(meadow_tex, far_bamboo, bamboo_belt) * (0.88 + 0.24 * clamp(0.5 + macro_n.x * 0.8, 0.0, 1.0));
-        grass = mix(grass, far_grass, far_w);
+        var detail_meadow = vec3<f32>(1.0);
+        if bamboo_belt < 1.0 { detail_meadow = far_slope(FAR_MEADOW, in.world, n_geo, world_dx, world_dy) / FAR_MEADOW_MEAN; }
+        let grass_detail = clamp(mix(detail_meadow, far_bamboo / FAR_BAMBOO_MEAN, bamboo_belt), vec3<f32>(0.25), vec3<f32>(2.5));
+        grass *= mix(vec3<f32>(1.0), grass_detail, far_w);
     }
     let litter = mix(vec3<f32>(0.072, 0.062, 0.036), vec3<f32>(0.105, 0.085, 0.050), clamp(0.5 + fine.x, 0.0, 1.0));
     let moss = vec3<f32>(0.045, 0.072, 0.025);
@@ -748,7 +774,7 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
         * select(smoothstep(30.0, 120.0, dist), 1.0, outside);
     var shrub_col = mix(bamboo_col, vec3<f32>(0.030, 0.052, 0.020), alpine * smoothstep(-0.1, 0.3, patches.x));
     if far_w > 0.0 && open_cover > 0.0 {
-        shrub_col = mix(shrub_col, mix(far_bamboo, shrub_col, alpine * 0.5), far_w);
+        shrub_col *= mix(vec3<f32>(1.0), clamp(far_bamboo / FAR_BAMBOO_MEAN, vec3<f32>(0.25), vec3<f32>(2.5)), far_w * (1.0 - alpine * 0.5));
     }
     albedo = mix(albedo, shrub_col * (0.85 + 0.3 * clamp(0.5 + macro_n.x + detail.x * 0.4, 0.0, 1.0)), open_cover);
     // 高山植群帶：碎石坡與裸岩為主，灌叢與草本只剩零星斑塊。
@@ -912,7 +938,7 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     let open_meadow = clearing * (1.0 - canopy_cover) * veg_w;
     var grad = (detail.yz * bump + fine.yz * 0.05) * (1.0 - 0.75 * floor_cover);
     // 草叢的起伏（遠看有明暗，不是平面）；溪床改用石塊本身的凹凸。
-    grad += ((detail.yz * 0.30 + patches.yz * 0.45) * open_meadow * (1.0 - shrub_w) + shrub.yz * 1.5 * shrub_w * open_meadow) * (1.0 - far_w);
+    grad += (detail.yz * 0.30 + patches.yz * 0.45) * open_meadow * (1.0 - shrub_w) * (1.0 - far_w) + shrub.yz * 1.5 * shrub_w * open_meadow;
     if far_w > 0.0 && open_meadow > 0.0 {
         grad -= far_plane_normal(select(FAR_MEADOW, FAR_BAMBOO, bamboo_belt > 0.5), in.world.xy, wdx, wdy) * 0.6 * open_meadow * far_w;
     }

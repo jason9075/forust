@@ -5,7 +5,7 @@
 ## T44 遠景地表貼圖（Claude，2026-11-23）
 
 - 遠景草地、箭竹草原、岩壁、碎石坡改用 imagegen 貼圖（`assets/far-ground/`，說明見該資料夾 README）。執行期讀 `baked/far-ground.fground`，**新環境要先烘焙**：`PYTHONPATH=tools tools/capped -- python3 tools/prepare_far_ground.py`（只有改原圖時需要）→ `tools/capped -- target/release/forest-bake ground --source assets/far-ground --out baked/far-ground.fground`。沒有這個檔就維持程序化。
-- terrain pass 最多 +0.19 ms（2900 mid）。岩壁法線仍是程序化，背光面偏暗。
+- T44-B：草地改為細節調變（顏色仍是程序化）、陡坡 triplanar、地表灌叢叢團在實例淡出時接手。terrain pass 最多 +0.24 ms（2900 mid）。岩壁法線仍是程序化，背光面偏暗。
 
 ## T43 遠景樹靜止雜訊（Claude，2026-11-23）
 
