@@ -614,3 +614,4 @@ fmt／workspace clippy all-targets -D warnings／138 tests（含9項實際GPU資
 ## T47 森林整體視覺（2026-11-23）
 
 - T47-A 成熟闊葉樹冠：花椰菜頭（小花團在冠殼橢球 0.60 冠半徑／0.45 冠深上，極角 35–85°；團軸 0.48/0.46/0.32）。1440p GPU：ground 15.00→14.95、mid 15.35→14.91（voxel1 5.94→5.31）、aerial 10.05→9.88 ms。
+- T47-B 林下可見度 extent：min(h,w) → sqrt(h·min(w,2h))（WGSL＋Rust 串流半徑同步）。fern 路徑通過。1440p：ground 14.95→16.10/16.03、mid 14.91→15.00/15.02、aerial 9.88→10.03/10.06 ms；林下串流半徑 10→13。

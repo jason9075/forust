@@ -594,7 +594,7 @@ impl VegetationFeature {
                             .abs()
                             .max(a.bounds_max.truncate().abs())
                             .max_element();
-                    let extent = a.bounds_max.z.max(0.05).min(width).max(0.05) * s.scale_max;
+                    let extent = visibility_extent(a.bounds_max.z, width) * s.scale_max;
                     let blend = ((a.height() - 1.0) / 2.0).clamp(0.0, 1.0);
                     let blend = blend * blend * (3.0 - 2.0 * blend);
                     let cutoff = settings.ground_pixels.0
@@ -2112,5 +2112,30 @@ mod capture_target_tests {
         let (flipped, flipped_direction) = exterior_leaf(&anchors).unwrap();
         assert_eq!(flipped.position, leaf.position);
         assert_eq!(flipped_direction, direction);
+    }
+}
+
+/// Projected-size extent of a ground/understorey plant (veg_common.wgsl
+/// `vegetation_coverage`): geometric mean of height and width, width capped at
+/// twice the height. Keep both in step: the stream window must reach every
+/// plant before its coverage ramp starts.
+pub(crate) fn visibility_extent(height: f32, width: f32) -> f32 {
+    let height = height.max(0.05);
+    (height * width.min(2.0 * height).max(0.05))
+        .sqrt()
+        .max(0.05)
+}
+
+#[cfg(test)]
+mod visibility_extent_tests {
+    use super::visibility_extent;
+    #[test]
+    fn spreading_plants_count_their_width_and_mats_are_capped() {
+        // A 0.68 m fern with 1.07 m fronds reads larger than its height.
+        assert!((visibility_extent(0.68, 1.07) - (0.68f32 * 1.07).sqrt()).abs() < 1e-5);
+        // Tall narrow stems count their width too (was min(h, w)).
+        assert!(visibility_extent(1.86, 1.02) > 1.02);
+        // A 4.7 m-wide, 1.15 m-tall mat is capped at 2x height.
+        assert!((visibility_extent(1.15, 4.67) - (1.15f32 * 2.3).sqrt()).abs() < 1e-5);
     }
 }

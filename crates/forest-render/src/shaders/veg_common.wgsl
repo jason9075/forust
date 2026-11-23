@@ -166,7 +166,14 @@ fn vegetation_coverage(a:VegAsset,inst:VegInstance,camera:vec3<f32>,projection:f
         let population=near_stone_coverage(distance(camera,p));
         return smoothstep(inst.rank*0.84,inst.rank*0.84+0.16,population);
     }
-    let extent=max(select(min(a.height,a.crown_radius*2.0),max(a.height,a.crown_radius*2.0),a.terrain_kind>2.5),0.05)*inst.scale;
+    // T47: visible size of a low plant is its silhouette, not just its height.
+    // Geometric mean of height and width (width capped at twice the height
+    // so sprawling mats do not count as tall). min(height, width) measured a
+    // frond-spreading fern by its height alone, so removing a fake 14 cm stub
+    // made ferns fade in 14% closer although they looked no smaller.
+    // Mirrored by `visibility_extent` in vegetation/feature.rs (stream radius).
+    let low=sqrt(max(a.height,0.05)*max(min(a.crown_radius*2.0,a.height*2.0),0.05));
+    let extent=max(select(low,max(a.height,a.crown_radius*2.0),a.terrain_kind>2.5),0.05)*inst.scale;
     let pixels=extent*projection/max(distance(camera,p),0.1);
     let limits=mix(fade.zw,fade.xy,smoothstep(1.0,3.0,a.height));
     let population=smoothstep(limits.x,limits.y,pixels);
