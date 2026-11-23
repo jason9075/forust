@@ -42,7 +42,9 @@ FORMS = {
     'competitive': Form(19.5, .19, .52, 3.6, 6.6, 7, 62, 8, .58),
     'dominant': Form(19.5, .32, .47, 5.0, 7.8, 9, 64, 8, .6),
     'subcanopy': Form(13.0, .17, .48, 3.8, 5.2, 7, 56, 8, .55),
-    'suppressed': Form(10.5, .105, .65, 1.5, 3.5, 4, 26, 3, .5),
+    # T46: crown from half height, wider and deeper (was clear .65, r 1.5,
+    # depth 3.5): a small tuft on a 7 m bare pole read as a lollipop.
+    'suppressed': Form(10.5, .13, .50, 1.8, 4.8, 4, 26, 3, .5),
     'shade_tree': Form(4.7, .065, .21, 2.0, 3.7, 7, 30, 5, .5),
     'sapling': Form(2.2, .023, .16, .85, 1.85, 5, 14, 3, .4),
 }
@@ -50,7 +52,7 @@ FORMS = {
 # Purposeful variants, not almost identical random draws. Mature stems span
 # 8–40 cm and differ in lean/bend, while small regeneration stays truly small.
 DBH = {'competitive': (.16,.24,.37), 'dominant': (.30,.42,.52),
-       'subcanopy': (.15,.21,.33), 'suppressed': (.08,.105,.14),
+       'subcanopy': (.15,.21,.33), 'suppressed': (.10,.13,.16),
        'shade_tree': (.04,.065,.095), 'sapling': (.014,.023,.035)}
 MATURE = {'competitive', 'dominant', 'subcanopy'}
 # Co-dominant leaders per variant (age index), fork height as a fraction of the
