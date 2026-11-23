@@ -610,3 +610,7 @@ fmt／workspace clippy all-targets -D warnings／138 tests（含9項實際GPU資
 - T46-N bird_nest_fern whole LOD 不再簡化（目標全 1200 ≥ LOD0）；ground 14.70→14.81、mid 15.35→15.30（雜訊內）。
 - T46 終版計時（含 T46-K…P）：ground 14.80、mid 15.39–16.14（中位約 15.7）、aerial 10.09–10.54 ms；temporal suite 終版同上（fern 閘門仍失敗）。
 - T46-Q 成熟冠深 height−clear、外團下移 0.42 冠深：mid 15.38/15.33/15.35（voxel1 5.97/5.89/5.96）、ground 15.00/15.05、aerial 10.06/10.02 ms。lobe 0.44 冠半徑試驗 voxel1 6.28–6.37，未採用。
+
+## T47 森林整體視覺（2026-11-23）
+
+- T47-A 成熟闊葉樹冠：花椰菜頭（小花團在冠殼橢球 0.60 冠半徑／0.45 冠深上，極角 35–85°；團軸 0.48/0.46/0.32）。1440p GPU：ground 15.00→14.95、mid 15.35→14.91（voxel1 5.94→5.31）、aerial 10.05→9.88 ms。

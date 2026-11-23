@@ -512,15 +512,20 @@ def generate(family, variant, seed, out, config):
             axes = np.array([crown_radius*(.65 if family=='dominant' else .59)*rng.uniform(.94, 1.08), crown_radius*(.64 if family=='dominant' else .57),
                              depth*.47*rng.uniform(.9, 1.05)])
             if family in MATURE:
-                # T46: an open dome of distinct foliage clumps on spreading
-                # limbs (reference: out/t46/ref/broadleaf.png), not one ball of
-                # overlapping lobes. The top clump sits central; outer clumps
-                # step down and out, leaving sky gaps between them.
-                f = (lobe/max(1, form.lobes-1))**.5
-                radius = crown_radius*(.05 if lobe == 0 else .40+.42*f)
-                axes = np.array([crown_radius*.39, crown_radius*.37, depth*.26])*rng.uniform(.9, 1.1)
-                center = np.array([crown_offset[0]+math.cos(angle)*radius, crown_offset[1]+math.sin(angle)*radius,
-                                   height-axes[2]*.9-depth*.42*f+rng.uniform(-.25, .25)])
+                # T47: a cauliflower head. Florets sit on the surface of one
+                # dome ellipsoid (one at the crown, the rest 35-75° from the
+                # vertical) and overlap enough that the crown outline stays a
+                # single rounded ball with floret relief, from the side and from
+                # above. T46's stepped clumps on spreading limbs read as a
+                # lumpy, tiered mass in the mid view.
+                f = (lobe/max(1, form.lobes-1))
+                polar = 0. if lobe == 0 else math.radians(35+50*f)
+                shell = np.array([crown_radius*.60, crown_radius*.60, depth*.45])
+                centre_z = height-depth*.52
+                axes = np.array([crown_radius*.48, crown_radius*.46, depth*.32])*rng.uniform(.92, 1.08)
+                center = np.array([crown_offset[0]+math.sin(polar)*math.cos(angle)*shell[0],
+                                   crown_offset[1]+math.sin(polar)*math.sin(angle)*shell[1],
+                                   centre_z+math.cos(polar)*shell[2]+rng.uniform(-.15, .15)])
             center[2] = min(center[2], height-axes[2])
             center[2] = max(center[2], clear+axes[2]*.85)
             axes[2] = min(axes[2], height-center[2])
