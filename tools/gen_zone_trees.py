@@ -191,15 +191,24 @@ def generate(family, out, variant=1, close=False):
                     body.tube(arm_path,[form.dbh*.5*(1-.84*t) for t in np.linspace(0,1,10)],7)
                     start_t = .12
                 else:
-                    body.tube(arm_path,[form.dbh*.5,form.dbh*.3,.008],8)
-                for j in range(45 if family=='juniper' else 22):
+                    # T46: rhododendron stems rise from several points of a
+                    # rootstock and curve up into a dome; leaves crowd their
+                    # tips. One point fanning straight stems read as a broom.
+                    side = np.array([math.cos(theta),math.sin(theta),0.])
+                    base = side*rng.uniform(.06,.22)
+                    reach = R*rng.uniform(.55,.95)
+                    top = H*rng.uniform(.55,.95)
+                    arm_path = np.array([base+side*reach*t**1.4+[0,0,top*math.sin(t*math.pi/2)] for t in np.linspace(0,1,8)])
+                    body.tube(arm_path,[form.dbh*.5*(1-.8*t) for t in np.linspace(0,1,8)],7)
+                    start_t = .5
+                for j in range(45 if family=='juniper' else 30):
                     t = rng.uniform(start_t,1.)
                     axis=path_at(arm_path,t)
                     p = axis+np.array([rng.uniform(-.3,.3),rng.uniform(-.3,.3),rng.uniform(.05,.3)])
                     attached_foliage(axis,p,.6 if family=='juniper' else .85)
             for j in range(80):
                 p = np.array([rng.uniform(-R*.42,R*.42),rng.uniform(-R*.42,R*.42),rng.uniform(.2,H*.65)])
-                attached_foliage([0,0,.12],p,.6 if family=='juniper' else .85)
+                attached_foliage([0,0,.12] if family=='juniper' else p-[0,0,.12],p,.6 if family=='juniper' else .85)
         elif family in ['banyan','trema']:
             # Distinct low-spreading versus taller open pioneer branching.
             base_z = H*form.clear

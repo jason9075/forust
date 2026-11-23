@@ -771,10 +771,10 @@
     "seed": 10668,
     "height_m": 1.6,
     "dbh_m": 0.055,
-    "expanded_triangles": 76040,
-    "unique_triangles": 4020,
-    "instances": 278,
-    "sha256": "27abcd6c8d2f92a4ca16b932c58dfd4847f57cb4ef2d70f66088954cf61febc5"
+    "expanded_triangles": 96200,
+    "unique_triangles": 5460,
+    "instances": 350,
+    "sha256": "af018cc6086000442ee050fd7fd36661a8ef6da25bcc919d237b6f461844f6b9"
   },
   {
     "id": "taiwan_banyan_01",
