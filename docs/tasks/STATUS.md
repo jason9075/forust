@@ -17,6 +17,7 @@
 - T46-I elderberry_03 由單根 1.9 m 竿改為 4 根外傾莖的叢生（4,504→6,872 三角面）。
 - T46-J spruce：twig 貼圖橘色枝條占不透明像素 26%（線性 0.35/0.16/0.05），整棵看起來黃斑點 → 枝條像素 ×0.45（`prepare_close_foliage.py` spruce_twig_gain），整體均值 0.083/0.099/0.023。
 - T46-K fir：依 imagegen 冷杉林參考（`out/t46/ref/fir_forest.png`）spray scale 1.1→1.35 蓋住灰色裸枝；1440p 2900 ground 15.11→15.33、mid 持平、aerial 與 T46 前在雜訊內。顏色仍比參考偏黃亮（著色面）。
+- T46-L 成熟闊葉樹幹傾斜／彎曲 ×1.7、leader 弓度 0.28→0.42（依 imagegen 步道參考 `out/t46/ref/broadleaf_trail.png`）；1440p 三視角持平（ground 15.15→15.14）。接骨木莖也改綠色稈貼圖。參考照與我們最大的差距是整體偏亮黃綠、林冠下不夠暗，屬曝光／著色。
 - temporal suite（`out/t46/dyn`）：walk 1.35/3.14（T43-F 1.60/3.18）、tree 0.58/1.62、sky、handoff 2.90/4.32（ref 9.32）皆過；**fern 失敗**：目標 floor_feather_fern_v3 在前 8 幀（5.3→4.8 m）未提交。原因是 T46 蕨葉前掃＋基部降低使包圍球 0.833→0.814 m，林下層依投影像素淡入，原本就在可見邊緣的目標晚 0.5 m 出現。不是新的跳動，閘門未放寬，待使用者決定是否接受或把蕨放大 2%。
 - 試過未採用：juniper spray 0.6→0.78 較密但 1440p 3300 ground 10.16→11.32 ms。針葉樹色相仍是闊葉共用的 CANOPY_ALBEDO×0.68（偏黃綠，參考照是深藍綠），要改需向量 tint，涉及 voxel／proxy 一致性，留給使用者決定。
 - 渲染面（非模型）觀察：冷杉近景下層針葉近黑（樹冠底 crown_ao 下限約 0.1）；遠處冷杉在 TAA 下被天空稀釋（關 TAA 明顯變密）。

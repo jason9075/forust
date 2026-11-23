@@ -135,7 +135,7 @@ def plant(name):
     # Explicit bark classification prevents the baker's generic opaque-leaf
     # heuristic from mistaking many disconnected small stems for foliage.
     bark=gt.material(stage,'StemBark',cf.maps('wet_log',OUT),(1,1,1),.9)
-    if ginger or taro:
+    if ginger or taro or 'elderberry' in name:
         # T46: ginger pseudostems and taro petioles are green and succulent;
         # wet-log bark made them read as pale bare sticks among the ferns.
         bark=gt.material(stage,'StemBark',cf.maps('bamboo_culm',OUT),(1,1,1),.55)

@@ -423,8 +423,12 @@ def generate(family, variant, seed, out, config):
     # Rooted lean and a mild S curve. The younger/thinner variants are not
     # copies of the same straight pole; DBH remains the radius at chest height.
     theta = rng.uniform(0,2*math.pi)
-    bend = np.array([math.cos(theta),math.sin(theta)]) * (0 if fern else height*(.018,.055,.085)[(variant-1)%3])
-    curl = np.array([-math.sin(theta),math.cos(theta)]) * (0 if fern else height*.018)
+    # T46: mature broadleaf stems lean and wander more (reference:
+    # out/t46/ref/broadleaf_trail.png); straight evenly spaced poles read as
+    # a plantation from the trail.
+    sway = 1.7 if family in MATURE else 1.0
+    bend = np.array([math.cos(theta),math.sin(theta)]) * (0 if fern else height*(.018,.055,.085)[(variant-1)%3]*sway)
+    curl = np.array([-math.sin(theta),math.cos(theta)]) * (0 if fern else height*.018*sway)
     def trunk(z):
         t = z/height
         return np.array([*(bend*t + curl*math.sin(t*math.pi*1.7)*t), z])
@@ -453,7 +457,8 @@ def generate(family, variant, seed, out, config):
             tip = base + outward*spread*rng.uniform(.8, 1.15)
             tip[2] = height*rng.uniform(.90, .98)
             ts = np.linspace(0, 1, 14)
-            leader = np.array([base*(1-t) + tip*t + outward*spread*.28*math.sin(math.pi*t) for t in ts])
+            bow = .42 if family in MATURE else .28
+            leader = np.array([base*(1-t) + tip*t + outward*spread*bow*math.sin(math.pi*t) for t in ts])
             leader_paths.append(leader)
             geometry.tube(leader, [base_radius*max(.12, (1-t)**.9) for t in ts], 10)
     if fern:
