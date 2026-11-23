@@ -30,7 +30,10 @@ class TreeContracts(unittest.TestCase):
                     self.assertEqual(member.compress_type, zipfile.ZIP_STORED)
             self.assertTrue(12 <= first['height_m'] <= 22)
             self.assertTrue(.08 <= first['dbh_m'] <= .40)
-            self.assertTrue(.5 <= first['clear_bole_fraction'] <= .7)
+            # T47: crowns start lower (reference trail photo: low-branching
+            # subtropical broadleaf canopy); 0.38-0.42 of height is still a
+            # closed-forest clear bole, and the upper bound is unchanged.
+            self.assertTrue(.35 <= first['clear_bole_fraction'] <= .7)
             self.assertTrue(300000 <= first['expanded_triangles'] <= 1500000)
             stage = Usd.Stage.Open(str(root / 'taiwan_competitive_01.usdz'))
             self.assertEqual(UsdGeom.GetStageUpAxis(stage), 'Z')
