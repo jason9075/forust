@@ -468,3 +468,35 @@ fmt／workspace clippy all-targets -D warnings／138 tests（含9項實際GPU資
 - 已知（T41 已存在，未修）：2900 ground 近鏡頭低枝有部分針葉卡片呈黑色。
 - 證據：`out/t42/`（src-sheet.jpg 原圖，chain-colour.jpg 各 LOD 色與覆蓋率，scenes.jpg，bench/gpu-timings.txt）。
 
+
+## 2026-11-23 — T43 遠景樹的靜止雜訊（TAA 深度判定）
+
+- 使用者回報：風力設為 0 後，遠景樹仍有雜訊。
+- 根因（`taa.wgsl`）：遠景樹冠的 LOD／voxel 交接與 voxel 樹冠都用螢幕空間 dither，由 TAA 平均。dither 讓同一像素這幀是樹冠、下幀是後方山坡，重投影深度在兩個面之間跳。T37-D 的 3×3 舊深度比對在密林中找不到相符的面，就丟棄 history，每幀直接顯示 dither。
+- 修正：速度 <1.5 px 時，舊深度落在**當前** 3×3 深度範圍內（±1.5%）也沿用 history。兩個面現在都在畫面上，所以不是遮擋揭露；顏色 clip 照舊限制混合。
+- 靜止閃爍（1280×720，`--no-wind --freeze-time`，最後 30 幀逐幀平均差 /255，括號為 >4 的像素比例），改前 → 改後：
+
+| 視角 | 改前 | 改後 |
+|---|---|---|
+| 2900 ground | 4.21（25.9%） | 0.82（1.3%） |
+| 2900 mid | 0.74（5.2%） | 0.30（0.9%） |
+| 2900 aerial | 0.14（0.27%） | 0.12（0.13%） |
+| 1900 ground | 1.87（12.0%） | 0.50（0.5%） |
+| 1900 mid | 1.19（7.9%） | 0.51（1.0%） |
+| 1900 aerial | 0.22（0.52%） | 0.18（0.15%） |
+| T37-D closeup（`static.sh`） | 1.34（9.1%） | 0.48（0.28%） |
+
+- temporal suite 五路 0 失敗，運動誤差平均：walk 1.77→1.70、tree 0.80→0.66、fern 0.45→0.44、handoff 2.81→2.56（max 5.00→4.59）；no-TAA 對照 10.09→10.29（≤12）。
+- GPU（1440p，freeze-time，交錯 2 輪，ms）：TAA pass 約 0.31→0.41（+0.1，多讀 9 個深度）。
+
+| 視角 | 改前 total | 改後 total |
+|---|---|---|
+| 2900 ground | 15.99 | 16.01 |
+| 2900 mid | 10.24 | 10.12 |
+| 2900 aerial | 8.38 | 8.11 |
+| 1900 ground | 15.32 | 15.42 |
+| 1900 mid | 14.80 | 14.93 |
+| 1900 aerial | 9.70 | 10.36 |
+
+  - 除 TAA pass 以外的差異是機器噪音（1900 aerial 的 TAA 只 +0.12）。
+- 證據：`out/t43/`（compare.jpg 改前後閃爍熱圖，views.log，dyn-old／dyn-new，static-old／static-new）。

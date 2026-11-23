@@ -72,10 +72,24 @@ fn resolve(@builtin(global_invocation_id) id:vec3<u32>) {
         // so disocclusions do not drag stale leaves along (ghost trails).
         let speed=length((previous_uv-uv)*vec2<f32>(size));
         let reach=select(0,1,speed<1.5);
+        // Dithered coverage (LOD and voxel cross-fades, distant crowns) puts
+        // the crown in a pixel one frame and the slope behind it the next, so
+        // the reprojected depth alternates between two surfaces. With a slow
+        // view, also accept history whose depth lies inside the current 3x3
+        // depth range: both surfaces are present now, so this is no
+        // disocclusion, and the colour clip below still bounds the blend.
+        var near_now=1e20;var far_now=0.0;
+        for(var y=-reach;y<=reach;y++) {for(var x=-reach;x<=reach;x++) {
+            let d=textureLoad(depth,clamp(raster_at+vec2<i32>(x,y),vec2<i32>(0),size-1),0);
+            let l=select(1e20,p.controls.z/max(d,1e-20),d>0.0);
+            near_now=min(near_now,l);far_now=max(far_now,l);
+        }}
         var matched=false;
         for(var y=-reach;y<=reach;y++) {for(var x=-reach;x<=reach;x++) {
             let old_z=textureLoad(old_depth,clamp(old_at+vec2<i32>(x,y),vec2<i32>(0),size-1),0).r;
-            matched=matched || (z==0.0 && old_z==0.0) || (z>0.0 && expected>0.0 && abs(old_z-expected)<max(0.1,expected*0.015));
+            let old_l=select(1e20,old_z,old_z>0.0);
+            matched=matched || (z==0.0 && old_z==0.0) || (z>0.0 && expected>0.0 && abs(old_z-expected)<max(0.1,expected*0.015))
+                || (reach>0 && old_l>=near_now*0.985 && old_l<=far_now*1.015);
         }}
         if matched {
             var mean=vec3<f32>(0.0);var square=vec3<f32>(0.0);var lo=vec3<f32>(1e20);var hi=vec3<f32>(-1e20);

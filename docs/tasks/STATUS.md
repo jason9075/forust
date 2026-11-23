@@ -2,6 +2,11 @@
 
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
 
+## T43 遠景樹靜止雜訊（Claude，2026-11-23）
+
+- TAA 在 dither 交接的遠景樹冠丟棄 history；慢速時改為舊深度落在當前 3×3 深度範圍內也沿用。靜止閃爍 2900 ground 4.21→0.82，TAA pass +0.1 ms。數據見 milestones.md T43。
+- 量測：`out/t43/views.sh`（六視角靜止閃爍＋1440p 計時）、`out/t43/static.sh`（同 T37-D 指標）。
+
 ## T42 每種植物自己的貼圖（Claude，2026-11-23）
 
 - 9 種（8 針葉＋檳榔）各有自己的樹皮與葉貼圖。原圖、prompt 在 `assets/foliage/source/` 與 `species-prompts.json`，用 `tools/prepare_species_textures.py` 重做。
