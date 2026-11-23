@@ -135,6 +135,10 @@ def plant(name):
     # Explicit bark classification prevents the baker's generic opaque-leaf
     # heuristic from mistaking many disconnected small stems for foliage.
     bark=gt.material(stage,'StemBark',cf.maps('wet_log',OUT),(1,1,1),.9)
+    if ginger or taro:
+        # T46: ginger pseudostems and taro petioles are green and succulent;
+        # wet-log bark made them read as pale bare sticks among the ferns.
+        bark=gt.material(stage,'StemBark',cf.maps('bamboo_culm',OUT),(1,1,1),.55)
     def add(p,yaw,scale=1,pitch=0):
         pos.append(Gf.Vec3f(*map(float,p)));rot.append(gt.frond_rotation(yaw,pitch));scales.append(Gf.Vec3f(scale))
     if bamboo:
@@ -170,8 +174,10 @@ def plant(name):
     elif ginger:
         for k in range(5):
             a=k*2.39996;base=np.array([.2*math.cos(a),.2*math.sin(a),0]);end=base+[.06,.04,rng.uniform(1.3,1.9)]
-            body.tube([base,end],[.012,.005],6)
-            for j in range(3,11):
+            # Leaf sheaths clothe the pseudostem nearly to the ground.
+            end=base+[.18*math.cos(a),.18*math.sin(a),end[2]]
+            body.tube([base,base*.5+end*.5+[0,0,-.05],end],[.013,.010,.005],6)
+            for j in range(1,11):
                 p=base+(end-base)*j/11;add(p,math.degrees(a)+(180 if j%2 else 0),rng.uniform(.8,1.05),20)
     elif herb:
         body.tube([[0,0,0],[0,0,.055]],[.007,.004],5)

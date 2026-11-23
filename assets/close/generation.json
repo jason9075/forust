@@ -102,7 +102,7 @@
     "unique_triangles": 520,
     "expanded_triangles": 648,
     "instances": 9,
-    "sha256": "cade84b678fff8377b1d53394745d79c46c6fcde2281d667e9bbbd8924bce8c6"
+    "sha256": "6f070b956744bf93702a85332613f704a17ebf714bc2d666c293274695ef7516"
   },
   {
     "id": "beech_fern_05",
@@ -621,7 +621,7 @@
     "unique_triangles": 520,
     "expanded_triangles": 648,
     "instances": 9,
-    "sha256": "f1c894de1e42d929badcf5b0f82ee124be0a4b1b106c78632eb080f33aa068a0"
+    "sha256": "27329dd523d6fc6e177dfc98b9cb0abfbe5230e59f3b0f68775a668d331d25f9"
   },
   {
     "id": "elderberry_03",
@@ -813,10 +813,10 @@
   },
   {
     "id": "lowland_shell_ginger",
-    "unique_triangles": 116,
-    "expanded_triangles": 740,
-    "instances": 40,
-    "sha256": "90a7ce9570f5950207eae012a9ba6d9d46a0d175e0e25e8710dafe45fc892ed7"
+    "unique_triangles": 176,
+    "expanded_triangles": 960,
+    "instances": 50,
+    "sha256": "e52c74f64e3b93e412eed0e0f7ac18877f4c1d940145bdf4428a912512b0262d"
   },
   {
     "id": "lowland_climbing_vine",
