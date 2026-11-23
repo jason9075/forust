@@ -18,6 +18,7 @@
 - T46-J spruce：twig 貼圖橘色枝條占不透明像素 26%（線性 0.35/0.16/0.05），整棵看起來黃斑點 → 枝條像素 ×0.45（`prepare_close_foliage.py` spruce_twig_gain），整體均值 0.083/0.099/0.023。
 - T46-K fir：依 imagegen 冷杉林參考（`out/t46/ref/fir_forest.png`）spray scale 1.1→1.35 蓋住灰色裸枝；1440p 2900 ground 15.11→15.33、mid 持平、aerial 與 T46 前在雜訊內。顏色仍比參考偏黃亮（著色面）。
 - temporal suite（`out/t46/dyn`）：walk 1.35/3.14（T43-F 1.60/3.18）、tree 0.58/1.62、sky、handoff 2.90/4.32（ref 9.32）皆過；**fern 失敗**：目標 floor_feather_fern_v3 在前 8 幀（5.3→4.8 m）未提交。原因是 T46 蕨葉前掃＋基部降低使包圍球 0.833→0.814 m，林下層依投影像素淡入，原本就在可見邊緣的目標晚 0.5 m 出現。不是新的跳動，閘門未放寬，待使用者決定是否接受或把蕨放大 2%。
+- 試過未採用：juniper spray 0.6→0.78 較密但 1440p 3300 ground 10.16→11.32 ms。針葉樹色相仍是闊葉共用的 CANOPY_ALBEDO×0.68（偏黃綠，參考照是深藍綠），要改需向量 tint，涉及 voxel／proxy 一致性，留給使用者決定。
 - 渲染面（非模型）觀察：冷杉近景下層針葉近黑（樹冠底 crown_ao 下限約 0.1）；遠處冷杉在 TAA 下被天空稀釋（關 TAA 明顯變密）。
 - 未修：sapling whole LOD 側視覆蓋 −14%（原 −11%）。`validate_close_foliage.py` 在 HEAD 即失敗（T42 貼圖亮度範圍斷言過時）。
 
