@@ -18,84 +18,84 @@
     "unique_triangles": 196,
     "expanded_triangles": 1780,
     "instances": 10,
-    "sha256": "9030cd7a403333328c311bcc682b49b4a9a5067fc62b47dcff837f3a8a874fa5"
+    "sha256": "f75bf4ca1d41a5a768689005ab7298d8ca1a4f85fb41c79e9add4444ff0fb983"
   },
   {
     "id": "fern_01_v2",
     "unique_triangles": 196,
     "expanded_triangles": 1780,
     "instances": 10,
-    "sha256": "9c00808274363dc8612f104acb55fe418f25296f9531a6eabec0f7048e65383e"
+    "sha256": "42e334abd04b74ae329d75684de101831e9aa531f12e2ecd7480169ac3548b89"
   },
   {
     "id": "fern_01_v3",
     "unique_triangles": 196,
     "expanded_triangles": 1780,
     "instances": 10,
-    "sha256": "dcaafbdd6bfd94350fa85578deb915edf670dccf6226d7f3f9b2cdaeb9072d66"
+    "sha256": "f1bcf0ec2b5fcf881e017fa45bafdd9ff45edbb0d4b7f006e82907becc45a1a8"
   },
   {
     "id": "fern_04",
     "unique_triangles": 1228,
     "expanded_triangles": 12100,
     "instances": 10,
-    "sha256": "ef06a14de4d7dba092144d01c7477918386ea61dd1a5d376a7c5264e194f04ee"
+    "sha256": "3b5208d80f793b6b2bcd9aaa26ac097e642b6b58ff9fdc4f278d756c93fc3d05"
   },
   {
     "id": "fern_04_v2",
     "unique_triangles": 1228,
     "expanded_triangles": 12100,
     "instances": 10,
-    "sha256": "70d633795df907b49779ff636a24f9614853df583cf86707d381901630cdc8d3"
+    "sha256": "b19c38ded36bb6324f4170b15b8d53a54e6c8f7e997967c6d4fe556d31b9689b"
   },
   {
     "id": "fern_04_v3",
     "unique_triangles": 1228,
     "expanded_triangles": 12100,
     "instances": 10,
-    "sha256": "c0a1dfe69eee10ad4066cbccf577418425266b0ba41b9b070cd6152373d00510"
+    "sha256": "8eb84dd5ab1aa337af30c15c1ef928de249525f83ee3bdcb0bf859997cc795cd"
   },
   {
     "id": "fern_05",
     "unique_triangles": 1136,
     "expanded_triangles": 12296,
     "instances": 11,
-    "sha256": "5c4b9fe5559fe908c15e9a752ca69e41f496ec39b13617ad5207eb9aeff5223c"
+    "sha256": "f53efcd8fb6a1e962ca39a3a6a911a82b0bc6e91518fdfd04a904f26f9f1cd1d"
   },
   {
     "id": "fern_05_v2",
     "unique_triangles": 1136,
     "expanded_triangles": 12296,
     "instances": 11,
-    "sha256": "e997b6ee6584676973660a29c572bec794dc5c5e17c90bea28cfa62c367eb266"
+    "sha256": "c68cc92db06a0c73c1d1eee770f3b95336155e7d01d6e90f894e7d3826640d2a"
   },
   {
     "id": "fern_05_v3",
     "unique_triangles": 1136,
     "expanded_triangles": 12296,
     "instances": 11,
-    "sha256": "e543748d7feddc243b26e9f5bd59f8b41090233e0575c56d31a48b069454d9ef"
+    "sha256": "f9fcc448b91bdfc039c7e8ee02f87d02b39b4062ee0bab4ea3d7852eb0085921"
   },
   {
     "id": "fern_06",
     "unique_triangles": 180,
     "expanded_triangles": 2420,
     "instances": 15,
-    "sha256": "f1d2028a9c881152c35d5fc2ec212969a4bdead93730cf4c5d617a373f614bae"
+    "sha256": "56096acea7c35481cebe140a99b8317a3f8bcadf4d5069dda7948e96b9a9ff78"
   },
   {
     "id": "fern_06_v2",
     "unique_triangles": 180,
     "expanded_triangles": 2420,
     "instances": 15,
-    "sha256": "e1e20761b7a5e0f1d80a1bad4871412e20dba74134bece78ff9a256d2c572d5f"
+    "sha256": "237f76747ae1df98c3a559cea639bb9a75cf14d8f159c4265ceb6a10f06e465d"
   },
   {
     "id": "fern_06_v3",
     "unique_triangles": 180,
     "expanded_triangles": 2420,
     "instances": 15,
-    "sha256": "0a319bd5c7267344d162dfc07293fd912ea72fe5ef9054b8c21c6d7fad238712"
+    "sha256": "ab7ff3f71de7bd4755896aacb336b8f55c37df0e7dc3fb47599550f7d5ad998c"
   },
   {
     "id": "taro_05",
@@ -109,21 +109,21 @@
     "unique_triangles": 952,
     "expanded_triangles": 12136,
     "instances": 13,
-    "sha256": "05bba46671edec7b09bbf2699b14cf629ff449f9ae970ad7c5c1aae925789efc"
+    "sha256": "afdfa958af3ce0b9cd2170337522673dc9a51875113e4ff4588ed9447f80c9cb"
   },
   {
     "id": "beech_fern_05_v2",
     "unique_triangles": 952,
     "expanded_triangles": 12136,
     "instances": 13,
-    "sha256": "7ba60880909e81818c9e7f36ea66478d740f14e58650dc7ab64e7d1b64c0dc04"
+    "sha256": "59d5a45bcfc50201bbfebf6974df5ada6b11bb16fdc9fbfd77d783f03125b7be"
   },
   {
     "id": "beech_fern_05_v3",
     "unique_triangles": 952,
     "expanded_triangles": 12136,
     "instances": 13,
-    "sha256": "628384f3449bad9238ef054fb6809c8aa683e243d6a87e2298683e882e9f93d1"
+    "sha256": "1b91f0a8a337f81cb04dc6291eab672e7d797043e9734374a4d477fc3dec9b4c"
   },
   {
     "id": "money_04",
@@ -642,21 +642,21 @@
     "unique_triangles": 1412,
     "expanded_triangles": 15332,
     "instances": 11,
-    "sha256": "0cb0c131564f399827468a9534756b7026e9e2c45bcd1bdd70bfe01378193187"
+    "sha256": "e0bbeb3713b75fde30738e1e01a7a3af020ccb0bf8524561bd48c08a2967c03c"
   },
   {
     "id": "floor_feather_fern_v2",
     "unique_triangles": 1412,
     "expanded_triangles": 15332,
     "instances": 11,
-    "sha256": "6bb0c9373ac4b864ea63d87957090a8c6fbdcd6d708484cfdf7f82f4f0045a08"
+    "sha256": "da55af9ab3777f51417c6126419db9ac5d2c8aab4e45844da360015030287681"
   },
   {
     "id": "floor_feather_fern_v3",
     "unique_triangles": 1412,
     "expanded_triangles": 15332,
     "instances": 11,
-    "sha256": "f83747d589baf1e52d43bc60786fb23fa2945d8159add317a9488f91215cf28e"
+    "sha256": "8708e189124d54b795999ae218388788c8d912c9ee35514c67203df74a984bbf"
   },
   {
     "id": "taiwan_hemlock_01",
@@ -751,7 +751,8 @@
     "expanded_triangles": 1299756,
     "unique_triangles": 32856,
     "instances": 1546,
-    "sha256": "7115da4d98f0357b04e829fe907147139bfeef5a1179cfaacd69403c52355129"
+    "sha256": "9593ae603d6888b1380f6bedb653e98359e9eade1e2bea07d1412224ddf20a10",
+    "spray_cards": "T37 Blender spray cards"
   },
   {
     "id": "taiwan_juniper_01",

@@ -627,3 +627,4 @@ fmt／workspace clippy all-targets -D warnings／138 tests（含9項實際GPU資
   | 同上，cap 1.6 | 0.051 | 0.020 | 2.57 | 0.011/0.038/0.316 | 0.029 |
 
   1440p：ground 16.05、mid 14.93、aerial 10.05 ms；EV ground 9.29→9.53、mid 12.81→12.70、aerial 13.39→13.37。
+- T47-E 蕨 whole LOD [12000,4000,1500,700]：ground 16.05→15.06/14.98 ms，veg:phase1 7.37→6.40，主 pass 三角形 6.32M→5.44M。

@@ -159,6 +159,10 @@ def plant(name):
         # 3.6 cm-wide bark stub read as a fern standing on a little trunk.
         body.tube([[0,0,0],[0,0,.035]],[.012,.008],6)
         root.GetPrim().CreateAttribute('forest:plantVariant',Sdf.ValueTypeNames.Int).Set(variant)
+        # T47: a 1 m fern at 20-35 m covers 30-60 px; 2000 triangles at the
+        # coarsest whole LOD was most of the cost of drawing ferns that far
+        # (they now fade in by silhouette size, T47-B).
+        root.GetPrim().CreateAttribute('forest:wholeLodTriangleTargets',Sdf.ValueTypeNames.IntArray).Set([12000,4000,1500,700])
         for i in range(count):
             yaw=i*137.507764+rng.uniform(-16,16)
             pitch=rng.uniform(12,38) if i<count-2 else rng.uniform(48,65)
