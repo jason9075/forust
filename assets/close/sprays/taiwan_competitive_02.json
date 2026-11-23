@@ -37,13 +37,13 @@
         {
           "prototype": "EpiphyticFern_leaf_mesh",
           "size_m": [
-            0.8647004428214677,
-            2.0696897821455305
+            0.866289910089556,
+            2.166935478251643
           ],
-          "flatness_m": 0.8264269145302597
+          "flatness_m": 0.7276160942783445
         }
       ]
     }
   ],
-  "sha256": "56d65bbdbe52d8a7a00a8d2a19fcf03e45ee72848c208eb8c5d404441c6a060d"
+  "sha256": "4b0c29308c9398fae6c8da2700707abbd7e5b309346dcc58a6e145bc297ddbd2"
 }

@@ -39,9 +39,9 @@ class Form:
 
 
 FORMS = {
-    'competitive': Form(19.5, .19, .61, 3.6, 6.6, 7, 62, 8, .58),
-    'dominant': Form(19.5, .32, .56, 5.0, 7.8, 9, 64, 8, .6),
-    'subcanopy': Form(13.0, .17, .57, 3.8, 5.2, 7, 56, 8, .55),
+    'competitive': Form(19.5, .19, .52, 3.6, 6.6, 7, 62, 8, .58),
+    'dominant': Form(19.5, .32, .47, 5.0, 7.8, 9, 64, 8, .6),
+    'subcanopy': Form(13.0, .17, .48, 3.8, 5.2, 7, 56, 8, .55),
     'suppressed': Form(10.5, .105, .65, 1.5, 3.5, 4, 26, 3, .5),
     'shade_tree': Form(4.7, .065, .21, 2.0, 3.7, 7, 30, 5, .5),
     'sapling': Form(2.2, .023, .16, .85, 1.85, 5, 14, 3, .4),
@@ -49,8 +49,8 @@ FORMS = {
 
 # Purposeful variants, not almost identical random draws. Mature stems span
 # 8–40 cm and differ in lean/bend, while small regeneration stays truly small.
-DBH = {'competitive': (.08,.19,.30), 'dominant': (.23,.32,.40),
-       'subcanopy': (.10,.17,.27), 'suppressed': (.08,.105,.14),
+DBH = {'competitive': (.10,.24,.37), 'dominant': (.30,.42,.52),
+       'subcanopy': (.13,.21,.33), 'suppressed': (.08,.105,.14),
        'shade_tree': (.04,.065,.095), 'sapling': (.014,.023,.035)}
 MATURE = {'competitive', 'dominant', 'subcanopy'}
 # Co-dominant leaders per variant (age index), fork height as a fraction of the
@@ -62,6 +62,9 @@ FORK_HEIGHT = .88
 # (side-view crown fill ~0.70 at 1.0), so near crowns match the far canopy mass.
 SPRAY_SCALE = {'dominant': 1.3, 'competitive': 1.3, 'subcanopy': 1.3, 'suppressed': 1.3}
 FORM_SPREAD = .42
+# T46: mature broadleaf crowns are broad open domes (about as wide as the tree
+# is tall at the canopy edge); the narrow ball read as a lollipop from below.
+CROWN_WIDEN = 1.0
 UNDERSTORY = {'tree_fern', 'suppressed', 'shade_tree', 'sapling'}
 DENSITY = {'competitive': .004, 'dominant': .007, 'subcanopy': .003,
            'tree_fern': .006, 'suppressed': .008, 'shade_tree': .05, 'sapling': .035}
@@ -488,6 +491,9 @@ def generate(family, variant, seed, out, config):
         radius_variants = (.89,1.0,1.075) if family=='dominant' else (.89,1.0,1.10)
         crown_radius = form.radius * radius_variants[(variant-1)%3] * rng.uniform(.98,1.02)
         depth = height * (.40 if family=='dominant' else form.depth/form.height)
+        if family in MATURE:
+            crown_radius *= CROWN_WIDEN
+            depth = height - clear*.92
         crown_z = height-depth*.5
         crown_offset = trunk(crown_z)[:2]
         lobes = []
@@ -498,6 +504,16 @@ def generate(family, variant, seed, out, config):
                                crown_z+rng.uniform(-.42, .42)])
             axes = np.array([crown_radius*(.65 if family=='dominant' else .59)*rng.uniform(.94, 1.08), crown_radius*(.64 if family=='dominant' else .57),
                              depth*.47*rng.uniform(.9, 1.05)])
+            if family in MATURE:
+                # T46: an open dome of distinct foliage clumps on spreading
+                # limbs (reference: out/t46/ref/broadleaf.png), not one ball of
+                # overlapping lobes. The top clump sits central; outer clumps
+                # step down and out, leaving sky gaps between them.
+                f = (lobe/max(1, form.lobes-1))**.5
+                radius = crown_radius*(.05 if lobe == 0 else .40+.42*f)
+                axes = np.array([crown_radius*.39, crown_radius*.37, depth*.26])*rng.uniform(.9, 1.1)
+                center = np.array([crown_offset[0]+math.cos(angle)*radius, crown_offset[1]+math.sin(angle)*radius,
+                                   height-axes[2]*.9-depth*.50*f+rng.uniform(-.25, .25)])
             center[2] = min(center[2], height-axes[2])
             center[2] = max(center[2], clear+axes[2]*.85)
             axes[2] = min(axes[2], height-center[2])
