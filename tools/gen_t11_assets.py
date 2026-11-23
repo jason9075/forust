@@ -183,7 +183,10 @@ def plant(name):
             yaw=i*137.507764+rng.uniform(-30,30);a=math.radians(yaw)
             r=rng.uniform(.035,.15)
             p=np.array([r*math.cos(a),r*math.sin(a),rng.uniform(.045,.13)])
-            gt.branch(body,[.025,.01,.018],p,.0017,rng,sides=4)
+            # T46: one smooth arched petiole. gt.branch's ±10 cm control jitter
+            # is tree-scale and kinked these 4-15 cm stalks into zig-zags.
+            crown=np.array([.025,.01,.018]);rise=crown+(p-crown)*.45+[0,0,.03+.25*np.linalg.norm(p[:2])]
+            body.tube([crown*(1-u)**2+2*rise*u*(1-u)+p*u*u for u in np.linspace(0,1,6)],np.linspace(.0017,.0011,6),4)
             add(p,yaw-90,rng.uniform(.75,1.15),rng.uniform(18,58))
     elif vine:
         # Leaves are rooted to an actual winding climber supported by a snag.

@@ -234,7 +234,7 @@ def frond(length=2.,pairs=14,author_cards=False,style='feather',variant=0):
         t=.12+.84*row/pairs
         spread=length*.21*math.sin(math.pi*t)**.75
         if style=='narrow':spread*=.62
-        elif style=='triangular':spread=length*.30*(1-t)**.65
+        elif style=='triangular':spread=length*max(.30*(1-t)**.65,.07)
         elif style=='once':spread=length*.13*math.sin(math.pi*t)**.6
         for side in [-1,1]:
             start=center(t)
@@ -243,16 +243,22 @@ def frond(length=2.,pairs=14,author_cards=False,style='feather',variant=0):
                 tilt_leaf(leaf,side,row,variant)
                 append(g,leaf,start,-side*math.pi/2+.25+.12*math.sin(row*2.4+variant))
                 continue
-            end=start+np.array([side*spread,length*(.07+.04*math.sin(row*1.7+variant)),length*.045*math.sin(row*1.41+side)])
-            stem(g,[start,end],length*.0011,uv,sides=3)
+            # T46: pinnae sweep toward the frond tip and arch down; pinnules
+            # angle forward along the pinna (not a rigid right-angled comb,
+            # which read as chevrons from above and stray dashes from the side).
+            end=start+np.array([side*spread,length*(.10+.035*math.sin(row*1.7+variant))+spread*.35,-spread*(.16+.05*math.sin(row*1.41+side))])
+            mid=start*.5+end*.5+np.array([0,0,spread*.10])
+            costa=[start*(1-u)**2+2*mid*u*(1-u)+end*u*u for u in np.linspace(0,1,3)]
+            stem(g,costa,length*.0011,uv,sides=3)
+            heading=math.atan2(-(end-start)[0],(end-start)[1])
             for j in range(8):
-                u=.08+.88*j/8
-                p=start+(end-start)*u
+                u=.06+.86*j/8
+                p=start*(1-u)**2+2*mid*u*(1-u)+end*u*u
                 for k in [-1,1]:
                     # Each pinnule samples ONE 590-texel source leaf.
-                    leaf=single(0,length*.045*(1-.32*u),aspect=.44,bend=.08,atlas='micro',sessile=True)
+                    leaf=single(0,length*.045*(1-.38*u),aspect=.44,bend=.08,atlas='micro',sessile=True)
                     tilt_leaf(leaf,side,row+j,variant)
-                    append(g,leaf,p,-side*math.pi/2+k*math.pi/2+side*.20)
+                    append(g,leaf,p,heading+k*(math.pi/2-.48))
     if not author_cards:g.cards=[]  # Standalone ferns keep the arched rachis.
     return g
 
