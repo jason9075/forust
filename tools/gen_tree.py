@@ -500,7 +500,7 @@ def generate(family, variant, seed, out, config):
         depth = height * (.40 if family=='dominant' else form.depth/form.height)
         if family in MATURE:
             crown_radius *= CROWN_WIDEN
-            depth = height - clear*.92
+            depth = height - clear
         crown_z = height-depth*.5
         crown_offset = trunk(crown_z)[:2]
         lobes = []
@@ -520,7 +520,7 @@ def generate(family, variant, seed, out, config):
                 radius = crown_radius*(.05 if lobe == 0 else .40+.42*f)
                 axes = np.array([crown_radius*.39, crown_radius*.37, depth*.26])*rng.uniform(.9, 1.1)
                 center = np.array([crown_offset[0]+math.cos(angle)*radius, crown_offset[1]+math.sin(angle)*radius,
-                                   height-axes[2]*.9-depth*.50*f+rng.uniform(-.25, .25)])
+                                   height-axes[2]*.9-depth*.42*f+rng.uniform(-.25, .25)])
             center[2] = min(center[2], height-axes[2])
             center[2] = max(center[2], clear+axes[2]*.85)
             axes[2] = min(axes[2], height-center[2])

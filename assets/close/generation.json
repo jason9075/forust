@@ -185,10 +185,10 @@
     "expanded_triangles": 939920,
     "epiphytic_fronds": 0,
     "lean_m": 0.5450530592162668,
-    "crown_depth_m": 9.290839074745255,
+    "crown_depth_m": 8.549851909274775,
     "card_width_m": 0.58,
     "placeholder": false,
-    "sha256": "e3079b3031360c75a235cb4a87e3e41b19d176ee6f36f3b593fce2c1d83661c4",
+    "sha256": "bd57874ea89641fd9a441b9f48cf16c8d391045ab8725cfe8c2fa41c11462b6b",
     "spray_cards": "T37 Blender spray cards"
   },
   {
@@ -207,10 +207,10 @@
     "expanded_triangles": 951980,
     "epiphytic_fronds": 8,
     "lean_m": 1.8274059061357684,
-    "crown_depth_m": 10.19438417797237,
+    "crown_depth_m": 9.38133513310341,
     "card_width_m": 0.58,
     "placeholder": false,
-    "sha256": "cc7203b10e33f382ed15710d13fbe011e834c9785ebab25d61a419a02ac5018f",
+    "sha256": "b3233d9f29483ada6b294cbbe9fd92c510b2b674e11139d51435d8a57f99e4d4",
     "spray_cards": "T37 Blender spray cards"
   },
   {
@@ -229,10 +229,10 @@
     "expanded_triangles": 952436,
     "epiphytic_fronds": 8,
     "lean_m": 3.0235719058700825,
-    "crown_depth_m": 10.914152983403701,
+    "crown_depth_m": 10.043699064481935,
     "card_width_m": 0.58,
     "placeholder": false,
-    "sha256": "b592f4ae6fa38dfde3abf0d0f54a764a24b128c713de1c42a1ed416288245d90",
+    "sha256": "9c4db1a56b0c2d7c0b8e128d777fe0c07b3e50f5c483a6a11fdc871cb6b2abbb",
     "spray_cards": "T37 Blender spray cards"
   },
   {
@@ -251,10 +251,10 @@
     "expanded_triangles": 1246832,
     "epiphytic_fronds": 0,
     "lean_m": 0.5409904124095143,
-    "crown_depth_m": 10.034841767439225,
+    "crown_depth_m": 9.370095378334725,
     "card_width_m": 0.6,
     "placeholder": false,
-    "sha256": "9c94c14df917bab00a8070a4cf3f87bef2a0bee24f771b218d90bdd56f4af29b",
+    "sha256": "31f339fffefc6f5d0b0534d36858eb1bed0190d4d54e4d46f80ccad6a215f473",
     "spray_cards": "T37 Blender spray cards"
   },
   {
@@ -273,10 +273,10 @@
     "expanded_triangles": 1259408,
     "epiphytic_fronds": 8,
     "lean_m": 1.8249423621193803,
-    "crown_depth_m": 11.07847363357177,
+    "crown_depth_m": 10.344593068698094,
     "card_width_m": 0.6,
     "placeholder": false,
-    "sha256": "58318352ec5e89796287d347429024190d54db3ec74befd494ed8c71f89d08f6",
+    "sha256": "23c8a25c97c9ef5256549f92486ac0d5fcf9813f416742bd5141dcec29f1ee63",
     "spray_cards": "T37 Blender spray cards"
   },
   {
@@ -295,10 +295,10 @@
     "expanded_triangles": 1259528,
     "epiphytic_fronds": 8,
     "lean_m": 3.015679772566191,
-    "crown_depth_m": 11.845673625664842,
+    "crown_depth_m": 11.060970792111288,
     "card_width_m": 0.6,
     "placeholder": false,
-    "sha256": "8257810fdffdf22ab73708d9e920657199c7280067fed1ccb17ea431d8d5949e",
+    "sha256": "b69049f985ccc7be123a8b44c860c77c36fe33ce9999ac0a12e08835874bd93a",
     "spray_cards": "T37 Blender spray cards"
   },
   {
@@ -317,10 +317,10 @@
     "expanded_triangles": 849200,
     "epiphytic_fronds": 0,
     "lean_m": 0.36362156886716746,
-    "crown_depth_m": 6.635499478935501,
+    "crown_depth_m": 6.179190059180625,
     "card_width_m": 0.55,
     "placeholder": false,
-    "sha256": "02721c3d5b182343b12a4923934138dc0811ce5b499ebd10f8a15402012e320d",
+    "sha256": "9707a66b035ce5d1383e8e45deb5dc34566c6f002607fa06122299ec8a70931c",
     "spray_cards": "T37 Blender spray cards"
   },
   {
@@ -339,10 +339,10 @@
     "expanded_triangles": 861536,
     "epiphytic_fronds": 8,
     "lean_m": 1.2115790775598023,
-    "crown_depth_m": 7.235783496357151,
+    "crown_depth_m": 6.73819380033259,
     "card_width_m": 0.55,
     "placeholder": false,
-    "sha256": "3d27b28e963fba762d1bb4336c0a86d4773f71d6cf4cd889d37f11925b118811",
+    "sha256": "54010f90b5609f08f922328f34fcacf9e43efb5bb6cdd8fcaebd387cff69a7ee",
     "spray_cards": "T37 Blender spray cards"
   },
   {
@@ -361,11 +361,10 @@
     "expanded_triangles": 861380,
     "epiphytic_fronds": 8,
     "lean_m": 2.0193531044034754,
-    "crown_depth_m": 7.803507083037375,
+    "crown_depth_m": 7.2668762234588735,
     "card_width_m": 0.55,
     "placeholder": false,
-    "sha256": "935d940798a9c669188fc9687894dfe0831a5cb9365eb62175db4de3c066a6eb",
-    "spray_cards": "T37 Blender spray cards"
+    "sha256": "fd28db3366cb64b75c907437bf0b50feafdf3b83426c1acba0a7f09efcfc646e"
   },
   {
     "id": "taiwan_suppressed_01",
@@ -430,7 +429,8 @@
     "crown_depth_m": 5.135485978306884,
     "card_width_m": 0.5,
     "placeholder": false,
-    "sha256": "c7b9deb5f4d237974b7c4cfea5b724fbb850c3eaedf36d5e781c9adfc27bed1d"
+    "sha256": "38014562a348b3bb104a2e2508de0bff7189fd52c07bafc3bcdd4178145f158d",
+    "spray_cards": "T37 Blender spray cards"
   },
   {
     "id": "taiwan_shade_tree_01",
