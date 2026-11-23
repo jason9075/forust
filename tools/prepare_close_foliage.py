@@ -46,6 +46,13 @@ def pbr(name, rgb, alpha=None):
     Image.fromarray(pixels).save(ROOT/(name+'-base.png'))
 
 
+JUNIPER_TARGET=np.array([.050,.078,.060])
+
+
+def juniper_gain(colour,alpha):
+    return JUNIPER_TARGET/colour[alpha>230].mean(axis=0)
+
+
 def main():
     report = {'source_resolution':{},'units':{},'bark':{},'normal':'derived vein relief; not measured'}
     for name in ['broad','needles','scale_fern','understory','micro','hemlock_twig','fir_twig','spruce_twig','juniper_twig','taro_leaf','ginger_leaf']:
@@ -98,6 +105,10 @@ def main():
         rgb[pad]=rgb[tuple(near[:,pad])]
         rgb[a==0]=np.where(pad[a==0,None],rgb[a==0],0)
         if name in ['scale_fern','micro']: rgb*=np.array([.78,.76,.83])
+        if name=='juniper_twig':
+            # T46: Yushan juniper is glaucous blue-green but still dark foliage;
+            # the uncalibrated source (linear mean ~0.2/0.25/0.19) glowed white.
+            rgb=srgb(np.clip(linear(rgb)*juniper_gain(linear(rgb),a),0,1))
         if name=='broad':
             # Evergreen laurel/oak blades are dark and leathery. Calibrate in
             # linear light; retain native vein contrast rather than painting

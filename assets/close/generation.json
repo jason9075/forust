@@ -760,10 +760,10 @@
     "seed": 10595,
     "height_m": 1.35,
     "dbh_m": 0.16,
-    "expanded_triangles": 326344,
-    "unique_triangles": 6904,
+    "expanded_triangles": 327172,
+    "unique_triangles": 7732,
     "instances": 485,
-    "sha256": "f844f44af370954acf13e00bf5612f1c614e591d047c04dd9cc3fb6291a3c7f6"
+    "sha256": "33bb0c4fb6290c353b76f9c489fefcecc3a2d85ab31fd6d1c7234db2f65815ae"
   },
   {
     "id": "taiwan_rhododendron_01",

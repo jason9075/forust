@@ -79,7 +79,7 @@ def generate(family, out, variant=1, close=False):
         import close_foliage as cf
         root.GetPrim().CreateAttribute('forest:wholeLodTriangleTargets',Sdf.ValueTypeNames.IntArray).Set([36000,12000,4000,2000])
         # T42: the redesigned species carry their own bark.
-        bark_name=family+'_bark' if family in tree_forms.SPECIES else ('broad_bark_2' if family in ['banyan','trema','rhododendron'] else 'hemlock')
+        bark_name=family+'_bark' if family in tree_forms.SPECIES else ('broad_bark_2' if family in ['banyan','trema','rhododendron','juniper'] else 'hemlock')
         bark = gt.material(stage,'Bark',cf.maps(bark_name,out),(1,1,1),.9)
     body = gt.Geometry()
     positions, rotations, scales, ids = [], [], [], []
@@ -174,10 +174,22 @@ def generate(family, out, variant=1, close=False):
                 theta = arm*2.39996
                 end = np.array([math.cos(theta)*R*rng.uniform(.65,1),math.sin(theta)*R*rng.uniform(.65,1),H*rng.uniform(.35,.8)])
                 middle = end*.45+[0,0,.12]
-                body.tube([[0,0,0],middle,end],[form.dbh*.5,form.dbh*.3,.008],8)
+                arm_path = np.array([[0,0,0],middle,end])
+                start_t = .35
+                if family == 'juniper':
+                    # T46: prostrate, twisting limbs clothed almost to the base.
+                    # Straight bare three-point tubes read as grey tentacles.
+                    end[2] = H*rng.uniform(.18,.45)
+                    side = np.array([-math.sin(theta),math.cos(theta),0.])
+                    phase = rng.uniform(0,math.tau)
+                    arm_path = np.array([end*t+side*.22*math.sin(t*5.5+phase)*t+[0,0,.18*math.sin(math.pi*t)] for t in np.linspace(0,1,10)])
+                    body.tube(arm_path,[form.dbh*.5*(1-.84*t) for t in np.linspace(0,1,10)],7)
+                    start_t = .12
+                else:
+                    body.tube(arm_path,[form.dbh*.5,form.dbh*.3,.008],8)
                 for j in range(45 if family=='juniper' else 22):
-                    t = rng.uniform(.35,1.)
-                    axis=path_at(np.array([[0,0,0],middle,end]),t)
+                    t = rng.uniform(start_t,1.)
+                    axis=path_at(arm_path,t)
                     p = axis+np.array([rng.uniform(-.3,.3),rng.uniform(-.3,.3),rng.uniform(.05,.3)])
                     attached_foliage(axis,p,.6 if family=='juniper' else .85)
             for j in range(80):
