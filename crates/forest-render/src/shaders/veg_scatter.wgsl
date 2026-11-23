@@ -19,6 +19,7 @@ struct Species {
     mid_layer: f32,     // 1 sparse mid-layer wood; -1 tall herb, low stature at trail edge
     leaf_tint: f32,     // 樹冠亮度倍數：闊葉 1，針葉 ZONE_CONIFER_TINT（墨綠）
     bank_class: u32,
+    leaf_hue: u32,      // T47 針葉物種色相（RGB8，100 = 1，相對 CONIFER_RGB）
 };
 
 struct LayerInfo {
@@ -502,7 +503,7 @@ fn scatter(@builtin(workgroup_id) wg: vec3<u32>, @builtin(num_workgroups) groups
             if hash_f(h3 ^ 0x4242u) < (0.03 + 0.07 * c) * (1.0 - conifer) {
                 tint = vec3<f32>(1.26, 1.24, 0.74) * (0.9 + 0.2 * bright);
             }
-            tint *= zone_canopy(site.elev) / ZONE_CANOPY_1 * sp.leaf_tint;
+            tint *= zone_canopy(site.elev) / ZONE_CANOPY_1 * select(vec3<f32>(1.0), CONIFER_RGB * unpack_leaf_hue(sp.leaf_hue), conifer > 0.5);
             // T20 坡向／溝谷／成塊色：與地形外圈樹冠、proxy 同一個 canopy_mood（~22 m 法線、~128 m 溝谷）。
             let d8 = 8.0 / params.texels;
             let bx = textureSampleLevel(height_tex,lin,site.uv+vec2<f32>(d8,0.0),3.5).r - textureSampleLevel(height_tex,lin,site.uv-vec2<f32>(d8,0.0),3.5).r;

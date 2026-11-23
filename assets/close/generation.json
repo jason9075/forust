@@ -364,7 +364,8 @@
     "crown_depth_m": 7.2668762234588735,
     "card_width_m": 0.55,
     "placeholder": false,
-    "sha256": "415846ae0ff8d6557ab44e50d98b4f67af5ac98c4d77e3c647108308ff292e1a"
+    "sha256": "c44d9d6aaa67c839ac30d8a83022719c908e7681c2a525b565da7677b9bf51b7",
+    "spray_cards": "T37 Blender spray cards"
   },
   {
     "id": "taiwan_suppressed_01",
@@ -666,7 +667,7 @@
     "expanded_triangles": 1299560,
     "unique_triangles": 40280,
     "instances": 1909,
-    "sha256": "46b7cbfcb9fd1c35b0df3231db92929c97e335a1b41b53be03df1e2bc1304085",
+    "sha256": "0d67240684da23a0ffb90c1512e3b3c5d096e0ec4d141bd1c33cefd93010bca6",
     "spray_cards": "T37 Blender spray cards"
   },
   {
@@ -678,7 +679,7 @@
     "expanded_triangles": 1299616,
     "unique_triangles": 87196,
     "instances": 1838,
-    "sha256": "0fbdb2b2f672c1f76677e429ceacd0cea13ce246162ba23759bc0015256df2c6",
+    "sha256": "489c70ee6576ab794ad2b9160cc3718f7c72cdf371f0e1267d6a5ae3b31b3260",
     "spray_cards": "T37 Blender spray cards"
   },
   {
@@ -690,7 +691,7 @@
     "expanded_triangles": 1299826,
     "unique_triangles": 169246,
     "instances": 1714,
-    "sha256": "39256563f22b6c7901b2509d4fa4399821e6e567627fb52dfb933aca922ba325",
+    "sha256": "1c52f5127511812b6e90ec012e786540c66ba003435cdc889b8ab5b70d1807c7",
     "spray_cards": "T37 Blender spray cards"
   },
   {
@@ -702,7 +703,7 @@
     "expanded_triangles": 1299656,
     "unique_triangles": 8816,
     "instances": 2083,
-    "sha256": "78381d4929ce74bd991ba2f816873f3a78e2591d8c52af52f0b759df79b625ec",
+    "sha256": "7f885d102e51765bcb38de5b8d5a75495cac31f66905559a8a51f9a05e095766",
     "spray_cards": "T37 Blender spray cards"
   },
   {
@@ -714,7 +715,7 @@
     "expanded_triangles": 1299652,
     "unique_triangles": 111472,
     "instances": 2830,
-    "sha256": "4dfade0f1d1a94a2db0b9cde25ec627697a24b4ae87003a1ace17ba4c073d5d2",
+    "sha256": "a73bbd3c9da956fcb94cd49d0188fdde897df9d2c9551b601bf0d5562a00389b",
     "spray_cards": "T37 Blender spray cards"
   },
   {
@@ -726,7 +727,7 @@
     "expanded_triangles": 1299976,
     "unique_triangles": 80956,
     "instances": 5542,
-    "sha256": "503fdb4c92fc8217e3992f9b9bcb174cd0bbec1cce5d2946a6ce00f7320940a6",
+    "sha256": "044de93deae3f598f826d1d8beb9cb094328fc94fc5d56300326b33eb02b7808",
     "spray_cards": "T37 Blender spray cards"
   },
   {
@@ -738,7 +739,7 @@
     "expanded_triangles": 1299428,
     "unique_triangles": 17768,
     "instances": 1564,
-    "sha256": "c7f0a318df3402bd674a00c481c4d95c7bf4545fbed4ff7ed52e557f99e83b04",
+    "sha256": "b7817fdf756191b30d2abb6e3b650db6c027dc665ddefd40a8f6ec70b67cf465",
     "spray_cards": "T37 Blender spray cards"
   },
   {
@@ -750,8 +751,7 @@
     "expanded_triangles": 1299756,
     "unique_triangles": 32856,
     "instances": 1546,
-    "sha256": "6649f803e0ecc9167571579018f0dc4d5a04ca528504bc6e93ae827638e23e5d",
-    "spray_cards": "T37 Blender spray cards"
+    "sha256": "7115da4d98f0357b04e829fe907147139bfeef5a1179cfaacd69403c52355129"
   },
   {
     "id": "taiwan_juniper_01",

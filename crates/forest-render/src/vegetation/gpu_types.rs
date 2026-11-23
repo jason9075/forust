@@ -129,6 +129,8 @@ pub struct SpeciesGpu {
     pub leaf_tint: f32,
     /// 0 forest; 1 cobble groups; 2 boulders; 3..6 bank plant roles.
     pub bank_class: u32,
+    /// T47 conifer species hue around `CONIFER_RGB` (packed RGB8, 100 = 1.0; 0 none).
+    pub leaf_hue: u32,
 }
 
 #[repr(C)]
@@ -295,6 +297,7 @@ mod tests {
                 offset_of!(SpeciesGpu, mid_layer),
                 offset_of!(SpeciesGpu, leaf_tint),
                 offset_of!(SpeciesGpu, bank_class),
+                offset_of!(SpeciesGpu, leaf_hue),
             ],
         );
         check::<LayerInfoGpu>(

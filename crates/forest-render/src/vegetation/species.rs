@@ -31,6 +31,24 @@ pub fn is_conifer(id: &str) -> bool {
     CONIFERS.iter().any(|k| id.contains(k))
 }
 
+/// T47 species hue around `CONIFER_RGB` (common_types.wgsl), packed RGB8 with
+/// 100 = 1.0. Abies and Taiwania are glaucous blue-green, Picea grey blue-green,
+/// Tsuga a darker plain green, the Chamaecyparis cypresses yellower, pines
+/// grey-green. The mean stays near 1 so the zone-level far canopy matches.
+pub fn conifer_hue(id: &str) -> u32 {
+    let rgb: [f32; 3] = match () {
+        _ if id.contains("fir") => [1.00, 1.00, 1.10],
+        _ if id.contains("spruce") => [1.05, 1.00, 1.15],
+        _ if id.contains("hemlock") => [0.95, 1.00, 0.90],
+        _ if id.contains("taiwania") => [1.00, 1.00, 1.20],
+        _ if id.contains("cypress") || id.contains("hinoki") => [1.05, 1.02, 0.75],
+        _ if id.contains("pine") => [1.08, 1.00, 0.95],
+        _ => return 0,
+    };
+    let c = |v: f32| (v * 100.0).round().clamp(0.0, 255.0) as u32;
+    c(rgb[0]) | (c(rgb[1]) << 8) | (c(rgb[2]) << 16)
+}
+
 pub fn layer_config(layer: Layer) -> LayerConfig {
     match layer {
         // Flat forest: 0.027 trees/m²; the 8² grid also resolves twice that
@@ -104,6 +122,11 @@ fn rule(a: &VegAsset) -> SpeciesGpu {
             CONIFER_TINT
         } else {
             1.0
+        },
+        leaf_hue: if a.layer == Layer::Tree {
+            conifer_hue(&a.id)
+        } else {
+            0
         },
     };
     // Attachments use dedicated host quotas, never ordinary ground density.
@@ -332,6 +355,29 @@ pub fn build_species(assets: &[VegAsset]) -> (Vec<SpeciesGpu>, [LayerInfoGpu; 3]
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn conifer_hues_pack_and_stay_near_the_zone_mean() {
+        assert_eq!(conifer_hue("taiwan_banyan_01"), 0);
+        let ids = [
+            "fir",
+            "spruce",
+            "hemlock",
+            "taiwania",
+            "red_cypress",
+            "pine_two",
+        ];
+        let mut mean = [0.0f32; 3];
+        for id in ids {
+            let h = conifer_hue(id);
+            assert_ne!(h, 0, "{id}");
+            for (i, m) in mean.iter_mut().enumerate() {
+                *m += ((h >> (8 * i)) & 255) as f32 / 100.0 / ids.len() as f32;
+            }
+        }
+        // Far canopy uses CONIFER_RGB alone: the species average must be close.
+        assert!(mean.iter().all(|m| (m - 1.0).abs() < 0.05), "{mean:?}");
+    }
 
     #[test]
     fn conifer_tint_matches_wgsl() {

@@ -106,8 +106,12 @@ fn decode_normal(e: vec2<f32>) -> vec3<f32> {
 
 // ---- 樹冠觀感的共用定義（散佈、幾何樹、voxel、遠景地形都用同一套，才不會在交界跳色）----
 
-// 闊葉樹冠的基準 albedo（線性）：亮度約 0.10 的黃綠。
-const CANOPY_ALBEDO: vec3<f32> = vec3<f32>(0.055, 0.130, 0.018);
+// 闊葉樹冠的基準 albedo（線性）：亮度約 0.10。
+// T47: halfway from the old saturated yellow-green (0.055, 0.130, 0.018;
+// R/G 0.42, B/G 0.14) toward the broadleaf reference foliage chroma
+// (out/t46/ref/broadleaf_trail.png, R/G 0.68, B/G 0.27) at equal luminance.
+// The full reference chroma includes warm sunlight and went olive once lit.
+const CANOPY_ALBEDO: vec3<f32> = vec3<f32>(0.069, 0.125, 0.0275);
 // Camera-referred canopy calibration against the Taiwan reference. Apply after
 // the packed per-tree tint, so its 0..2 range cannot clip this material gain.
 // Geometry, voxel and the terrain surrogate use the same spectral correction.
@@ -237,8 +241,19 @@ fn zone_height(e: f32) -> f32 {
 // 針葉樹冠除了葉色較深，尖塔狀的冠層自遮蔽也重，整片林看起來比葉片 albedo 的比例更暗（墨綠）。
 // 逐棵樹由散佈乘上物種的 leaf_tint（針葉 = ZONE_CONIFER_TINT），遠景依針葉林佔比內插，兩者平均一致。
 const ZONE_CONIFER_TINT: f32 = 0.68;
+// T47: conifers are blue-green, not a darker broadleaf yellow-green. Measured
+// from the references (out/t46/ref): fir foliage R/G 0.75, B/G 0.44 against
+// broadleaf 0.68 / 0.27, i.e. x1.10 red and x1.63 blue at equal green, and
+// slightly darker. Per-species hues (`leaf_hue`) vary around this zone mean so
+// the per-tree crowns (geometry, voxel) and the far terrain canopy agree.
+const CONIFER_RGB: vec3<f32> = vec3<f32>(0.79, 0.72, 1.17);
 fn zone_canopy_tint(e: f32) -> vec3<f32> {
-    return zone_canopy(e) / ZONE_CANOPY_1 * mix(1.0, ZONE_CONIFER_TINT, zone_conifer(e));
+    return zone_canopy(e) / ZONE_CANOPY_1 * mix(vec3<f32>(1.0), CONIFER_RGB, zone_conifer(e));
+}
+// Packed RGB8 species hue around CONIFER_RGB (100 = 1.0); 0 = none.
+fn unpack_leaf_hue(h: u32) -> vec3<f32> {
+    if h == 0u { return vec3<f32>(1.0); }
+    return vec3<f32>(f32(h & 255u), f32((h >> 8u) & 255u), f32((h >> 16u) & 255u)) / 100.0;
 }
 
 fn zone_ground_tint(e: f32) -> vec3<f32> {
