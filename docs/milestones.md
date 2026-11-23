@@ -589,3 +589,4 @@ fmt／workspace clippy all-targets -D warnings／138 tests（含9項實際GPU資
 - T46-C floor_seedling／elderberry_03：branchlet yaw 由 a 改 a−90°（放射向外），半徑 0.06–0.16 m 隨高度縮、俯仰 −14…22°；幼苗基部半徑 0.025→0.011 m。
 - T46-D juniper：twig 反照率線性均值 0.202/0.253/0.192→0.050/0.078/0.060；主枝 10 點蛇行路徑、末端高 0.18–0.45 H、葉自 t=0.12 起；樹皮 broad_bark_2。
 - T46-E arrow_bamboo 稈：hemlock 樹皮→程序產生的黃綠竹稈貼圖（節環、縱紋）。無貼圖常數色材質在林下層渲染近黑，未追查。
+- T46-F fir／hemlock spray 卡改正交雙卡（--crossed）。1440p GPU：ground 2900 15.68→15.11、ground 2400 16.00→15.63、mid 2900 10.50→10.53、mid 2400 13.27→13.31 ms。

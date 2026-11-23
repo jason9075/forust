@@ -5,7 +5,7 @@
     {
       "material": "/Tree/Materials/Foliage",
       "atlas_px": [
-        1536,
+        2048,
         1024
       ],
       "sprays": [
@@ -16,9 +16,17 @@
             0.5682707325578329
           ],
           "flatness_m": 0.010851679591393416
+        },
+        {
+          "prototype": "Prototypes_Branchlet_x",
+          "size_m": [
+            0.02229641054966755,
+            0.5682707325578329
+          ],
+          "flatness_m": 0.2122470070945482
         }
       ]
     }
   ],
-  "sha256": "08835c62945982b29280d45efddc695eee40714197475cc3356f0869ba2a4e3f"
+  "sha256": "46b7cbfcb9fd1c35b0df3231db92929c97e335a1b41b53be03df1e2bc1304085"
 }

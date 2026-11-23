@@ -11,6 +11,7 @@
 - T46-C：floor_seedling／elderberry_03 的葉枝原本沿切線（yaw=a）排成中空風車環，改為放射向外、長度與俯仰有變化；幼苗基部 5 cm→2.2 cm。
 - T46-D juniper：葉貼圖原未校正（線性均值 0.20/0.25/0.19，在 2900 m 地面發白光）→ 校正到 0.050/0.078/0.060（`prepare_close_foliage.py` JUNIPER_TARGET）；主枝改為貼地扭曲、從 12% 處就長葉，樹皮改褐色。
 - T46-E arrow_bamboo：稈原本落到 hemlock 樹皮（灰），在 2400 m 地面是一根根白棍；新增 `assets/foliage/bamboo_culm-*.png`（程序產生，線性均值 0.069/0.091/0.030）。注意：無貼圖的常數色材質在林下層畫出來幾乎全黑（未查原因），要用貼圖。
+- T46-F fir／hemlock 改用 `spray_cards.py --crossed`：單張平 spray 卡從眼高看是側面，2900 m 遠處冷杉只剩樹幹（像電線桿）、鐵杉成一條條長刀片。改後遠處冷杉有綠色錐形樹冠；1440p ground 2900 15.68→15.11、2400 16.00→15.63 ms，mid 持平。鐵杉近處（<30 m）刀片感仍有部分殘留。
 - 未修：sapling whole LOD 側視覆蓋 −14%（原 −11%）。`validate_close_foliage.py` 在 HEAD 即失敗（T42 貼圖亮度範圍斷言過時）。
 
 ## T45 空地灌叢不再成批冒出（Claude，2026-11-23）
