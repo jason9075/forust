@@ -52,7 +52,9 @@ class TreeContracts(unittest.TestCase):
             self.assertGreater(reports[-1]['dbh_m']/reports[0]['dbh_m'],1.6)
             self.assertGreater(reports[-1]['lean_m']/reports[0]['lean_m'],4)
             for report in reports:
-                self.assertAlmostEqual(report['crown_depth_m']/report['height_m'],.4)
+                # T46 open dome: the crown reaches down to just above the clear bole.
+                self.assertAlmostEqual(report['crown_depth_m'],report['height_m']-.92*report['clear_bole_m'])
+                self.assertGreater(report['crown_depth_m']/report['height_m'],.5)
                 self.assertTrue(4.2 <= report['crown_radius_m'] <= 5.8)
             shade=gen_tree.generate('shade_tree',1,8629,root,config)
             sapling=gen_tree.generate('sapling',1,8729,root,config)
