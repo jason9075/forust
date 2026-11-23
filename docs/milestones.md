@@ -592,3 +592,4 @@ fmt／workspace clippy all-targets -D warnings／138 tests（含9項實際GPU資
 - T46-F fir／hemlock spray 卡改正交雙卡（--crossed）。1440p GPU：ground 2900 15.68→15.11、ground 2400 16.00→15.63、mid 2900 10.50→10.53、mid 2400 13.27→13.31 ms。
 - T46-G 蕨類基部：樹皮樁 0.14 m／半徑 0.018 → 0.035 m／0.012，葉叢原點同步降低。
 - T46-H lowland_shell_ginger／taro 莖：wet_log→bamboo_culm 綠色；月桃葉 j=1..10（原 3..10），莖三點微彎。
+- T46-I elderberry_03：4 莖叢生（高 0.65–1.0×1.9 m、外傾 0.28 m），每莖 6 枝葉；三角面 4,504→6,872。

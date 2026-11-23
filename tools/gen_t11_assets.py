@@ -205,7 +205,21 @@ def plant(name):
             t=i/(count-1);p=np.array([.06*math.cos(t*9),.06*math.sin(t*9),t*1.7]);add(p,i*137.5)
     else:
         height=1.9 if 'elderberry' in name else .5
-        body.tube([[0,0,0],[0,0,height]],[.025 if 'elderberry' in name else .011,.003],7)
+        if 'elderberry' in name:
+            # T46: Sambucus chinensis grows as a clump of several leaning
+            # stems with pinnate leaves along them, not one 1.9 m pole.
+            for k in range(4):
+                a=k*2.39996+rng.uniform(-.3,.3);h=height*rng.uniform(.65,1.)
+                base=np.array([.06*math.cos(a),.06*math.sin(a),0]);top=base+[.28*math.cos(a),.28*math.sin(a),h]
+                body.tube([base,base*.4+top*.6+[0,0,.05],top],[.016,.010,.003],7)
+                for i in range(6):
+                    t=.35+.6*i/5;p=base+(top-base)*t;b=a+i*2.39996
+                    tip=p+np.array([.13*math.cos(b),.13*math.sin(b),.03])
+                    gt.branch(body,p,tip,.0035,rng,sides=4,jitter=(0,0))
+                    add(tip,math.degrees(b)-90,rng.uniform(.75,1.0),rng.uniform(-10,18))
+            count=0
+        else:
+            body.tube([[0,0,0],[0,0,height]],[.011,.003],7)
         for i in range(count):
             # T46: twigs point radially out (yaw a-90°; the branchlet grows
             # along +Y). yaw=a laid every twig tangentially, a hollow pinwheel

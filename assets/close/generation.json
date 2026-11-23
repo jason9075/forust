@@ -625,10 +625,10 @@
   },
   {
     "id": "elderberry_03",
-    "unique_triangles": 844,
-    "expanded_triangles": 4504,
-    "instances": 16,
-    "sha256": "4fea050855034926b290661f1efac1cf5818dff3f669a049c5b5e595160a55ee"
+    "unique_triangles": 1260,
+    "expanded_triangles": 6872,
+    "instances": 24,
+    "sha256": "bee76dc5e10c5366abca314852b20e2a27cae9ca158bd33d8d470d0a8aa11edf"
   },
   {
     "id": "floor_seedling",
