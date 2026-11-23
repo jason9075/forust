@@ -595,3 +595,4 @@ fmt／workspace clippy all-targets -D warnings／138 tests（含9項實際GPU資
 - T46-I elderberry_03：4 莖叢生（高 0.65–1.0×1.9 m、外傾 0.28 m），每莖 6 枝葉；三角面 4,504→6,872。
 - T46 temporal suite：walk 1.35/3.14、tree 0.58/1.62、handoff 2.90/4.32（ref 9.32）通過；fern 前 8 幀目標未提交（蕨包圍球 −2.3%，林下像素淡入門檻邊緣），未放寬閘門。
 - T46-J spruce_twig：非針葉像素線性 ×0.45；重產 spruce（--crossed）。
+- T46-K fir spray scale 1.1→1.35。1440p 2900：ground 15.11→15.33、mid 10.53→10.54；aerial 前 8.54/9.19 → 後 8.63/8.56 ms。

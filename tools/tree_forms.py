@@ -257,9 +257,11 @@ def fir(crown, H, R, dbh):
     dead_stubs(crown, path, 1.2, H*.12, 18, 1.1, droop=-.3)
 
     def shoot(prim, L, t):
-        # Stiff, flat, dense sprays held level or slightly raised.
+        # Stiff, flat, dense sprays held level or slightly raised. T46: scale
+        # 1.1→1.35 so the sprays clothe the limbs (reference: out/t46/ref/
+        # fir_forest.png); bare grey limbs read as sticks at eye height.
         crown.shoots(prim, L, t0=.05, count=int(7+L*5), frac=.45, spread=1.2, sag=.12,
-                     normal=flat, spacing=.2, scale=1.1, radius=.009, tilt=.4, dangle=.12, roll=.8)
+                     normal=flat, spacing=.2, scale=1.35, radius=.009, tilt=.4, dangle=.12, roll=.8)
     # Old subalpine firs have a blunt, rounded top rather than a sharp spire.
     whorls(crown, path, z0=H*.10, z1=H*.97, tiers=38, arms=lambda t: 7 if t < .7 else 5,
            length=lambda t: R*.7*((1-t)**.7*(1-.25*t)+.18*math.sin(t*math.pi))*(.55 if t > .9 else 1)+.3,

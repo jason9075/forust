@@ -679,7 +679,8 @@
     "expanded_triangles": 1299616,
     "unique_triangles": 87196,
     "instances": 1838,
-    "sha256": "ffabbbde866c1e16099c00dc0c91d26eed96ed361910704aa034b427b87ff68b"
+    "sha256": "0fbdb2b2f672c1f76677e429ceacd0cea13ce246162ba23759bc0015256df2c6",
+    "spray_cards": "T37 Blender spray cards"
   },
   {
     "id": "taiwan_fir_01",
@@ -690,8 +691,7 @@
     "expanded_triangles": 1299826,
     "unique_triangles": 169246,
     "instances": 1714,
-    "sha256": "1c7e24a28fdedb8d6221953ddb7a067c5763c4c23606507d39359e8785d7f330",
-    "spray_cards": "T37 Blender spray cards"
+    "sha256": "43a8aba9bddd98e64b0364952f0e8b7cf9078cf8a6f975bc4dd1e8afe9315596"
   },
   {
     "id": "taiwan_red_cypress_01",
