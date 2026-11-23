@@ -169,17 +169,19 @@ def main():
     report={'paired_cards':asset.paired_cards,'legacy_leaf_edge_max_m':asset.max_leaf_edge,'size':asset.size,'directions':DIRECTIONS,'reference_pixels':[int(m.sum()) for m in reference],'levels':[]}
     print(f'coverage LOD0 {report["reference_pixels"]}',flush=True)
     repaired={}
-    if asset.whole_count:
-        jobs=[([i],None,i,0.1) for i in range(asset.whole_count)]
-    else:
-        jobs=[]
-        for level in range(1,max(l[4] for l in asset.lods)+1):
-            ids=[]
-            for mesh in asset.meshes:
-                source=mesh[8]+min(level,mesh[9]-1)
-                if source in asset.overrides: ids.append(asset.overrides[source])
-            jobs.append((sorted(set(ids)),level,None,0.15))
-        if not jobs: jobs=[([],0,None,0.15)]
+    # Near prototype levels replaced by spray cards are compensated too, also
+    # when whole-tree LODs exist (T42): a card is the front projection of a
+    # 3D twig (needles in a +-50 degree V), so seen from varying angles it
+    # covered 25-32% less than LOD0 in the 20-80 m range.
+    jobs=[]
+    for level in range(1,max(l[4] for l in asset.lods)+1):
+        ids=[]
+        for mesh in asset.meshes:
+            source=mesh[8]+min(level,mesh[9]-1)
+            if source in asset.overrides: ids.append(asset.overrides[source])
+        if ids or not asset.whole_count: jobs.append((sorted(set(ids)),level,None,0.15))
+    jobs+=[([i],None,i,0.1) for i in range(asset.whole_count)]
+    if not jobs: jobs=[([],0,None,0.15)]
     for ids,level,whole,tolerance in jobs:
         positions,metrics=fit(asset,ids,reference,level,whole,tolerance)
         repaired.update({i:(p,metrics['scale']) for i,p in positions.items()})

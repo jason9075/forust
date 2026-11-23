@@ -31,7 +31,7 @@ def tile(cell):
 
 
 @lru_cache(None)
-def opaque_uv(atlas,cell):
+def opaque_uv(atlas,cell,needle=False):
     # Sampling an assumed petiole UV erased whole tubes when a spray had a
     # transparent gap at that location. Select an actually opaque source texel.
     with Image.open(ROOT/(atlas+'-base.png')) as image:pixels=np.array(image)
@@ -39,7 +39,12 @@ def opaque_uv(atlas,cell):
     n=pixels.shape[0]//grid;x0,y0=cell%grid*n,cell//grid*n
     yy,xx=np.nonzero(pixels[y0:y0+n,x0:x0+n,3]>=245)
     target_y=.12*n if atlas=='scale_fern' and cell==0 else .85*n
-    selected=np.argmin((xx-n*.5)**2+(yy-target_y)**2)
+    target_x=n*.5
+    if needle:
+        # T42: thin lateral twigs read as needle mass. Sampling the woody
+        # axis tinted every offline spray card and whole LOD orange-brown.
+        target_x,target_y=n*.22,n*.45
+    selected=np.argmin((xx-target_x)**2+(yy-target_y)**2)
     return ((x0+xx[selected]+.5)/pixels.shape[1],1-(y0+yy[selected]+.5)/pixels.shape[0])
 
 
@@ -140,12 +145,12 @@ def compact_needles(width,atlas):
     Each real needle retains >256 texels, while a whole tree can contain a few
     million needles at the same triangle order as the existing tree sources.
     """
-    g=gt.Geometry();uv=opaque_uv(atlas,0);length=width*.9
-    stem(g,[(0,0,0),(0,length*.5,0),(0,length,0)],.0025,uv)
+    g=gt.Geometry();uv=opaque_uv(atlas,0);green=opaque_uv(atlas,0,needle=True);length=width*.9
+    stem(g,[(0,0,0),(0,length*.5,0),(0,length,0)],.0016,uv)
     for k in range(16):
         side=-1 if k%2 else 1;t=.08+k*.055
         a=np.array([0,length*t,0]);b=a+[side*.16,.08,.006]
-        stem(g,[a,b],.0009,uv,sides=3)
+        stem(g,[a,b],.0006,green,sides=3)
         direction=gt.unit(b-a);base_yaw=math.atan2(-direction[0],direction[1])
         for j in range(8):
             origin=a+(b-a)*(.08+.86*j/8)
@@ -165,7 +170,10 @@ def branchlet(cell=0,width=.55,atlas='broad',conifer=False,sprays=None):
     uv=opaque_uv(atlas,cell)
     length=width*.9
     stem(g,[(0,0,0),(0,length*.5,.012),(0,length,.018)],.002 if not conifer else .003,uv)
-    count=sprays or (14 if not conifer else (40 if atlas=='scale_fern' else 18))
+    # T42 species atlases: one native specimen per image (cell 0).
+    scaleish=atlas in ('scale_fern','red_cypress_leaf','hinoki_leaf','taiwania_leaf')
+    fascicle=atlas in ('needles','pine_two_leaf','pine_five_leaf')
+    count=sprays or (14 if not conifer else (40 if scaleish else 18))
     whorled=atlas=='broad' and cell==2 and not conifer
     if whorled:count=15
     for i in range(count):
@@ -182,9 +190,12 @@ def branchlet(cell=0,width=.55,atlas='broad',conifer=False,sprays=None):
         aspect=({'broad':[.45,.62,.50,.10],
                  'understory':[.85,.32,.75,.18],
                  'scale_fern':[.45,.90,.60,.12],
-                 'needles':[.80,.80,.70,.85]}.get(atlas,[.5]*4))[cell]
+                 'needles':[.80,.80,.70,.85]}.get(atlas))
+        if aspect is None:
+            box,_=unit_bounds(atlas,cell);aspect=(box[2]-box[0])/(box[3]-box[1])
+        else:aspect=aspect[cell]
         leaf=single(cell,L,aspect=aspect,atlas=atlas,simple=conifer)
-        if atlas=='needles' and conifer:
+        if fascicle and conifer:
             # Pine fascicles spiral around a twig, rather than forming a flat
             # fern-like row. Keep each real two-/five-needle unit attached.
             phi=i*2.39996323

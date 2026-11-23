@@ -405,6 +405,7 @@ fn card_tangent(card: &SourceLeafCard) -> [f32; 3] {
 // exact coverage, fewer faces. Error = max(original, card flatness) stays
 // monotonic per mesh, so selection only moves these levels farther out.
 const SPRAY_OVERRIDE_MAX_TRIANGLES: u32 = 24;
+const SPRAY_OVERRIDE_FRACTION: u32 = 4;
 
 fn spray_card_overrides(
     output: &mut GeometryWriteData,
@@ -464,9 +465,15 @@ fn spray_card_overrides(
         if flatness >= output.switch_error {
             continue;
         }
+        // A 660-face needle twig simplified to ~140 faces has lost most of its
+        // needles without ever reaching 24 faces (T42: spruce mid range at
+        // -47% coverage). Any level at or below a quarter of the detailed
+        // prototype is treated as gutted.
+        let limit =
+            SPRAY_OVERRIDE_MAX_TRIANGLES.max(first.triangle_count / SPRAY_OVERRIDE_FRACTION);
         for id in mesh.first_lod..mesh.first_lod + mesh.lod_count {
             let lod = &data.lods[id as usize];
-            if lod.level == 0 || lod.triangle_count > SPRAY_OVERRIDE_MAX_TRIANGLES {
+            if lod.level == 0 || lod.triangle_count > limit {
                 continue;
             }
             append(

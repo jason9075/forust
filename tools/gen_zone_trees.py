@@ -78,7 +78,9 @@ def generate(family, out, variant=1, close=False):
     if close:
         import close_foliage as cf
         root.GetPrim().CreateAttribute('forest:wholeLodTriangleTargets',Sdf.ValueTypeNames.IntArray).Set([36000,12000,4000,2000])
-        bark = gt.material(stage,'Bark',cf.maps('broad_bark_2' if family in ['banyan','trema','rhododendron'] else ('cypress' if family in ['red_cypress','hinoki','taiwania'] else 'hemlock'),out),(1,1,1),.9)
+        # T42: the redesigned species carry their own bark.
+        bark_name=family+'_bark' if family in tree_forms.SPECIES else ('broad_bark_2' if family in ['banyan','trema','rhododendron'] else 'hemlock')
+        bark = gt.material(stage,'Bark',cf.maps(bark_name,out),(1,1,1),.9)
     body = gt.Geometry()
     positions, rotations, scales, ids = [], [], [], []
     prototypes, prototype_faces = [], []
@@ -88,8 +90,8 @@ def generate(family, out, variant=1, close=False):
             atlas='broad';cell={'banyan':0,'trema':1,'rhododendron':2,'arrow_bamboo':3}[family]
         elif family in ['hemlock','spruce','fir','juniper']:
             atlas=family+'_twig';cell=0
-        elif family in ['red_cypress','hinoki','taiwania']:
-            atlas='scale_fern';cell=0 if family=='taiwania' else 1
+        elif family in ['red_cypress','hinoki','taiwania','pine_two','pine_five']:
+            atlas=family+'_leaf';cell=0
         else:
             atlas='needles';cell={'hemlock':0,'spruce':1,'fir':1,'pine_two':2,'pine_five':3}[family]
         leaf=gt.material(stage,'Foliage',cf.maps(atlas,out),(1,1,1),.68,leaf=True)

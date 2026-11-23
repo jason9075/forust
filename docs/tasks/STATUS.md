@@ -2,6 +2,11 @@
 
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
 
+## T42 每種植物自己的貼圖（Claude，2026-11-23）
+
+- 9 種（8 針葉＋檳榔）各有自己的樹皮與葉貼圖。原圖、prompt 在 `assets/foliage/source/` 與 `species-prompts.json`，用 `tools/prepare_species_textures.py` 重做。
+- 新增貼圖後重產順序同 T41。baker 的 spray override 門檻改為 max(24, LOD0/4)；`compensate_lods.py` 也補償近段卡片層級。所有有 spray 卡的資產重烘後，近段覆蓋率都變了（變好）。
+
 ## T41 針葉樹與檳榔重新設計（Claude，2026-11-23）
 
 - 8 種針葉樹（鐵杉、雲杉、冷杉、紅檜、扁柏、台灣杉、二葉松、華山松）改由 `tools/tree_forms.py` 依物種建樹形；檳榔 01／02 也重做。

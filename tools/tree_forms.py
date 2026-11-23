@@ -428,7 +428,7 @@ def build(family, rng, body, H, R, dbh, proto_faces, budget=1_300_000):
 
 # --------------------------------------------------------------------------
 # Areca palm (檳榔): one slender ringed trunk, green crownshaft, pinnate fronds.
-def areca_frond(cf, length, leaflets, droop, atlas='understory', cell=3):
+def areca_frond(cf, length, leaflets, droop, atlas='areca_leaf', cell=0):
     """Pinnate frond along +Y: arching rachis, crowded V-held leaflets."""
     g = gt.Geometry()
     uv = cf.opaque_uv(atlas, cell)
@@ -444,7 +444,8 @@ def areca_frond(cf, length, leaflets, droop, atlas='understory', cell=3):
         tangent = gt.unit(rachis(min(1, t+.02))-rachis(max(0, t-.02)))
         L = .62*math.sin(math.pi*(.12+.80*t))*(1-.25*t)+.08
         for side in [-1, 1]:
-            leaf = cf.single(cell, L, aspect=.13, bend=.20+.15*droop, atlas=atlas)
+            box, _ = cf.unit_bounds(atlas, cell)
+            leaf = cf.single(cell, L, aspect=(box[2]-box[0])/(box[3]-box[1]), bend=.20+.15*droop, atlas=atlas)
             # Forward sweep along the rachis, V-shaped keel, tips hanging.
             sweep = math.radians(58-18*t)
             keel = math.radians(9+6*droop*t)

@@ -81,3 +81,5 @@ unchanged. The renderer copies those flags into its previously unused material
 word. Rerun this pass when a normal bake replaces the files; legacy files without
 the marker retain scalar transmission. Encoder intermediates and packing reports
 are under `out/t13/optics/`, not runtime source images.
+
+T42 species textures: `hemlock/spruce/fir/red_cypress/hinoki/taiwania/pine_two/pine_five/areca` each have their own `<species>_bark`, and `red_cypress/hinoki/taiwania/pine_two/pine_five/areca` their own single-specimen `<species>_leaf` (hemlock/spruce/fir keep their `_twig`). Codex built-in image_gen originals and prompts: `source/`, `species-prompts.json`; processed by `tools/prepare_species_textures.py` (leaf luminance calibrated to the shared cell it replaces; no upsampling).

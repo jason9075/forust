@@ -441,3 +441,30 @@ fmt／workspace clippy all-targets -D warnings／138 tests（含9項實際GPU資
   - 2900 ground 的主植被三角形幾乎不變（5.75M→5.81M），增加的是冷杉樹冠變滿後 alpha-test 覆蓋的像素。待使用者決定是否以較稀的冷杉換回時間。
 - 證據：`out/t41/`（compare-0/1.jpg 改前後 LOD，scenes.jpg 四個場景，g2900-cmp.jpg 加 roll 前後，bench/gpu-timings.txt）。
 
+## 2026-11-23 — T42 每種植物自己的貼圖；修正遠近密度與 LOD 色差
+
+- 使用者要求每種植物用各自的貼圖（允許用 codex-alice 的 imagegen），並回報 taiwan_spruce_01 由遠到近葉量不自然、不同 LOD 葉色不同。
+- 貼圖：codex-alice（gpt-6.1-sol）的 built-in image_gen 產生 15 張 1254² 原圖，prompt 在 `assets/foliage/species-prompts.json`，原圖在 `assets/foliage/source/`。
+  - 樹皮 9 種：鐵杉、雲杉、冷杉、紅檜、扁柏、台灣杉、二葉松、華山松、檳榔（環紋）。
+  - 葉 6 種：紅檜、扁柏、台灣杉、二葉松單束、華山松單束、檳榔小葉。鐵杉、雲杉、冷杉原本就有各自的針葉小枝貼圖。
+  - `tools/prepare_species_textures.py` 處理，不放大：葉長邊 1214–1222 texel；葉亮度校準到被取代的共用圖格的平均線性亮度，樹皮各自設定平均反照率並淡化接縫。
+- 遠近密度（spruce 側視 near mid 覆蓋率 -47%）有兩個原因：
+  1. baker 只在原型層級 ≤24 面時換成 spray 卡。660 面的針葉小枝在約 140 面時針葉已被削光，卻沒有被換掉。改為 ≤ max(24, LOD0 面數/4) 就換卡（`whole.rs` `SPRAY_OVERRIDE_FRACTION`）。
+  2. spray 卡是 3D 小枝（針葉成 ±50° V 形）的正面投影，從各角度看平均少 25–32% 覆蓋。`compensate_lods.py` 以前只在有 whole LOD 時補償 whole，現在也補償近段被換成卡的原型層級。
+  - 結果：10 個資產加 dominant_01 的每一層側視／斜視覆蓋率都在 LOD0 的 ±13% 內（spruce near mid -47% → +6%）。
+- LOD 色差：小枝木質莖取的是樹枝根部的橘褐 texel，又比針葉粗。LOD0 時莖是次像素看不到，但 Blender 渲染 spray 卡時被完整解析，遠景全偏橘。側枝改取針葉綠 texel、莖變細（主軸 2.5→1.6 mm，側枝 0.9→0.6 mm）。spruce 各層平均色 LOD0 (89,88,48) → whole3 (85,88,40)。
+- 1440p freeze-time，T41 → T42：
+
+| 視角 | total（ms） | veg:phase1（ms） |
+|---|---|---|
+| 2900 ground | 17.08 → 16.52 | 7.72 → 8.04 |
+| 2900 mid | 10.89 → 10.42 | 0.44 → 0.44 |
+| 2900 aerial | 8.79 → 8.40 | — |
+| 1900 ground | 16.01 → 15.26 | 6.74 → 6.63 |
+| 1900 mid | 14.87 → 15.45 | 1.60 → 1.68 |
+| 1900 aerial | 10.24 → 9.81 | — |
+
+  - 單輪數據，±0.6 ms 在機器噪音內。
+- 已知（T41 已存在，未修）：2900 ground 近鏡頭低枝有部分針葉卡片呈黑色。
+- 證據：`out/t42/`（src-sheet.jpg 原圖，chain-colour.jpg 各 LOD 色與覆蓋率，scenes.jpg，bench/gpu-timings.txt）。
+
