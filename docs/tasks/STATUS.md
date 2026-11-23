@@ -2,6 +2,13 @@
 
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
 
+## T46 植被模型逐一檢查（Claude，2026-11-23）
+
+- 85 個模型 contact sheet：`tools/capped 8 -- python3 tools/preview_manifest.py --manifest assets/forest.toml --out out/t46/sheet`。
+- 已修：二回羽狀蕨類（fern_04/05、beech_fern_05、floor_feather_fern、herb card）小羽片改沿羽片前掃、羽片下彎（`close_foliage.frond`）；money_04/05 葉柄改平滑弧線；sapling／shade_tree／suppressed 的 spray 散佈隨冠幅縮放、枝向外（`gen_tree.py`；成熟喬木不變）。1440p GPU：ground 15.75→15.18 ms，mid／aerial 持平。
+- 試過未採用：闊葉喬木 spray 朝外朝光，whole LOD 側視覆蓋 −22%（LOD 切換會跳），已還原。
+- 未修：闊葉喬木「棒棒糖」樹形（樹冠圓球＋細長裸幹，屬 T37 設計取捨）；juniper 偏藍白（玉山圓柏本為灰藍綠，暫留）；sapling whole LOD 側視覆蓋 −14%（原 −11%）。`validate_close_foliage.py` 在 HEAD 即失敗（T42 貼圖亮度範圍斷言過時）。
+
 ## T45 空地灌叢不再成批冒出（Claude，2026-11-23）
 
 - 林帶內空地 ≥1.5 m 的林下層實例（OPEN_SITE）持續畫到林下層串流視窗邊緣（約 256 m），地表叢團在同一距離帶接手。限定林帶，否則高山灌叢帶 +5.5 ms。`--capture-path approach` 可重現拉近。temporal suite 本輪未跑，下次動到植被時一併驗。

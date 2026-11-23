@@ -577,3 +577,11 @@ fmt／workspace clippy all-targets -D warnings／138 tests（含9項實際GPU資
 - GPU（1440p，單輪）：ground／aerial 兩高度與 1900 mid 差異在噪音內，veg:phase1 不變；本空地視角 9.48→9.40 ms。
 - 未跑 temporal suite（本輪只改林下層遠距離的覆蓋率；配額接近 5% 上限）。
 - 證據：`out/t45/compare.jpg`（上 T44-B、下 T45，同一條拉近路徑第 0／60／90／120／150／199 幀）。
+
+## T46 植被模型逐一檢查（2026-11-23）
+
+- 問題：二回羽狀蕨類小羽片與羽軸成直角（俯視梳子、側面亂刺）；money 葉柄套用樹級分枝抖動成鋸齒；林下小樹 spray ±28 cm 散佈在 0.85 m 冠幅上脫離枝條。
+- 修法：`close_foliage.frond` 小羽片沿羽片前掃 62°、羽片二次曲線下彎、三角形羽片末端保留最小寬度；money 葉柄二次弧；`gen_tree.py` 散佈 ×min(1, 冠幅/3.6)、林下層 spray yaw 朝外 ±50°。
+- 三角面：fern_04 10,660→12,100、beech_fern 10,732→12,136、feather 13,484→15,332。
+- 1440p GPU（RTX 3080 Ti）：ground 15.75→15.18 ms、mid 14.85→14.78、aerial 9.83→9.78。
+- 未採用：闊葉喬木 spray 朝光，whole LOD 側視覆蓋 −22%。

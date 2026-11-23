@@ -294,12 +294,17 @@ def frond_rotation(azimuth, pitch):
     return Gf.Quath((Gf.Rotation(Gf.Vec3d(1,0,0),pitch)*Gf.Rotation(Gf.Vec3d(0,0,1),azimuth)).GetQuat())
 
 
-def orientation(rng, fern=False, azimuth=None):
+def orientation(rng, fern=False, azimuth=None, outward=None):
     if fern:
         return frond_rotation(float(azimuth),rng.uniform(-16,24))
     # Uniform yaw, variable pitch and roll: foliage presents from below, side
     # and overhead; no camera-facing impostors and no orientation bias to +Z.
     yaw,pitch = rng.uniform(0,360),rng.uniform(-60,60)
+    if outward is not None and math.hypot(outward[0], outward[1]) > 1e-6:
+        # T46 understorey: twigs point away from their lobe (±50°), so small
+        # crowns read as branches rather than a tangle. Pitch stays uniform,
+        # keeping side coverage for the whole-LOD cards.
+        yaw = math.degrees(math.atan2(outward[1], outward[0]))-90+(yaw-180)*50/180
     q = Gf.Rotation(Gf.Vec3d(1,0,0),pitch)*Gf.Rotation(Gf.Vec3d(0,0,1),yaw)
     return Gf.Quath(q.GetQuat())
 
@@ -524,13 +529,17 @@ def generate(family, variant, seed, out, config):
                     # Leaf sprays line the outer third of the twig (sky gaps
                     # between sprays) rather than one dense ball at its tip.
                     on = secondary + (endpoint-secondary)*rng.uniform(.70, 1.0) if leader_paths else endpoint
-                    point = on + np.array([rng.uniform(-.28, .28) for _ in range(3)])
+                    # T46: scatter scales with the crown. ±28 cm suits a 5 m
+                    # canopy crown; on a 0.85 m sapling it detached sprays from
+                    # their twigs and filled the bush with long crossing tubes.
+                    jitter = .28*min(1., form.radius/3.6)
+                    point = on + np.array([rng.uniform(-jitter, jitter) for _ in range(3)])
                     if config.get('geometry_builder'):
                         # The prototype starts at its twig base, rather than a
                         # floating crossed-card centre. Connect every base.
                         geometry.tube([on,point],[.0025,.0018],4)
                     positions.append(tuple(point))
-                    rotations.append(orientation(rng))
+                    rotations.append(orientation(rng, outward=point-center if family in UNDERSTORY else None))
                     scale = rng.uniform(.88, 1.12)*SPRAY_SCALE.get(family, 1.0)
                     scales.append((scale, scale, scale))
                     colour = int(rng.random() < .13)
