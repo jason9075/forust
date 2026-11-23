@@ -151,12 +151,14 @@ def plant(name):
                         tip=end+[rng.uniform(-.25,.25),rng.uniform(-.25,.25),rng.uniform(-.2,.3)]
                         body.tube([end,tip],[.003,.001],4);add(tip,math.degrees(theta)+q*80)
     elif fern:
-        body.tube([[0,0,0],[0,0,.14]],[.018,.012],6)
+        # T46: fronds rise from a rhizome at ground level. The former 14 cm,
+        # 3.6 cm-wide bark stub read as a fern standing on a little trunk.
+        body.tube([[0,0,0],[0,0,.035]],[.012,.008],6)
         root.GetPrim().CreateAttribute('forest:plantVariant',Sdf.ValueTypeNames.Int).Set(variant)
         for i in range(count):
             yaw=i*137.507764+rng.uniform(-16,16)
             pitch=rng.uniform(12,38) if i<count-2 else rng.uniform(48,65)
-            add([0,0,.14],yaw,rng.uniform(.78,1.12),pitch)
+            add([0,0,.035],yaw,rng.uniform(.78,1.12),pitch)
     elif palm:
         for i in range(count):
             a=i*2.39996;rootp=np.array([.07*math.cos(a),.07*math.sin(a),0]);end=rootp+[0,0,rng.uniform(1.4,2.5)]
