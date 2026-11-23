@@ -33,6 +33,11 @@ pub struct VegAssetGpu {
     pub crown_radius: f32,
     pub voxel_bucket: u32,
     pub terrain_kind: f32,
+    /// T47 crown centre as a fraction of `height` (leaf-mass mean from the
+    /// voxel volume; 0 = default 0.55). Shared by the leaf and voxel crown
+    /// lighting so both LODs place the crown ellipsoid alike.
+    pub crown_center: f32,
+    pub _pad: [f32; 3],
 }
 
 #[repr(C)]
@@ -238,6 +243,7 @@ mod tests {
                 offset_of!(VegAssetGpu, height),
                 offset_of!(VegAssetGpu, crown_radius),
                 offset_of!(VegAssetGpu, terrain_kind),
+                offset_of!(VegAssetGpu, crown_center),
             ],
         );
         check::<BucketGpu>(&common, "Bucket", &[offset_of!(BucketGpu, masked_count)]);

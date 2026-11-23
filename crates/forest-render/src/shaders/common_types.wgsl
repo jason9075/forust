@@ -246,6 +246,9 @@ const ZONE_CONIFER_TINT: f32 = 0.68;
 // broadleaf 0.68 / 0.27, i.e. x1.10 red and x1.63 blue at equal green, and
 // slightly darker. Per-species hues (`leaf_hue`) vary around this zone mean so
 // the per-tree crowns (geometry, voxel) and the far terrain canopy agree.
+// T47: direct sun reaching the far / under side of a crown through its gaps
+// (analytic crown self-shadow, shared by geometry leaves and voxel crowns).
+const CROWN_SELF_SHADOW_FLOOR: f32 = 0.2;
 const CONIFER_RGB: vec3<f32> = vec3<f32>(0.79, 0.72, 1.17);
 fn zone_canopy_tint(e: f32) -> vec3<f32> {
     return zone_canopy(e) / ZONE_CANOPY_1 * mix(vec3<f32>(1.0), CONIFER_RGB, zone_conifer(e));

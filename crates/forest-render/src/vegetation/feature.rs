@@ -482,6 +482,8 @@ impl VegetationFeature {
                 } else {
                     0.0
                 },
+                crown_center: voxels.crown_center[asset_index],
+                _pad: [0.0; 3],
             });
             for l in lods {
                 let first_part = parts.len() as u32;

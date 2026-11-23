@@ -182,9 +182,7 @@ fn pose(vid: u32, iid: u32, draw:u32) -> Posed {
     o.temporal=temporal.x | (select(0u,1u,info.bucket-a.bucket_base!=temporal.y)<<31u);
     o.uv = vec2<f32>(v.u, v.v);
     // 樹冠近似成中心在 55% 高度的橢球：法線取橢球面法線（垂直方向壓扁，頂部受光面較大）。
-    let rel = rotate_z(p, inst.yaw) - vec3<f32>(0.0, 0.0, 0.55 * h);
-    let rad = max(a.crown_radius, 0.05);
-    o.sphere = vec3<f32>(rel.xy / (rad * rad), rel.z / max(0.2 * h * h, 0.01));
+    o.sphere = crown_ellipsoid_dir(a, rotate_z(p, inst.yaw));
     // The leaf lighting's analytic crown normal must follow the same bend too.
     if leaf && a.terrain_kind < 1.5 && dp.wind.z != 0.0 {
         let axis = dp.wind.xy / max(length(dp.wind.xy), 1e-5);
@@ -585,8 +583,13 @@ fn shade(in: VsOut, front: bool, masked: bool, a2c: bool) -> GOut {
         crown_ao = 0.8;
         rough = mix(rough, 0.95, moss);
     } else if in.layer == LAYER_TREE {
-        crown_ao = mix(0.22, 1.0, smoothstep(0.05, 1.05, 0.55 * in.crown.x + 0.75 * in.crown.y));
-        crown_ao *= mix(0.45, 1.0, smoothstep(0.25, 0.9, in.crown.x));
+        // T47: sky visibility by position within the crown (crown-ellipsoid
+        // direction), not by height as a fraction of the tree. The old term
+        // left crown undersides at 0.5-0.7 sky (canopy seen from below 6x the
+        // understorey; reference 1.3x) while crushing the lowest conifer
+        // branches to ~0.1 (near-black needles). Inner leaves stay darker.
+        let up = normalize(in.sphere + vec3<f32>(0.0, 0.0, 1e-5)).z;
+        crown_ao = mix(0.28, 1.0, smoothstep(-0.55, 0.6, up)) * mix(0.7, 1.0, smoothstep(0.1, 0.9, in.crown.y));
     } else {
         crown_ao = mix(0.72, 1.0, in.crown.x);
     }
@@ -611,7 +614,16 @@ fn shade(in: VsOut, front: bool, masked: bool, a2c: bool) -> GOut {
     }
     let v = normalize(frame.camera_pos.xyz - in.world);
     let l = sun_direction();
-    let vis = veg_shadow(in.world, n_geo, in.pos.xy);
+    var vis = veg_shadow(in.world, n_geo, in.pos.xy);
+    if crown_leaf {
+        // T47 crown self-shadow: leaves on the far / under side of a crown sit
+        // behind the rest of it from the sun. The shadow map is too coarse to
+        // resolve that inside a crown, so from below every crown read as sunlit
+        // (canopy 6x the understorey brightness; reference ~1.3x). Analytic,
+        // like the voxel crowns' sun march, so both LODs darken the same side.
+        let toward_sun = dot(normalize(in.sphere), l);
+        vis *= mix(CROWN_SELF_SHADOW_FLOOR, 1.0, smoothstep(-0.45, 0.35, toward_sun));
+    }
     let sun = sun_illuminance() * cloud_transmittance(in.world);
     let nl = max(dot(n, l), 0.0);
     var radiance = albedo / PI * (sun * nl * vis * caustic);

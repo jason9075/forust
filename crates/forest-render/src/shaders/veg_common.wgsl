@@ -55,7 +55,21 @@ struct VegAsset {
     crown_radius: f32,
     voxel_bucket: u32,
     terrain_kind: f32, // 0 upright, 1 terrain-aligned plant, 2 rigid detail, 3 wide root plate
+    crown_center: f32, // T47 crown centre / height (0 = default 0.55)
+    _pad0: f32,
+    _pad1: f32,
+    _pad2: f32,
 };
+// T47: crown ellipsoid direction shared by leaf and voxel crown lighting.
+// Centre at the leaf-mass height, vertical semi-axis the crown half-depth.
+fn crown_ellipsoid_dir(a: VegAsset, local: vec3<f32>) -> vec3<f32> {
+    let c = select(a.crown_center, 0.55, a.crown_center <= 0.0);
+    let h = max(a.height, 0.05);
+    let half_depth = max((1.0 - c) * h, 0.1 * h);
+    let rad = max(a.crown_radius, 0.05);
+    let rel = local - vec3<f32>(0.0, 0.0, c * h);
+    return vec3<f32>(rel.xy / (rad * rad), rel.z / (half_depth * half_depth));
+}
 
 struct Bucket {
     opaque_first: u32,

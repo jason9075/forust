@@ -111,7 +111,14 @@ fn fs_voxel(in:VoxelVertex,@builtin(front_facing) front:bool)->VoxelOutput {
         let a=textureSampleLevel(volumes[volume],linear_clamp,q,0.0).a;
         sun_t+=(1.0-sun_t)*(1.0-pow(1.0-min(a,0.999),VOXEL_STEP_CELLS*4.0));
     }
-    let sunlight=sun_illuminance()*cloud_transmittance(world)*sun_shadow(world,n)*(1.0-sun_t);
+    // T47 crown self-shadow, the same analytic ellipsoid as the geometry
+    // leaves (veg_draw.wgsl: centre at 55% height, radius from the bounds), so
+    // both LODs darken the far / under side alike. The 3-sample march above
+    // rarely crosses a whole crown, and crowns seen from below were lit as if
+    // every voxel faced the sun (plus full leaf transmission).
+    let crown_dir=crown_ellipsoid_dir(assets[inst.asset],local);
+    let self_shadow=mix(CROWN_SELF_SHADOW_FLOOR,1.0,smoothstep(-0.45,0.35,dot(normalize(crown_dir+vec3<f32>(0.0,0.0,1e-5)),to_sun)));
+    let sunlight=sun_illuminance()*cloud_transmittance(world)*sun_shadow(world,n)*(1.0-sun_t)*self_shadow;
     // Wrapped diffuse plus leaf transmission, matching the geometry crowns' brightness.
     let radiance=albedo/PI*sunlight*(max(dot(n,sun_direction())*0.8+0.2,0.0)+albedo_trans(n));
     var out:VoxelOutput;

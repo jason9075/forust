@@ -27,6 +27,12 @@ pub fn target_ev(ev_metered: f32, avg_log2: f32, compensation: f32) -> f32 {
 // The ordinary middle-grey meter remains authoritative within 0.85 EV, so a
 // small sky opening cannot crush a dawn canopy. Open mountain views, whose
 // bright tail is already below this HDR level, retain their original exposure.
+/// T47: how far (EV) visible sky gaps may hold a forest interior below the
+/// middle-grey meter. The reference forest photos sit ~1.5 EV below our fully
+/// adapted under-canopy frames while their understorey/canopy contrast matches;
+/// T24's 0.85 EV kept interiors near middle grey (too bright, washed green).
+pub const FOREST_ADAPT_LIMIT_EV: f32 = 1.2;
+
 fn highlight_target_ev(
     ev_metered: f32,
     avg_log2: f32,
@@ -41,7 +47,7 @@ fn highlight_target_ev(
     let highlight = ev_metered + (bright / 1.5).log2();
     let amount = ((coverage - 0.02) / 0.03).clamp(0.0, 1.0);
     let amount = amount * amount * (3.0 - 2.0 * amount);
-    (base + (highlight - base).clamp(0.0, 0.85) * amount).clamp(EV_MIN, EV_MAX)
+    (base + (highlight - base).clamp(0.0, FOREST_ADAPT_LIMIT_EV) * amount).clamp(EV_MIN, EV_MAX)
 }
 
 pub struct AutoExposure {
@@ -177,9 +183,19 @@ mod tests {
     fn bright_tail_preserves_open_views_and_bounds_forest_adaptation() {
         let average = KEY.log2();
         assert_eq!(highlight_target_ev(13.0, average, 0.9, 1.0, 0.0), 13.0);
-        assert!((highlight_target_ev(10.0, average, 3.0, 1.0, 0.0) - 10.85).abs() < 1e-5);
+        assert!(
+            (highlight_target_ev(10.0, average, 3.0, 1.0, 0.0)
+                - (10.0 + (3.0f32 / 1.5).log2().min(FOREST_ADAPT_LIMIT_EV)))
+            .abs()
+                < 1e-5
+        );
         // Exposure invariance: the same physical scene metered one EV lower.
-        assert!((highlight_target_ev(9.0, average + 1.0, 6.0, 1.0, 0.0) - 10.85).abs() < 1e-5);
+        assert!(
+            (highlight_target_ev(9.0, average + 1.0, 6.0, 1.0, 0.0)
+                - highlight_target_ev(10.0, average, 3.0, 1.0, 0.0))
+            .abs()
+                < 1e-5
+        );
         assert_eq!(highlight_target_ev(8.0, average, f32::NAN, 1.0, 0.0), 8.0);
         assert_eq!(
             highlight_target_ev(10.0, average, 8.0, 0.001, 0.0),
