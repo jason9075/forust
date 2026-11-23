@@ -4,33 +4,33 @@
     "lod0_triangles": 788,
     "whole_targets": [
       1200,
-      800,
-      450,
-      250
+      1200,
+      1200,
+      1200
     ],
-    "sha256": "e7a897aa0d95b84955e88d8aad25c841f5f00504ec7510e47d56c532f37dd116"
+    "sha256": "20efaad09b73f5f2339db2bd0a25b14fc8656f1798efa2b74de2b41d22274d88"
   },
   {
     "id": "bird_nest_fern_02",
     "lod0_triangles": 948,
     "whole_targets": [
       1200,
-      800,
-      450,
-      250
+      1200,
+      1200,
+      1200
     ],
-    "sha256": "bf187abbeb5b9a3f861bb4fc24e0142a293172cc86fc0d676a8905ab7dfcf560"
+    "sha256": "6f98af7e08cfd34bbdadb98dc3864452a66ba5d364a27bea686f9d3c24dfa383"
   },
   {
     "id": "bird_nest_fern_03",
     "lod0_triangles": 1108,
     "whole_targets": [
       1200,
-      800,
-      450,
-      250
+      1200,
+      1200,
+      1200
     ],
-    "sha256": "b024e29d5716eeb13b0f6b31f3aedf4662c7a5c939bbfd27c848b739af130036"
+    "sha256": "7c3b3b5b471ef67016fd6f88ba82267e36590a8a70bcc5b6a4bdd2108cdd7567"
   },
   {
     "id": "woody_liana_01",

@@ -607,3 +607,4 @@ fmt／workspace clippy all-targets -D warnings／138 tests（含9項實際GPU資
   | aerial | 9.87 → 10.00 | 0 → 0 | 2.22 → 2.45 |
 
   mid +0.49 ms 來自闊葉樹冠加深（voxel 盒內射線較長）。
+- T46-N bird_nest_fern whole LOD 不再簡化（目標全 1200 ≥ LOD0）；ground 14.70→14.81、mid 15.35→15.30（雜訊內）。

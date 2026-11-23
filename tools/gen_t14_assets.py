@@ -141,7 +141,7 @@ def nest(stage, variant, rng):
         dead.indices.extend(index + offset for index in g.indices)
     dead.tube([(0, 0, -.045), (0, 0, .07)], [.055, .035], 8)
     dead.mesh(stage, '/Tree/OldFronds', bark)
-    return live * 40 + len(dead.indices) // 3, [1200, 800, 450, 250]
+    return live * 40 + len(dead.indices) // 3, [1200, 1200, 1200, 1200]  # T46: any reduction notches the strap fronds; keep LOD0 (≤1.1k tris)
 
 
 def vine(stage, variant, rng):
