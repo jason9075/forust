@@ -81,6 +81,11 @@ def generate(family, out, variant=1, close=False):
         # T42: the redesigned species carry their own bark.
         bark_name=family+'_bark' if family in tree_forms.SPECIES else ('broad_bark_2' if family in ['banyan','trema','rhododendron','juniper'] else 'hemlock')
         bark = gt.material(stage,'Bark',cf.maps(bark_name,out),(1,1,1),.9)
+        if family == 'arrow_bamboo':
+            # T46: Yushania culms are smooth yellow-green, not hemlock bark;
+            # the grey bark texture read as bright white sticks in the 2400 m
+            # ground view.
+            bark = gt.material(stage,'Bark',cf.maps('bamboo_culm',out),(1,1,1),.55)
     body = gt.Geometry()
     positions, rotations, scales, ids = [], [], [], []
     prototypes, prototype_faces = [], []

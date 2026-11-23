@@ -588,3 +588,4 @@ fmt／workspace clippy all-targets -D warnings／138 tests（含9項實際GPU資
 - T46-B 闊葉喬木樹冠：依 imagegen 參考照片改圓頂分團（`gen_tree.py` MATURE 分支：lobe 0 居中頂部、其餘 dist 0.40–0.82 冠半徑、z 隨序下降 0.5 冠深；lobe 軸 0.39/0.37 冠半徑、0.26 冠深）；冠深=樹高−0.92×枝下高；DBH dominant 0.30/0.42/0.52。1440p GPU：mid 14.85→15.24（voxel1 5.45→5.97）、aerial 9.83→10.06、ground 15.75→15.02。冠幅 ×1.3 時 mid +2.7 ms、×1.15 時 +1.8 ms，不採用；occupancy-mip 空格跳躍使 voxel1 5.4→12.5 ms，不採用。
 - T46-C floor_seedling／elderberry_03：branchlet yaw 由 a 改 a−90°（放射向外），半徑 0.06–0.16 m 隨高度縮、俯仰 −14…22°；幼苗基部半徑 0.025→0.011 m。
 - T46-D juniper：twig 反照率線性均值 0.202/0.253/0.192→0.050/0.078/0.060；主枝 10 點蛇行路徑、末端高 0.18–0.45 H、葉自 t=0.12 起；樹皮 broad_bark_2。
+- T46-E arrow_bamboo 稈：hemlock 樹皮→程序產生的黃綠竹稈貼圖（節環、縱紋）。無貼圖常數色材質在林下層渲染近黑，未追查。

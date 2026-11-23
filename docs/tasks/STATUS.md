@@ -10,6 +10,7 @@
 - T46-B 闊葉喬木（competitive／dominant／subcanopy）：依 imagegen 參考（`out/t46/ref/broadleaf.png`）改為圓頂分團樹冠：頂團居中、外團向下向外，樹冠深 40%→約 55% 樹高（枝下高 0.56→0.47 等），DBH 約 ×1.3。`CROWN_WIDEN` 試 1.3／1.15 時 voxel1 +2.7／+1.8 ms（mid），定為 1.0（冠幅不變）。1440p：mid 14.85→15.24、aerial 9.83→10.06、ground 15.75→15.02 ms。試過 voxel 空格跳躍（occupancy mip），反而 5.4→12.5 ms，已還原。
 - T46-C：floor_seedling／elderberry_03 的葉枝原本沿切線（yaw=a）排成中空風車環，改為放射向外、長度與俯仰有變化；幼苗基部 5 cm→2.2 cm。
 - T46-D juniper：葉貼圖原未校正（線性均值 0.20/0.25/0.19，在 2900 m 地面發白光）→ 校正到 0.050/0.078/0.060（`prepare_close_foliage.py` JUNIPER_TARGET）；主枝改為貼地扭曲、從 12% 處就長葉，樹皮改褐色。
+- T46-E arrow_bamboo：稈原本落到 hemlock 樹皮（灰），在 2400 m 地面是一根根白棍；新增 `assets/foliage/bamboo_culm-*.png`（程序產生，線性均值 0.069/0.091/0.030）。注意：無貼圖的常數色材質在林下層畫出來幾乎全黑（未查原因），要用貼圖。
 - 未修：sapling whole LOD 側視覆蓋 −14%（原 −11%）。`validate_close_foliage.py` 在 HEAD 即失敗（T42 貼圖亮度範圍斷言過時）。
 
 ## T45 空地灌叢不再成批冒出（Claude，2026-11-23）
