@@ -35,6 +35,17 @@ struct FloorParams { tile_m: vec4<f32>, controls: vec4<f32>, }
 // 散落的完整落葉：rgb 葉色、a 覆蓋率。
 @group(2) @binding(5) var leaf_overlay: texture_2d<f32>;
 @group(2) @binding(6) var needle_litter: texture_2d_array<f32>;
+// T44 遠景地表材質（0 草地、1 箭竹草原、2 岩壁、3 碎石坡）：base = sRGB albedo，normal = 切線 xy。
+// floor_params.controls.z = 一次平鋪的公尺數；0 表示沒有烘焙，維持程序化。
+@group(2) @binding(7) var far_base: texture_2d_array<f32>;
+@group(2) @binding(8) var far_normal: texture_2d_array<f32>;
+const FAR_MEADOW: i32 = 0;
+const FAR_BAMBOO: i32 = 1;
+const FAR_ROCK: i32 = 2;
+const FAR_SCREE: i32 = 3;
+// Physical repeat of each layer relative to the baked tile (the generated
+// images show tussocks, shrubs, blocks and fragments at these scales).
+const FAR_SCALE: vec4<f32> = vec4<f32>(0.75, 0.75, 1.0, 0.4);
 
 const CROWN_CELL: f32 = 12.0;
 
@@ -343,6 +354,33 @@ fn ground_sample(layer: i32, world: vec2<f32>, wdx: vec2<f32>, wdy: vec2<f32>, k
     return o;
 }
 
+// One far material on a horizontal-ish plane. Two scales, the second rotated,
+// blended by a low-frequency noise, so the repeat is not visible from a ridge.
+fn far_plane(layer: i32, p: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec3<f32> {
+    let tile = floor_params.controls.z * FAR_SCALE[layer];
+    let a = textureSampleGrad(far_base, ground_sampler, p / tile, layer, dx / tile, dy / tile).rgb;
+    let r = mat2x2<f32>(0.4536, 0.8912, -0.8912, 0.4536);
+    let t2 = tile * 2.37;
+    let b = textureSampleGrad(far_base, ground_sampler, r * p / t2 + vec2<f32>(0.37, 0.71), layer, r * dx / t2, r * dy / t2).rgb;
+    return mix(a, b, smoothstep(0.3, 0.7, edge_noise(p / (tile * 3.1) + vec2<f32>(f32(layer) * 7.3, 2.9))));
+}
+fn far_plane_normal(layer: i32, p: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec2<f32> {
+    let tile = floor_params.controls.z * FAR_SCALE[layer];
+    return textureSampleGrad(far_normal, ground_sampler, p / tile, layer, dx / tile, dy / tile).rg * 2.0 - 1.0;
+}
+// Cliff rock in the three world projections, weighted by the surface normal.
+fn far_triplanar(layer: i32, world: vec3<f32>, n: vec3<f32>, dx: vec3<f32>, dy: vec3<f32>) -> vec3<f32> {
+    let w0 = pow(abs(n), vec3<f32>(4.0));
+    let w = w0 / max(dot(w0, vec3<f32>(1.0)), 1e-4);
+    var c = vec3<f32>(0.0);
+    // One scale, unrotated: cleavage keeps its direction and its sharpness.
+    let tile = floor_params.controls.z * FAR_SCALE[layer];
+    if w.x > 0.02 { c += textureSampleGrad(far_base, ground_sampler, world.yz / tile, layer, dx.yz / tile, dy.yz / tile).rgb * w.x; }
+    if w.y > 0.02 { c += textureSampleGrad(far_base, ground_sampler, world.zx / tile, layer, dx.zx / tile, dy.zx / tile).rgb * w.y; }
+    if w.z > 0.02 { c += textureSampleGrad(far_base, ground_sampler, world.xy / tile, layer, dx.xy / tile, dy.xy / tile).rgb * w.z; }
+    return c / max(select(0.0, w.x, w.x > 0.02) + select(0.0, w.y, w.y > 0.02) + select(0.0, w.z, w.z > 0.02), 1e-4);
+}
+
 fn ggx_spec(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, rough: f32, f0: f32) -> f32 {
     let h = normalize(v + l);
     let nh = max(dot(n, h), 0.0);
@@ -487,7 +525,37 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
         meadow = mix(meadow, vec3<f32>(0.030, 0.062, 0.015), present * 0.4 * (1.0 - fade));
         meadow = mix(meadow, vec3<f32>(0.036, 0.078, 0.017) * mix(0.55, 1.2, shrub.x), shrub_w);
     }
-    let grass = mix(meadow, mix(bamboo_col * mix(0.9, 0.56, tuft * 0.6), meadow, shrub_w), bamboo_belt);
+    var grass = mix(meadow, mix(bamboo_col * mix(0.9, 0.56, tuft * 0.6), meadow, shrub_w), bamboo_belt);
+    // T44: beyond a few tens of metres the procedural sward reads as smooth
+    // colour blobs; the generated meadow / bamboo-grass photographs take over.
+    // Near the camera the ground textures, cards and grass instances remain.
+    // Under the far canopy surrogate the ground shows through by at most 8%:
+    // there the photographs are not worth their samples.
+    let outside = in.world.x < 0.0 || in.world.y < 0.0 || in.world.x > frame.world.x || in.world.y > frame.world.x;
+    // Actual Water root clearances are already zero in masks.x. Legacy
+    // drainage must not cut a second, much wider hole through a wooded valley.
+    let open_wide = textureSampleLevel(aux_tex, material_sampler, uv, 3.5).z;
+    // The forest-edge reconstruction must not regrow a crown over a cleared bank.
+    let bank_open = smoothstep(0.1,0.7,banks.b + banks.r*(1.0-smoothstep(0.05,0.4,masks.x)));
+    // Forest survives 60-degree slopes; the terrain surrogate ends at 70 degrees.
+    // Both the heightfield and rasterized face must support the surrogate.
+    // Steep forest uses surface projections below to avoid vertical curtains.
+    let crown_slope = smoothstep(0.34202015, 0.5, min(n_geo.z, face_up));
+    let canopy_cover = forest_edge_cover(masks.x, open_wide, in.world.xy) * zone_trees * (1.0-bank_open) * crown_slope;
+    let dist = distance(cam, in.world);
+    let far_canopy = canopy_cover * select(0.92 * smoothstep(70.0, 260.0, dist), 1.0, outside);
+    let far_w = select(0.0, smoothstep(25.0, 90.0, dist) * smoothstep(0.08, 0.2, 1.0 - far_canopy),
+        floor_params.controls.z > 0.0);
+    // Each far layer is sampled at most once per pixel and shared below.
+    var far_bamboo = vec3<f32>(0.0);
+    if far_w > 0.0 && (bamboo_belt > 0.0 || (tree_cover(masks.x) > 0.0 && zone_trees < 1.0)) {
+        far_bamboo = far_plane(FAR_BAMBOO, in.world.xy, wdx, wdy);
+    }
+    if far_w > 0.0 {
+        let meadow_tex = select(far_plane(FAR_MEADOW, in.world.xy, wdx, wdy), far_bamboo, bamboo_belt >= 1.0);
+        let far_grass = mix(meadow_tex, far_bamboo, bamboo_belt) * (0.88 + 0.24 * clamp(0.5 + macro_n.x * 0.8, 0.0, 1.0));
+        grass = mix(grass, far_grass, far_w);
+    }
     let litter = mix(vec3<f32>(0.072, 0.062, 0.036), vec3<f32>(0.105, 0.085, 0.050), clamp(0.5 + fine.x, 0.0, 1.0));
     let moss = vec3<f32>(0.045, 0.072, 0.025);
     let forest = clamp(masks.x * 1.2 - masks.z * 0.3 + patches.x * 0.5, 0.0, 1.0);
@@ -533,7 +601,11 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
             clamp(0.5+strata_mix(stone,detail.x,fine.x),0.0,1.0))
         * (1.0-joints*0.5) * mix(1.0,0.82,damp_face)
         * (1.0-0.30*smoothstep(0.05,0.45,-detail.x-fine.x*0.6));
-    let rock = mix(mix(dry_low,dry_high,stone)*(1.0-joints*0.5),mix(river_rock,outcrop,rock_near),bank_stone);
+    var rock = mix(mix(dry_low,dry_high,stone)*(1.0-joints*0.5),mix(river_rock,outcrop,rock_near),bank_stone);
+    // T44: the 160 m strata field read as contour bands on distant cliffs.
+    if far_w > 0.0 && exposed > 0.01 {
+        rock = mix(rock, far_triplanar(FAR_ROCK, in.world, n_geo, world_dx, world_dy), far_w * (1.0 - bank_stone));
+    }
     // 溪床：大小、形狀、明暗都不規則的卵石緊密堆疊，石縫是砂礫。三個尺度（細礫、卵石、大石）
     // 各是一層加權、逐顆拉長的 Voronoi；幾公尺的分選斑塊決定哪裡是細礫灘、哪裡是粗石堆。
     // 不是暗底上一顆顆等大的亮圓點。
@@ -656,22 +728,9 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     var albedo = veg * veg_w + dirt * dirt_w + rock * rock_w + bed * bed_w;
     // 地形外圈（鏡像延伸、沒有樹實例）：以樹密度著上遠景樹冠色。
     // 地形外：沒有樹實例，完全以樹冠色代表；地形內遠處：填補稀疏化 LOD 之間的縫隙（地面本來就看不到）。
-    let outside = in.world.x < 0.0 || in.world.y < 0.0 || in.world.x > frame.world.x || in.world.y > frame.world.x;
-    // Actual Water root clearances are already zero in masks.x. Legacy
-    // drainage must not cut a second, much wider hole through a wooded valley.
-    let open_wide = textureSampleLevel(aux_tex, material_sampler, uv, 3.5).z;
-    // The forest-edge reconstruction must not regrow a crown over a cleared bank.
-    let bank_open = smoothstep(0.1,0.7,banks.b + banks.r*(1.0-smoothstep(0.05,0.4,masks.x)));
-    // Forest survives 60-degree slopes; the terrain surrogate ends at 70 degrees.
-    // Both the heightfield and rasterized face must support the surrogate.
-    // Steep forest uses surface projections below to avoid vertical curtains.
-    let crown_slope = smoothstep(0.34202015, 0.5, min(n_geo.z, face_up));
-    let canopy_cover = forest_edge_cover(masks.x, open_wide, in.world.xy) * zone_trees * (1.0-bank_open) * crown_slope;
     // 針葉林沒有闊葉新葉的黃綠色塊：林相色調往冷色收。
     let stand = mix(stand_tint(textureSample(character_tex, material_sampler, uv).r + macro_n.x * 0.25),
         vec3<f32>(0.90, 0.94, 0.98), conifer * 0.75) * zone_canopy_tint(elev);
-    let dist = distance(cam, in.world);
-    let far_canopy = canopy_cover * select(0.92 * smoothstep(70.0, 260.0, dist), 1.0, outside);
     var mood = vec3<f32>(1.0);
     if far_canopy > 0.0 {
         let mood_n = normalize(textureSampleLevel(normal_tex, material_sampler, uv, 3.5).xyz);
@@ -687,13 +746,23 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     // 沒有喬木的林地遮罩（箭竹草原、森林界線以上）：遠看是成片的箭竹與矮盤灌叢。
     let open_cover = max(tree_cover(masks.x), 0.0) * (1.0 - zone_trees)
         * select(smoothstep(30.0, 120.0, dist), 1.0, outside);
-    let shrub_col = mix(bamboo_col, vec3<f32>(0.030, 0.052, 0.020), alpine * smoothstep(-0.1, 0.3, patches.x));
+    var shrub_col = mix(bamboo_col, vec3<f32>(0.030, 0.052, 0.020), alpine * smoothstep(-0.1, 0.3, patches.x));
+    if far_w > 0.0 && open_cover > 0.0 {
+        shrub_col = mix(shrub_col, mix(far_bamboo, shrub_col, alpine * 0.5), far_w);
+    }
     albedo = mix(albedo, shrub_col * (0.85 + 0.3 * clamp(0.5 + macro_n.x + detail.x * 0.4, 0.0, 1.0)), open_cover);
     // 高山植群帶：碎石坡與裸岩為主，灌叢與草本只剩零星斑塊。
     var scree_w = 0.0;
+    var far_scree = vec3<f32>(0.0);
+    if far_w > 0.0 && (alpine > 0.0 || scree_exposure > 0.0) {
+        far_scree = far_plane(FAR_SCREE, in.world.xy, wdx, wdy);
+    }
     if alpine > 0.0 {
-        let scree = ZONE_GROUND_5 * (0.72 + 0.56 * clamp(0.5 + detail.x * 0.8 + fine.x * 0.5, 0.0, 1.0))
+        var scree = ZONE_GROUND_5 * (0.72 + 0.56 * clamp(0.5 + detail.x * 0.8 + fine.x * 0.5, 0.0, 1.0))
             * mix(vec3<f32>(1.0), vec3<f32>(1.10, 1.0, 0.86), clamp(0.5 + macro_n.x, 0.0, 1.0));
+        if far_w > 0.0 {
+            scree = mix(scree, far_scree, far_w);
+        }
         scree_w = alpine * (1.0 - bed_w) * smoothstep(-0.45, 0.25, macro_n.x * 0.6 + patches.x * 0.5 + alpine - 0.75 + slope);
         albedo = mix(albedo, scree, scree_w);
     }
@@ -843,7 +912,10 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     let open_meadow = clearing * (1.0 - canopy_cover) * veg_w;
     var grad = (detail.yz * bump + fine.yz * 0.05) * (1.0 - 0.75 * floor_cover);
     // 草叢的起伏（遠看有明暗，不是平面）；溪床改用石塊本身的凹凸。
-    grad += (detail.yz * 0.30 + patches.yz * 0.45) * open_meadow * (1.0 - shrub_w) + shrub.yz * 1.5 * shrub_w * open_meadow;
+    grad += ((detail.yz * 0.30 + patches.yz * 0.45) * open_meadow * (1.0 - shrub_w) + shrub.yz * 1.5 * shrub_w * open_meadow) * (1.0 - far_w);
+    if far_w > 0.0 && open_meadow > 0.0 {
+        grad -= far_plane_normal(select(FAR_MEADOW, FAR_BAMBOO, bamboo_belt > 0.5), in.world.xy, wdx, wdy) * 0.6 * open_meadow * far_w;
+    }
     grad = mix(grad, (pebble.to_center * pebble_w * (1.0 - pebble_h) * 1.1 + cobble.to_center * cobble_w * (1.0 - cobble_h) * 1.6
         + boulder.to_center * boulder_w * (1.0 - boulder_h) * 2.4) * (1.0 - bank_soil * 0.6) + fine.yz * 0.06 + detail.yz * 0.05, bed_w);
     grad = mix(grad,relief_grad+fine.yz*0.06,relief_blend*bed_w);
@@ -921,8 +993,11 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
         let crown_height = zone_height(elev) * 0.6;
         vis = sun_shadow(in.world + vec3<f32>(0.0,0.0,crown_height*far_canopy+12.0*under), n_light);
     }
-    let talus = mix(vec3<f32>(0.095,0.10,0.096),rock*0.88,0.45+0.35*stone)
+    var talus = mix(vec3<f32>(0.095,0.10,0.096),rock*0.88,0.45+0.35*stone)
         * (0.65+0.65*stone+0.15*detail.x);
+    if far_w > 0.0 && scree_exposure > 0.0 {
+        talus = mix(talus, far_scree, far_w);
+    }
     albedo = mix(albedo,talus,scree_exposure*(1.0-far_canopy)*0.85);
     albedo = mix(albedo, albedo * vec3<f32>(0.65,0.83,0.6), banks.g * (1.0 - bed_w) * 0.35);
     albedo *= mix(1.0, 0.62, banks.r * (1.0-banks.b*0.85) * (1.0 - far_canopy));

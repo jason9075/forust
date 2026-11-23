@@ -522,3 +522,29 @@ fmt／workspace clippy all-targets -D warnings／138 tests（含9項實際GPU資
 - temporal suite 五路 0 失敗：walk 1.70→1.60、fern 0.44→0.51、tree 0.66→0.73、handoff 2.56→2.91（max 4.59→4.97，門檻 7.5）；no-TAA 對照 10.29→10.05（≤12）。
 - GPU（1440p，交錯 2 輪）：TAA pass 0.40→0.50 ms（16 個 history 讀取）；整幀 +0.06～0.10 ms。
 - 證據：`out/t43/pan-compare.jpg`（上：改前／改後轉動閃爍熱圖；下：轉動中畫面 改前／bilinear／Catmull-Rom／靜止收斂），`out/t43/suiteF.log`、`dyn-F/`。
+
+## 2026-11-23 — T44 遠景地表貼圖（草地、箭竹草原、岩壁、碎石坡）
+
+- 使用者回報：中景俯視時，山上的草地與岩壁有模糊、不真實的感覺，希望用 imagegen 生成較真實的遠景貼圖。
+- 原因：遠景地表完全是程序化噪聲。草地是平滑色塊加圓形「灌叢」cell（遠看是一塊塊深色斑），岩壁的 160 m strata fbm 在遠處呈等高線狀色帶。近距離的林床貼圖是 2 m 平鋪，只用在近處。
+- 新增 `assets/far-ground/`：codex-alice（gpt-6.1-sol）built-in image_gen 產生 4 張俯視、平光、可平鋪的原圖：草地（芒草叢）、玉山箭竹草原、板岩／片岩岩壁、碎石坡。prompt 與原圖都在該資料夾。
+  - `tools/prepare_far_ground.py`：去除大尺度光照漸層、offset cross-fade 讓邊界可平鋪（接縫差 7.5–12.6，與內部相鄰差 7–9 同級）、各通道校準到原程序化地表的平均反照率（只換細節、不改整體色調），以亮度推導溫和的高度、法線與粗糙度。
+  - 沿用 ground 容器格式與 baker：`tools/extract_ground.py` 改讀資料夾內 `layers.json` 的四層名稱（林床仍是 leaves／mud／moss／path）；`forest-bake ground --source assets/far-ground --out baked/far-ground.fground`。
+- 渲染（`terrain.wgsl`、`forest_floor.rs`）：
+  - floor bind group 加 binding 7／8（遠景 base、normal 陣列），`controls.z` = 平鋪公尺數。沒有 `far-ground.fground` 時用 1×1 佔位，維持程序化。
+  - 距離 25→90 m 漸入：草地／箭竹（兩個尺度、第二個旋轉，以低頻噪聲混合，避免看出重複）、碎石坡與 talus、林線以上的箭竹覆蓋；岩壁以 triplanar 單一尺度取樣（保留劈理方向與銳利度）。草地的程序化斑塊法線隨之淡出，改用貼圖法線。
+  - 遠景樹冠代表色蓋住 92% 的地方不取樣（地面最多透出 8%），每層每像素最多取樣一次。
+- GPU（1440p，freeze-time，交錯 2 輪，ms，T43-B → T44）：
+
+| 視角 | total | terrain pass |
+|---|---|---|
+| 2900 ground | 15.71 → 15.79 | 0.651 → 0.663 |
+| 2900 mid | 10.10 → 10.30 | 1.415 → 1.605 |
+| 2900 aerial | 8.28 → 8.42 | 1.761 → 1.869 |
+| 1900 ground | 15.23 → 15.35 | 0.711 → 0.729 |
+| 1900 mid | 14.46 → 14.49 | 0.922 → 0.970 |
+| 1900 aerial | 9.57 → 9.61 | 1.601 → 1.639 |
+
+  - 第一版（樹冠下也取樣、碎石與箭竹重複取樣）terrain 最多 +0.47 ms；最佳化後最多 +0.19 ms（2900 mid，大片高山開闊地）。
+- 已知：岩壁的貼圖在背光面仍偏暗、偏藍且細節不多（只換了顏色，法線仍是程序化 relief）。近距離（<25 m）維持原本的林床貼圖與程序化地表。
+- 證據：`out/t44/`（src-sheet.jpg 原圖，compare.jpg、compare-zoom.jpg 改前後，bench2.log）。

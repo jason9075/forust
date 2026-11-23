@@ -12,7 +12,8 @@ use wgpu::util::DeviceExt;
 struct Params {
     /// 每層一次平鋪涵蓋的公尺數（落葉、土、苔、小徑）。
     tile_m: [f32; 4],
-    /// x = 法線強度，y = 覆蓋率量測半徑（`FOREST_COVER_DEBUG=公尺`，0 = 關），其餘保留。
+    /// x = 法線強度，y = 覆蓋率量測半徑（`FOREST_COVER_DEBUG=公尺`，0 = 關），
+    /// z = 遠景地表材質一次平鋪的公尺數（0 = 沒有遠景材質），w 保留。
     controls: [f32; 4],
 }
 pub(crate) struct ForestFloor {
@@ -33,6 +34,20 @@ impl ForestFloor {
             count: None,
         }];
         for binding in 1..=3 {
+            entries.push(wgpu::BindGroupLayoutEntry {
+                binding,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                    view_dimension: wgpu::TextureViewDimension::D2Array,
+                    multisampled: false,
+                },
+                count: None,
+            });
+        }
+        // 7, 8: far-view terrain materials (meadow, bamboo grass, rock, scree):
+        // base colour and normal arrays from `baked/far-ground.fground`.
+        for binding in 7..=8 {
             entries.push(wgpu::BindGroupLayoutEntry {
                 binding,
                 visibility: wgpu::ShaderStages::FRAGMENT,
@@ -132,6 +147,7 @@ impl ForestFloor {
             gpu,
             layout,
             [&base, &normal, &arhm],
+            None,
             Params {
                 tile_m: [floor_gen::TILE_M; 4],
                 controls: [1.0, cover_debug(), 0.0, 0.0],
@@ -140,7 +156,29 @@ impl ForestFloor {
     }
 
     /// A 軌烘焙的 `ground.fground`：三個四層 BC 貼圖陣列，直接從 mmap 串流上傳。
-    fn baked(gpu: &Gpu, layout: &wgpu::BindGroupLayout, path: &Path) -> Result<wgpu::BindGroup> {
+    fn baked(
+        gpu: &Gpu,
+        layout: &wgpu::BindGroupLayout,
+        path: &Path,
+        far: Option<&(Vec<wgpu::TextureView>, f32)>,
+    ) -> Result<wgpu::BindGroup> {
+        let (views, tile_size_m) = Self::upload(gpu, path)?;
+        Ok(Self::bind(
+            gpu,
+            layout,
+            [&views[0], &views[1], &views[2]],
+            far.map(|(v, _)| [&v[0], &v[1]]),
+            Params {
+                // USD metadata defines metres per repeat; all four baked layers share it.
+                tile_m: [tile_size_m; 4],
+                controls: [1.0, cover_debug(), far.map_or(0.0, |(_, t)| *t), 0.0],
+            },
+        ))
+    }
+
+    /// Upload one `.fground` (four layers, three channel arrays); returns the
+    /// views and the shared metres per repeat.
+    fn upload(gpu: &Gpu, path: &Path) -> Result<(Vec<wgpu::TextureView>, f32)> {
         use forest_asset::ground::{GROUND_CHANNELS, GROUND_LAYERS, MappedGround};
         let err = |e: forest_asset::AssetError| anyhow::anyhow!("{}: {e}", path.display());
         let map = MappedGround::open(path).map_err(err)?;
@@ -186,24 +224,39 @@ impl ForestFloor {
             views.push(array_view(&texture));
         }
         gpu.queue.submit([]);
-        Ok(Self::bind(
-            gpu,
-            layout,
-            [&views[0], &views[1], &views[2]],
-            Params {
-                // USD metadata defines metres per repeat; all four baked layers share it.
-                tile_m: [h.tile_size_m; 4],
-                controls: [1.0, cover_debug(), 0.0, 0.0],
-            },
-        ))
+        Ok((views, h.tile_size_m))
     }
 
     fn bind(
         gpu: &Gpu,
         layout: &wgpu::BindGroupLayout,
         views: [&wgpu::TextureView; 3],
+        far: Option<[&wgpu::TextureView; 2]>,
         p: Params,
     ) -> wgpu::BindGroup {
+        // Without far materials the shader never samples bindings 7/8
+        // (controls.z = 0); bind a 1x1 four-layer placeholder.
+        let placeholder = far.is_none().then(|| {
+            let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("far-ground-placeholder"),
+                size: wgpu::Extent3d {
+                    width: 1,
+                    height: 1,
+                    depth_or_array_layers: 4,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8Unorm,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            });
+            array_view(&texture)
+        });
+        let far = far.unwrap_or_else(|| {
+            let v = placeholder.as_ref().expect("placeholder");
+            [v, v]
+        });
         let params = gpu
             .device
             .create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -306,6 +359,14 @@ impl ForestFloor {
                     resource: wgpu::BindingResource::TextureView(&needle_view),
                 },
                 wgpu::BindGroupEntry {
+                    binding: 7,
+                    resource: wgpu::BindingResource::TextureView(far[0]),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 8,
+                    resource: wgpu::BindingResource::TextureView(far[1]),
+                },
+                wgpu::BindGroupEntry {
                     binding: 5,
                     resource: wgpu::BindingResource::TextureView(&overlay_view),
                 },
@@ -324,7 +385,23 @@ impl ForestFloor {
             eprintln!("forest floor: procedural fallback");
             return Ok(());
         }
-        match Self::baked(gpu, &self.layout, &path) {
+        // Far-view terrain materials are optional; same container format.
+        let far_path = baked.join("far-ground.fground");
+        let far = if far_path.exists() {
+            match Self::upload(gpu, &far_path) {
+                Ok(far) => {
+                    eprintln!("far ground: {}", far_path.display());
+                    Some(far)
+                }
+                Err(e) => {
+                    eprintln!("far ground: procedural ({e})");
+                    None
+                }
+            }
+        } else {
+            None
+        };
+        match Self::baked(gpu, &self.layout, &path, far.as_ref()) {
             Ok(group) => {
                 self.group = group;
                 eprintln!("forest floor: {}", path.display());

@@ -1,9 +1,7 @@
 //! USD-only ground material import and BC texture array bake.
 use crate::bake::{compress_bc5, compress_bc7};
 use anyhow::{Context, Result, bail};
-use forest_asset::ground::{
-    GROUND_LAYER_NAMES, GROUND_LAYERS, GROUND_MAGIC, GroundHeader, MappedGround,
-};
+use forest_asset::ground::{GROUND_LAYERS, GROUND_MAGIC, GroundHeader, MappedGround};
 use image::{
     Rgba, RgbaImage,
     imageops::{self, FilterType},
@@ -19,6 +17,7 @@ use std::{
 
 #[derive(Deserialize)]
 struct Source {
+    name: String,
     base_color: String,
     normal: String,
     roughness: String,
@@ -84,9 +83,9 @@ pub fn bake(source: &Path, out: &Path) -> Result<()> {
     };
     file.write_all(bytemuck::bytes_of(&header))?;
     let mut written = 80u64;
-    for (layer, source_material) in sources.iter().enumerate() {
+    for source_material in &sources {
         hash.update(fs::read(
-            source.join(format!("{}.usda", GROUND_LAYER_NAMES[layer])),
+            source.join(format!("{}.usda", source_material.name)),
         )?);
         let mut maps = Vec::new();
         for path in [
@@ -215,6 +214,7 @@ mod tests {
     #[test]
     fn material_scale_reaches_header_and_rejects_incompatible_layers() {
         let source = |tile, relief| Source {
+            name: String::new(),
             base_color: String::new(),
             normal: String::new(),
             roughness: String::new(),
