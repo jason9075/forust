@@ -1,17 +1,17 @@
 [
   {
     "id": "areca_palm_01",
-    "unique_triangles": 1188,
-    "expanded_triangles": 5808,
-    "instances": 8,
-    "sha256": "fb6023a05684cce4295d625ea5ee57ae26516dad3eea2e99934450263ebb2e0f"
+    "unique_triangles": 3152,
+    "expanded_triangles": 10346,
+    "instances": 9,
+    "sha256": "2445a5862f7f0fcc0adf2ec79cbea428d0dd942ba03ea32ce2a215abb1aab470"
   },
   {
     "id": "areca_palm_02",
-    "unique_triangles": 1188,
-    "expanded_triangles": 5808,
-    "instances": 8,
-    "sha256": "9e7dc5b75b0b7fa2de3efbe8176ee2706b2d5e21d3fa767ec7cf031d48981751"
+    "unique_triangles": 2628,
+    "expanded_triangles": 6834,
+    "instances": 7,
+    "sha256": "97a532a2041d5b3a2b67793d61bd1264bf478adedf56134f285cee2371a472f9"
   },
   {
     "id": "fern_01",
@@ -430,7 +430,8 @@
     "crown_depth_m": 3.744625192515436,
     "card_width_m": 0.5,
     "placeholder": false,
-    "sha256": "5583b2dd7feb059f279335b490eb131275b59d54cae057ecc6ead711a79ebe7f"
+    "sha256": "30f2aa7d591ad2ace2688f2072cd8f20a8721e9607147a38771c8738d3bce51a",
+    "spray_cards": "T37 Blender spray cards"
   },
   {
     "id": "taiwan_shade_tree_01",
@@ -663,11 +664,10 @@
     "seed": 10011,
     "height_m": 24.0,
     "dbh_m": 0.85,
-    "expanded_triangles": 1067588,
-    "unique_triangles": 42608,
-    "instances": 1554,
-    "sha256": "e2d9a97d6dd4dbbba0a00541cf07403c5c9f50ed5819b70388d6c010c1d9df63",
-    "spray_cards": "T37 Blender spray cards"
+    "expanded_triangles": 1299560,
+    "unique_triangles": 40280,
+    "instances": 1909,
+    "sha256": "c1e3deddde5028e1db21612be6db1c569b887daf20df0ba814dc6f71b376aa2e"
   },
   {
     "id": "taiwan_spruce_01",
@@ -675,23 +675,21 @@
     "seed": 10084,
     "height_m": 32.0,
     "dbh_m": 0.75,
-    "expanded_triangles": 1000272,
-    "unique_triangles": 73632,
-    "instances": 1405,
-    "sha256": "8077b1bd0911f9583512a57b6475b2644bd94ca8267d737e1c7125df995dc06c",
-    "spray_cards": "T37 Blender spray cards"
+    "expanded_triangles": 1299616,
+    "unique_triangles": 87196,
+    "instances": 1838,
+    "sha256": "70a67ed8266a4e2737b9b6e6588322d1a86b77145af61d51ddb5c2ccd982ad0b"
   },
   {
     "id": "taiwan_fir_01",
     "family": "fir",
     "seed": 10157,
-    "height_m": 24.0,
+    "height_m": 20.4,
     "dbh_m": 0.65,
-    "expanded_triangles": 1110936,
-    "unique_triangles": 81336,
-    "instances": 1561,
-    "sha256": "ff21512f5f34b9b6ac9673308e6dc24e3641161ad640a0cd3594f4957eecd6c4",
-    "spray_cards": "T37 Blender spray cards"
+    "expanded_triangles": 1299826,
+    "unique_triangles": 169246,
+    "instances": 1714,
+    "sha256": "a005bd0cbdd2a068a1687d76f77b0d6d61dc6f3148aae8ba475198e74d8568d8"
   },
   {
     "id": "taiwan_red_cypress_01",
@@ -699,10 +697,10 @@
     "seed": 10230,
     "height_m": 38.0,
     "dbh_m": 3.1,
-    "expanded_triangles": 906444,
-    "unique_triangles": 34104,
-    "instances": 1408,
-    "sha256": "6b50b6191dfce2b9b9e347da808dacb09e342d0bad165730a8bbc30183313211",
+    "expanded_triangles": 1299656,
+    "unique_triangles": 8816,
+    "instances": 2083,
+    "sha256": "eca51483eb37cf69b8d505dad48d61c592e5254670f94d1964b9b2618fa26da0",
     "spray_cards": "T37 Blender spray cards"
   },
   {
@@ -711,11 +709,10 @@
     "seed": 10303,
     "height_m": 42.0,
     "dbh_m": 3.7,
-    "expanded_triangles": 624844,
-    "unique_triangles": 33904,
-    "instances": 1408,
-    "sha256": "aca8330fd5ae73cd9751f86153516899c5a17bb1922b7af220b553bc6896b987",
-    "spray_cards": "T37 Blender spray cards"
+    "expanded_triangles": 1299652,
+    "unique_triangles": 111472,
+    "instances": 2830,
+    "sha256": "207121601b92a20b21c2872c5922fb71470bda87e33bdba1e5e159084288e71f"
   },
   {
     "id": "taiwan_taiwania_01",
@@ -723,10 +720,10 @@
     "seed": 10376,
     "height_m": 40.0,
     "dbh_m": 1.8,
-    "expanded_triangles": 683752,
-    "unique_triangles": 89752,
-    "instances": 2701,
-    "sha256": "c2a3a7e42ab84042e36dbeac2733b94ce80d72e705eadbe900e84db0aeccce12",
+    "expanded_triangles": 1299976,
+    "unique_triangles": 80956,
+    "instances": 5542,
+    "sha256": "5e90141c96bd513dd637aa3006c486a1106b6ae1ecaa248659b0525348cf201a",
     "spray_cards": "T37 Blender spray cards"
   },
   {
@@ -735,10 +732,10 @@
     "seed": 10449,
     "height_m": 23.0,
     "dbh_m": 0.62,
-    "expanded_triangles": 832846,
-    "unique_triangles": 33346,
-    "instances": 976,
-    "sha256": "fcfd91fe66ae72a3a1bbb14ee3f409acbacb1fc20080bc827072a00d8b2d509f",
+    "expanded_triangles": 1299428,
+    "unique_triangles": 17768,
+    "instances": 1564,
+    "sha256": "ad1eb99e67d194386df166bcc1920254f3a745a764e6e9ce6a020b8f8346e989",
     "spray_cards": "T37 Blender spray cards"
   },
   {
@@ -747,10 +744,10 @@
     "seed": 10522,
     "height_m": 25.0,
     "dbh_m": 0.68,
-    "expanded_triangles": 1237784,
-    "unique_triangles": 48784,
-    "instances": 1451,
-    "sha256": "a51b4c7120fb7c6e83ef8b9a113125e42dc5de98260827cf03bf486fd2ebd0b2",
+    "expanded_triangles": 1299756,
+    "unique_triangles": 32856,
+    "instances": 1546,
+    "sha256": "3b97ab223caaac31643410bc6ddb51f7dba03510cd381785134a41c610f7d7cd",
     "spray_cards": "T37 Blender spray cards"
   },
   {

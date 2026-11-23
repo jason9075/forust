@@ -18,6 +18,7 @@ from PIL import Image
 from pxr import Gf, Sdf, Usd, UsdGeom, Vt
 
 import gen_tree as gt
+import tree_forms
 
 
 @dataclass(frozen=True)
@@ -88,7 +89,7 @@ def generate(family, out, variant=1, close=False):
         elif family in ['hemlock','spruce','fir','juniper']:
             atlas=family+'_twig';cell=0
         elif family in ['red_cypress','hinoki','taiwania']:
-            atlas='scale_fern';cell=1 if family=='hinoki' else 0
+            atlas='scale_fern';cell=0 if family=='taiwania' else 1
         else:
             atlas='needles';cell={'hemlock':0,'spruce':1,'fir':1,'pine_two':2,'pine_five':3}[family]
         leaf=gt.material(stage,'Foliage',cf.maps(atlas,out),(1,1,1),.68,leaf=True)
@@ -136,151 +137,157 @@ def generate(family, out, variant=1, close=False):
             body.tube([parent,point],[.003,.0018],4)
         foliage(point,scale,azimuth)
 
-    H,R = form.height,form.radius
-    lean = np.array([.025*H,-.012*H,0.]) if family in ['hemlock','pine_two','banyan','trema'] else np.zeros(3)
-    if family == 'hemlock': lean *= 3
-    def trunk(z):
-        t = z/H
-        return np.array([0.,0.,z])+lean*t*t
-    if family == 'arrow_bamboo':
-        for stem in range(32 if close else 9):
-            az = stem*2.39996
-            radius=.50*math.sqrt((stem+.5)/(32 if close else 9))
-            base = np.array([math.cos(az)*radius,math.sin(az)*radius,0.])
-            height = H*rng.uniform(.72,1.15)
-            tip = base+np.array([math.cos(az)*.23,math.sin(az)*.23,height])
-            body.tube([base,base+(tip-base)*.45,tip],[.009,.008,.0025],6)
-            for k in range(3,10):
-                p = base+(tip-base)*k/10
-                theta = az+k*2.39996
-                end = p+np.array([math.cos(theta)*.23,math.sin(theta)*.23,.08])
-                gt.branch(body,p,end,.002,rng,sides=4)
-                foliage(end,1.15 if close else 1.0,math.degrees(theta))
-                if not close:
-                    attached_foliage(end,end+[0,0,.08],.85,math.degrees(theta)+60)
-    elif family in ['juniper','rhododendron']:
-        # Multiple low sinuous stems spreading horizontally; no upright tree crown.
-        body.tube([[0,0,0],[0,0,.18]],[form.dbh*.65,form.dbh*.35],8)
-        for arm in range(9):
-            theta = arm*2.39996
-            end = np.array([math.cos(theta)*R*rng.uniform(.65,1),math.sin(theta)*R*rng.uniform(.65,1),H*rng.uniform(.35,.8)])
-            middle = end*.45+[0,0,.12]
-            body.tube([[0,0,0],middle,end],[form.dbh*.5,form.dbh*.3,.008],8)
-            for j in range(45 if family=='juniper' else 22):
-                t = rng.uniform(.35,1.)
-                axis=path_at(np.array([[0,0,0],middle,end]),t)
-                p = axis+np.array([rng.uniform(-.3,.3),rng.uniform(-.3,.3),rng.uniform(.05,.3)])
-                attached_foliage(axis,p,.6 if family=='juniper' else .85)
-        for j in range(80):
-            p = np.array([rng.uniform(-R*.42,R*.42),rng.uniform(-R*.42,R*.42),rng.uniform(.2,H*.65)])
-            attached_foliage([0,0,.12],p,.6 if family=='juniper' else .85)
-    elif family in ['banyan','trema']:
-        # Distinct low-spreading versus taller open pioneer branching.
-        base_z = H*form.clear
-        body.tube([trunk(z) for z in np.linspace(0,H*.75,24)],
-                  [form.dbh*.5*(1.45-1.22*t) for t in np.linspace(0,1,24)],18,buttress=True)
-        for arm in range(8 if family=='banyan' else 6):
-            theta = arm*2.39996
-            direction = np.array([math.cos(theta),math.sin(theta),0.])
-            end = direction*R*rng.uniform(.45,.80)+[0,0,H*rng.uniform(.57,.78)]
-            start = trunk(base_z*rng.uniform(.8,1.9))
-            primary=gt.branch(body,start,end,form.dbh*.19,rng,sides=10)
-            for twig in range(4):
-                target = end+np.array([rng.uniform(-R*.16,R*.16),rng.uniform(-R*.16,R*.16),rng.uniform(.1,H*.09)])
-                gt.branch(body,path_at(primary,.85),target,.055,rng,sides=6)
-                for j in range(85 if family=='banyan' else 65):
-                    # Overlapping lobes, rather than isolated pom-poms at branch tips.
-                    offset = np.array([rng.uniform(-1,1) for _ in range(3)])
-                    while np.dot(offset,offset)>1:
-                        offset = np.array([rng.uniform(-1,1) for _ in range(3)])
-                    p = target+offset*np.array([R*.30,R*.30,H*.115])
-                    attached_foliage(target,p,1.)
-            if family=='banyan' and arm%2==0:
-                # Aerial roots reach the soil and buttressed lateral roots anchor it.
-                a = end
-                body.tube([a,a+[.12,-.1,-a[2]*.5],[a[0]+.22,a[1]-.13,0.]], [.045,.025,.035],7)
-        for lobe in range(3):
-            theta = lobe*math.tau/3
-            center = np.array([math.cos(theta)*R*.22,math.sin(theta)*R*.22,H*.82])
-            gt.branch(body,trunk(H*.56),center,form.dbh*.12,rng,sides=7)
-            for j in range(150 if family=='banyan' else 90):
-                offset = np.array([rng.uniform(-1,1) for _ in range(3)])
-                if np.dot(offset,offset)>1: continue
-                attached_foliage(center,center+offset*np.array([R*.4,R*.4,H*.11]),1.)
-        for k in range(7):
-            a = k*math.tau/7
-            gt.branch(body,[0,0,.3],[math.cos(a)*form.dbh*1.5,math.sin(a)*form.dbh*1.5,.01],form.dbh*.12,rng,sides=8)
+    if close and family in tree_forms.SPECIES:
+        H,sprays,_=tree_forms.build(family,rng,body,form.height,form.radius,form.dbh,len(proto.indices)//3)
+        for p,q,s in sprays:
+            positions.append(Gf.Vec3f(*[float(v) for v in p]));rotations.append(q)
+            scales.append(Gf.Vec3f(float(s)));ids.append(0)
     else:
-        # Cone/column versus dome is encoded in scaffold shape, not leaf colour.
-        zs = sorted(set([0.,.2,.6,1.3,*np.linspace(1.8,H,36)]))
-        radii = [form.dbh*.5*(1.55 if z==0 else max(.025,((H-z)/(H-1.3))**.75)) for z in zs]
-        if family == 'hemlock':
-            # Mature trees fork into a crooked umbrella scaffold, not one spire.
-            zs = sorted(set([z for z in zs if z <= H*.96]+[H*.96]))
+        H,R = form.height,form.radius
+        lean = np.array([.025*H,-.012*H,0.]) if family in ['hemlock','pine_two','banyan','trema'] else np.zeros(3)
+        if family == 'hemlock': lean *= 3
+        def trunk(z):
+            t = z/H
+            return np.array([0.,0.,z])+lean*t*t
+        if family == 'arrow_bamboo':
+            for stem in range(32 if close else 9):
+                az = stem*2.39996
+                radius=.50*math.sqrt((stem+.5)/(32 if close else 9))
+                base = np.array([math.cos(az)*radius,math.sin(az)*radius,0.])
+                height = H*rng.uniform(.72,1.15)
+                tip = base+np.array([math.cos(az)*.23,math.sin(az)*.23,height])
+                body.tube([base,base+(tip-base)*.45,tip],[.009,.008,.0025],6)
+                for k in range(3,10):
+                    p = base+(tip-base)*k/10
+                    theta = az+k*2.39996
+                    end = p+np.array([math.cos(theta)*.23,math.sin(theta)*.23,.08])
+                    gt.branch(body,p,end,.002,rng,sides=4)
+                    foliage(end,1.15 if close else 1.0,math.degrees(theta))
+                    if not close:
+                        attached_foliage(end,end+[0,0,.08],.85,math.degrees(theta)+60)
+        elif family in ['juniper','rhododendron']:
+            # Multiple low sinuous stems spreading horizontally; no upright tree crown.
+            body.tube([[0,0,0],[0,0,.18]],[form.dbh*.65,form.dbh*.35],8)
+            for arm in range(9):
+                theta = arm*2.39996
+                end = np.array([math.cos(theta)*R*rng.uniform(.65,1),math.sin(theta)*R*rng.uniform(.65,1),H*rng.uniform(.35,.8)])
+                middle = end*.45+[0,0,.12]
+                body.tube([[0,0,0],middle,end],[form.dbh*.5,form.dbh*.3,.008],8)
+                for j in range(45 if family=='juniper' else 22):
+                    t = rng.uniform(.35,1.)
+                    axis=path_at(np.array([[0,0,0],middle,end]),t)
+                    p = axis+np.array([rng.uniform(-.3,.3),rng.uniform(-.3,.3),rng.uniform(.05,.3)])
+                    attached_foliage(axis,p,.6 if family=='juniper' else .85)
+            for j in range(80):
+                p = np.array([rng.uniform(-R*.42,R*.42),rng.uniform(-R*.42,R*.42),rng.uniform(.2,H*.65)])
+                attached_foliage([0,0,.12],p,.6 if family=='juniper' else .85)
+        elif family in ['banyan','trema']:
+            # Distinct low-spreading versus taller open pioneer branching.
+            base_z = H*form.clear
+            body.tube([trunk(z) for z in np.linspace(0,H*.75,24)],
+                      [form.dbh*.5*(1.45-1.22*t) for t in np.linspace(0,1,24)],18,buttress=True)
+            for arm in range(8 if family=='banyan' else 6):
+                theta = arm*2.39996
+                direction = np.array([math.cos(theta),math.sin(theta),0.])
+                end = direction*R*rng.uniform(.45,.80)+[0,0,H*rng.uniform(.57,.78)]
+                start = trunk(base_z*rng.uniform(.8,1.9))
+                primary=gt.branch(body,start,end,form.dbh*.19,rng,sides=10)
+                for twig in range(4):
+                    target = end+np.array([rng.uniform(-R*.16,R*.16),rng.uniform(-R*.16,R*.16),rng.uniform(.1,H*.09)])
+                    gt.branch(body,path_at(primary,.85),target,.055,rng,sides=6)
+                    for j in range(85 if family=='banyan' else 65):
+                        # Overlapping lobes, rather than isolated pom-poms at branch tips.
+                        offset = np.array([rng.uniform(-1,1) for _ in range(3)])
+                        while np.dot(offset,offset)>1:
+                            offset = np.array([rng.uniform(-1,1) for _ in range(3)])
+                        p = target+offset*np.array([R*.30,R*.30,H*.115])
+                        attached_foliage(target,p,1.)
+                if family=='banyan' and arm%2==0:
+                    # Aerial roots reach the soil and buttressed lateral roots anchor it.
+                    a = end
+                    body.tube([a,a+[.12,-.1,-a[2]*.5],[a[0]+.22,a[1]-.13,0.]], [.045,.025,.035],7)
+            for lobe in range(3):
+                theta = lobe*math.tau/3
+                center = np.array([math.cos(theta)*R*.22,math.sin(theta)*R*.22,H*.82])
+                gt.branch(body,trunk(H*.56),center,form.dbh*.12,rng,sides=7)
+                for j in range(150 if family=='banyan' else 90):
+                    offset = np.array([rng.uniform(-1,1) for _ in range(3)])
+                    if np.dot(offset,offset)>1: continue
+                    attached_foliage(center,center+offset*np.array([R*.4,R*.4,H*.11]),1.)
+            for k in range(7):
+                a = k*math.tau/7
+                gt.branch(body,[0,0,.3],[math.cos(a)*form.dbh*1.5,math.sin(a)*form.dbh*1.5,.01],form.dbh*.12,rng,sides=8)
+        else:
+            # Cone/column versus dome is encoded in scaffold shape, not leaf colour.
+            zs = sorted(set([0.,.2,.6,1.3,*np.linspace(1.8,H,36)]))
             radii = [form.dbh*.5*(1.55 if z==0 else max(.025,((H-z)/(H-1.3))**.75)) for z in zs]
-            for k in range(4):
-                angle = k*math.tau/4+.4
-                a = trunk(H*(.42+k*.065))
-                b = trunk(H*.83)+[math.cos(angle)*R*.55,math.sin(angle)*R*.55,0.]
-                gt.branch(body,a,b,form.dbh*.28,rng,sides=10)
-        body.tube([trunk(z) for z in zs],radii,20 if form.dbh>2 else 14,repeat_m=2.,buttress=form.dbh>2)
-        dome = family in ['hemlock','pine_two','pine_five']
-        spreading = family in ['red_cypress','hinoki']
-        crown_centers=[]
-        if spreading:
-            # Old giants retain a straight bole, a broken dry leader and
-            # asymmetrical reiterated limbs with broad terminal crown lobes.
-            for k in range(8):
-                theta=k*2.39996+rng.uniform(-.35,.35)
-                height=H*(.57+.34*k/7)
-                endpoint=trunk(height)+[math.cos(theta)*R*rng.uniform(.55,1.1),math.sin(theta)*R*rng.uniform(.55,1.1),H*rng.uniform(.025,.09)]
-                gt.branch(body,trunk(height-H*.1),endpoint,form.dbh*.13,rng,sides=10)
-                crown_centers.append(np.array(endpoint))
-            for k in range(4):
-                a=trunk(H*(.70+k*.065))
-                gt.branch(body,a,a+[(-1)**k*R*.36,R*.16,H*.09],form.dbh*.035,rng,sides=6)
-            for center in crown_centers:
-                for twig in range(22):
-                    theta=twig*2.39996
-                    end=center+[math.cos(theta)*R*.28,math.sin(theta)*R*.28,rng.uniform(-.65,1.1)]
-                    gt.branch(body,center,end,.028,rng,sides=5)
-                    for j in range(8):
-                        # Populate the volume of each irregular terminal lobe,
-                        # rather than a thin ring of tiny tufts at equal radii.
-                        offset=np.array([rng.uniform(-1,1) for _ in range(3)])
-                        while np.dot(offset,offset)>1:offset=np.array([rng.uniform(-1,1) for _ in range(3)])
-                        p=center+offset*np.array([R*.33,R*.33,H*.055])
-                        attached_foliage(end,p,1.1)
-        for tier in range(0 if spreading else form.tiers):
-            t = tier/(form.tiers-1)
-            z = H*(form.clear+(.98-form.clear)*t)
-            if family=='hemlock':
-                z=H*(.68+.27*t);radius=R*(.64+.30*math.sin(t*math.pi))
-            elif family in ['pine_two','pine_five']:
-                z=H*(.56+.36*t)+rng.uniform(-.4,.4);radius=R*(.58+.31*math.sin(t*math.pi))
-            elif family in ['red_cypress','hinoki']: radius=R*(1-t)**.5*.90+.15
-            else: radius=R*(1-t)**1.05+.04
-            arms = 7 if dome else 6
-            for arm in range(arms):
-                if family in ['pine_two','pine_five'] and rng.random()<.35:continue
-                theta = arm*math.tau/arms+tier*2.39996+rng.uniform(-.15,.15)
-                radial = np.array([math.cos(theta),math.sin(theta),0.])
-                lateral = np.array([-math.sin(theta),math.cos(theta),0.])
-                length = radius*rng.uniform(.82,1.12)
-                start = trunk(z)
-                dz = (H*.025 if dome else -.3)*(1-t)
-                end = start+radial*length+[0,0,dz]
-                primary=gt.branch(body,start,end,max(.009,form.dbh*.075*(1-t)),rng,sides=7)
-                for twig in range(6):
-                    u = .25+.75*twig/5
-                    p = path_at(primary,u)
-                    for side in [-1,1]:
-                        tip = p+lateral*side*length*.15*(1-u*.65)+radial*.18+[0,0,rng.uniform(-.12,.14)]
-                        gt.branch(body,p,tip,.006 if form.dbh<2 else .012,rng,sides=4)
-                        for j in range(1 if close and family in ['spruce','fir'] else (3 if family=='hemlock' else 2)):
-                            attached_foliage(tip,tip+np.array([rng.uniform(-.18,.18),rng.uniform(-.18,.18),rng.uniform(-.14,.14)]),1.0,math.degrees(theta))
-                foliage(end,.85,math.degrees(theta))
-        if not spreading and family!='hemlock':foliage(trunk(H-.18),.75)
+            if family == 'hemlock':
+                # Mature trees fork into a crooked umbrella scaffold, not one spire.
+                zs = sorted(set([z for z in zs if z <= H*.96]+[H*.96]))
+                radii = [form.dbh*.5*(1.55 if z==0 else max(.025,((H-z)/(H-1.3))**.75)) for z in zs]
+                for k in range(4):
+                    angle = k*math.tau/4+.4
+                    a = trunk(H*(.42+k*.065))
+                    b = trunk(H*.83)+[math.cos(angle)*R*.55,math.sin(angle)*R*.55,0.]
+                    gt.branch(body,a,b,form.dbh*.28,rng,sides=10)
+            body.tube([trunk(z) for z in zs],radii,20 if form.dbh>2 else 14,repeat_m=2.,buttress=form.dbh>2)
+            dome = family in ['hemlock','pine_two','pine_five']
+            spreading = family in ['red_cypress','hinoki']
+            crown_centers=[]
+            if spreading:
+                # Old giants retain a straight bole, a broken dry leader and
+                # asymmetrical reiterated limbs with broad terminal crown lobes.
+                for k in range(8):
+                    theta=k*2.39996+rng.uniform(-.35,.35)
+                    height=H*(.57+.34*k/7)
+                    endpoint=trunk(height)+[math.cos(theta)*R*rng.uniform(.55,1.1),math.sin(theta)*R*rng.uniform(.55,1.1),H*rng.uniform(.025,.09)]
+                    gt.branch(body,trunk(height-H*.1),endpoint,form.dbh*.13,rng,sides=10)
+                    crown_centers.append(np.array(endpoint))
+                for k in range(4):
+                    a=trunk(H*(.70+k*.065))
+                    gt.branch(body,a,a+[(-1)**k*R*.36,R*.16,H*.09],form.dbh*.035,rng,sides=6)
+                for center in crown_centers:
+                    for twig in range(22):
+                        theta=twig*2.39996
+                        end=center+[math.cos(theta)*R*.28,math.sin(theta)*R*.28,rng.uniform(-.65,1.1)]
+                        gt.branch(body,center,end,.028,rng,sides=5)
+                        for j in range(8):
+                            # Populate the volume of each irregular terminal lobe,
+                            # rather than a thin ring of tiny tufts at equal radii.
+                            offset=np.array([rng.uniform(-1,1) for _ in range(3)])
+                            while np.dot(offset,offset)>1:offset=np.array([rng.uniform(-1,1) for _ in range(3)])
+                            p=center+offset*np.array([R*.33,R*.33,H*.055])
+                            attached_foliage(end,p,1.1)
+            for tier in range(0 if spreading else form.tiers):
+                t = tier/(form.tiers-1)
+                z = H*(form.clear+(.98-form.clear)*t)
+                if family=='hemlock':
+                    z=H*(.68+.27*t);radius=R*(.64+.30*math.sin(t*math.pi))
+                elif family in ['pine_two','pine_five']:
+                    z=H*(.56+.36*t)+rng.uniform(-.4,.4);radius=R*(.58+.31*math.sin(t*math.pi))
+                elif family in ['red_cypress','hinoki']: radius=R*(1-t)**.5*.90+.15
+                else: radius=R*(1-t)**1.05+.04
+                arms = 7 if dome else 6
+                for arm in range(arms):
+                    if family in ['pine_two','pine_five'] and rng.random()<.35:continue
+                    theta = arm*math.tau/arms+tier*2.39996+rng.uniform(-.15,.15)
+                    radial = np.array([math.cos(theta),math.sin(theta),0.])
+                    lateral = np.array([-math.sin(theta),math.cos(theta),0.])
+                    length = radius*rng.uniform(.82,1.12)
+                    start = trunk(z)
+                    dz = (H*.025 if dome else -.3)*(1-t)
+                    end = start+radial*length+[0,0,dz]
+                    primary=gt.branch(body,start,end,max(.009,form.dbh*.075*(1-t)),rng,sides=7)
+                    for twig in range(6):
+                        u = .25+.75*twig/5
+                        p = path_at(primary,u)
+                        for side in [-1,1]:
+                            tip = p+lateral*side*length*.15*(1-u*.65)+radial*.18+[0,0,rng.uniform(-.12,.14)]
+                            gt.branch(body,p,tip,.006 if form.dbh<2 else .012,rng,sides=4)
+                            for j in range(1 if close and family in ['spruce','fir'] else (3 if family=='hemlock' else 2)):
+                                attached_foliage(tip,tip+np.array([rng.uniform(-.18,.18),rng.uniform(-.18,.18),rng.uniform(-.14,.14)]),1.0,math.degrees(theta))
+                    foliage(end,.85,math.degrees(theta))
+            if not spreading and family!='hemlock':foliage(trunk(H-.18),.75)
     body.mesh(stage,'/Tree/Scaffold',bark)
     instancer = UsdGeom.PointInstancer.Define(stage,'/Tree/Leaves')
     instancer.CreatePrototypesRel().SetTargets(prototypes)

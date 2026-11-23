@@ -4,9 +4,9 @@
   "seed": 10011,
   "height_m": 24.0,
   "dbh_m": 0.85,
-  "expanded_triangles": 1067588,
-  "unique_triangles": 42608,
-  "instances": 1554,
-  "sha256": "e2d9a97d6dd4dbbba0a00541cf07403c5c9f50ed5819b70388d6c010c1d9df63",
+  "expanded_triangles": 1299560,
+  "unique_triangles": 40280,
+  "instances": 1909,
+  "sha256": "b4c4fe87840c16b1d15b0d92eb6a58df84ffd71ebc91b13a603377a41583d0b1",
   "spray_cards": "T37 Blender spray cards"
 }

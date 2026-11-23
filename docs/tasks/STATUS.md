@@ -2,6 +2,12 @@
 
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
 
+## T41 針葉樹與檳榔重新設計（Claude，2026-11-23）
+
+- 8 種針葉樹（鐵杉、雲杉、冷杉、紅檜、扁柏、台灣杉、二葉松、華山松）改由 `tools/tree_forms.py` 依物種建樹形；檳榔 01／02 也重做。
+- 重產流程：`gen_t11_assets.py --only ID` → `spray_cards.py ID`（spruce、pine_five、pine_two 加 `--crossed`）→ 全量 bake。
+- 已知代價：2900 m ground 視角 veg:phase1 +1.7 ms（冷杉樹冠變滿，覆蓋像素增加）；預設 1900 m 三視角不變。數據見 milestones.md T41。
+
 ## T37-E 植被 MSAA 選項（ADR 0009；Claude，2026-11-22）
 
 - `[vegetation] msaa`／面板／`--veg-msaa`，預設關閉。

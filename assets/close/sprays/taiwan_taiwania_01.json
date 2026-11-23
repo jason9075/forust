@@ -12,13 +12,13 @@
         {
           "prototype": "Prototypes_Branchlet",
           "size_m": [
-            0.2652947945295735,
+            0.2652947945295734,
             0.9662701291970339
           ],
-          "flatness_m": 0.00578272685155949
+          "flatness_m": 0.0057827268515594915
         }
       ]
     }
   ],
-  "sha256": "c2a3a7e42ab84042e36dbeac2733b94ce80d72e705eadbe900e84db0aeccce12"
+  "sha256": "5e90141c96bd513dd637aa3006c486a1106b6ae1ecaa248659b0525348cf201a"
 }
