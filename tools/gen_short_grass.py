@@ -29,7 +29,10 @@ def prepare_atlas(scan):
             # Extend edge RGB under transparent pixels for filtered distant mips.
             sample = np.linspace(-0.08, 1.08, 64) * (len(xs) - 1)
             strip = atlas[y, i * 64:(i + 1) * 64]
-            strip[:, :3] = colors[np.clip(sample.round().astype(int), 0, len(xs) - 1)]
+            # The scan is backlit. Keep veins and tips lighter than the shaded sheath.
+            illumination = 0.62 + 0.18 * (1 - y / 511)
+            strip[:, :3] = (colors[np.clip(sample.round().astype(int), 0, len(xs) - 1)]
+                            * illumination * [0.77, 0.92, 0.91])
             strip[:, 3] = np.clip(np.minimum(np.arange(64)-3, 60-np.arange(64)), 0, 1)*255
     Image.fromarray(atlas).save(ATLAS)
 
@@ -37,40 +40,44 @@ def prepare_atlas(scan):
 def build(name, seed, shoots, height, spread, width):
     rng = random.Random(seed)
     points, uvs, indices = [], [], []
+    # A short, irregular runner carries several crowns per scattered instance.
+    # Offshoots leave bare pockets of litter between the taller central tufts.
     for shoot in range(shoots):
-        bearing = shoot * 2.4
-        offset = spread * 0.28 * math.sqrt(shoot / shoots)
-        root_x, root_y = offset * math.cos(bearing), offset * math.sin(bearing)
-        for leaf in range(6):
-            angle = bearing + leaf * 2.4 + rng.uniform(-0.35, 0.35)
+        along = 2 * shoot / (shoots - 1) - 1
+        root_x = spread * (along * 1.12 + rng.uniform(-0.12, 0.12))
+        root_y = spread * (0.60 * math.sin(4.5 * along) + rng.uniform(-0.58, 0.58))
+        crown = 1.0 - 0.30 * abs(along) + rng.uniform(-0.08, 0.03)
+        bearing = rng.random() * math.tau
+        for leaf in range(7):
+            angle = bearing + leaf * 2.4 + rng.uniform(-0.27, 0.27)
             dx, dy = math.cos(angle), math.sin(angle)
-            length = height * rng.uniform(0.74, 1.0)
-            reach = spread * rng.uniform(0.55, 1.2)
-            droop = rng.uniform(0.12, 0.55)
-            blade_width = width * rng.uniform(0.7, 1.2)
+            length = height * crown * rng.uniform(0.56, 1.0)
+            reach = spread * crown * rng.uniform(0.46, 1.03)
+            twist = rng.uniform(-0.25, 0.25) * reach
+            blade_width = width * rng.uniform(0.65, 1.15)
             tile = rng.randrange(4)
             base = len(points)
-            for j in range(6):
-                t = j / 5
-                # Curved basal sheath opens into a folded blade, tapering at its tip.
-                radius = reach * t ** 1.65
-                z = length * (1.85*t - (0.85+droop)*t*t)
-                half = blade_width * (0.24 + math.sin(math.pi*t)**0.8 * 0.76) / 2
-                if j == 5:
-                    half *= 0.07
-                for k in (-1, 0, 1):
-                    points.append((root_x + dx*radius - dy*k*half,
-                                   root_y + dy*radius + dx*k*half,
-                                   z + (1-abs(k))*half*0.38))
-                    uvs.append(((tile + (k+1)*0.48 + 0.02)/4, 0.001 + 0.998*t))
-                if j:
-                    for k in (0, 1):
-                        a = base + (j-1)*3 + k
-                        indices.extend((a, a+3, a+1, a+1, a+3, a+4))
+            # Four pairs along the basal sheath and arch, with a single pointed tip.
+            droop = rng.uniform(0.42, 0.91)
+            for t, radius, rise, breadth in ((0, 0, 0, 0.19), (0.29, 0.13, 0.62, 0.85),
+                                             (0.58, 0.40, 0.97, 1), (0.80, 0.70, 1, 0.63),
+                                             (1, 1, droop, 0)):
+                center_x = root_x + dx * radius * reach - dy * twist * t*t
+                center_y = root_y + dy * radius * reach + dx * twist * t*t
+                for side in ((-1, 1) if breadth else (0,)):
+                    offset = side * breadth * blade_width / 2
+                    points.append((center_x - dy * offset, center_y + dx * offset,
+                                   rise * length + offset * (t - 0.35)))
+                    uvs.append(((tile + 0.5 + side * 0.41) / 4, 0.001 + 0.998*t))
+            indices.extend(base + index for index in (0, 2, 1, 1, 2, 3, 2, 4, 3,
+                                                      3, 4, 5, 4, 6, 5, 5, 6, 7, 6, 8, 7))
 
     with tempfile.TemporaryDirectory(dir=DEST) as tmp:
         folder = Path(tmp)
-        (folder / ATLAS.name).write_bytes(ATLAS.read_bytes())
+        # The master keeps the cutout for reuse. These tapered meshes only sample
+        # blade interiors, so their packaged diffuse map has no transparent pixels.
+        with Image.open(ATLAS) as atlas:
+            atlas.convert('RGB').save(folder / ATLAS.name)
         path = folder / (name + '.usda')
         stage = Usd.Stage.CreateNew(str(path))
         root = UsdGeom.Xform.Define(stage, '/Grass')
@@ -85,7 +92,10 @@ def build(name, seed, shoots, height, spread, width):
         mesh.CreateSubdivisionSchemeAttr('none')
         UsdGeom.PrimvarsAPI(mesh).CreatePrimvar(
             'st', Sdf.ValueTypeNames.TexCoord2fArray, 'vertex').Set(uvs)
-        mat, _ = material(stage, '/Grass', name, ATLAS.name, 0.84, cutout=True)
+        # Tapered triangles describe the full silhouette. Sample inside each blade
+        # to allow the opaque vegetation and shadow passes to skip alpha testing.
+        mat, surface = material(stage, '/Grass', name, ATLAS.name, 0.84)
+        surface.CreateInput('opacityThreshold', Sdf.ValueTypeNames.Float).Set(0.5)
         UsdShade.MaterialBindingAPI.Apply(mesh.GetPrim()).Bind(mat)
         stage.GetRootLayer().Save()
         packed = folder / (name + '.usdz')
@@ -101,5 +111,5 @@ if __name__ == '__main__':
     args = parser.parse_args()
     if args.scan:
         prepare_atlas(args.scan)
-    build('short_grass_carpet', 31, 4, 0.145, 0.15, 0.013)
-    build('short_grass_shade', 74, 3, 0.225, 0.125, 0.020)
+    build('short_grass_carpet', 31, 7, 0.202, 0.245, 0.018)
+    build('short_grass_shade', 74, 6, 0.249, 0.205, 0.024)
