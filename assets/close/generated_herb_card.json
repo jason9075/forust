@@ -1,7 +1,7 @@
 {
   "id": "generated_herb_card",
-  "unique_triangles": 1040,
-  "expanded_triangles": 6160,
-  "instances": 6,
-  "sha256": "4ec87b06ffffc03938650c09dffacf76099e3bbf5a1d25ddb04b1708427b23d9"
+  "unique_triangles": 128,
+  "expanded_triangles": 128,
+  "instances": 0,
+  "sha256": "1b9d2afc0d1b65723970367d75b8b8b55515be32fc9e3d487d6e2859a4441c69"
 }

@@ -22,11 +22,16 @@ def package(name, image_path, width, relief):
     UsdGeom.SetStageUpAxis(stage,'Z');UsdGeom.SetStageMetersPerUnit(stage,1)
     mesh=UsdGeom.Mesh.Define(stage,'/LeafCard/leaf_mesh')
     points=[];uvs=[];indices=[]
-    n=4
+    n=8 if name == 'herb_card' else 4
     for y in range(n+1):
         for x in range(n+1):
             u=x/n;v=y/n
             z=0.004+relief*np.sin(np.pi*u)*np.sin(np.pi*v)
+            if name == 'herb_card':
+                # Match the two off-centre grass tufts and the low runner between them.
+                left = np.exp(-((u-.30)/.23)**2 - ((v-.65)/.25)**2)
+                right = np.exp(-((u-.70)/.22)**2 - ((v-.34)/.25)**2)
+                z = .004 + relief * (left * .84 + right)
             points.append(((u-0.5)*width,(v-0.5)*width,float(z)));uvs.append((u,1-v))
     for y in range(n):
         for x in range(n):
@@ -45,4 +50,4 @@ def package(name, image_path, width, relief):
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('name',choices=['litter_card','herb_card']);p.add_argument('image',type=Path);a=p.parse_args()
-    package(a.name,a.image,0.48 if a.name=='litter_card' else 0.4,0.008 if a.name=='litter_card' else 0.055)
+    package(a.name,a.image,0.48 if a.name=='litter_card' else 0.55,0.008 if a.name=='litter_card' else 0.14)

@@ -82,6 +82,16 @@ def areca(name):
 
 
 def plant(name):
+    if name == 'generated_herb_card':
+        card = Path('assets/ground/cards/herb_card.usda')
+        layer = Sdf.Layer.OpenAsAnonymous(str(card))
+        stage = Usd.Stage.Open(layer)
+        texture = stage.GetAttributeAtPath('/LeafCard/Material/Color.inputs:file')
+        texture.Set(Sdf.AssetPath(os.path.relpath(card.with_suffix('.png'), OUT)))
+        stage.GetDefaultPrim().CreateAttribute(
+            'forest:detailPoint', Sdf.ValueTypeNames.Float3
+        ).Set(Gf.Vec3f(.10, -.09, .11))
+        return finish(stage, name)
     if name.startswith('areca_palm_'):return areca(name)
     rng=random.Random(sum(ord(c)*(i+1) for i,c in enumerate(name)))
     stage=Usd.Stage.CreateInMemory();root=UsdGeom.Xform.Define(stage,'/Tree');stage.SetDefaultPrim(root.GetPrim())
@@ -89,7 +99,6 @@ def plant(name):
     base_name=re.sub(r'_v[23]$','',name)
     variant=int(name[-1]) if re.search(r'_v[23]$',name) else 1
     money=base_name.startswith('money_')
-    herb=base_name=='generated_herb_card'
     fern='fern' in name
     palm='palm' in name
     bamboo='bamboo_grove' in name
@@ -120,8 +129,6 @@ def plant(name):
         atlas='taro_leaf' if taro else 'ginger_leaf';cell=0
         proto=cf.single(cell,.58 if taro else .38, .85 if taro else .32,bend=.08,atlas=atlas)
         count=9 if taro else 26
-    elif herb:
-        atlas='micro';cell=0;proto=cf.frond(length=.30,pairs=10,style='feather',variant=1);count=6
     elif money:
         atlas='understory';cell=2;proto=cf.single(2,.065,.78,bend=.18,atlas=atlas);count=9
     elif vine:
@@ -183,10 +190,6 @@ def plant(name):
             body.tube([base,base*.5+end*.5+[0,0,-.05],end],[.013,.010,.005],6)
             for j in range(1,11):
                 p=base+(end-base)*j/11;add(p,math.degrees(a)+(180 if j%2 else 0),rng.uniform(.8,1.05),20)
-    elif herb:
-        body.tube([[0,0,0],[0,0,.055]],[.007,.004],5)
-        for i in range(count):
-            add([0,0,.055],i*137.507764+rng.uniform(-25,25),rng.uniform(.75,1.1),rng.uniform(16,38))
     elif money:
         # Rooted low creeping herb, not a half-metre stem with a horizontal
         # compound branchlet on top (the T11 "tabletops" in the ground view).
