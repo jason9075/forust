@@ -90,7 +90,7 @@ def plant(name):
         texture.Set(Sdf.AssetPath(os.path.relpath(card.with_suffix('.png'), OUT)))
         stage.GetDefaultPrim().CreateAttribute(
             'forest:detailPoint', Sdf.ValueTypeNames.Float3
-        ).Set(Gf.Vec3f(.10, -.09, .11))
+        ).Set(Gf.Vec3f(.13, -.11, .19))
         return finish(stage, name)
     if name.startswith('areca_palm_'):return areca(name)
     rng=random.Random(sum(ord(c)*(i+1) for i,c in enumerate(name)))

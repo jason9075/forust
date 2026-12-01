@@ -50,4 +50,4 @@ def package(name, image_path, width, relief):
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('name',choices=['litter_card','herb_card']);p.add_argument('image',type=Path);a=p.parse_args()
-    package(a.name,a.image,0.48 if a.name=='litter_card' else 0.55,0.008 if a.name=='litter_card' else 0.14)
+    package(a.name,a.image,0.48 if a.name=='litter_card' else 0.68,0.008 if a.name=='litter_card' else 0.21)
