@@ -1073,3 +1073,27 @@ catalog_faces = 7464
 elevation = [0, 2200]
 elevation_fade_m = 180.0
 moisture_preference = [0.7, 1.0]
+
+[[assets]]
+id = "short_grass_carpet"
+name = "Spreading trail-edge carpetgrass"
+source = "../../rust-forest/assets/close/short_grass_carpet.usdz"
+kind = "grass"
+layer = "groundcover"
+density_per_m2 = 0.9
+catalog_faces = 480
+elevation = [0, 1400]
+elevation_fade_m = 180.0
+moisture_preference = [0.25, 0.9]
+
+[[assets]]
+id = "short_grass_shade"
+name = "Arching woodland shade grass"
+source = "../../rust-forest/assets/close/short_grass_shade.usdz"
+kind = "grass"
+layer = "groundcover"
+density_per_m2 = 0.6
+catalog_faces = 360
+elevation = [0, 1600]
+elevation_fade_m = 180.0
+moisture_preference = [0.4, 1.0]
