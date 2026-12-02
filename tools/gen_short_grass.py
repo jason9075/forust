@@ -31,8 +31,14 @@ def prepare_atlas(scan):
             strip = atlas[y, i * 64:(i + 1) * 64]
             # The scan is backlit. Keep veins and tips lighter than the shaded sheath.
             illumination = 0.62 + 0.18 * (1 - y / 511)
-            strip[:, :3] = (colors[np.clip(sample.round().astype(int), 0, len(xs) - 1)]
-                            * illumination * [0.77, 0.92, 0.91])
+            blade = (colors[np.clip(sample.round().astype(int), 0, len(xs) - 1)]
+                     * illumination * [0.77, 0.92, 0.91])
+            # Pull the backlit yellows toward a cooler forest-floor green while
+            # retaining the scan's local vein contrast and a narrow dry tip.
+            gray = blade @ [0.2126, 0.7152, 0.0722]
+            body = (0.65 * blade + 0.35 * gray[:, None]) * [0.58, 0.76, 1.05]
+            dry_tip = max(0.0, 1.0 - y / 32)
+            strip[:, :3] = body * (1 - dry_tip) + 0.82 * blade * dry_tip
             strip[:, 3] = np.clip(np.minimum(np.arange(64)-3, 60-np.arange(64)), 0, 1)*255
     Image.fromarray(atlas).save(ATLAS)
 
