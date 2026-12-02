@@ -1097,3 +1097,39 @@ catalog_faces = 294
 elevation = [0, 1600]
 elevation_fade_m = 180.0
 moisture_preference = [0.4, 1.0]
+
+[[assets]]
+id = "miscanthus_bloom"
+name = "Taiwan silvergrass (bloom)"
+source = "../../rust-forest/assets/close/miscanthus_bloom.usdz"
+kind = "grass"
+layer = "understory"
+density_per_m2 = 0.32
+catalog_faces = 14736
+elevation = [300, 2600]
+elevation_fade_m = 180.0
+moisture_preference = [0.18, 0.63]
+
+[[assets]]
+id = "miscanthus_half"
+name = "Taiwan silvergrass (half)"
+source = "../../rust-forest/assets/close/miscanthus_half.usdz"
+kind = "grass"
+layer = "understory"
+density_per_m2 = 0.16
+catalog_faces = 12020
+elevation = [300, 2600]
+elevation_fade_m = 180.0
+moisture_preference = [0.18, 0.63]
+
+[[assets]]
+id = "miscanthus_leaf"
+name = "Taiwan silvergrass (leaf)"
+source = "../../rust-forest/assets/close/miscanthus_leaf.usdz"
+kind = "grass"
+layer = "understory"
+density_per_m2 = 0.12
+catalog_faces = 10080
+elevation = [300, 2600]
+elevation_fade_m = 180.0
+moisture_preference = [0.18, 0.63]
