@@ -1,6 +1,16 @@
-# 現況交接（2026-11-23 T47 森林整體視覺完成；待使用者目視驗收）
+# 現況交接（2026-12-02 T48 矮草與近景地表完成；待使用者目視驗收）
 
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
+
+## T48 矮草與近景地表（Claude 調度 codex-alice／codex-jason，2026-12-02）
+
+使用者決定：目標是近景「矮草」與林床立體感；地表立體感這一項 GPU 預算放寬到 ≤0.8 ms（其餘 ≤0.3 ms）。任務說明與中間產物在 `out/grass-beautify/`（不進 git）。
+
+- T48-A 矮草叢（alice，`c9c62f5`、`a7edaa4`、`2c35bc6`）：新增 `short_grass_carpet`／`short_grass_shade`（`tools/gen_short_grass.py`，imagegen 草葉 atlas，彎曲不透明葉條，343／294 面，葉緣由網格塑形、主繪製與陰影都不做 alpha test）。第一版看不見的原因：局部密度低＋草太矮，太早觸發螢幕尺寸淡出；加高、分蘗開、提高密度後同機位 3→29 叢。色調壓暗往偏藍深綠（亮度中位 −38%、飽和 61→45%）。1440p：步道側視 −0.036、ground +0.137 ms；側視曾有單次 +0.5 ms，疑為量測抖動。
+- T48-B herb card（jason，`f8a6258`、`bc181c9`、`2d8f10e`）：`generated_herb_card` 由六片重複蕨葉（6,160 面）改為 imagegen 的短草＋小闊葉＋少量蕨混生卡（128 面），高 ~20 cm、寬 0.68 m、權重 2.5→8.0。注意：預設 `--camera ground` 等效海拔約 2,500 m，超過 herb card 適生上限，低海拔變化要用 `--base-elevation 200/500` 驗。截圖中「銀白小草叢」即此卡（改版前）。
+- T48-C 地表貼圖變化（jason，`0e723f2`）：新增蕨葉／竹葉碎屑、細根腐植土、苔覆石礫、踩實頁岩四變體，與原四層離線拼成 3.2×3.2 m 週期貼圖（`*-variant.png`）；仍為 4 層、VRAM +0，代價是 1,024→640 texels/m。1080p：ground −0.30、步道 +0.08、林下 −0.11 ms。
+- T48-D 近景地表立體感（jason `50b587e`，因額度中斷由 alice `680877e` 接手完成）：terrain.wgsl 近景地表加高度視差（POM）、高度自陰影、cavity AO、依高度混合層，7–15 m 淡出；height／normal／roughness 重產；落葉卡降飽和並壓暗貼地邊緣。步道落葉現在被土粒與苔局部遮住、不再像貼紙。1080p 整幀：ground 11.65→11.53、步道 7.37→7.39、林下 6.97→7.01 ms（terrain pass +0.03–0.08）。fmt／clippy／四個 crate 125 項測試通過。
+- 未驗：temporal suite 未跑；近景碎石在中距離有高頻閃點，可能在運動中閃爍（POM／法線 mip），待動態檢查。數據為 1080p 為主，未依固定 1440p 三視角重跑；`docs/milestones.md` 未更新。
 
 ## T47 森林整體視覺（Claude，2026-11-23）
 
