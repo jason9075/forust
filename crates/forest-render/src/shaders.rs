@@ -302,14 +302,14 @@ fn audit(@builtin(local_invocation_index) i:u32) {
     let moisture=f32(i)*0.11;
     let wet=select(0.0,0.03, i==6u);
     let world = p[i]*1439.0 - vec2<f32>(11.1,2.5);
-    let tread = f32(i)*0.24;
-    let d=13.0+f32(i)*2.25;
+    let tread = array<f32, 8>(0.0,0.55,0.80,1.05,1.55,2.20,2.55,2.85);
+    let distances = array<f32, 8>(13.0,15.0,17.0,14.0,18.0,16.0,19.0,27.25);
     let cfg=MicroRelief(vec4<f32>(0.42,0.17,0.04,0.24),
         vec4<f32>(1.7,2.25,0.48,mix(0.05f,0.012f,0.65f)));
-    let band=micro_height(world,tread,moisture,wet,cfg);
+    let band=micro_height(world,tread[i],moisture,wet,cfg);
     let peak=micro_peak(cfg);
     let packed=pack4x8snorm(vec4<f32>(band/peak,0.0));
-    result[i+8u]=vec4<f32>(band,micro_root_offset(vec3<f32>(0.0),packed,vec3<f32>(d,0.0,0.0),
+    result[i+8u]=vec4<f32>(band,micro_root_offset(vec3<f32>(0.0),packed,vec3<f32>(distances[i],0.0,0.0),
         vec2<f32>(peak*cfg.shape.x,cfg.shape.y/3.0)));
 }
 "#
@@ -440,7 +440,8 @@ fn audit(@builtin(local_invocation_index) i:u32) {
                 persistence: 0.48,
                 bank_buffer: 0.65,
             });
-            let heights = crate::micro_relief::micro_height(p, f * 0.24, f * 0.11, wet, cfg);
+            let tread = [0.0, 0.55, 0.80, 1.05, 1.55, 2.20, 2.55, 2.85][i];
+            let heights = crate::micro_relief::micro_height(p, tread, f * 0.11, wet, cfg);
             for (wgsl, rust) in row.iter().zip(heights.to_array()) {
                 assert!(
                     (wgsl - rust).abs() < 0.00015,
@@ -451,7 +452,8 @@ fn audit(@builtin(local_invocation_index) i:u32) {
             for (slot, h) in packed.iter_mut().zip(heights.to_array()) {
                 *slot = (h / cfg.peak() * 127.0).round() as i8 as u8;
             }
-            let eye = glam::Vec3::X * (13.0 + f * 2.25);
+            let distance = [13.0, 15.0, 17.0, 14.0, 18.0, 16.0, 19.0, 27.25][i];
+            let eye = glam::Vec3::X * distance;
             let rust = crate::micro_relief::root_offset(
                 glam::Vec3::ZERO,
                 u32::from_le_bytes(packed),

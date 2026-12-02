@@ -103,8 +103,7 @@ pub(crate) fn micro_height(
     water: f32,
     cfg: MicroReliefGpu,
 ) -> Vec3 {
-    let trail = 1.0 - smooth(0.55, 0.95, tread);
-    let shoulder = smooth(0.60, 0.95, tread) * (1.0 - smooth(1.55, 2.20, tread));
+    let trail = 1.0 - smooth(0.55, 2.85, tread);
     let moss = smooth(0.48, 0.75, moisture);
     let cover = 1.0 - smooth(0.0, cfg.shape[3], water);
     let r = cfg.shape[2] * mix(1.0, 0.55, moss);
@@ -119,10 +118,10 @@ pub(crate) fn micro_height(
         cfg.layers[2],
         trail,
     );
-    let mut h = n * Vec3::new(1.0, r, r * r) * (amp / (1.0 + r + r * r)) * (1.0 - shoulder);
-    let drain = smooth(0.66, 0.85, tread) * (1.0 - smooth(1.00, 1.18, tread));
-    let bank = (shoulder * (0.38 + 0.42 * n.x) - 0.66 * drain).clamp(-shoulder, shoulder);
-    h.x += cfg.layers[3] * bank;
+    let mut h = n * Vec3::new(1.0, r, r * r) * (amp / (1.0 + r + r * r));
+    let drain = 1.0 - smooth(0.0, 0.50, (tread - 1.05).abs());
+    let berm = 1.0 - smooth(0.0, 0.65, (tread - 2.20).abs());
+    h.y += cfg.layers[3] * (berm * (0.16 + 0.06 * n.x) - 0.26 * drain);
     h * cover
 }
 
@@ -285,4 +284,40 @@ pub fn ground_height_tuned(
             (bed + relief) * weight
         })
         .sum()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shoulder_lobes_stay_shallow_at_maximum_gain() {
+        let cfg = MicroReliefGpu::new(MicroReliefTuning {
+            gain: 2.0,
+            shoulder_m: 0.35,
+            wavelength_m: 1.5,
+            ..Default::default()
+        });
+        let mut without_shoulder = cfg;
+        without_shoulder.layers[3] = 0.0;
+        for y in [-3.0, 0.0, 9.0] {
+            let shoulder = |tread| {
+                let p = Vec2::new(tread, y);
+                (micro_height(p, tread, 0.0, 0.0, cfg)
+                    - micro_height(p, tread, 0.0, 0.0, without_shoulder))
+                    * cfg.shape[0]
+            };
+            assert_eq!(shoulder(0.55), Vec3::ZERO);
+            assert_eq!(shoulder(1.55), Vec3::ZERO);
+            assert_eq!(shoulder(2.85), Vec3::ZERO);
+            assert!(shoulder(1.05).y < -0.18);
+            assert!(shoulder(2.20).y > 0.06);
+            for i in 0..=300 {
+                let x = i as f32 * 0.01;
+                let delta = shoulder(x + 0.01) - shoulder(x);
+                assert!(delta.y.abs() <= 0.55 * 0.01, "crossfall at {x}: {delta}");
+            }
+            assert_eq!(shoulder(1.05).dot(bands(21.0, 1.0)), 0.0);
+        }
+    }
 }

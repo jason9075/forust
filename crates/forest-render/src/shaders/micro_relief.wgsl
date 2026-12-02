@@ -40,18 +40,20 @@ fn micro_bands(distance_m: f32, limit: f32) -> vec3<f32> {
 }
 
 fn micro_height(p: vec2<f32>, tread: f32, moisture: f32, water: f32, cfg: MicroRelief) -> vec3<f32> {
-    let trail = 1.0-smoothstep(0.55,0.95,tread);
-    let shoulder = smoothstep(0.60,0.95,tread)*(1.0-smoothstep(1.55,2.20,tread));
+    let trail = 1.0-smoothstep(0.55,2.85,tread);
     let moss = smoothstep(0.48,0.75,moisture);
     let cover = 1.0-smoothstep(0.0,cfg.shape.w,water);
     let r = cfg.shape.z*mix(1.0,0.55,moss);
     let f = 1.0/cfg.shape.y;
     let n = vec3<f32>(micro_noise(p*f,0x4d21u),micro_noise(p*(f*2.0),0x9b39u),micro_noise(p*(f*4.0),0x7dc1u));
     let amp = mix(mix(cfg.layers.x,cfg.layers.y,moss),cfg.layers.z,trail);
-    var h = n*vec3<f32>(1.0,r,r*r)*(amp/(1.0+r+r*r))*(1.0-shoulder);
-    let drain = smoothstep(0.66,0.85,tread)*(1.0-smoothstep(1.00,1.18,tread));
-    let bank = clamp(shoulder*(0.38+0.42*n.x)-0.66*drain,-shoulder,shoulder);
-    h.x += cfg.layers.w*bank;
+    var h = n*vec3<f32>(1.0,r,r*r)*(amp/(1.0+r+r*r));
+    // The 1.0 m drain and 1.3 m berm meet with zero slope. Their amplitudes
+    // bound crossfall at maximum gain. Use the 0.25 m band for both so the
+    // profile fades as its shortest lobe falls below four sample intervals.
+    let drain = 1.0-smoothstep(0.0,0.50,abs(tread-1.05));
+    let berm = 1.0-smoothstep(0.0,0.65,abs(tread-2.20));
+    h.y += cfg.layers.w*(berm*(0.16+0.06*n.x)-0.26*drain);
     return h*cover;
 }
 
