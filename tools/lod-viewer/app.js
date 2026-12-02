@@ -25,7 +25,6 @@ const LEVEL_COLORS = [
 ];
 const VOXEL_COLOR = [0.75, 0.95, 1.0];
 const CULLED_COLOR = [0.25, 0.27, 0.28];
-const SUN = normalize([0.45, -0.35, 0.82]);
 const css = (c) => `rgb(${c.map((v) => Math.round(255 * Math.pow(v, 1 / 2.2))).join(',')})`;
 
 // ---------------------------------------------------------------- 數學
@@ -63,11 +62,13 @@ const DITHER = `
 float noise(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }`;
 const SHADE = `
 uniform vec3 uSun;
+uniform vec2 uLight; // x: 直射光強度, y: 1=打光 / 0=無光(原色)
 vec3 shade(vec3 albedo, vec3 n, float leaf) {
+  if (uLight.y < 0.5) return pow(albedo / (1.0 + albedo), vec3(1.0 / 2.2));
   float d = dot(n, uSun);
   float direct = mix(max(d, 0.0), max(d * 0.8 + 0.2, 0.0) + 0.35 * max(-d, 0.0) + 0.12, leaf);
-  vec3 ambient = mix(vec3(0.16, 0.15, 0.13), vec3(0.42, 0.50, 0.62), n.z * 0.5 + 0.5);
-  vec3 c = albedo * (vec3(2.6, 2.5, 2.3) * direct + ambient);
+  vec3 ambient = mix(vec3(0.16, 0.16, 0.18), vec3(0.42, 0.48, 0.58), n.z * 0.5 + 0.5);
+  vec3 c = albedo * (vec3(2.6, 2.5, 2.3) * direct * uLight.x + ambient);
   c = c / (1.0 + c);
   return pow(c, vec3(1.0 / 2.2));
 }`;
@@ -231,11 +232,11 @@ float grid(float size) {
 }
 void main() {
   float d = length(vec3(vWorld, 0.0) - uCam);
-  vec3 c = vec3(0.115, 0.135, 0.12);
-  c = mix(c, vec3(0.17, 0.20, 0.18), grid(1.0) * (1.0 - smoothstep(25.0, 70.0, d)));
-  c = mix(c, vec3(0.24, 0.28, 0.25), grid(10.0) * (1.0 - smoothstep(250.0, 700.0, d)));
-  c = mix(c, vec3(0.33, 0.38, 0.34), grid(100.0) * (1.0 - smoothstep(2500.0, 5500.0, d)));
-  c = mix(c, vec3(0.42, 0.47, 0.50), smoothstep(1500.0, 6000.0, d));
+  vec3 c = vec3(0.125, 0.130, 0.140);
+  c = mix(c, vec3(0.180, 0.188, 0.202), grid(1.0) * (1.0 - smoothstep(25.0, 70.0, d)));
+  c = mix(c, vec3(0.250, 0.260, 0.280), grid(10.0) * (1.0 - smoothstep(250.0, 700.0, d)));
+  c = mix(c, vec3(0.340, 0.355, 0.380), grid(100.0) * (1.0 - smoothstep(2500.0, 5500.0, d)));
+  c = mix(c, vec3(0.43, 0.45, 0.48), smoothstep(1500.0, 6000.0, d));
   oColor = vec4(c, 1.0);
 }`;
 
@@ -286,9 +287,16 @@ let loadToken = 0;
 
 const controls = {
   budget: $('c-budget'), height: $('c-height'), scale: $('c-scale'), rank: $('c-rank'),
+  azimuth: $('c-azimuth'), elevation: $('c-elevation'), lightInt: $('c-light-int'), light: $('c-light'),
   voxels: $('c-voxels'), dither: $('c-dither'), tint: $('c-tint'), wire: $('c-wire'),
   textures: $('c-textures'),
 };
+function sunDirection() {
+  const az = (Number(controls.azimuth.value) * Math.PI) / 180;
+  const el = (Number(controls.elevation.value) * Math.PI) / 180;
+  const c = Math.cos(el);
+  return [c * Math.cos(az), c * Math.sin(az), Math.sin(el)];
+}
 function fovY() { return state.asset ? state.asset.meta.runtime.fov_y : Math.PI / 3; }
 function parameters() {
   const runtime = state.asset.meta.runtime;
@@ -595,6 +603,13 @@ function syncOutputs() {
   $('o-budget').textContent = controls.budget.value;
   $('o-scale').textContent = Number(controls.scale.value).toFixed(2);
   $('o-rank').textContent = Number(controls.rank.value).toFixed(2);
+  $('o-azimuth').textContent = `${controls.azimuth.value}°`;
+  $('o-elevation').textContent = `${controls.elevation.value}°`;
+  $('o-light-int').textContent = Number(controls.lightInt.value).toFixed(2);
+  const lit = controls.light.checked;
+  controls.azimuth.disabled = !lit;
+  controls.elevation.disabled = !lit;
+  controls.lightInt.disabled = !lit;
   state.rulerDirty = true;
 }
 for (const c of Object.values(controls)) c.addEventListener('input', syncOutputs);
@@ -609,7 +624,7 @@ addEventListener('keydown', (e) => {
   if (typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
   if (MOVE_KEYS.has(e.code)) { state.keys.add(e.code); e.preventDefault(); return; }
   if (!state.asset || e.repeat) return;
-  const toggle = { KeyL: controls.tint, KeyX: controls.wire, KeyT: controls.textures }[e.code];
+  const toggle = { KeyL: controls.tint, KeyX: controls.wire, KeyT: controls.textures, KeyG: controls.light }[e.code];
   if (toggle) { toggle.checked = !toggle.checked; syncOutputs(); }
   else if (e.code === 'KeyF') resetView();
   else if (e.code === 'KeyR') lookAt(sphere().center);
@@ -673,7 +688,7 @@ function drawRuler() {
   const [w, h] = [Math.round(ruler.clientWidth * dpr), Math.round(ruler.clientHeight * dpr)];
   if (ruler.width !== w || ruler.height !== h) { ruler.width = w; ruler.height = h; }
   const c = ruler.getContext('2d');
-  c.fillStyle = '#171c1e';
+  c.fillStyle = '#181b1f';
   c.fillRect(0, 0, w, h);
   if (!state.asset) return;
   const a = state.asset;
@@ -701,10 +716,10 @@ function drawRuler() {
       const d = decade * m;
       if (d > RULER_MAX) break;
       const x = rulerX(d, w);
-      c.fillStyle = m === 1 ? '#8d9a96' : '#4a5754';
+      c.fillStyle = m === 1 ? '#8e97a0' : '#4b535c';
       c.fillRect(Math.round(x), band, 1, m === 1 ? 9 * dpr : 5 * dpr);
       if (m === 1 || w > 1400 * dpr) {
-        c.fillStyle = '#8d9a96';
+        c.fillStyle = '#8e97a0';
         c.fillText(d >= 1000 ? `${d / 1000} km` : `${Number(d.toPrecision(1))} m`, x + 3 * dpr, band + 9 * dpr);
       }
     }
@@ -752,7 +767,8 @@ function drawGeometry(a, d, viewProj, scale, wire) {
   gl.useProgram(p);
   gl.uniformMatrix4fv(u.uViewProj, false, viewProj);
   gl.uniform1f(u.uScale, scale);
-  gl.uniform3fv(u.uSun, SUN);
+  gl.uniform3fv(u.uSun, sunDirection());
+  gl.uniform2f(u.uLight, Number(controls.lightInt.value), controls.light.checked ? 1 : 0);
   gl.uniform4f(u.uFade, d.coarse, d.mode, d.leafFade, d.visibility);
   const color = LEVEL_COLORS[d.level % 8];
   gl.uniform4f(u.uTint, ...color, controls.tint.checked ? 0.85 : 0);
@@ -784,7 +800,8 @@ function drawVoxel(a, d, viewProj, scale) {
   gl.useProgram(p);
   gl.uniformMatrix4fv(u.uViewProj, false, viewProj);
   gl.uniform1f(u.uScale, scale);
-  gl.uniform3fv(u.uSun, SUN);
+  gl.uniform3fv(u.uSun, sunDirection());
+  gl.uniform2f(u.uLight, Number(controls.lightInt.value), controls.light.checked ? 1 : 0);
   gl.uniform3fv(u.uMin, v.bounds_min);
   gl.uniform3fv(u.uMax, v.bounds_max);
   gl.uniform3fv(u.uCam, state.camera.position.map((x) => x / scale));
@@ -824,7 +841,7 @@ function frame(now) {
   const [w, h] = [Math.round(canvas.clientWidth * dpr), Math.round(canvas.clientHeight * dpr)];
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; state.rulerDirty = true; }
   gl.viewport(0, 0, w, h);
-  gl.clearColor(0.42, 0.47, 0.50, 1);
+  gl.clearColor(0.43, 0.45, 0.48, 1);
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   gl.enable(gl.DEPTH_TEST);
   const a = state.asset;

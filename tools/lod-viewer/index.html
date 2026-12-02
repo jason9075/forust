@@ -55,7 +55,14 @@
       <input id="c-scale" type="range" min="0.5" max="1.5" step="0.01" value="1"><output id="o-scale"></output></label>
     <label class="row" id="row-rank"><span>稀疏化 rank</span>
       <input id="c-rank" type="range" min="0" max="1" step="0.01" value="0.5"><output id="o-rank"></output></label>
+    <label class="row"><span>太陽方位</span>
+      <input id="c-azimuth" type="range" min="0" max="360" step="1" value="322"><output id="o-azimuth"></output></label>
+    <label class="row"><span>太陽仰角</span>
+      <input id="c-elevation" type="range" min="5" max="85" step="1" value="55"><output id="o-elevation"></output></label>
+    <label class="row"><span>光照強度</span>
+      <input id="c-light-int" type="range" min="0.2" max="2.5" step="0.05" value="1.0"><output id="o-light-int"></output></label>
     <div class="checks">
+      <label><input id="c-light" type="checkbox" checked> 簡易打光 <kbd>G</kbd></label>
       <label><input id="c-voxels" type="checkbox" checked> voxel 中遠景</label>
       <label><input id="c-dither" type="checkbox" checked> 交叉淡化 dither</label>
       <label><input id="c-tint" type="checkbox"> LOD 著色 <kbd>L</kbd></label>
