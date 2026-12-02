@@ -23,7 +23,11 @@ def package(name, image_path, width, relief):
         density = gaussian_filter(alpha.astype(np.float32) / 255, 7)
         luma = rgb @ np.array([0.2126, 0.7152, 0.0722], np.float32)
         contact = density * (1 - luma)
-        rgba[:, :, :3] = np.rint(rgb * (0.78 - 0.20 * contact[:, :, None]) * 255)
+        # Darken the leaf margins touching the soil without outlining every vein.
+        margin = 1 - gaussian_filter(alpha.astype(np.float32) / 255, 3)
+        soil = luma[:, :, None] * np.array([1.08, 0.97, 0.84], np.float32)
+        weathered = 0.58 * rgb + 0.42 * soil
+        rgba[:, :, :3] = np.rint(weathered * (0.72 - 0.19 * contact - 0.18 * margin)[:, :, None] * 255)
         image = Image.fromarray(rgba)
     image.save(dest/f'{name}.png')
     file=dest/f'{name}.usda'

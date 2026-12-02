@@ -328,6 +328,7 @@ struct GroundSample { color: vec3<f32>, nm: vec2<f32>, arh: vec3<f32>, };
 // together. XY is the projected world offset (metres), Z direct sun visibility.
 fn floor_relief(layer: i32, p: vec2<f32>, k: f32, footprint: f32,
     eye: vec3<f32>, light: vec3<f32>, strength: f32) -> vec3<f32> {
+    if strength <= 0.0 { return vec3<f32>(0.0, 0.0, 1.0); }
     let inv = 1.0 / floor_params.tile_m[layer];
     let seed = floor(k + 0.5) + f32(layer) * 2.7;
     let uv = p * inv + sin(vec2<f32>(3.0, 7.0) * seed) * 3.1;
@@ -980,20 +981,26 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
         let lb = textureSampleGrad(leaf_overlay, ground_sampler, rb * fp + vec2<f32>(0.37, 0.61), rb * fdx, rb * fdy);
         // 針葉林下是針葉層，沒有闊葉的新落葉。
         let fresh_cover = (1.0 - 0.6 * moss_part) * (1.0 - 0.35 * trail_part) * (1.0 - conifer);
-        let ca = smoothstep(0.35, 0.6, la.a) * fresh_a * fresh_cover;
-        let cb = smoothstep(0.35, 0.6, lb.a) * fresh_b * fresh_cover;
+        // Let protruding soil and moss interrupt the leaf silhouettes. Contact
+        // shadows use the same cover as the visible leaves.
+        let exposed = 1.0 - near_floor * smoothstep(0.49, 0.71, arh.z);
+        let leaf_cover = fresh_cover * exposed;
+        let ca = smoothstep(0.35, 0.6, la.a) * fresh_a * leaf_cover;
+        let cb = smoothstep(0.35, 0.6, lb.a) * fresh_b * leaf_cover;
         // The separate fresh-leaf cutouts sit above the litter bed. Sample
         // their silhouettes toward the sun at a 4 mm contact distance.
-        if near_floor > 0.0 && fresh_cover > 0.01 {
+        if near_floor > 0.0 && leaf_cover > 0.01 {
             let offset = light_plane * (0.004 / max(dot(n_geo, light_dir), 0.20));
             let sa = textureSampleGrad(leaf_overlay, ground_sampler, ra * (fp + offset), ra * fdx, ra * fdy).a;
             let sb = textureSampleGrad(leaf_overlay, ground_sampler, rb * (fp + offset) + vec2<f32>(0.37, 0.61), rb * fdx, rb * fdy).a;
             let contact = max(smoothstep(0.25, 0.60, sa) * fresh_a, smoothstep(0.25, 0.60, sb) * fresh_b);
-            col *= 1.0 - 0.46 * near_floor * fresh_cover * contact;
+            col *= 1.0 - 0.46 * near_floor * leaf_cover * contact;
         }
         let dull = mix(0.85, 0.55, wet) * mix(1.0, 0.58, near_floor);
-        col = mix(col, lb.rgb * dull, cb);
-        col = mix(col, la.rgb * dull, ca);
+        let leaf_a = mix(la.rgb * dull, col, near_floor * 0.36);
+        let leaf_b = mix(lb.rgb * dull, col, near_floor * 0.36);
+        col = mix(col, leaf_b, cb);
+        col = mix(col, leaf_a, ca);
         arh.y = mix(arh.y, 0.62, max(ca, cb));
         if conifer > 0.01 {
             let uv = fp / 0.7;
