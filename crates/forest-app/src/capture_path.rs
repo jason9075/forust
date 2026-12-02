@@ -102,23 +102,28 @@ impl Path {
         f: f32,
         terrain: &forest_terrain::Terrain,
         trail: &forest_render::trail::Trail,
+        water: Option<&forest_terrain::water::Water>,
+        relief: forest_render::tuning::MicroReliefTuning,
     ) -> (Camera, f32) {
         let mut c = self.base;
+        let height = |xy| {
+            forest_render::micro_relief::ground_height_tuned(terrain, trail, water, xy, relief)
+        };
         match self.kind {
             Kind::Walk => {
                 let start = trail.camera_distance().min(trail.length() - 212.0).max(0.0);
                 let p = trail.point(start + 200.0 * f);
                 let q = trail.point(start + 200.0 * f + 12.0);
-                c.position = p.extend(terrain.height_at(p.x, p.y) + 1.6);
-                c.look_at(q.extend(terrain.height_at(q.x, q.y) + 1.0));
+                c.position = p.extend(height(p) + 1.6);
+                c.look_at(q.extend(height(q) + 1.0));
                 (c, 200.0 * f)
             }
             Kind::Riverbed => {
                 let heading = self.base.forward().truncate().normalize_or(glam::Vec2::X);
                 let p = self.base.position.truncate() + heading * (12.0 * f);
                 let q = p + heading * 3.0;
-                c.position = p.extend(terrain.height_at(p.x, p.y) + 1.2);
-                c.look_at(q.extend(terrain.height_at(q.x, q.y) + 0.15));
+                c.position = p.extend(height(p) + 1.2);
+                c.look_at(q.extend(height(q) + 0.15));
                 (c, 12.0 * f)
             }
             Kind::Fern | Kind::Tree => {
@@ -135,7 +140,7 @@ impl Path {
                 let d = 14.0 - 13.0 * f;
                 let away = (self.base.position - self.target).truncate();
                 let p = self.target.truncate() + away.normalize_or(glam::Vec2::X) * d;
-                c.position = p.extend(terrain.height_at(p.x, p.y) + 1.5);
+                c.position = p.extend(height(p) + 1.5);
                 c.look_at(self.target);
                 (c, d)
             }
@@ -145,7 +150,7 @@ impl Path {
                     .truncate()
                     .normalize_or(glam::Vec2::X);
                 let p = self.target.truncate() + away * d;
-                c.position = p.extend(terrain.height_at(p.x, p.y) + 1.6);
+                c.position = p.extend(height(p) + 1.6);
                 c.look_at(self.target);
                 (c, d)
             }

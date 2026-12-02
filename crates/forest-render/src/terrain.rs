@@ -10,7 +10,7 @@ use glam::{Vec2, Vec3, Vec4};
 use crate::camera::aabb_in_frustum;
 use crate::frame::{FrameCtx, RenderFeature, Shared};
 use crate::gpu::Gpu;
-use crate::micro_relief::REACH as MICRO_REACH;
+use crate::micro_relief::{MicroReliefGpu, REACH as MICRO_REACH};
 use crate::shaders;
 use crate::uniforms::SHADOW_CASCADES;
 
@@ -50,6 +50,7 @@ pub struct TerrainNodeGpu {
 pub struct TerrainParamsGpu {
     pub grid: [f32; 4],
     pub morph: [[f32; 4]; MAX_LODS],
+    pub(crate) micro: MicroReliefGpu,
 }
 
 // ---------------------------------------------------------------------------
@@ -829,6 +830,8 @@ pub struct TerrainFeature {
     shadow_full_indices: std::ops::Range<u32>,
     shadow_quad_indices: std::ops::Range<u32>,
     node_buffer: wgpu::Buffer,
+    params_buffer: wgpu::Buffer,
+    relief: MicroReliefGpu,
     bind_group: wgpu::BindGroup,
     floor: crate::forest_floor::ForestFloor,
     pipeline: wgpu::RenderPipeline,
@@ -959,6 +962,7 @@ impl TerrainFeature {
             usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
+        let relief = MicroReliefGpu::new(Default::default());
         let params = TerrainParamsGpu {
             grid: [
                 GRID_N as f32,
@@ -967,11 +971,12 @@ impl TerrainFeature {
                 t.meters_per_texel,
             ],
             morph: lod.morph_params(),
+            micro: relief,
         };
         let params_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("terrain-params"),
             contents: bytemuck::bytes_of(&params),
-            usage: wgpu::BufferUsages::UNIFORM,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });
 
         let vf = wgpu::ShaderStages::VERTEX_FRAGMENT;
@@ -1238,6 +1243,8 @@ impl TerrainFeature {
             shadow_full_indices,
             shadow_quad_indices,
             node_buffer,
+            params_buffer,
+            relief,
             bind_group,
             floor,
             pipeline,
@@ -1252,6 +1259,24 @@ impl TerrainFeature {
             detail_indices,
             detail_ranges: Default::default(),
         }
+    }
+
+    pub(crate) fn set_relief(
+        &mut self,
+        gpu: &Gpu,
+        tuning: crate::tuning::MicroReliefTuning,
+    ) -> bool {
+        let relief = MicroReliefGpu::new(tuning);
+        if self.relief == relief {
+            return false;
+        }
+        self.relief = relief;
+        gpu.queue.write_buffer(
+            &self.params_buffer,
+            std::mem::offset_of!(TerrainParamsGpu, micro) as u64,
+            bytemuck::bytes_of(&relief),
+        );
+        true
     }
 
     pub fn data(&self) -> &Arc<TerrainGpu> {
@@ -1348,7 +1373,7 @@ impl RenderFeature for TerrainFeature {
             };
             self.selection.clear();
             self.lod.select(cam, &planes, &mut self.selection);
-            if v < self.detail_ranges.len() {
+            if v < self.detail_ranges.len() && self.relief.cull()[0] > 0.0 {
                 self.lod.refine_relief(cam, &planes, &mut self.selection);
             }
             if v == 0 {
@@ -1467,6 +1492,13 @@ mod tests {
         );
         let (size, m) = crate::shaders::wgsl_struct_layout(&src, "TerrainParams");
         assert_eq!(size as usize, size_of::<TerrainParamsGpu>());
+        assert!(m.contains(&(
+            "micro".into(),
+            std::mem::offset_of!(TerrainParamsGpu, micro) as u32
+        )));
+        let (size, fields) = crate::shaders::wgsl_struct_layout(&src, "MicroRelief");
+        assert_eq!(size as usize, size_of::<MicroReliefGpu>());
+        assert_eq!(fields, [("layers".into(), 0), ("shape".into(), 16)]);
         assert_eq!(
             m[1],
             (

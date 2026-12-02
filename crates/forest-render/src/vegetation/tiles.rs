@@ -63,6 +63,10 @@ impl TileWindow {
         out
     }
 
+    pub(super) fn slot_at(&self, tile: (i32, i32)) -> Option<u32> {
+        self.slots.get(&tile).copied()
+    }
+
     /// 已配置的 slot 中，沒有對應 tile 的（需要清空）。
     pub fn free_slots(&self) -> &[u32] {
         &self.free

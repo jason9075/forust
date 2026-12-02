@@ -32,7 +32,8 @@ pub fn run(args: &Args) -> Result<()> {
         renderer.timer().enabled(),
         "adapter 不支援 TIMESTAMP_QUERY，無法量測"
     );
-    let mut camera = crate::camera_from(args, &terrain, &trail, water.as_ref());
+    let relief = renderer.settings.tuning.micro_relief;
+    let mut camera = crate::camera_from(args, &terrain, &trail, water.as_ref(), relief);
     eprintln!(
         "camera {}: pos {:.1?} yaw {:.1}° pitch {:.1}°",
         args.camera.name(),
@@ -106,7 +107,7 @@ pub fn run(args: &Args) -> Result<()> {
         None
     };
     if let Some(path) = &diagnostic {
-        let (start, _) = path.camera(0.0, &terrain, &trail);
+        let (start, _) = path.camera(0.0, &terrain, &trail, water.as_ref(), relief);
         for _ in 0..40 {
             renderer.render(&start, &view, OUTPUT_FORMAT);
             renderer.poll_timings(true);
@@ -142,8 +143,13 @@ pub fn run(args: &Args) -> Result<()> {
         let mut moving = camera;
         let mut progress = 0.0;
         if let Some(path) = &diagnostic {
-            (moving, progress) =
-                path.camera(i as f32 / (frames - 1).max(1) as f32, &terrain, &trail);
+            (moving, progress) = path.camera(
+                i as f32 / (frames - 1).max(1) as f32,
+                &terrain,
+                &trail,
+                water.as_ref(),
+                relief,
+            );
         } else if let Some(distance) = args.walk_distance {
             anyhow::ensure!(
                 trail.length() >= args.walk_start + distance + 12.0,
@@ -158,8 +164,17 @@ pub fn run(args: &Args) -> Result<()> {
             let start = start.min(trail.length() - distance - 12.0);
             let p = trail.point(start + distance * f);
             let q = trail.point(start + distance * f + 12.0);
-            moving.position = p.extend(terrain.height_at(p.x, p.y) + 1.6);
-            moving.look_at(q.extend(terrain.height_at(q.x, q.y) + 1.0));
+            let h = |xy| {
+                forest_render::micro_relief::ground_height_tuned(
+                    &terrain,
+                    &trail,
+                    water.as_ref(),
+                    xy,
+                    relief,
+                )
+            };
+            moving.position = p.extend(h(p) + 1.6);
+            moving.look_at(q.extend(h(q) + 1.0));
         } else if args.motion_test {
             let f = i as f32 / (frames - 1).max(1) as f32;
             moving.position += camera.right() * 3.0 * f + camera.forward() * 0.5 * f;

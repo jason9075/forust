@@ -9,6 +9,7 @@ struct TerrainNode {
 struct TerrainParams {
     grid: vec4<f32>,                 // x N（每邊 quad 數），y 1/N，z 地形 texel 數，w m/texel
     morph: array<vec4<f32>, 16>,     // 每層 lod：x morph 起點（m），y 終點（m），z 1/(終點-起點)
+    micro: MicroRelief,
 };
 
 @group(1) @binding(0) var<storage, read> nodes: array<TerrainNode>;
@@ -123,11 +124,11 @@ fn terrain_vertex_grid(vid: u32, inst: u32, default_n:u32) -> TerrainVertex {
             bank = bank_on_parent(t.a)*t.w.x + bank_on_parent(t.b)*t.w.y + bank_on_parent(t.c)*t.w.z;
         }
         if distance_m < MICRO_REACH && bank.w == 0.0 {
-            let band = micro_bands(distance_m);
+            let band = micro_bands(distance_m,min(1.0,tp.micro.shape.y/3.0));
             let height = dot(micro_sample(xy,terrain_uv(xy),frame.trail,
-                relief_trail_tex,aux_tex,banks_tex,water_depth_tex,height_sampler),band);
+                relief_trail_tex,aux_tex,banks_tex,water_depth_tex,height_sampler,tp.micro),band)*tp.micro.shape.x;
             h += height;
-            detail = band.x;
+            detail = band.x * min(1.0,tp.micro.shape.x);
         }
     } else {
         bank = terrain_bank_vertex(xy,h,1.0-smoothstep(80.0,140.0,distance_m));

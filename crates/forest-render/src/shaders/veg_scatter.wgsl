@@ -45,6 +45,7 @@ struct ScatterParams {
     request_count: u32,
     trail: vec4<f32>,
     zone: vec4<f32>,      // x 地形 z=0 的海拔（m）
+    micro: MicroRelief,
 };
 
 struct TileRequest {
@@ -86,7 +87,7 @@ fn ground_height(p:vec2<f32>)->f32 {
 }
 
 fn root_micro_sample(p: vec2<f32>) -> vec3<f32> {
-    return micro_sample(p,tex_uv(p),params.trail,trail_distance_tex,aux_tex,banks_tex,water_depth_tex,lin);
+    return micro_sample(p,tex_uv(p),params.trail,trail_distance_tex,aux_tex,banks_tex,water_depth_tex,lin,params.micro);
 }
 
 fn ground_bands(p: vec2<f32>) -> u32 {
@@ -95,7 +96,7 @@ fn ground_bands(p: vec2<f32>) -> u32 {
     }
     let t = micro_triangle(p,MICRO_SPACING);
     let h = root_micro_sample(t.a)*t.w.x+root_micro_sample(t.b)*t.w.y+root_micro_sample(t.c)*t.w.z;
-    return pack4x8snorm(vec4<f32>(h/MICRO_SCALE,0.0));
+    return pack4x8snorm(vec4<f32>(h/micro_peak(params.micro),0.0));
 }
 
 fn hash3(a: u32, b: u32, c: u32) -> u32 {

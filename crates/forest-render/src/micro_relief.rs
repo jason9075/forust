@@ -1,10 +1,60 @@
 //! CPU mirror of the world-locked relief kernel in micro_relief.wgsl.
 
-use glam::{Vec2, Vec3};
+use glam::{Vec2, Vec3, Vec4};
 
 pub(crate) const REACH: f32 = 27.0;
 pub(crate) const SPACING: f32 = 0.125;
-const SCALE: f32 = 0.155;
+use crate::tuning::MicroReliefTuning;
+
+#[repr(C, align(16))]
+#[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
+pub(crate) struct MicroReliefGpu {
+    pub layers: [f32; 4],
+    pub shape: [f32; 4],
+}
+
+impl MicroReliefGpu {
+    pub fn new(tuning: MicroReliefTuning) -> Self {
+        let range = |x: f32, min: f32, max: f32, default: f32| {
+            if x.is_finite() {
+                x.clamp(min, max)
+            } else {
+                default
+            }
+        };
+        let defaults = MicroReliefTuning::default();
+        Self {
+            layers: [
+                range(tuning.litter_m, 0.0, 0.5, defaults.litter_m),
+                range(tuning.moss_m, 0.0, 0.5, defaults.moss_m),
+                range(tuning.trail_m, 0.0, 0.08, defaults.trail_m),
+                range(tuning.shoulder_m, 0.0, 0.35, defaults.shoulder_m),
+            ],
+            shape: [
+                range(tuning.gain, 0.0, 2.0, defaults.gain),
+                range(tuning.wavelength_m, 1.5, 4.5, defaults.wavelength_m),
+                range(tuning.persistence, 0.0, 0.65, defaults.persistence),
+                mix(
+                    0.05,
+                    0.012,
+                    range(tuning.bank_buffer, 0.0, 1.0, defaults.bank_buffer),
+                ),
+            ],
+        }
+    }
+
+    pub fn peak(self) -> f32 {
+        Vec4::from_array(self.layers).max_element().max(0.001)
+    }
+
+    pub fn cull(self) -> [f32; 2] {
+        [self.peak() * self.shape[0], (self.shape[1] / 3.0).min(1.0)]
+    }
+
+    pub fn cache_matches(self, old: Self) -> bool {
+        self.layers == old.layers && self.shape[1..] == old.shape[1..]
+    }
+}
 
 fn mix(a: f32, b: f32, t: f32) -> f32 {
     a + (b - a) * t
@@ -37,37 +87,54 @@ fn noise(p: Vec2, seed: u32) -> f32 {
     )
 }
 
-pub(crate) fn bands(distance_m: f32) -> Vec3 {
+pub(crate) fn bands(distance_m: f32, limit: f32) -> Vec3 {
     let spacing = SPACING + ((distance_m - 15.0) / (REACH - 15.0)).clamp(0.0, 1.0) * 0.875;
     Vec3::new(
-        1.0 - smooth(0.50, 1.0, spacing),
-        1.0 - smooth(0.25, 0.50, spacing),
-        1.0 - smooth(0.125, 0.25, spacing),
+        1.0 - smooth(0.50 * limit, limit, spacing),
+        1.0 - smooth(0.25 * limit, 0.50 * limit, spacing),
+        1.0 - smooth(0.125 * limit, 0.25 * limit, spacing),
     )
 }
 
-pub(crate) fn micro_height(p: Vec2, tread: f32, moisture: f32, water: f32) -> Vec3 {
-    let trail = 1.0 - smooth(0.35, 1.35, tread);
-    let moss = smooth(0.48, 0.75, moisture) * (1.0 - trail);
-    let cover = (1.0 - smooth(0.0, 0.045, water)) * mix(1.0, 0.16, trail);
-    let a = Vec3::new(0.103, 0.036, 0.016).lerp(Vec3::new(0.083, 0.018, 0.005), moss);
-    cover
-        * a
-        * Vec3::new(
-            noise(p / 2.7, 0x4d21),
-            noise(p / 1.2, 0x9b39),
-            noise(p / 0.6, 0x7dc1),
-        )
+pub(crate) fn micro_height(
+    p: Vec2,
+    tread: f32,
+    moisture: f32,
+    water: f32,
+    cfg: MicroReliefGpu,
+) -> Vec3 {
+    let trail = 1.0 - smooth(0.55, 0.95, tread);
+    let shoulder = smooth(0.60, 0.95, tread) * (1.0 - smooth(1.55, 2.20, tread));
+    let moss = smooth(0.48, 0.75, moisture);
+    let cover = 1.0 - smooth(0.0, cfg.shape[3], water);
+    let r = cfg.shape[2] * mix(1.0, 0.55, moss);
+    let f = cfg.shape[1].recip();
+    let n = Vec3::new(
+        noise(p * f, 0x4d21),
+        noise(p * (f * 2.0), 0x9b39),
+        noise(p * (f * 4.0), 0x7dc1),
+    );
+    let amp = mix(
+        mix(cfg.layers[0], cfg.layers[1], moss),
+        cfg.layers[2],
+        trail,
+    );
+    let mut h = n * Vec3::new(1.0, r, r * r) * (amp / (1.0 + r + r * r)) * (1.0 - shoulder);
+    let drain = smooth(0.66, 0.85, tread) * (1.0 - smooth(1.00, 1.18, tread));
+    let bank = (shoulder * (0.38 + 0.42 * n.x) - 0.66 * drain).clamp(-shoulder, shoulder);
+    h.x += cfg.layers[3] * bank;
+    h * cover
 }
 
-pub(crate) fn root_offset(p: Vec3, packed: u32, eye: Vec3) -> f32 {
+pub(crate) fn root_offset(p: Vec3, packed: u32, eye: Vec3, cfg: MicroReliefGpu) -> f32 {
     let distance = p.distance(eye);
     if distance >= REACH || packed == 0 {
         return 0.0;
     }
     let [a, b, c, _] = packed.to_le_bytes();
     let unpack = |v: u8| (v as i8 as f32 / 127.0).max(-1.0);
-    (Vec3::new(unpack(a), unpack(b), unpack(c)) * SCALE).dot(bands(distance))
+    let [peak, limit] = cfg.cull();
+    (Vec3::new(unpack(a), unpack(b), unpack(c)) * peak).dot(bands(distance, limit))
 }
 
 pub(crate) fn triangle(p: Vec2, spacing: f32) -> [(Vec2, f32); 3] {
@@ -141,6 +208,18 @@ pub fn ground_height(
     water: Option<&forest_terrain::water::Water>,
     p: Vec2,
 ) -> f32 {
+    ground_height_tuned(terrain, trail, water, p, MicroReliefTuning::default())
+}
+
+pub fn ground_height_tuned(
+    terrain: &forest_terrain::Terrain,
+    trail: &crate::trail::Trail,
+    water: Option<&forest_terrain::water::Water>,
+    p: Vec2,
+    tuning: MicroReliefTuning,
+) -> f32 {
+    let cfg = MicroReliefGpu::new(tuning);
+    let weights = bands(0.0, cfg.cull()[1]) * cfg.shape[0];
     let spacing = terrain.meters_per_texel;
     if spacing != 2.0 || p.min_element() < 0.0 || p.max_element() >= terrain.extent_m() {
         return terrain.height_at(p.x, p.y);
@@ -187,13 +266,21 @@ pub fn ground_height(
                     }
                 }
             }
-            let relief = if wet_depth > 0.0 || corridor > 0.0 || wet >= 0.045 {
+            let relief = if wet_depth > 0.0 || corridor > 0.0 || wet >= cfg.shape[3] {
                 0.0
             } else {
                 let moisture = linear(q / spacing, |x, y| {
-                    (terrain.moisture[index(x, y)].clamp(0.0, 1.0) * 255.0).round() / 255.0
+                    (terrain
+                        .moisture
+                        .get(index(x, y))
+                        .copied()
+                        .unwrap_or(0.0)
+                        .clamp(0.0, 1.0)
+                        * 255.0)
+                        .round()
+                        / 255.0
                 });
-                micro_height(q, tread_distance(q, trail), moisture, wet).element_sum()
+                micro_height(q, tread_distance(q, trail), moisture, wet, cfg).dot(weights)
             };
             (bed + relief) * weight
         })

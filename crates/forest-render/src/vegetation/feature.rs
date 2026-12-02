@@ -6,6 +6,7 @@
 //! opaque: 畫 pass 0 → 建 Hi-Z → 剔除 pass 1（phase 2：其餘實例對 Hi-Z 測試、更新可見位元）→ 畫 pass 1
 //! ```
 
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -165,6 +166,7 @@ pub struct VegetationFeature {
     index_buffer: wgpu::Buffer,
     _textures: Vec<wgpu::Texture>,
     scatter_params: ScatterParamsGpu,
+    relief_refreshed: Option<HashSet<(i32, i32)>>,
     scatter_params_buffer: wgpu::Buffer,
     request_buffer: wgpu::Buffer,
     request_capacity: u32,
@@ -783,6 +785,7 @@ impl VegetationFeature {
             request_count: 0,
             trail: terrain.trail.gpu(),
             zone: [terrain.base_elevation, 0.0, 0.0, 0.0],
+            micro: crate::micro_relief::MicroReliefGpu::new(Default::default()),
         };
         let scatter_params_buffer = init(
             device,
@@ -1215,6 +1218,7 @@ impl VegetationFeature {
             index_buffer,
             _textures: textures,
             scatter_params,
+            relief_refreshed: None,
             scatter_params_buffer,
             request_buffer,
             request_capacity,
@@ -1414,7 +1418,14 @@ impl VegetationFeature {
                 continue;
             };
             let base = Vec3::from(inst.position);
-            let root = base + Vec3::Z * crate::micro_relief::root_offset(base, slot, around);
+            let root = base
+                + Vec3::Z
+                    * crate::micro_relief::root_offset(
+                        base,
+                        slot,
+                        around,
+                        self.scatter_params.micro,
+                    );
             for a in anchors {
                 let leaf = root
                     + Mat4::from_rotation_z(inst.yaw).transform_point3(a.position) * inst.scale;
@@ -1490,7 +1501,14 @@ impl VegetationFeature {
                 continue;
             }
             let base = Vec3::from(inst.position);
-            let root = base + Vec3::Z * crate::micro_relief::root_offset(base, slot, around);
+            let root = base
+                + Vec3::Z
+                    * crate::micro_relief::root_offset(
+                        base,
+                        slot,
+                        around,
+                        self.scatter_params.micro,
+                    );
             let score = root.distance_squared(around);
             if best.as_ref().is_some_and(|b| score >= b.0) {
                 continue;
@@ -1603,6 +1621,43 @@ impl VegetationFeature {
                         slot: s,
                         layer: layer.index(),
                     });
+                }
+            }
+        }
+        if let Some(refreshed) = &mut self.relief_refreshed {
+            // A stale tile beyond the relief footprint can keep its old
+            // coefficients until it can affect a visible root.
+            let reach = glam::Vec2::splat(crate::micro_relief::REACH + 1.0);
+            let lo = ((cam.truncate() - reach) / TILE_SIZE)
+                .floor()
+                .as_ivec2()
+                .max(glam::IVec2::ZERO);
+            let hi = ((cam.truncate() + reach) / TILE_SIZE)
+                .floor()
+                .as_ivec2()
+                .min(glam::IVec2::splat(self.tiles_per_side - 1));
+            for y in lo.y..=hi.y {
+                for x in lo.x..=hi.x {
+                    if !refreshed.insert((x, y)) {
+                        continue;
+                    }
+                    for (layer, slot) in [
+                        (Layer::Tree, Some((y * self.tiles_per_side + x) as u32)),
+                        (Layer::Understory, self.understory.slot_at((x, y))),
+                        (Layer::Groundcover, self.ground.slot_at((x, y))),
+                    ] {
+                        if let Some(slot) = slot {
+                            let request = TileRequestGpu {
+                                tile_x: x,
+                                tile_y: y,
+                                slot,
+                                layer: layer.index(),
+                            };
+                            if !req.contains(&request) {
+                                req.push(request);
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1741,7 +1796,7 @@ impl VegetationFeature {
                 crate::representations::GEOMETRY_FADE_START,
                 crate::representations::GEOMETRY_FADE_END,
             ],
-            _geometry_fade_padding: [0.0; 2],
+            relief: self.scatter_params.micro.cull(),
         }
     }
 
@@ -1924,6 +1979,11 @@ impl RenderFeature for VegetationFeature {
     }
 
     fn tune(&mut self, gpu: &Gpu, tuning: &crate::tuning::RenderTuning) {
+        let relief = crate::micro_relief::MicroReliefGpu::new(tuning.micro_relief);
+        if !self.trees_pending && !relief.cache_matches(self.scatter_params.micro) {
+            self.relief_refreshed = Some(HashSet::new());
+        }
+        self.scatter_params.micro = relief;
         self.density = tuning.vegetation.density.map(|v| v.clamp(0.0, 1.0));
         if !self.settings.apply_tuning(&tuning.vegetation) {
             return;

@@ -2,7 +2,14 @@
 // parent; the three bands successively require 0.5, 0.25 and 0.125 m sampling.
 const MICRO_REACH: f32 = 27.0;
 const MICRO_SPACING: f32 = 0.125;
-const MICRO_SCALE: f32 = 0.155;
+struct MicroRelief {
+    layers: vec4<f32>, // litter, moss, tread and shoulder amplitude (m)
+    shape: vec4<f32>,  // gain, wavelength (m), persistence and bank cutoff
+};
+
+fn micro_peak(cfg: MicroRelief) -> f32 {
+    return max(0.001,max(max(cfg.layers.x,cfg.layers.y),max(cfg.layers.z,cfg.layers.w)));
+}
 
 fn micro_mix_bits(x: u32) -> u32 {
     var h = (x ^ (x >> 16u))*0x7feb352du;
@@ -27,32 +34,36 @@ fn micro_noise(p: vec2<f32>, seed: u32) -> f32 {
 
 // The morph parameter is a mesh footprint in metres. Each octave hands off
 // independently to its parent. The full-resolution surface stays stationary.
-fn micro_bands(distance_m: f32) -> vec3<f32> {
+fn micro_bands(distance_m: f32, limit: f32) -> vec3<f32> {
     let spacing = MICRO_SPACING + clamp((distance_m-15.0)/12.0,0.0,1.0)*0.875;
-    return 1.0-smoothstep(vec3<f32>(0.50,0.25,0.125),vec3<f32>(1.0,0.50,0.25),vec3<f32>(spacing));
+    return 1.0-smoothstep(vec3<f32>(0.50,0.25,0.125)*limit,vec3<f32>(1.0,0.50,0.25)*limit,vec3<f32>(spacing));
 }
 
-fn micro_height(p: vec2<f32>, tread: f32, moisture: f32, water: f32) -> vec3<f32> {
-    let trail = 1.0-smoothstep(0.35,1.35,tread);
-    let moss = smoothstep(0.48,0.75,moisture)*(1.0-trail);
-    let cover = (1.0-smoothstep(0.0,0.045,water)) * mix(1.0,0.16,trail);
-    if cover == 0.0 { return vec3<f32>(0.0); }
-    // Moist soil and moss retain the rounded broad mounds and suppress the
-    // finer, more irregular bands of the exposed litter.
-    let a = mix(vec3<f32>(0.103,0.036,0.016),vec3<f32>(0.083,0.018,0.005),moss);
-    return cover*a*vec3<f32>(micro_noise(p/2.7,0x4d21u),
-        micro_noise(p/1.2,0x9b39u),micro_noise(p/0.6,0x7dc1u));
+fn micro_height(p: vec2<f32>, tread: f32, moisture: f32, water: f32, cfg: MicroRelief) -> vec3<f32> {
+    let trail = 1.0-smoothstep(0.55,0.95,tread);
+    let shoulder = smoothstep(0.60,0.95,tread)*(1.0-smoothstep(1.55,2.20,tread));
+    let moss = smoothstep(0.48,0.75,moisture);
+    let cover = 1.0-smoothstep(0.0,cfg.shape.w,water);
+    let r = cfg.shape.z*mix(1.0,0.55,moss);
+    let f = 1.0/cfg.shape.y;
+    let n = vec3<f32>(micro_noise(p*f,0x4d21u),micro_noise(p*(f*2.0),0x9b39u),micro_noise(p*(f*4.0),0x7dc1u));
+    let amp = mix(mix(cfg.layers.x,cfg.layers.y,moss),cfg.layers.z,trail);
+    var h = n*vec3<f32>(1.0,r,r*r)*(amp/(1.0+r+r*r))*(1.0-shoulder);
+    let drain = smoothstep(0.66,0.85,tread)*(1.0-smoothstep(1.00,1.18,tread));
+    let bank = clamp(shoulder*(0.38+0.42*n.x)-0.66*drain,-shoulder,shoulder);
+    h.x += cfg.layers.w*bank;
+    return h*cover;
 }
 
 fn micro_sample(p: vec2<f32>, uv: vec2<f32>, trail: vec4<f32>,
     trail_tex: texture_2d<f32>, aux: texture_2d<f32>, banks: texture_2d<f32>,
-    depth: texture_2d<f32>, lin: sampler) -> vec3<f32> {
+    depth: texture_2d<f32>, lin: sampler, cfg: MicroRelief) -> vec3<f32> {
     let wet = textureSampleLevel(banks,lin,uv,0.0).r;
-    if wet >= 0.045 || textureSampleLevel(depth,lin,uv,0.0).r > 0.0 {
+    if wet >= cfg.shape.w || textureSampleLevel(depth,lin,uv,0.0).r > 0.0 {
         return vec3<f32>(0.0);
     }
     return micro_height(p,trail_distance(p,trail,trail_tex,lin),
-        textureSampleLevel(aux,lin,uv,0.0).r,wet);
+        textureSampleLevel(aux,lin,uv,0.0).r,wet,cfg);
 }
 
 // The alternating grid is nested for power-of-two subdivisions. These three
@@ -78,8 +89,8 @@ fn micro_triangle(p: vec2<f32>, spacing: f32) -> MicroTriangle {
     return MicroTriangle(q+x,q+x+y,q+y,vec3<f32>(1.0-f.y,f.x+f.y-1.0,1.0-f.x));
 }
 
-fn micro_root_offset(p: vec3<f32>, bands: u32, eye: vec3<f32>) -> f32 {
+fn micro_root_offset(p: vec3<f32>, bands: u32, eye: vec3<f32>, cfg: vec2<f32>) -> f32 {
     let d2 = dot(p-eye,p-eye);
     if d2 >= MICRO_REACH*MICRO_REACH || bands == 0u { return 0.0; }
-    return dot(unpack4x8snorm(bands).xyz*MICRO_SCALE,micro_bands(sqrt(d2)));
+    return dot(unpack4x8snorm(bands).xyz*cfg.x,micro_bands(sqrt(d2),cfg.y));
 }

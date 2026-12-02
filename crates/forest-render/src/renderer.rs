@@ -434,6 +434,9 @@ impl Renderer {
         overlay: Option<Overlay<'_>>,
     ) {
         let tuning = self.settings.tuning;
+        let relief_changed = self
+            .terrain_feature
+            .set_relief(&self.gpu, tuning.micro_relief);
         self.shared
             .set_cloud_coverage(&self.gpu, tuning.clouds.coverage);
         self.atmosphere.set_params(
@@ -483,10 +486,11 @@ impl Renderer {
             .map_or(camera.proj(aspect) * view_m, |v| {
                 v.camera.proj(aspect) * v.view
             });
-        let cut = self.last_view.as_ref().is_none_or(|v| {
-            v.camera.position.distance(camera.position) > 10.0
-                || v.camera.forward().dot(camera.forward()) < 0.7
-        });
+        let cut = relief_changed
+            || self.last_view.as_ref().is_none_or(|v| {
+                v.camera.position.distance(camera.position) > 10.0
+                    || v.camera.forward().dot(camera.forward()) < 0.7
+            });
         let view_proj = proj * view_m;
         let cascades = fit_cascades(camera, aspect, sun_dir, &tuning.shadow);
         let view = ViewState {

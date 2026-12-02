@@ -260,6 +260,32 @@ impl Panel {
     fn groups(&mut self, ui: &mut egui::Ui, t: &mut RenderTuning) {
         let d = RenderTuning::default();
 
+        group(
+            ui,
+            "地表微地形",
+            false,
+            &mut t.micro_relief,
+            d.micro_relief,
+            |ui, r| {
+                slider(ui, "總振幅倍率", &mut r.gain, 0.0..=2.0, "×", false);
+                slider(ui, "落葉／林下", &mut r.litter_m, 0.0..=0.50, " m", false);
+                slider(ui, "苔蘚", &mut r.moss_m, 0.0..=0.50, " m", false);
+                slider(ui, "步道踏面", &mut r.trail_m, 0.0..=0.08, " m", false);
+                slider(
+                    ui,
+                    "步道邊土埂與淺溝",
+                    &mut r.shoulder_m,
+                    0.0..=0.35,
+                    " m",
+                    false,
+                );
+                slider(ui, "主波長", &mut r.wavelength_m, 1.5..=4.5, " m", false);
+                slider(ui, "高頻保留", &mut r.persistence, 0.0..=0.65, "", false);
+                slider(ui, "近水衰減範圍", &mut r.bank_buffer, 0.0..=1.0, "", false)
+                    .on_hover_text("增加近水走廊外緣的緩衝。濕床與既有近水走廊始終受保護。");
+            },
+        );
+
         group(ui, "太陽與天空", true, &mut t.sun, d.sun, |ui, s| {
             ui.checkbox(&mut s.use_time, "由時間決定太陽位置（北緯 23.5°）");
             if s.use_time {

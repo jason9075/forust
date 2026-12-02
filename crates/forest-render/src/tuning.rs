@@ -477,6 +477,36 @@ impl Default for VolumeTuning {
     }
 }
 
+/// Metres for band amplitudes and wavelength. Bank buffer is a fraction of
+/// the existing near-water mask fringe.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MicroReliefTuning {
+    pub gain: f32,
+    pub litter_m: f32,
+    pub moss_m: f32,
+    pub trail_m: f32,
+    pub shoulder_m: f32,
+    pub wavelength_m: f32,
+    pub persistence: f32,
+    pub bank_buffer: f32,
+}
+
+impl Default for MicroReliefTuning {
+    fn default() -> Self {
+        Self {
+            gain: 1.0,
+            litter_m: 0.38,
+            moss_m: 0.21,
+            trail_m: 0.022,
+            shoulder_m: 0.20,
+            wavelength_m: 3.0,
+            persistence: 0.34,
+            bank_buffer: 0.15,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct RenderTuning {
@@ -488,6 +518,7 @@ pub struct RenderTuning {
     pub mist: MistTuning,
     pub volume: VolumeTuning,
     pub water: WaterTuning,
+    pub micro_relief: MicroReliefTuning,
     /// 林下薄霧與光束。
     pub air: AirSettings,
     pub atmosphere: AtmosphereTuning,
@@ -512,6 +543,7 @@ impl Default for RenderTuning {
             mist: MistTuning::default(),
             volume: VolumeTuning::default(),
             water: WaterTuning::default(),
+            micro_relief: MicroReliefTuning::default(),
             air: AirSettings::default(),
             atmosphere: AtmosphereTuning::default(),
             vegetation: VegetationTuning::default(),

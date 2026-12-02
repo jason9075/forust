@@ -112,11 +112,15 @@ fn classify(@builtin(global_invocation_id) id: vec3<u32>) {
     }
     let slot_state = vis_bits[i];
     let previous = (slot_state & INSTANCE_VISIBLE) != 0u;
-    let relief = micro_root_offset(instance_pos(inst),slot_state & GROUND_BAND_MASK,view.camera.xyz);
-    let packed_relief = pack4x8snorm(vec4<f32>(relief/MICRO_SCALE,0.0,0.0,0.0));
+    var relief = 0.0;
+    if view.relief.x > 0.0 {
+        relief = micro_root_offset(instance_pos(inst),slot_state & GROUND_BAND_MASK,view.camera.xyz,
+            vec2<f32>(1.0,view.relief.y));
+    }
+    let packed_relief = pack4x8snorm(vec4<f32>(relief,0.0,0.0,0.0));
     let relief_bits = packed_relief << 24u;
     if relief_bits != 0u { picks[i].z = relief_bits; }
-    inst.pz += unpack4x8snorm(packed_relief).x*MICRO_SCALE;
+    inst.pz += unpack4x8snorm(packed_relief).x*view.relief.x;
     let a = assets[inst.asset];
     if inst.rank >= view.density[a.layer] {
         vis_bits[i] &= GROUND_BAND_MASK;
@@ -263,7 +267,7 @@ fn compact(@builtin(global_invocation_id) id: vec3<u32>) {
     if p.x!=INVALID { visible[offsets[view.pass_index*view.bucket_count+p.x]+p.y]=i; }
     let second=p.z & SECOND_BUCKET_MASK;
     if second!=0u { visible[offsets[view.pass_index*view.bucket_count+second-1u]+p.w]=i; }
-    let offset=unpack4x8snorm(p.z >> 24u).x*MICRO_SCALE;
+    let offset=unpack4x8snorm(p.z >> 24u).x*view.relief.x;
     if p.x!=INVALID {
         var inst=instances[i];let a=assets[inst.asset];
         inst.pz+=offset;

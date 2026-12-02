@@ -53,6 +53,16 @@ impl CameraPreset {
         t: &forest_terrain::Terrain,
         trail: &crate::trail::Trail,
     ) -> Camera {
+        self.camera_with_surface(t, trail, None, Default::default())
+    }
+
+    pub fn camera_with_surface(
+        self,
+        t: &forest_terrain::Terrain,
+        trail: &crate::trail::Trail,
+        water: Option<&forest_terrain::water::Water>,
+        relief: crate::tuning::MicroReliefTuning,
+    ) -> Camera {
         let e = t.extent_m();
         let h = |p: Vec2| t.height_at(p.x, p.y);
         let mut cam = Camera::default();
@@ -70,7 +80,8 @@ impl CameraPreset {
                 } else {
                     p + Vec2::X * 12.0
                 };
-                let surface = |p| crate::micro_relief::ground_height(t, trail, None, p);
+                let surface =
+                    |p| crate::micro_relief::ground_height_tuned(t, trail, water, p, relief);
                 cam.position = p.extend(surface(p) + 1.6);
                 cam.look_at(ahead.extend(surface(ahead) + 1.0));
                 cam.pitch = cam

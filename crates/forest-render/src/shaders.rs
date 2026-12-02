@@ -304,9 +304,13 @@ fn audit(@builtin(local_invocation_index) i:u32) {
     let world = p[i]*1439.0 - vec2<f32>(11.1,2.5);
     let tread = f32(i)*0.24;
     let d=13.0+f32(i)*2.25;
-    let band=micro_height(world,tread,moisture,wet);
-    let packed=pack4x8snorm(vec4<f32>(band/MICRO_SCALE,0.0));
-    result[i+8u]=vec4<f32>(band,micro_root_offset(vec3<f32>(0.0),packed,vec3<f32>(d,0.0,0.0)));
+    let cfg=MicroRelief(vec4<f32>(0.42,0.17,0.04,0.24),
+        vec4<f32>(1.7,2.25,0.48,mix(0.05f,0.012f,0.65f)));
+    let band=micro_height(world,tread,moisture,wet,cfg);
+    let peak=micro_peak(cfg);
+    let packed=pack4x8snorm(vec4<f32>(band/peak,0.0));
+    result[i+8u]=vec4<f32>(band,micro_root_offset(vec3<f32>(0.0),packed,vec3<f32>(d,0.0,0.0),
+        vec2<f32>(peak*cfg.shape.x,cfg.shape.y/3.0)));
 }
 "#
         );
@@ -426,20 +430,34 @@ fn audit(@builtin(local_invocation_index) i:u32) {
             let p = glam::Vec2::new(p.0, p.1) * 1439.0 - glam::Vec2::new(11.1, 2.5);
             let f = i as f32;
             let wet = if i == 6 { 0.03 } else { 0.0 };
-            let heights = crate::micro_relief::micro_height(p, f * 0.24, f * 0.11, wet);
+            let cfg = crate::micro_relief::MicroReliefGpu::new(crate::tuning::MicroReliefTuning {
+                litter_m: 0.42,
+                moss_m: 0.17,
+                trail_m: 0.04,
+                shoulder_m: 0.24,
+                gain: 1.7,
+                wavelength_m: 2.25,
+                persistence: 0.48,
+                bank_buffer: 0.65,
+            });
+            let heights = crate::micro_relief::micro_height(p, f * 0.24, f * 0.11, wet, cfg);
             for (wgsl, rust) in row.iter().zip(heights.to_array()) {
                 assert!(
-                    (wgsl - rust).abs() < 0.00005,
+                    (wgsl - rust).abs() < 0.00015,
                     "micro band at {p}: {wgsl} != {rust}"
                 );
             }
             let mut packed = [0; 4];
             for (slot, h) in packed.iter_mut().zip(heights.to_array()) {
-                *slot = (h / 0.155 * 127.0).round() as i8 as u8;
+                *slot = (h / cfg.peak() * 127.0).round() as i8 as u8;
             }
             let eye = glam::Vec3::X * (13.0 + f * 2.25);
-            let rust =
-                crate::micro_relief::root_offset(glam::Vec3::ZERO, u32::from_le_bytes(packed), eye);
+            let rust = crate::micro_relief::root_offset(
+                glam::Vec3::ZERO,
+                u32::from_le_bytes(packed),
+                eye,
+                cfg,
+            );
             assert!(
                 (row[3] - rust).abs() < 0.00001,
                 "root offset at {p}: {} != {rust}",

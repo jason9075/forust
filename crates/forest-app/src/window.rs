@@ -405,6 +405,10 @@ impl ApplicationHandler for App<'_> {
                                     &self.terrain,
                                     &self.trail,
                                     self.water.as_ref(),
+                                    self.state.as_ref().map_or_else(
+                                        forest_render::tuning::MicroReliefTuning::default,
+                                        |st| st.renderer.settings.tuning.micro_relief,
+                                    ),
                                 );
                                 self.closeup_pending = p == CameraPreset::Closeup;
                             }
@@ -456,7 +460,8 @@ impl ApplicationHandler for App<'_> {
 
 pub fn run(args: &Args) -> Result<()> {
     let (terrain, trail, water) = crate::make_terrain(args);
-    let camera = crate::camera_from(args, &terrain, &trail, water.as_ref());
+    let relief = crate::settings_from(args)?.tuning.micro_relief;
+    let camera = crate::camera_from(args, &terrain, &trail, water.as_ref(), relief);
     let el = EventLoop::new()?;
     el.set_control_flow(ControlFlow::Poll);
     let mut app = App {

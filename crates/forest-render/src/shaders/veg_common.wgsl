@@ -116,6 +116,7 @@ struct CullView {
     work:vec4<u32>, // count, regional tree slots, global understory base, tree slots/tile (0=identity)
     region:vec4<u32>, // min tile x/y, width, full terrain tile width
     geometry_fade:vec2<f32>, // geometry/voxel transition start/end; density aligned to 16 bytes
+    relief:vec2<f32>, // packed height scale in metres and bandwidth limit
     density:vec4<f32>, // retained fractions: tree, understory, groundcover; w = open-site understorey reach (m)
 };
 

@@ -589,3 +589,51 @@ fn weather_volumes_occlude_geometry_and_reset_without_stale_fog() {
         "reset must remove all weather volumes"
     );
 }
+
+#[test]
+fn live_relief_gain_and_shape_update_terrain_and_root_cache() {
+    let t = forest_terrain::generate(&forest_terrain::TerrainParams {
+        size: 128,
+        meters_per_texel: 2.0,
+        relief_m: 20.0,
+        ..Default::default()
+    });
+    let Some(mut r) = renderer(&t, false, false) else {
+        return;
+    };
+    let mut c = CameraPreset::Ground.camera(&t);
+    c.pitch = -0.45;
+    let has_scatter = |r: &Renderer| {
+        r.timer()
+            .last()
+            .passes
+            .iter()
+            .any(|(name, _)| name == "veg:scatter")
+    };
+    render(&mut r, &c);
+    r.settings.tuning.micro_relief.gain = 0.0;
+    let flat = render(&mut r, &c);
+    assert!(!has_scatter(&r), "gain reuses the cached normalized bands");
+
+    r.settings.tuning.micro_relief.gain = 1.7;
+    r.settings.tuning.micro_relief.wavelength_m = 2.25;
+    r.settings.tuning.micro_relief.litter_m = 0.49;
+    let edited = render(&mut r, &c);
+    assert!(
+        has_scatter(&r),
+        "shape edits refresh the occupied tiles in the same frame"
+    );
+    assert!(differing_fraction(&flat, &edited) > 0.01);
+    render(&mut r, &c);
+    assert!(
+        !has_scatter(&r),
+        "a stationary camera reuses its refreshed tiles"
+    );
+
+    c.position.x += 64.0;
+    render(&mut r, &c);
+    assert!(
+        has_scatter(&r),
+        "a newly approached tile refreshes the stale shape"
+    );
+}

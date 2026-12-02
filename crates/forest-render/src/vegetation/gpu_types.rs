@@ -84,7 +84,7 @@ pub struct CullViewGpu {
     pub work: [u32; 4],
     pub region: [u32; 4],
     pub geometry_fade: [f32; 2],
-    pub _geometry_fade_padding: [f32; 2],
+    pub relief: [f32; 2],
     pub density: [f32; 4],
 }
 
@@ -166,6 +166,7 @@ pub struct ScatterParamsGpu {
     pub trail: [f32; 4],
     /// x = elevation above sea level of terrain z = 0 (metres).
     pub zone: [f32; 4],
+    pub(crate) micro: crate::micro_relief::MicroReliefGpu,
 }
 
 #[repr(C)]
@@ -279,6 +280,7 @@ mod tests {
                 offset_of!(CullViewGpu, hiz_mips),
                 offset_of!(CullViewGpu, bucket_count),
                 offset_of!(CullViewGpu, geometry_fade),
+                offset_of!(CullViewGpu, relief),
                 offset_of!(CullViewGpu, density),
             ],
         );
@@ -323,6 +325,7 @@ mod tests {
                 offset_of!(ScatterParamsGpu, request_count),
                 offset_of!(ScatterParamsGpu, trail),
                 offset_of!(ScatterParamsGpu, zone),
+                offset_of!(ScatterParamsGpu, micro),
             ],
         );
         check::<TileRequestGpu>(

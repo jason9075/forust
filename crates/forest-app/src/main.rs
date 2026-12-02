@@ -279,8 +279,9 @@ pub fn preset_camera(
     terrain: &forest_terrain::Terrain,
     trail: &forest_render::trail::Trail,
     water: Option<&forest_terrain::water::Water>,
+    relief: forest_render::tuning::MicroReliefTuning,
 ) -> forest_render::Camera {
-    let mut c = preset.camera_with_trail(terrain, trail);
+    let mut c = preset.camera_with_surface(terrain, trail, water, relief);
     let recommended = water.and_then(|w| match preset {
         CameraPreset::River => w.river_camera.as_ref(),
         CameraPreset::Lake => w.lake_camera.as_ref(),
@@ -300,8 +301,9 @@ pub fn camera_from(
     terrain: &forest_terrain::Terrain,
     trail: &forest_render::trail::Trail,
     water: Option<&forest_terrain::water::Water>,
+    relief: forest_render::tuning::MicroReliefTuning,
 ) -> forest_render::Camera {
-    let mut c = preset_camera(args.camera, terrain, trail, water);
+    let mut c = preset_camera(args.camera, terrain, trail, water, relief);
     if let Some(p) = args.pos {
         c.position = p.into();
     }
