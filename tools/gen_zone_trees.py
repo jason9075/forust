@@ -99,13 +99,13 @@ def generate(family, out, variant=1, close=False):
             atlas=family+'_leaf';cell=0
         else:
             atlas='needles';cell={'hemlock':0,'spruce':1,'fir':1,'pine_two':2,'pine_five':3}[family]
+        proto=(cf.needle_cluster(cell,width=.30 if family=='juniper' else .52,atlas=atlas) if family in ['hemlock','spruce','fir','juniper'] else
+               cf.branchlet(cell,width=(1.0 if family in ['red_cypress','hinoki','taiwania','pine_two','pine_five'] else (.35 if family=='arrow_bamboo' else .52)),atlas=atlas,whole_blades=family=='arrow_bamboo',conifer=form.atlas not in ['broad','blade'],sprays=(20 if family=='taiwania' else (80 if family in ['pine_two','pine_five'] else (60 if family=='red_cypress' else None)))))
         foliage_maps = cf.maps(atlas, out)
         if family == 'arrow_bamboo':
             import bamboo_lod
-            foliage_maps = bamboo_lod.material_maps(out)
+            foliage_maps, twig_card = bamboo_lod.author_branchlet(proto, out)
         leaf=gt.material(stage,'Foliage',foliage_maps,(1,1,1),.68,leaf=True)
-        proto=(cf.needle_cluster(cell,width=.30 if family=='juniper' else .52,atlas=atlas) if family in ['hemlock','spruce','fir','juniper'] else
-               cf.branchlet(cell,width=(1.0 if family in ['red_cypress','hinoki','taiwania','pine_two','pine_five'] else (.35 if family=='arrow_bamboo' else .52)),atlas=atlas,whole_blades=family=='arrow_bamboo',conifer=form.atlas not in ['broad','blade'],sprays=(20 if family=='taiwania' else (80 if family in ['pine_two','pine_five'] else (60 if family=='red_cypress' else None)))))
     elif form.atlas == 'blade':
         leaf = gt.material(stage, 'BambooLeaf', {}, (.10,.24,.025), .75, leaf=True)
         proto = gt.Geometry()
@@ -134,7 +134,8 @@ def generate(family, out, variant=1, close=False):
         proto = gt.leaf_geometry(tile,width=width,alpha=alpha,detail=6)
     mesh = proto.mesh(stage,'/Tree/Leaves/Prototypes/Branchlet',leaf)
     if close and family == 'arrow_bamboo':
-        bamboo_lod.author_clusters(mesh)
+        mesh.GetPrim().GetAttribute('forest:leafCardPoints').Set(twig_card)
+        mesh.GetPrim().GetAttribute('forest:leafCardUVs').Set([(0,.5),(.5,.5),(.5,1),(0,1)])
     prototypes.append(mesh.GetPath()); prototype_faces.append(len(proto.indices)//3)
 
     def foliage(point, scale=1., azimuth=None):
@@ -169,6 +170,12 @@ def generate(family, out, variant=1, close=False):
                 base = np.array([math.cos(az)*radius,math.sin(az)*radius,0.])
                 height = H*rng.uniform(.72,1.15)
                 tip = base+np.array([math.cos(az)*.23,math.sin(az)*.23,height])
+                if close:
+                    # Two opposite vertices from each end ring define the
+                    # tapered far culm without discarding any of the 32 stems.
+                    start = len(body.points)
+                    side = stem % 3
+                    body.cards.append([start+side,start+side+3,start+17+side,start+14+side])
                 body.tube([base,base+(tip-base)*.45,tip],[.009,.008,.0025],6)
                 for k in range(3,10):
                     p = base+(tip-base)*k/10

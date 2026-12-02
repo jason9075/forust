@@ -379,6 +379,90 @@ fn build_authored_cards(
     Ok(output)
 }
 
+/// Keep every L2 shoot at its authored transform. A nested, distributed subset
+/// retains its L2 triangles while the others use a projection of that shoot.
+pub(super) fn bamboo_chain(
+    data: &AssetWriteData,
+    sources: &[SourceMesh],
+) -> Result<GeometryWriteData> {
+    let mut levels: [Vec<Triangle>; 4] = Default::default();
+    let mut reference = Vec::new();
+    let mut source_error = 0.0f32;
+    for (mesh, source) in data.meshes.iter().zip(sources) {
+        let lod = &data.lods[(mesh.first_lod + mesh.lod_count - 1) as usize];
+        source_error = source_error.max(lod.geometric_error);
+        let local = triangles(data, mesh, lod);
+        let card_mesh = |card: &SourceLeafCard| {
+            let u: [f32; 3] = std::array::from_fn(|i| card.points[1][i] - card.points[0][i]);
+            let v: [f32; 3] = std::array::from_fn(|i| card.points[3][i] - card.points[0][i]);
+            let normal = [
+                u[1] * v[2] - u[2] * v[1],
+                u[2] * v[0] - u[0] * v[2],
+                u[0] * v[1] - u[1] * v[0],
+            ];
+            let length = normal.iter().map(|x| x * x).sum::<f32>().sqrt().max(1e-12);
+            let n = normal.map(|c| c / length);
+            let v: [Vertex; 4] = std::array::from_fn(|i| Vertex {
+                position: card.points[i],
+                uv: card.uvs[i],
+                normal: n,
+                tangent: card_tangent(card),
+                material: mesh.material_id,
+            });
+            [[v[0], v[1], v[2]], [v[0], v[2], v[3]]]
+        };
+        if mesh.prototype_id == NO_PROTOTYPE {
+            reference.extend_from_slice(&local);
+            levels[0].extend_from_slice(&local);
+            levels[1].extend_from_slice(&local);
+            for card in &source.leaf_cards {
+                let faces = card_mesh(card);
+                levels[2].extend(faces);
+                levels[3].extend(faces);
+            }
+        } else {
+            let [card] = source.leaf_cards.as_slice() else {
+                bail!("expected one bamboo shoot projection");
+            };
+            let faces = card_mesh(card);
+            for (i, instance) in data
+                .instances
+                .iter()
+                .filter(|i| i.prototype_id == mesh.prototype_id as u32)
+                .enumerate()
+            {
+                let place = |tri: Triangle| tri.map(|v| transformed(v, instance.transform));
+                let twig: Vec<_> = local.iter().copied().map(place).collect();
+                reference.extend_from_slice(&twig);
+                // Seven shoots per culm. The odd stride spreads each nested
+                // prefix over culms and heights instead of stripping one side.
+                let rank = (i * 73) % data.instances.len();
+                for (level, limit) in levels.iter_mut().zip([
+                    3 * data.instances.len() / 4,
+                    data.instances.len() / 8,
+                    data.instances.len() / 32,
+                    0,
+                ]) {
+                    if rank < limit {
+                        level.extend_from_slice(&twig);
+                    } else {
+                        level.extend(faces.map(place));
+                    }
+                }
+            }
+        }
+    }
+    let mut out = GeometryWriteData::default();
+    let mut error = source_error;
+    for (level, tris) in levels.iter().enumerate() {
+        error = error.max(source_error + nearest_error(&reference, tris));
+        append(&mut out, tris, NO_SOURCE_LOD, level as u32, error)?;
+    }
+    out.whole_lod_count = 4;
+    out.switch_error = out.lods[0].geometric_error;
+    Ok(out)
+}
+
 // +U direction of an authored card (p0 -> p1 spans u0 -> u1); its normal-map
 // tangent frame. The fixed world-X fallback misreads card-space normal maps.
 fn card_tangent(card: &SourceLeafCard) -> [f32; 3] {

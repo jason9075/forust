@@ -322,13 +322,22 @@ pub(super) fn build_asset(intermediate: &Path, input_hash: &[u8; 32]) -> Result<
         bail!("whole-tree minimum exceeds 60k triangles");
     }
     validate_whole_targets(scene.whole_lod_targets)?;
-    let geometry = whole::build(
-        &write_data,
-        intermediate,
-        &scene.meshes,
-        scene.whole_lod_minimum,
-        scene.whole_lod_targets,
-    )?;
+    let geometry = if scene.source == "taiwan_arrow_bamboo_01.usdz"
+        && scene
+            .meshes
+            .iter()
+            .any(|m| m.prototype_id < 0 && !m.leaf_cards.is_empty())
+    {
+        whole::bamboo_chain(&write_data, &scene.meshes)?
+    } else {
+        whole::build(
+            &write_data,
+            intermediate,
+            &scene.meshes,
+            scene.whole_lod_minimum,
+            scene.whole_lod_targets,
+        )?
+    };
     let encoded = forest_asset::encode_asset_with_geometry(&write_data, &geometry)
         .context("could not write forest asset format")?;
     let view = forest_asset::AssetView::from_bytes(&encoded)

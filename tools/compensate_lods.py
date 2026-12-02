@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Offline multi-view coverage calibration of additive v2 leaf geometry.
 
-LOD0 reference is always the original, unmodified, fully instanced geometry.
+Coverage uses the original instanced geometry, or the retained L2 for arrow bamboo.
 The compiled CPU rasterizer samples the actual baked BC7 alpha at every pixel.
 """
 import argparse
@@ -29,6 +29,10 @@ def repair(asset, ids, scale):
         p=vertices[:,:3].astype(np.float64).reshape(-1,3,3)
         centers=p.mean(axis=1,keepdims=True)
         leaf=np.array([bool(asset.materials[int(m)][13]&5) for m in materials[::3]])
+        if getattr(asset, 'bamboo_chain', False):
+            # The upper-left atlas quadrant is the whole-shoot projection.
+            # Keep retained L2 triangles and all culm attachment points fixed.
+            leaf &= vertices[:,3].reshape(-1,3).max(axis=1) < .51
         if getattr(asset, 'paired_cards', False):
             ids = np.flatnonzero(leaf)
             if len(ids)%2 or not np.array_equal(ids[1::2], ids[::2]+1):
@@ -134,7 +138,13 @@ def write_geometry(asset,id,positions,scale):
     tangent=(e1*d2[:,1:2]-e2*d1[:,1:2])/np.where(np.abs(det)>1e-20,det,1)[:,None]
     tangent-=n*(tangent*n).sum(axis=1,keepdims=True)
     tangent/=np.maximum(np.linalg.norm(tangent,axis=1,keepdims=True),1e-20)
-    raw['oct'][:,:2]=np.repeat(oct_encode(n),3,axis=0)
+    # Retained L2 vertices keep their smooth vertex normals; only the shoot
+    # projections need a new normal when coverage fitting stretches the plane.
+    update = np.ones(len(raw), dtype=bool)
+    if getattr(asset, 'bamboo_chain', False):
+        update = (original[:,3] < .51) & np.array([
+            bool(asset.materials[int(m)][13]&5) for m in asset.geometry(id)[2]])
+    raw['oct'][update,:2]=np.repeat(oct_encode(n),3,axis=0)[update]
     raw['oct'][:,2:]=np.repeat(oct_encode(tangent),3,axis=0)
     height=np.maximum(asset.header.bounds_max[2]-asset.header.trunk_origin[2],1e-5)
     raw['wind'][:,1]=np.rint(np.clip((p[:,2]-asset.header.trunk_origin[2])/height,0,1)*255).astype('u1')
@@ -162,12 +172,15 @@ def main():
     # scale bare leaf triangles. Intact authored twig cards use their complete
     # alpha silhouette; this cap is for the legacy fragment representation.
     asset.max_leaf_edge = 1.0 if asset.whole_count and not asset.paired_cards else None
+    asset.bamboo_chain = scene.get('source') == 'taiwan_arrow_bamboo_01.usdz' and any(
+        m['prototype_id'] < 0 and m.get('leaf_cards') for m in scene.get('meshes', []))
+    reference_level = max(m[9] for m in asset.meshes)-1 if asset.bamboo_chain else 0
     reference=[]
     for direction in DIRECTIONS:
-        _,mask,_=asset.draw(0,direction=direction,corrected=False)
+        _,mask,_=asset.draw(reference_level,direction=direction,corrected=False)
         reference.append(mask)
-    report={'paired_cards':asset.paired_cards,'legacy_leaf_edge_max_m':asset.max_leaf_edge,'size':asset.size,'directions':DIRECTIONS,'reference_pixels':[int(m.sum()) for m in reference],'levels':[]}
-    print(f'coverage LOD0 {report["reference_pixels"]}',flush=True)
+    report={'reference_prototype_level':reference_level,'paired_cards':asset.paired_cards,'legacy_leaf_edge_max_m':asset.max_leaf_edge,'size':asset.size,'directions':DIRECTIONS,'reference_pixels':[int(m.sum()) for m in reference],'levels':[]}
+    print(f'coverage prototype {reference_level} {report["reference_pixels"]}',flush=True)
     repaired={}
     # Near prototype levels replaced by spray cards are compensated too, also
     # when whole-tree LODs exist (T42): a card is the front projection of a
@@ -180,7 +193,7 @@ def main():
             source=mesh[8]+min(level,mesh[9]-1)
             if source in asset.overrides: ids.append(asset.overrides[source])
         if ids or not asset.whole_count: jobs.append((sorted(set(ids)),level,None,0.15))
-    jobs+=[([i],None,i,0.1) for i in range(asset.whole_count)]
+    jobs+=[([i],None,i,0.055 if asset.bamboo_chain else 0.1) for i in range(asset.whole_count)]
     if not jobs: jobs=[([],0,None,0.15)]
     for ids,level,whole,tolerance in jobs:
         positions,metrics=fit(asset,ids,reference,level,whole,tolerance)
@@ -203,7 +216,7 @@ def main():
             _,mask,_=asset.draw(item['level'] or 0,item['whole'],direction)
             final.append(int(mask.sum()))
         relative=(np.array(final)/np.array(report['reference_pixels'])-1).tolist()
-        limit=0.1 if item['whole'] is not None else 0.15
+        limit=(0.055 if asset.bamboo_chain else 0.1) if item['whole'] is not None else 0.15
         if max(abs(x) for x in relative)>=limit: raise RuntimeError(f'quantized coverage failed: {relative}')
         item['coverage']=final; item['relative_difference']=relative
     asset.blob.flush(); os.fsync(asset.file.fileno()); asset.close()
