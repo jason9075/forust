@@ -7,7 +7,8 @@ The user explicitly permits derived height and requires height-derived normals.
 import argparse
 from pathlib import Path
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image
+from scipy.ndimage import gaussian_filter
 from pxr import Gf, Sdf, Usd, UsdGeom, UsdShade
 
 
@@ -113,11 +114,18 @@ def prepare(source, name, tile_m=2.0, preview_dir=Path('out/t7-ground'), variant
     img.save(dest / f'{name}-base.png')
     rgb = np.asarray(img, dtype=np.float32)/255
     lum = rgb @ np.array([0.2126,0.7152,0.0722], np.float32)
-    # Gentle relief only: bright litter/moss above dark humus; no baked specular assumption.
-    low, high = np.percentile(lum, [2,98])
-    height = np.clip((lum-low)/max(high-low, 0.01),0,1)*0.65+0.15
-    height = np.asarray(Image.fromarray(np.uint8(height*255)).filter(ImageFilter.GaussianBlur(1)),dtype=np.float32)/255
-    Image.fromarray(np.uint8(height*255)).save(dest / f'{name}-height.png')
+    # Remove broad pigment/exposure changes before estimating silhouettes.
+    # These bands use the finished quilt (including seams), in its own UVs.
+    detail = gaussian_filter(lum, 1.25, mode='wrap')
+    body = gaussian_filter(detail, 4, mode='wrap')
+    substrate = gaussian_filter(body, 18, mode='wrap')
+    contrast = gaussian_filter(abs(detail - substrate), 14, mode='wrap') + 0.032
+    profile = 0.32 * np.tanh((body - substrate) / contrast)
+    profile += 0.18 * np.tanh((detail - body) / contrast)
+    amplitude = {'leaves': 1.0, 'mud': 0.64, 'moss': 0.82, 'path': 0.68}[name]
+    height_bytes = np.rint((0.5 + amplitude * profile) * 255).astype(np.uint8)
+    Image.fromarray(height_bytes).save(dest / f'{name}-height.png')
+    height = height_bytes.astype(np.float32) / 255
     dx=(np.roll(height,-1,1)-np.roll(height,1,1))*0.04/(2*tile_m/2048)
     dy=(np.roll(height,-1,0)-np.roll(height,1,0))*0.04/(2*tile_m/2048)
     normal=np.stack([-dx,-dy,np.ones_like(dx)],axis=-1)
@@ -131,7 +139,7 @@ def prepare(source, name, tile_m=2.0, preview_dir=Path('out/t7-ground'), variant
     stage.GetRootLayer().customLayerData = {
         'tileWidthM': tile_m, 'tileHeightM': tile_m,
         'heightScaleM': 0.04,
-        'heightMethod': 'luminance heuristic, not measured relief',
+        'heightMethod': 'local contrast at leaf-body and edge scales',
         'leafLengthMinM': 0.08, 'leafLengthMaxM': 0.15,
     }
     mat,surf=material(stage,'/Ground',name,f'{name}-base.png',0.8,f'{name}-normal.png',f'{name}-height.png')

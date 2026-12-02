@@ -324,6 +324,41 @@ fn far_crown_blend(world: vec3<f32>) -> f32 {
 // color = albedo；nm = 法線 xy（-1..1）；arh = AO、粗糙度、高度。
 struct GroundSample { color: vec3<f32>, nm: vec2<f32>, arh: vec3<f32>, };
 
+// Intersect the dominant floor patch once, then displace all material layers
+// together. XY is the projected world offset (metres), Z direct sun visibility.
+fn floor_relief(layer: i32, p: vec2<f32>, k: f32, footprint: f32,
+    eye: vec3<f32>, light: vec3<f32>, strength: f32) -> vec3<f32> {
+    let inv = 1.0 / floor_params.tile_m[layer];
+    let seed = floor(k + 0.5) + f32(layer) * 2.7;
+    let uv = p * inv + sin(vec2<f32>(3.0, 7.0) * seed) * 3.1;
+    let lod = max(log2(max(footprint * inv * f32(textureDimensions(ground_arhm).x), 1.0)), 0.0);
+    let ray = eye.xy * (0.04 * strength / max(eye.z, 0.22));
+    let count = 3 + i32(3.0 * strength * (1.0 - clamp(eye.z, 0.0, 1.0)));
+    let step_depth = 1.0 / f32(count);
+    var depth = 0.0;
+    var gap = 1.0 - textureSampleLevel(ground_arhm, ground_sampler, uv, layer, lod).b;
+    for (var j = 0; j < count; j++) {
+        let next = depth + step_depth;
+        let h = textureSampleLevel(ground_arhm, ground_sampler, uv - next * ray * inv, layer, lod).b;
+        let next_gap = 1.0 - next - h;
+        if next_gap <= 0.0 {
+            depth += step_depth * gap / max(gap - next_gap, 0.0001);
+            break;
+        }
+        depth = next;
+        gap = next_gap;
+    }
+    let hit = uv - ray * inv * depth;
+    let toward_sun = light.xy * (0.04 * strength * inv / max(light.z, 0.16));
+    var blocker = 0.0;
+    for (var j = 1; j <= 2; j++) {
+        let rise = depth * f32(j) / 3.0;
+        let h = textureSampleLevel(ground_arhm, ground_sampler, hit + toward_sun * rise, layer, lod).b;
+        blocker = max(blocker, h - (1.0 - depth + rise));
+    }
+    return vec3<f32>(-ray * depth, 1.0 - strength * smoothstep(0.025, 0.22, blocker) * 0.72);
+}
+
 // 消除平鋪感的取樣（texture variation）：低頻索引 k 決定兩組隨機位移，
 // 在索引交界依高度混合（高的那片葉子蓋住低的），所以看不到重複的格線也沒有疊影。
 fn ground_sample(layer: i32, world: vec2<f32>, wdx: vec2<f32>, wdy: vec2<f32>, k: f32) -> GroundSample {
@@ -821,6 +856,7 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     let floor_cover = max(max(forest_w, banks.b * bank_soil), 1.0 - smoothstep(2.5, 4.5, trail_d)) * (1.0 - far_canopy) * (1.0 - under)
         * (1.0 - smoothstep(70.0, 150.0, dist)) * (1.0 - rock_w) * (1.0 - bed_w * (1.0 - bank_soil * 0.7)) * (1.0 - scree_w)
         * smoothstep(0.34202015,0.57,min(n_geo.z,face_up));
+    var floor_shadow = 1.0;
     var floor_nm = vec2<f32>(0.0);
     var floor_rough = 0.9;
     var floor_ao = 1.0;
@@ -848,6 +884,12 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
             + noised(in.world.xy / 1.3).x * 0.35;
         // 陡坡：俯視投影會把貼圖沿坡面拉成條紋。依法線隨機選一個世界軸平面投影
         // （stochastic triplanar，由 TAA 混合），每像素仍只取一組樣本。
+        let eye_dir = normalize(frame.camera_pos.xyz - in.world);
+        let light_dir = sun_direction();
+        let eye_t = eye_dir - n_geo * dot(n_geo, eye_dir);
+        let light_t = light_dir - n_geo * dot(n_geo, light_dir);
+        var eye_plane = eye_t.xy;
+        var light_plane = light_t.xy;
         var fp = in.world.xy;
         var fdx = wdx;
         var fdy = wdy;
@@ -855,17 +897,37 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
             let tri = pow(abs(n_geo), vec3<f32>(4.0));
             let pick = representation_noise(in.pos.xy) * (tri.x + tri.y + tri.z);
             if pick < tri.x {
+                eye_plane = eye_t.yz; light_plane = light_t.yz;
                 fp = in.world.yz; fdx = world_dx.yz; fdy = world_dy.yz;
             } else if pick < tri.x + tri.y {
+                eye_plane = eye_t.xz; light_plane = light_t.xz;
                 fp = in.world.xz; fdx = world_dx.xz; fdy = world_dy.xz;
             }
+        }
+        let near_floor = 1.0 - smoothstep(7.0, 15.0, dist);
+        if near_floor > 0.0 {
+            var dominant = select(0, 1, w.y > w.x);
+            dominant = select(dominant, 2, w.z > w[dominant]);
+            dominant = select(dominant, 3, w.w > w[dominant]);
+            // A tied layer can weigh at most one half. Zero displacement there
+            // and at UV switches keeps the intersection continuous across both.
+            let strength = near_floor * smoothstep(0.0, 0.16, abs(fract(k) - 0.5))
+                * smoothstep(0.50, 0.72, w[dominant]);
+            let relief = floor_relief(dominant, fp, k, max(length(fdx), length(fdy)),
+                vec3<f32>(eye_plane, dot(n_geo, eye_dir)), vec3<f32>(light_plane, dot(n_geo, light_dir)), strength);
+            fp += relief.xy;
+            floor_shadow = mix(1.0, relief.z, floor_cover);
         }
         var s: array<GroundSample, 4>;
         var score = vec4<f32>(-1.0);
         for (var i = 0; i < 4; i++) {
             if w[i] > 0.004 {
                 s[i] = ground_sample(i, fp, fdx, fdy, k);
-                score[i] = w[i] + s[i].arh.z * 0.6 * smoothstep(0.0, 0.12, w[i]) * smoothstep(1.0, 0.88, w[i]);
+                let h = s[i].arh.z;
+                let old_score = w[i] + h * 0.6 * smoothstep(0.0, 0.12, w[i]) * (1.0 - smoothstep(0.88, 1.0, w[i]));
+                // High curled leaves cover moss, low leaf gaps expose the moss bed.
+                let crest = (h - 0.5) * vec4<f32>(1.12, 0.74, 0.36, 0.70)[i];
+                score[i] = mix(old_score, w[i] + crest * smoothstep(0.0, 0.16, w[i]), near_floor);
             }
         }
         let top = max(max(score[0], score[1]), max(score[2], score[3])) - 0.12;
@@ -920,7 +982,16 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
         let fresh_cover = (1.0 - 0.6 * moss_part) * (1.0 - 0.35 * trail_part) * (1.0 - conifer);
         let ca = smoothstep(0.35, 0.6, la.a) * fresh_a * fresh_cover;
         let cb = smoothstep(0.35, 0.6, lb.a) * fresh_b * fresh_cover;
-        let dull = mix(0.85, 0.55, wet);
+        // The separate fresh-leaf cutouts sit above the litter bed. Sample
+        // their silhouettes toward the sun at a 4 mm contact distance.
+        if near_floor > 0.0 && fresh_cover > 0.01 {
+            let offset = light_plane * (0.004 / max(dot(n_geo, light_dir), 0.20));
+            let sa = textureSampleGrad(leaf_overlay, ground_sampler, ra * (fp + offset), ra * fdx, ra * fdy).a;
+            let sb = textureSampleGrad(leaf_overlay, ground_sampler, rb * (fp + offset) + vec2<f32>(0.37, 0.61), rb * fdx, rb * fdy).a;
+            let contact = max(smoothstep(0.25, 0.60, sa) * fresh_a, smoothstep(0.25, 0.60, sb) * fresh_b);
+            col *= 1.0 - 0.46 * near_floor * fresh_cover * contact;
+        }
+        let dull = mix(0.85, 0.55, wet) * mix(1.0, 0.58, near_floor);
         col = mix(col, lb.rgb * dull, cb);
         col = mix(col, la.rgb * dull, ca);
         arh.y = mix(arh.y, 0.62, max(ca, cb));
@@ -936,7 +1007,7 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
             arh = mix(arh, needle_arh, cover);
         }
         floor_rough = arh.y * mix(1.0, 0.5, wet);
-        floor_ao = arh.x;
+        floor_ao = arh.x * (1.0 - near_floor * (1.0 - smoothstep(0.12, 0.52, arh.z)) * 0.28);
         floor_nm = nm * floor_params.controls.x;
         albedo = mix(albedo, col, floor_cover);
     }
@@ -1078,7 +1149,7 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
         albedo *= mix(vec3<f32>(1.0),vec3<f32>(0.74,0.89,0.93),
             (1.0-relief_ao)*smoothstep(0.02,0.20,water_depth));
     }
-    let sun_e = sun_illuminance() * cloud_transmittance(in.world) * mix(nl, nl_canopy, max(far_canopy, 0.7 * open_meadow)) * vis * relief_shadow * caustic * smoothstep(-0.05, 0.1, geo_nl) * mix(1.0, micro_ao, 0.5);
+    let sun_e = sun_illuminance() * cloud_transmittance(in.world) * mix(nl, nl_canopy, max(far_canopy, 0.7 * open_meadow)) * vis * relief_shadow * floor_shadow * caustic * smoothstep(-0.05, 0.1, geo_nl) * mix(1.0, micro_ao, 0.5);
     // 樹下：天空被樹冠遮住（直射光的遮蔽由 CSM 提供）。
     let crown_ao = mix(1.0, mix(0.35, 1.15, crown.x), crown_fade);
     let canopy_ao = crown_ao * mix(1.0, 0.6, smoothstep(0.2, 0.9, masks.x) * zone_trees * crown_slope) * (1.0 - 0.5 * far_canopy) * (1.0 - 0.3 * under);

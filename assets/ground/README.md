@@ -37,12 +37,30 @@ flock /tmp/rust-forest-build.lock tools/capped 12 -- target/release/forest-bake 
 tools/capped 12 -- python3 tools/preview_ground.py baked/ground.fground --out out/ground-preview.jpg
 ```
 
-Height is luminance-based with a 4 cm decode range; it may mistake pigment for
-relief. Roughness is high and material-dependent, with a small relief variation;
-it is not an independently measured microfacet surface. AO is deliberately neutral.
-Preparation also writes a 3×3 repeat preview and horizontal/vertical edge
-difference statistics alongside it. Compare the edge differences with the
-mean adjacent-pixel difference inside each tile.
+Height is estimated from the finished quilt. Periodic filters separate edges
+(1.25–4 texels) and leaf bodies (4–18 texels) from broad pigment variation.
+Both bands use local contrast. The 4 cm decode range is shared, with reduced
+amplitude for mud, moss and compacted path. Normals use wrapped metre-scale
+central differences of the quantized height. Roughness increases slightly on
+crests. These are image-derived estimates rather than measured geometry.
+Preparation writes a 3×3 repeat preview and edge-difference statistics.
 
-The litter and herb cutouts in `cards/` are separate geometry assets. Their
-USDZs and alpha textures are packaged by `tools/package_ground_cards.py`.
+Within 7 m, the terrain shader traces the dominant patch's height field along
+the view ray (3–6 intervals with interpolated intersection) and tests two
+points toward the sun for self-shadow. Low heights reduce ambient light and
+leaf crests win material transitions over the moss bed. The effect fades out
+between 7 and 15 m. The fresh-leaf overlay samples its alpha silhouettes
+toward the sun at a 4 mm contact distance. The ray also fades at stochastic UV switches and
+ambiguous material boundaries. The baked file layout and GPU allocation stay
+the same.
+
+The litter and herb cutouts in `cards/` are separate geometry assets.
+Regenerate the litter card from its original RGBA source with
+
+```sh
+tools/capped 12 -- python3 tools/package_ground_cards.py litter_card assets/ground/cards/litter_card-generated.png
+```
+
+The packager preserves alpha and lowers exposure, shading tightly overlapping
+dark parts of the cluster more strongly. The 48 cm footprint and mesh keep
+the same ground contact points.

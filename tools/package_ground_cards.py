@@ -3,6 +3,7 @@
 from pathlib import Path
 import argparse
 import numpy as np
+from scipy.ndimage import gaussian_filter
 from PIL import Image
 from pxr import Sdf, Usd, UsdGeom, UsdShade, UsdUtils
 from prepare_ground_maps import material
@@ -15,6 +16,15 @@ def package(name, image_path, width, relief):
     alpha=np.asarray(image.getchannel('A'))
     if alpha.min()!=0 or np.count_nonzero(alpha<128)<alpha.size*0.1: raise ValueError('missing transparent background')
     if max(alpha[0].max(),alpha[-1].max(),alpha[:,0].max(),alpha[:,-1].max())>=128: raise ValueError('cutout touches canvas edge')
+    if name == 'litter_card':
+        rgba = np.array(image)
+        # Nearby opaque leaves and dark interstices indicate sheltered contact.
+        rgb = rgba[:, :, :3].astype(np.float32) / 255
+        density = gaussian_filter(alpha.astype(np.float32) / 255, 7)
+        luma = rgb @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+        contact = density * (1 - luma)
+        rgba[:, :, :3] = np.rint(rgb * (0.78 - 0.20 * contact[:, :, None]) * 255)
+        image = Image.fromarray(rgba)
     image.save(dest/f'{name}.png')
     file=dest/f'{name}.usda'
     stage=Usd.Stage.CreateNew(str(file))
