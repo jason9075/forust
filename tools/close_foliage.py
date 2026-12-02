@@ -165,7 +165,7 @@ def compact_needles(width,atlas):
     return g
 
 
-def branchlet(cell=0,width=.55,atlas='broad',conifer=False,sprays=None):
+def branchlet(cell=0,width=.55,atlas='broad',conifer=False,sprays=None,whole_blades=False):
     g=gt.Geometry();u0,v0,u1,v1=tile(cell)
     uv=opaque_uv(atlas,cell)
     length=width*.9
@@ -195,6 +195,11 @@ def branchlet(cell=0,width=.55,atlas='broad',conifer=False,sprays=None):
             box,_=unit_bounds(atlas,cell);aspect=(box[2]-box[0])/(box[3]-box[1])
         else:aspect=aspect[cell]
         leaf=single(cell,L,aspect=aspect,atlas=atlas,simple=conifer)
+        if whole_blades:
+            # Keep the bent fine mesh. Sample the complete alpha silhouette
+            # when the whole-plant LOD thins this branchlet.
+            lower_left, lower_right, upper_left, upper_right = leaf.cards
+            leaf.cards = [[lower_left[0], lower_right[1], upper_right[2], upper_left[3]]]
         if fascicle and conifer:
             # Pine fascicles spiral around a twig, rather than forming a flat
             # fern-like row. Keep each real two-/five-needle unit attached.
