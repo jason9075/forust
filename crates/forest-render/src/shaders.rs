@@ -30,15 +30,19 @@ pub fn sky() -> String {
     [FRAME_PRELUDE, include_str!("shaders/sky.wgsl")].concat()
 }
 
+const MICRO_RELIEF: &str = include_str!("shaders/micro_relief.wgsl");
+
 pub fn terrain() -> String {
     [
         FRAME_PRELUDE,
         &format!(
-            "const SHADOW_GRID_N:u32={}u;\nconst FAR_CROWN_START:f32={:?};\n",
+            "const SHADOW_GRID_N:u32={}u;\nconst FAR_CROWN_START:f32={:?};\nconst MICRO_RELIEF_DEBUG:bool={};\n",
             crate::terrain::SHADOW_GRID_N,
-            crate::terrain::FAR_CROWN_START
+            crate::terrain::FAR_CROWN_START,
+            std::env::var_os("FOREST_MICRO_RELIEF_DEBUG").is_some()
         ),
         include_str!("shaders/terrain_reconstruction.wgsl"),
+        MICRO_RELIEF,
         include_str!("shaders/terrain.wgsl"),
     ]
     .concat()
@@ -52,6 +56,7 @@ pub fn veg_scatter() -> String {
         COMMON_TYPES,
         VEG_COMMON,
         include_str!("shaders/terrain_reconstruction.wgsl"),
+        MICRO_RELIEF,
         include_str!("shaders/veg_scatter.wgsl"),
     ]
     .concat()
@@ -61,6 +66,7 @@ pub fn veg_cull() -> String {
     [
         COMMON_TYPES,
         VEG_COMMON,
+        MICRO_RELIEF,
         include_str!("shaders/veg_cull.wgsl"),
     ]
     .concat()
@@ -275,12 +281,14 @@ fn audit_bark(@builtin(local_invocation_index) i:u32) {
     }
 
     #[test]
-    fn c1_surface_and_derivatives_match_cpu_reconstruction() {
+    fn terrain_height_and_derivatives_match_cpu_reconstruction() {
         let Ok(gpu) = crate::gpu::Gpu::headless() else {
             return;
         };
         let source = format!(
-            "{}\n{}",
+            "{}\n{}\n{}\n{}",
+            super::COMMON_TYPES,
+            super::MICRO_RELIEF,
             include_str!("shaders/terrain_reconstruction.wgsl"),
             r#"
 @group(0) @binding(0) var heights:texture_2d<f32>;
@@ -291,6 +299,14 @@ fn audit(@builtin(local_invocation_index) i:u32) {
         vec2<f32>(1.0,1.0),vec2<f32>(1.999,1.4),vec2<f32>(2.001,1.4),
         vec2<f32>(2.8,2.2),vec2<f32>(3.0),vec2<f32>(1.5,0.0));
     result[i]=vec4<f32>(c1_reconstruct(heights,p[i]),terrain_parent_height(heights,p[i]));
+    let moisture=f32(i)*0.11;
+    let wet=select(0.0,0.03, i==6u);
+    let world = p[i]*1439.0 - vec2<f32>(11.1,2.5);
+    let tread = f32(i)*0.24;
+    let d=13.0+f32(i)*2.25;
+    let band=micro_height(world,tread,moisture,wet);
+    let packed=pack4x8snorm(vec4<f32>(band/MICRO_SCALE,0.0));
+    result[i+8u]=vec4<f32>(band,micro_root_offset(vec3<f32>(0.0),packed,vec3<f32>(d,0.0,0.0)));
 }
 "#
         );
@@ -333,13 +349,13 @@ fn audit(@builtin(local_invocation_index) i:u32) {
         });
         let output = d.create_buffer(&wgpu::BufferDescriptor {
             label: None,
-            size: 128,
+            size: 256,
             usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
             mapped_at_creation: false,
         });
         let readback = d.create_buffer(&wgpu::BufferDescriptor {
             label: None,
-            size: 128,
+            size: 256,
             usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -365,7 +381,7 @@ fn audit(@builtin(local_invocation_index) i:u32) {
             pass.set_bind_group(0, &group, &[]);
             pass.dispatch_workgroups(1, 1, 1);
         }
-        encoder.copy_buffer_to_buffer(&output, 0, &readback, 0, 128);
+        encoder.copy_buffer_to_buffer(&output, 0, &readback, 0, 256);
         gpu.queue.submit([encoder.finish()]);
         readback.slice(..).map_async(wgpu::MapMode::Read, |_| {});
         d.poll(wgpu::PollType::wait_indefinitely()).unwrap();
@@ -392,6 +408,43 @@ fn audit(@builtin(local_invocation_index) i:u32) {
                     "CPU/GPU C1 mismatch at {x},{y}: {row:?} vs {expected:?}"
                 );
             }
+        }
+        for (i, (row, p)) in rows[8..]
+            .iter()
+            .zip([
+                (0.0, 0.0),
+                (0.25, 0.75),
+                (1.0, 1.0),
+                (1.999, 1.4),
+                (2.001, 1.4),
+                (2.8, 2.2),
+                (3.0, 3.0),
+                (1.5, 0.0),
+            ])
+            .enumerate()
+        {
+            let p = glam::Vec2::new(p.0, p.1) * 1439.0 - glam::Vec2::new(11.1, 2.5);
+            let f = i as f32;
+            let wet = if i == 6 { 0.03 } else { 0.0 };
+            let heights = crate::micro_relief::micro_height(p, f * 0.24, f * 0.11, wet);
+            for (wgsl, rust) in row.iter().zip(heights.to_array()) {
+                assert!(
+                    (wgsl - rust).abs() < 0.00005,
+                    "micro band at {p}: {wgsl} != {rust}"
+                );
+            }
+            let mut packed = [0; 4];
+            for (slot, h) in packed.iter_mut().zip(heights.to_array()) {
+                *slot = (h / 0.155 * 127.0).round() as i8 as u8;
+            }
+            let eye = glam::Vec3::X * (13.0 + f * 2.25);
+            let rust =
+                crate::micro_relief::root_offset(glam::Vec3::ZERO, u32::from_le_bytes(packed), eye);
+            assert!(
+                (row[3] - rust).abs() < 0.00001,
+                "root offset at {p}: {} != {rust}",
+                row[3]
+            );
         }
     }
 

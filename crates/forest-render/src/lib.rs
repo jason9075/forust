@@ -12,6 +12,7 @@ mod forest_floor;
 pub mod frame;
 mod gi;
 pub mod gpu;
+pub mod micro_relief;
 pub mod presets;
 pub mod renderer;
 pub mod representations;

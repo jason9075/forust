@@ -703,7 +703,12 @@ impl VegetationFeature {
             n * 8 * PASSES as u64,
             wgpu::BufferUsages::empty(),
         );
-        let vis_bits = storage(device, "veg-vis-bits", n * 4, wgpu::BufferUsages::empty());
+        let vis_bits = storage(
+            device,
+            "veg-slot-state",
+            n * 4,
+            wgpu::BufferUsages::COPY_SRC,
+        );
         let nb = bucket_count as u64;
         let counts = storage(
             device,
@@ -1366,36 +1371,50 @@ impl VegetationFeature {
         let (x0, x1) = ((tile(around.x) - 2).max(0), (tile(around.x) + 2).min(n - 1));
         let (y0, y1) = ((tile(around.y) - 2).max(0), (tile(around.y) + 2).min(n - 1));
         let stride = size_of::<VegInstanceGpu>() as u64;
-        let row = (x1 - x0 + 1) as u64 * self.layer_capacity[0] as u64 * stride;
+        let row_slots = (x1 - x0 + 1) as u64 * self.layer_capacity[0] as u64;
+        let row = row_slots * stride;
+        let slots = row_slots * (y1 - y0 + 1) as u64;
+        let instance_bytes = slots * stride;
         let staging = gpu.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("veg-closeup-readback"),
-            size: row * (y1 - y0 + 1) as u64,
+            size: instance_bytes + slots * 4,
             usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
         let mut enc = gpu.device.create_command_encoder(&Default::default());
         for y in y0..=y1 {
-            let src = (y * n + x0) as u64 * self.layer_capacity[0] as u64 * stride;
+            let src = (y * n + x0) as u64 * self.layer_capacity[0] as u64;
+            let dst_row = (y - y0) as u64;
             enc.copy_buffer_to_buffer(
                 &self.cull_buffers.instances,
-                src,
+                src * stride,
                 &staging,
-                (y - y0) as u64 * row,
+                dst_row * row,
                 row,
+            );
+            enc.copy_buffer_to_buffer(
+                &self.cull_buffers.vis_bits,
+                src * 4,
+                &staging,
+                instance_bytes + dst_row * row_slots * 4,
+                row_slots * 4,
             );
         }
         gpu.queue.submit([enc.finish()]);
         staging.slice(..).map_async(wgpu::MapMode::Read, |_| {});
         let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
         let view = staging.slice(..).get_mapped_range().ok()?;
-        let instances: &[VegInstanceGpu] = bytemuck::cast_slice(&view);
+        let (data, state) = view.split_at(instance_bytes as usize);
+        let instances: &[VegInstanceGpu] = bytemuck::cast_slice(data);
+        let state: &[u32] = bytemuck::cast_slice(state);
         let sun_h = sun.truncate().normalize_or(glam::Vec2::X);
         let mut best: Option<(f32, Vec3, Vec3)> = None;
-        for inst in instances {
+        for (inst, &slot) in instances.iter().zip(state) {
             let Some(anchors) = self.closeup_anchors.get(inst.asset as usize) else {
                 continue;
             };
-            let root = Vec3::from(inst.position);
+            let base = Vec3::from(inst.position);
+            let root = base + Vec3::Z * crate::micro_relief::root_offset(base, slot, around);
             for a in anchors {
                 let leaf = root
                     + Mat4::from_rotation_z(inst.yaw).transform_point3(a.position) * inst.scale;
@@ -1428,11 +1447,12 @@ impl VegetationFeature {
             )
         };
         let stride = size_of::<VegInstanceGpu>() as u64;
+        let instance_bytes = count as u64 * stride;
         // Explicit diagnostics only: one bounded startup readback, not CPU
         // instances or per-frame work in interactive rendering.
         let staging = gpu.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("capture-target"),
-            size: count as u64 * stride,
+            size: instance_bytes + count as u64 * 4,
             usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -1442,15 +1462,24 @@ impl VegetationFeature {
             first as u64 * stride,
             &staging,
             0,
-            staging.size(),
+            instance_bytes,
+        );
+        encoder.copy_buffer_to_buffer(
+            &self.cull_buffers.vis_bits,
+            first as u64 * 4,
+            &staging,
+            instance_bytes,
+            count as u64 * 4,
         );
         gpu.queue.submit([encoder.finish()]);
         staging.slice(..).map_async(wgpu::MapMode::Read, |_| {});
         let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
         let data = staging.slice(..).get_mapped_range().ok()?;
-        let instances: &[VegInstanceGpu] = bytemuck::cast_slice(&data);
+        let (data, state) = data.split_at(instance_bytes as usize);
+        let instances: &[VegInstanceGpu] = bytemuck::cast_slice(data);
+        let state: &[u32] = bytemuck::cast_slice(state);
         let mut best: Option<(f32, crate::frame::VegetationTarget)> = None;
-        for inst in instances {
+        for (inst, &slot) in instances.iter().zip(state) {
             if inst.scale <= 0.0 || inst.rank > 0.6 {
                 continue;
             }
@@ -1460,7 +1489,8 @@ impl VegetationFeature {
             if !self.asset_ids[inst.asset as usize].starts_with(species) {
                 continue;
             }
-            let root = Vec3::from(inst.position);
+            let base = Vec3::from(inst.position);
+            let root = base + Vec3::Z * crate::micro_relief::root_offset(base, slot, around);
             let score = root.distance_squared(around);
             if best.as_ref().is_some_and(|b| score >= b.0) {
                 continue;

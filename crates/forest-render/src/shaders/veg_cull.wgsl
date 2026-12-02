@@ -96,18 +96,30 @@ fn work_slot(local:u32)->u32 {
     return (y*view.region.w+x)*view.work.w+local%view.work.w;
 }
 
+// During classify/compact, the second bucket needs only 24 bits. Its high
+// byte carries the root offset through every pass, including instances only
+// drawn by an earlier shadow pass.
+const SECOND_BUCKET_MASK: u32 = 0x00ffffffu;
+
 @compute @workgroup_size(256)
 fn classify(@builtin(global_invocation_id) id: vec3<u32>) {
     if id.x>=view.work.x { return; }
     let i=work_slot(id.x);
-    picks[i] = vec4<u32>(INVALID, 0u, INVALID, 0u);
-    let inst = instances[i];
+    picks[i] = vec4<u32>(INVALID, 0u, 0u, 0u);
+    var inst = instances[i];
     if inst.asset == INVALID {
         return;
     }
+    let slot_state = vis_bits[i];
+    let previous = (slot_state & INSTANCE_VISIBLE) != 0u;
+    let relief = micro_root_offset(instance_pos(inst),slot_state & GROUND_BAND_MASK,view.camera.xyz);
+    let packed_relief = pack4x8snorm(vec4<f32>(relief/MICRO_SCALE,0.0,0.0,0.0));
+    let relief_bits = packed_relief << 24u;
+    if relief_bits != 0u { picks[i].z = relief_bits; }
+    inst.pz += unpack4x8snorm(packed_relief).x*MICRO_SCALE;
     let a = assets[inst.asset];
     if inst.rank >= view.density[a.layer] {
-        vis_bits[i] = 0u;
+        vis_bits[i] &= GROUND_BAND_MASK;
         return;
     }
     if (view.layer_mask & (1u << a.layer)) == 0u {
@@ -129,16 +141,16 @@ fn classify(@builtin(global_invocation_id) id: vec3<u32>) {
     let in_frustum = sphere_in_frustum(center, radius);
     if view.mode == 1u {
         // phase 1：上一幀可見者。
-        if !(in_frustum && vis_bits[i] != 0u) {
+        if !(in_frustum && previous) {
             return;
         }
     } else if view.mode == 2u || view.mode == 3u {
-        let was = in_frustum && vis_bits[i] != 0u;
+        let was = in_frustum && previous;
         var now = in_frustum;
         if view.mode == 2u && now {
             now = hiz_visible(center, radius);
         }
-        vis_bits[i] = select(0u, 1u, now);
+        vis_bits[i] = (slot_state & GROUND_BAND_MASK) | select(0u, INSTANCE_VISIBLE, now);
         if !now || (view.mode == 2u && was) {
             return;
         }
@@ -160,7 +172,9 @@ fn classify(@builtin(global_invocation_id) id: vec3<u32>) {
     if view.mode==0u && a.flags>0u { lod=max(lod,a.flags); }
     var b = a.bucket_base + lod;
     var second=INVALID;
-    if view.mode != 0u && a.voxel_bucket != INVALID {
+    // A resolved root belongs to the near geometry. The far volume keeps
+    // its original root and shader once the relief bands are unrepresented.
+    if view.mode != 0u && a.voxel_bucket != INVALID && relief_bits == 0u {
         let volume=a.voxel_bucket+min(u32(max(dist-view.voxel_origin,0.0)/view.voxel_step),3u);
         let far_distance=distance(view.camera.xyz,center)+radius;
         if dist>=view.geometry_fade.y {
@@ -176,9 +190,9 @@ fn classify(@builtin(global_invocation_id) id: vec3<u32>) {
         second=a.bucket_base+u32(lod_state.z);
     }
     let slot=atomicAdd(&counts[view.pass_index*view.bucket_count+b],1u);
-    var pick=vec4<u32>(b,slot,INVALID,0u);
+    var pick=vec4<u32>(b,slot,relief_bits,0u);
     if second!=INVALID {
-        pick.z=second;pick.w=atomicAdd(&counts[view.pass_index*view.bucket_count+second],1u);
+        pick.z=(second+1u) | relief_bits;pick.w=atomicAdd(&counts[view.pass_index*view.bucket_count+second],1u);
     }
     picks[i]=pick;
 
@@ -247,9 +261,12 @@ fn compact(@builtin(global_invocation_id) id: vec3<u32>) {
     let i=work_slot(id.x);
     let p=picks[i];
     if p.x!=INVALID { visible[offsets[view.pass_index*view.bucket_count+p.x]+p.y]=i; }
-    if p.z!=INVALID { visible[offsets[view.pass_index*view.bucket_count+p.z]+p.w]=i; }
+    let second=p.z & SECOND_BUCKET_MASK;
+    if second!=0u { visible[offsets[view.pass_index*view.bucket_count+second-1u]+p.w]=i; }
+    let offset=unpack4x8snorm(p.z >> 24u).x*MICRO_SCALE;
     if p.x!=INVALID {
-        let inst=instances[i];let a=assets[inst.asset];
+        var inst=instances[i];let a=assets[inst.asset];
+        inst.pz+=offset;
         let root_distance=distance(view.camera.xyz,instance_pos(inst));
         let center=instance_pos(inst)+terrain_orient(rotate_z(a.sphere.xyz,inst.yaw),inst,a)*inst.scale;
         let dist=max(distance(view.camera.xyz,center)-a.sphere.w*inst.scale,0.1);
@@ -261,6 +278,9 @@ fn compact(@builtin(global_invocation_id) id: vec3<u32>) {
         let coverage=vegetation_coverage(a,inst,view.camera.xyz,view.camera.w,vec4<f32>(view.lod.zw,view.fade.xy),view.density.w);
         let geometry=smoothstep(view.geometry_fade.x,view.geometry_fade.y,root_distance);
         let packed=u32(round(coverage*63.0)) | (u32(round(geometry*255.0))<<6u) | (u32(round(coarse*255.0))<<22u) | (select(0u,1u,a.voxel_bucket!=INVALID)<<30u);
-        picks[i]=vec4<u32>(packed,lod,0u,0u);
+        picks[i]=vec4<u32>(packed,lod,bitcast<u32>(offset),0u);
+    } else if offset != 0.0 {
+        // A previous shadow pass may still read this slot after main culling.
+        picks[i].z=bitcast<u32>(offset);
     }
 }

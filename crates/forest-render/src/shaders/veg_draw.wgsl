@@ -119,6 +119,10 @@ fn wind_pose(p0: vec3<f32>, h: f32, layer: u32, inst: VegInstance, pos: vec3<f32
     return p;
 }
 
+fn grounded_pos(inst: VegInstance, metadata: vec4<u32>) -> vec3<f32> {
+    return vec3<f32>(inst.px,inst.py,inst.pz+bitcast<f32>(metadata.z));
+}
+
 fn pose(vid: u32, iid: u32, draw:u32) -> Posed {
     let info=draw_info[dp.command_base.x+draw];
     let v = vertices[vid];
@@ -133,9 +137,11 @@ fn pose(vid: u32, iid: u32, draw:u32) -> Posed {
         n=normalize(mat3x3<f32>(inner.normal[0].xyz,inner.normal[1].xyz,inner.normal[2].xyz)*n);
         t=normalize((inner.transform*vec4<f32>(t,0.0)).xyz);
     }
-    let inst = instances[visible[outer]];
+    let instance = visible[outer];
+    let inst = instances[instance];
+    let temporal = instance_temporal[instance];
     let a = assets[inst.asset];
-    let pos = instance_pos(inst);
+    let pos = grounded_pos(inst,temporal);
     if (inst.tint & RIPARIAN_STONE)!=0u {
         let shape=near_stone_shape(inst.rank);
         let rotation=near_stone_rotation(inst.rank);
@@ -175,7 +181,6 @@ fn pose(vid: u32, iid: u32, draw:u32) -> Posed {
     o.material = v.misc & 0xfffu;
     o.tint = inst.tint;
     o.layer = a.layer;
-    let temporal=instance_temporal[visible[outer]];
     let trunk=a.voxel_bucket!=INVALID && info.bucket==a.voxel_bucket+4u;
     o.keep_wood=select(0u,1u,decode_oct(inst.terrain_normal).z<0.65) | select(0u,2u,trunk);
     o.lod=select(info.bucket-a.bucket_base,a.lod_count-1u,trunk);

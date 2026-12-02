@@ -10,6 +10,7 @@ use glam::{Vec2, Vec3, Vec4};
 use crate::camera::aabb_in_frustum;
 use crate::frame::{FrameCtx, RenderFeature, Shared};
 use crate::gpu::Gpu;
+use crate::micro_relief::REACH as MICRO_REACH;
 use crate::shaders;
 use crate::uniforms::SHADOW_CASCADES;
 
@@ -29,6 +30,10 @@ pub const MORPH_START: f32 = 0.8;
 pub const FAR_CROWN_START: f32 = 2400.0;
 const MAX_NODES_PER_VIEW: usize = 4096;
 const VIEWS: usize = 1 + SHADOW_CASCADES;
+const MICRO_TILE: f32 = 8.0;
+const MICRO_FINE: u32 = 1 << 16;
+// Split nodes use 4, 8, 16, 32 or 64 quads per edge.
+const MICRO_GRIDS: usize = 5;
 
 /// 與 `terrain.wgsl` 的 `TerrainNode` 對齊。
 #[repr(C)]
@@ -492,12 +497,14 @@ impl TerrainGpu {
 pub struct Selection {
     pub full: Vec<TerrainNodeGpu>,
     pub quads: Vec<TerrainNodeGpu>,
+    detail: [Vec<TerrainNodeGpu>; MICRO_GRIDS],
 }
 
 impl Selection {
     pub fn clear(&mut self) {
         self.full.clear();
         self.quads.clear();
+        self.detail.iter_mut().for_each(Vec::clear);
     }
 
     pub fn len(&self) -> usize {
@@ -664,6 +671,66 @@ impl TerrainLod {
         }
     }
 
+    fn refine_relief(&self, cam: Vec3, planes: &[Vec4; 6], out: &mut Selection) {
+        let cell = self.leaf_size / GRID_N as f32;
+        // The shared relief lattice is in world metres. Other terrain formats
+        // retain their original grid until a compatible lattice is available.
+        if cell != 2.0 {
+            return;
+        }
+        let Selection { full, detail, .. } = out;
+        full.retain(|node| {
+            if node.lod != 0 {
+                return true;
+            }
+            let origin = Vec2::from(node.origin);
+            let parent = (origin / self.leaf_size).floor() * self.leaf_size;
+            if parent.min_element() < 0.0 || (parent + self.leaf_size).max_element() > self.extent {
+                return true;
+            }
+            let parent_spacing = node.size / GRID_N as f32;
+            let [z0, z1] = self.node_height(parent, 0);
+            let dz = cam.z - cam.z.clamp(z0, z1);
+            let local = |o: Vec2, size: f32| {
+                cam.truncate()
+                    .distance_squared(cam.truncate().clamp(o, o + size))
+                    + dz * dz
+                    < (MICRO_REACH + 1.0).powi(2)
+            };
+            if !local(origin, node.size) {
+                return true;
+            }
+            let mut pending = vec![(origin, node.size)];
+            while let Some((o, size)) = pending.pop() {
+                if !aabb_in_frustum(planes, o.extend(z0), (o + size).extend(z1)) {
+                    continue;
+                }
+                let near = local(o, size);
+                if near && size > MICRO_TILE {
+                    let half = size * 0.5;
+                    for offset in [Vec2::ZERO, Vec2::X, Vec2::Y, Vec2::ONE] {
+                        pending.push((o + offset * half, half));
+                    }
+                } else {
+                    let n = if near {
+                        64
+                    } else {
+                        (size / parent_spacing) as u32
+                    };
+                    let kind = if near { MICRO_FINE } else { 0 };
+                    let water = u32::from(parent_spacing < cell) << 17;
+                    let grid = (n.ilog2() - 2) as usize;
+                    detail[grid].push(TerrainNodeGpu {
+                        origin: o.to_array(),
+                        size,
+                        lod: (n << 4) | kind | water,
+                    });
+                }
+            }
+            false
+        });
+    }
+
     fn select_node(
         &self,
         origin: Vec2,
@@ -780,6 +847,8 @@ pub struct TerrainFeature {
     selection: Selection,
     /// 每個 view：(full 起點, full 數量, quad 起點, quad 數量)。
     view_ranges: [[u32; 4]; VIEWS],
+    detail_indices: [std::ops::Range<u32>; MICRO_GRIDS],
+    detail_ranges: [[std::ops::Range<u32>; MICRO_GRIDS]; 2],
 }
 
 /// `extent` × `extent` 個 quad 的三角形，頂點編號用 (n+1) 寬的完整網格。
@@ -841,6 +910,8 @@ impl TerrainFeature {
                 pass.draw_indexed(self.quad_indices.clone(), 0, q);
             }
         }
+        pass.set_pipeline(&self.depth_pipeline);
+        self.draw_detail(&mut pass, 0);
     }
 
     pub fn set_open_site_reach(&mut self, gpu: &Gpu, metres: f32) {
@@ -871,6 +942,12 @@ impl TerrainFeature {
         let shadow_quad_start = indices.len() as u32;
         indices.extend(grid_indices(SHADOW_GRID_N, SHADOW_GRID_N / 2));
         let shadow_quad_indices = shadow_quad_start..indices.len() as u32;
+        let detail_indices = std::array::from_fn(|i| {
+            let n = 4 << i;
+            let start = indices.len() as u32;
+            indices.extend(grid_indices(n, n));
+            start..indices.len() as u32
+        });
         let index_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("terrain-indices"),
             contents: bytemuck::cast_slice(&indices),
@@ -948,6 +1025,7 @@ impl TerrainFeature {
                 tex(10),
                 tex(11),
                 tex(12),
+                tex(13),
             ],
         });
         let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -1005,6 +1083,10 @@ impl TerrainFeature {
                 wgpu::BindGroupEntry {
                     binding: 12,
                     resource: wgpu::BindingResource::TextureView(&data.water_depth_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 13,
+                    resource: wgpu::BindingResource::TextureView(&data.trail_view),
                 },
             ],
         });
@@ -1167,6 +1249,8 @@ impl TerrainFeature {
             shadow_pipeline,
             selection: Selection::default(),
             view_ranges: [[0; 4]; VIEWS],
+            detail_indices,
+            detail_ranges: Default::default(),
         }
     }
 
@@ -1186,7 +1270,25 @@ impl TerrainFeature {
             self.full_indices.clone(),
             self.quad_indices.clone(),
         );
+        self.draw_detail(pass, view);
     }
+
+    fn draw_detail(&self, pass: &mut wgpu::RenderPass<'_>, view: usize) {
+        // draw_ranges may have returned before binding if every visible node
+        // was refined.
+        let ranges = &self.detail_ranges[view];
+        if ranges.iter().all(std::ops::Range::is_empty) {
+            return;
+        }
+        pass.set_bind_group(1, &self.bind_group, &[]);
+        pass.set_index_buffer(self.index_buffer.slice(..), wgpu::IndexFormat::Uint16);
+        for (indices, instances) in self.detail_indices.iter().zip(ranges) {
+            if !instances.is_empty() {
+                pass.draw_indexed(indices.clone(), 0, instances.clone());
+            }
+        }
+    }
+
     fn draw_ranges(
         &self,
         pass: &mut wgpu::RenderPass<'_>,
@@ -1219,7 +1321,19 @@ impl RenderFeature for TerrainFeature {
         out.push(("terrain_nodes_main".into(), (fc + qc) as f64));
         let shadow: u32 = self.view_ranges[1..].iter().map(|r| r[1] + r[3]).sum();
         out.push(("terrain_nodes_shadow".into(), shadow as f64));
-        let tris = (fc as u64 * 4 + qc as u64) * (GRID_N * GRID_N / 2) as u64;
+        let detail = |view: usize| {
+            self.detail_ranges[view]
+                .iter()
+                .map(|r| r.len() as u32)
+                .sum::<u32>()
+        };
+        let tris = (fc as u64 * 4 + qc as u64) * (GRID_N * GRID_N / 2) as u64
+            + self.detail_ranges[0]
+                .iter()
+                .zip(&self.detail_indices)
+                .map(|(nodes, indices)| (nodes.len() * indices.len() / 3) as u64)
+                .sum::<u64>();
+        out.push(("terrain_detail_nodes".into(), detail(0) as f64));
         out.push(("terrain_triangles_main".into(), tris as f64));
     }
 
@@ -1234,6 +1348,9 @@ impl RenderFeature for TerrainFeature {
             };
             self.selection.clear();
             self.lod.select(cam, &planes, &mut self.selection);
+            if v < self.detail_ranges.len() {
+                self.lod.refine_relief(cam, &planes, &mut self.selection);
+            }
             if v == 0 {
                 // Near-first: only nodes reaching the crown band need fs_depth.
                 let reach = FAR_CROWN_START;
@@ -1261,6 +1378,21 @@ impl RenderFeature for TerrainFeature {
                 bytemuck::cast_slice(&self.selection.quads[..qc]),
             );
             self.view_ranges[v] = [base as u32, fc as u32, (base + fc) as u32, qc as u32];
+            if let Some(ranges) = self.detail_ranges.get_mut(v) {
+                let mut offset = fc + qc;
+                for (range, nodes) in ranges.iter_mut().zip(&self.selection.detail) {
+                    let count = nodes.len().min(MAX_NODES_PER_VIEW - offset);
+                    if count > 0 {
+                        q.write_buffer(
+                            &self.node_buffer,
+                            (base + offset) as u64 * node_bytes,
+                            bytemuck::cast_slice(&nodes[..count]),
+                        );
+                    }
+                    *range = (base + offset) as u32..(base + offset + count) as u32;
+                    offset += count;
+                }
+            }
         }
     }
 
@@ -1526,6 +1658,67 @@ mod tests {
             // This small fixture selects full leaves throughout the domain.
             assert_eq!(area, t.extent_m().powi(2));
         }
+    }
+
+    #[test]
+    fn micro_tiles_partition_the_surface_across_water_and_land() {
+        let mut t = forest_terrain::generate(&forest_terrain::TerrainParams {
+            size: 512,
+            meters_per_texel: 2.0,
+            relief_m: 0.0,
+            ..Default::default()
+        });
+        t.channels[0] = 1.0;
+        t.scatter_masks[0][3] = 255;
+        let lod = TerrainLod::new(&t, 4.0);
+        let all = [Vec4::W; 6];
+        let mut selection = Selection::default();
+        // Cross both a 0.5 m water-grid leaf and its 2 m land neighbour.
+        let camera = Vec3::new(512.0, 512.0, 2.0);
+        lod.select(camera, &all, &mut selection);
+        let originals = selection.full.clone();
+        lod.refine_relief(camera, &all, &mut selection);
+        let nodes: Vec<_> = selection.detail.iter().flatten().collect();
+        assert!(
+            nodes
+                .iter()
+                .any(|n| n.lod & MICRO_FINE != 0 && n.lod & (1 << 17) != 0)
+        );
+        assert!(
+            nodes
+                .iter()
+                .any(|n| n.lod & MICRO_FINE != 0 && n.lod & (1 << 17) == 0)
+        );
+        let area = |n: &TerrainNodeGpu| n.size * n.size;
+        assert_eq!(
+            originals.iter().map(area).sum::<f32>(),
+            selection
+                .full
+                .iter()
+                .chain(nodes.iter().copied())
+                .map(area)
+                .sum::<f32>(),
+        );
+        for (i, a) in nodes.iter().enumerate() {
+            let a0 = Vec2::from(a.origin);
+            let a1 = a0 + a.size;
+            for b in &nodes[i + 1..] {
+                let b0 = Vec2::from(b.origin);
+                let b1 = b0 + b.size;
+                assert!((a1.min(b1) - a0.max(b0)).min_element() <= 0.0);
+                let (fine, coarse) = (a.lod & MICRO_FINE != 0, b.lod & MICRO_FINE == 0);
+                if fine && coarse {
+                    assert!(
+                        camera.truncate().distance(camera.truncate().clamp(b0, b1)) >= MICRO_REACH
+                    );
+                }
+            }
+        }
+        selection.clear();
+        let aerial = camera.with_z(900.0);
+        lod.select(aerial, &all, &mut selection);
+        lod.refine_relief(aerial, &all, &mut selection);
+        assert!(selection.detail.iter().all(Vec::is_empty));
     }
 
     #[test]

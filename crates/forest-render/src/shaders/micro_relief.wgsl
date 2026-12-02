@@ -1,0 +1,85 @@
+// World-locked band heights. The coarse mesh represents the zero-detail
+// parent; the three bands successively require 0.5, 0.25 and 0.125 m sampling.
+const MICRO_REACH: f32 = 27.0;
+const MICRO_SPACING: f32 = 0.125;
+const MICRO_SCALE: f32 = 0.155;
+
+fn micro_mix_bits(x: u32) -> u32 {
+    var h = (x ^ (x >> 16u))*0x7feb352du;
+    h = (h ^ (h >> 15u))*0x846ca68bu;
+    return h ^ (h >> 16u);
+}
+
+fn micro_hash(p: vec2<i32>, seed: u32) -> f32 {
+    let h = micro_mix_bits(bitcast<u32>(p.x) ^ micro_mix_bits(bitcast<u32>(p.y) ^ seed));
+    return f32(h >> 8u) * (2.0 / 16777215.0) - 1.0;
+}
+
+fn micro_noise(p: vec2<f32>, seed: u32) -> f32 {
+    let i = vec2<i32>(floor(p));
+    let t = fract(p);
+    let u = t*t*(3.0-2.0*t);
+    return mix(
+        mix(micro_hash(i,seed),micro_hash(i+vec2<i32>(1,0),seed),u.x),
+        mix(micro_hash(i+vec2<i32>(0,1),seed),micro_hash(i+vec2<i32>(1,1),seed),u.x),
+        u.y);
+}
+
+// The morph parameter is a mesh footprint in metres. Each octave hands off
+// independently to its parent. The full-resolution surface stays stationary.
+fn micro_bands(distance_m: f32) -> vec3<f32> {
+    let spacing = MICRO_SPACING + clamp((distance_m-15.0)/12.0,0.0,1.0)*0.875;
+    return 1.0-smoothstep(vec3<f32>(0.50,0.25,0.125),vec3<f32>(1.0,0.50,0.25),vec3<f32>(spacing));
+}
+
+fn micro_height(p: vec2<f32>, tread: f32, moisture: f32, water: f32) -> vec3<f32> {
+    let trail = 1.0-smoothstep(0.35,1.35,tread);
+    let moss = smoothstep(0.48,0.75,moisture)*(1.0-trail);
+    let cover = (1.0-smoothstep(0.0,0.045,water)) * mix(1.0,0.16,trail);
+    if cover == 0.0 { return vec3<f32>(0.0); }
+    // Moist soil and moss retain the rounded broad mounds and suppress the
+    // finer, more irregular bands of the exposed litter.
+    let a = mix(vec3<f32>(0.103,0.036,0.016),vec3<f32>(0.083,0.018,0.005),moss);
+    return cover*a*vec3<f32>(micro_noise(p/2.7,0x4d21u),
+        micro_noise(p/1.2,0x9b39u),micro_noise(p/0.6,0x7dc1u));
+}
+
+fn micro_sample(p: vec2<f32>, uv: vec2<f32>, trail: vec4<f32>,
+    trail_tex: texture_2d<f32>, aux: texture_2d<f32>, banks: texture_2d<f32>,
+    depth: texture_2d<f32>, lin: sampler) -> vec3<f32> {
+    let wet = textureSampleLevel(banks,lin,uv,0.0).r;
+    if wet >= 0.045 || textureSampleLevel(depth,lin,uv,0.0).r > 0.0 {
+        return vec3<f32>(0.0);
+    }
+    return micro_height(p,trail_distance(p,trail,trail_tex,lin),
+        textureSampleLevel(aux,lin,uv,0.0).r,wet);
+}
+
+// The alternating grid is nested for power-of-two subdivisions. These three
+// corners and weights describe the actual triangle containing p.
+struct MicroTriangle {
+    a: vec2<f32>,
+    b: vec2<f32>,
+    c: vec2<f32>,
+    w: vec3<f32>,
+};
+
+fn micro_triangle(p: vec2<f32>, spacing: f32) -> MicroTriangle {
+    let cell = floor(p/spacing);
+    let q = cell*spacing;
+    let f = p/spacing-cell;
+    let x = vec2<f32>(spacing,0.0);
+    let y = x.yx;
+    if (i32(cell.x)+i32(cell.y))%2 == 0 {
+        if f.y <= f.x { return MicroTriangle(q,q+x,q+x+y,vec3<f32>(1.0-f.x,f.x-f.y,f.y)); }
+        return MicroTriangle(q,q+x+y,q+y,vec3<f32>(1.0-f.y,f.x,f.y-f.x));
+    }
+    if f.x+f.y <= 1.0 { return MicroTriangle(q,q+x,q+y,vec3<f32>(1.0-f.x-f.y,f.x,f.y)); }
+    return MicroTriangle(q+x,q+x+y,q+y,vec3<f32>(1.0-f.y,f.x+f.y-1.0,1.0-f.x));
+}
+
+fn micro_root_offset(p: vec3<f32>, bands: u32, eye: vec3<f32>) -> f32 {
+    let d2 = dot(p-eye,p-eye);
+    if d2 >= MICRO_REACH*MICRO_REACH || bands == 0u { return 0.0; }
+    return dot(unpack4x8snorm(bands).xyz*MICRO_SCALE,micro_bands(sqrt(d2)));
+}

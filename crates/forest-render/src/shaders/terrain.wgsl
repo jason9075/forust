@@ -58,6 +58,7 @@ const CROWN_CELL: f32 = 12.0;
 @group(1) @binding(10) var banks_tex: texture_2d<f32>;
 @group(1) @binding(11) var exposure_tex: texture_2d<f32>;
 @group(1) @binding(12) var water_depth_tex: texture_2d<f32>;
+@group(1) @binding(13) var relief_trail_tex: texture_2d<f32>;
 
 fn terrain_uv(xy: vec2<f32>) -> vec2<f32> {
     return (xy / tp.grid.w + 0.5) / tp.grid.z;
@@ -73,13 +74,37 @@ struct TerrainVertex {
     normal: vec4<f32>,
 };
 
-fn terrain_vertex_grid(vid: u32, inst: u32, n:u32) -> TerrainVertex {
+// ADR 0006: evaluate the original water-grid vertex. Fine triangles inside
+// the corridor interpolate those vertices, preserving the original bed.
+fn terrain_bank_vertex(xy: vec2<f32>, h: f32, near: f32) -> vec4<f32> {
+    if near <= 0.0 || any(xy<vec2<f32>(0.0)) || any(xy>=vec2<f32>(tp.grid.z*tp.grid.w)) {
+        return vec4<f32>(0.0);
+    }
+    let bank = textureSampleLevel(banks_tex,material_sampler,terrain_uv(xy),0.0).r;
+    let corridor = smoothstep(0.05,0.25,bank)*near;
+    if corridor == 0.0 { return vec4<f32>(0.0); }
+    let r = c1_reconstruct(height_tex,xy/tp.grid.w);
+    return vec4<f32>((r.x-h)*corridor,r.yz/tp.grid.w*corridor,corridor);
+}
+
+fn bank_on_parent(xy: vec2<f32>) -> vec4<f32> {
+    if textureSampleLevel(banks_tex,material_sampler,terrain_uv(xy),0.0).r<=0.05 {
+        return vec4<f32>(0.0);
+    }
+    let h = terrain_parent_height(height_tex,xy/tp.grid.w);
+    return terrain_bank_vertex(xy,h,1.0-smoothstep(80.0,140.0,distance(frame.camera_pos.xyz,vec3<f32>(xy,h))));
+}
+
+fn terrain_vertex_grid(vid: u32, inst: u32, default_n:u32) -> TerrainVertex {
     let node = nodes[inst];
+    let detail_n = (node.lod >> 4u) & 255u;
+    let n = select(default_n,detail_n,detail_n != 0u);
+    let fine = (node.lod & 65536u) != 0u;
+    let water_parent = (node.lod & 131072u) != 0u;
     let g = vec2<f32>(f32(vid % (n + 1u)), f32(vid / (n + 1u)));
     let spacing = node.size / f32(n);
-    let lod = f32(node.lod);
     let xy0 = node.origin + g * spacing;
-    let m = tp.morph[node.lod];
+    let m = tp.morph[node.lod & 15u];
     let d = distance(frame.camera_pos.xy, xy0);
     let k = clamp((d - m.x) * m.z, 0.0, 1.0);
     let frac = fract(g * 0.5) * 2.0;
@@ -87,21 +112,33 @@ fn terrain_vertex_grid(vid: u32, inst: u32, n:u32) -> TerrainVertex {
     // Equal world positions must sample equal heights on both sides of a seam.
     var h = height_at(xy, 0.0);
     if node.size<tp.grid.x*tp.grid.w {h=terrain_parent_height(height_tex,xy/tp.grid.w);}
-    var reconstructed_normal=vec4<f32>(0.0);
-    let near = 1.0-smoothstep(80.0,140.0,distance(frame.camera_pos.xyz,vec3<f32>(xy,h)));
-    if near > 0.0 && all(xy>=vec2<f32>(0.0)) && all(xy<vec2<f32>(tp.grid.z*tp.grid.w)) {
-        let bank = textureSampleLevel(banks_tex,material_sampler,terrain_uv(xy),0.0).r;
-        let corridor = smoothstep(0.05,0.25,bank)*near;
-        if corridor>0.0 {
-            let r=c1_reconstruct(height_tex,xy/tp.grid.w);
-            h=mix(h,r.x,corridor);
-            reconstructed_normal=vec4<f32>(normalize(vec3<f32>(-r.yz/tp.grid.w,1.0))*corridor,corridor);
+    let distance_m = distance(frame.camera_pos.xyz,vec3<f32>(xy,h));
+    var bank = vec4<f32>(0.0);
+    var detail = 0.0;
+    if fine {
+        if water_parent {
+            // Use the same 0.5 m triangle on both sides of a patch edge.
+            // If all corners are dry, the extra reconstruction has zero weight.
+            let t = micro_triangle(xy,0.5);
+            bank = bank_on_parent(t.a)*t.w.x + bank_on_parent(t.b)*t.w.y + bank_on_parent(t.c)*t.w.z;
         }
+        if distance_m < MICRO_REACH && bank.w == 0.0 {
+            let band = micro_bands(distance_m);
+            let height = dot(micro_sample(xy,terrain_uv(xy),frame.trail,
+                relief_trail_tex,aux_tex,banks_tex,water_depth_tex,height_sampler),band);
+            h += height;
+            detail = band.x;
+        }
+    } else {
+        bank = terrain_bank_vertex(xy,h,1.0-smoothstep(80.0,140.0,distance_m));
     }
     var o: TerrainVertex;
-    o.world = vec3<f32>(xy, h);
-    o.morph = k;
-    o.normal = reconstructed_normal;
+    o.world = vec3<f32>(xy,h+bank.x);
+    o.morph = detail;
+    o.normal = vec4<f32>(0.0);
+    if bank.w > 0.0 {
+        o.normal = vec4<f32>(normalize(vec3<f32>(-bank.yz/bank.w,1.0))*bank.w,bank.w);
+    }
     return o;
 }
 
@@ -115,6 +152,7 @@ struct VsOut {
     // T20 far crown shell lift above the mesh ground (0 outside the band).
     @location(2) lift: f32,
     @location(3) reconstructed_normal: vec4<f32>,
+    @location(4) micro: f32,
 };
 
 // ---- T20 遠景樹冠殼（ADR 0005）：樹實例範圍外，地形頂點抬到冠頂，
@@ -148,7 +186,8 @@ fn vs_main(@builtin(vertex_index) vid: u32, @builtin(instance_index) inst: u32) 
     o.reconstructed_normal = v.normal;
     o.pos = frame.view_proj * vec4<f32>(v.world, 1.0);
     o.world = v.world;
-    o.lod = nodes[inst].lod;
+    o.lod = nodes[inst].lod & 15u;
+    o.micro = v.morph;
     return o;
 }
 
@@ -496,8 +535,21 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     // A smoothed heightfield normal can average opposing sides of a narrow
     // gorge into an upward-facing receiver. Near vertical faces must receive
     // light and triplanar materials in their actual surface frame.
+    let wire_p = in.world.xy / MICRO_SPACING;
+    let wire_width = max(fwidth(wire_p),vec2<f32>(0.0001));
+    if MICRO_RELIEF_DEBUG && in.micro > 0.0 {
+        let p = wire_p;
+        let f = fract(p);
+        let diag = select(f.x+f.y-1.0,f.x-f.y,(i32(floor(p.x))+i32(floor(p.y)))%2==0);
+        let width = wire_width;
+        let line = min(min(min(f.x,1.0-f.x)/width.x,min(f.y,1.0-f.y)/width.y),
+            abs(diag)/length(width));
+        let col = mix(vec3<f32>(0.03,0.28,0.18),vec3<f32>(0.005),1.0-smoothstep(0.25,0.85,line));
+        return GOut(vec4<f32>(col,1.0),vec4<f32>(col,1.0),vec4<f32>(normalize(cross(world_dx,world_dy)),1.0));
+    }
     let actual0=normalize(cross(world_dx,world_dy));
     let actual=select(-actual0,actual0,actual0.z>=0.0);
+    n_geo = normalize(mix(n_geo,actual,in.micro*0.86));
     let wall_frame=(1.0-smoothstep(0.34202015,0.57,actual.z))
         *(1.0-smoothstep(80.0,150.0,distance(cam,in.world)))*(1.0-reconstruction_weight);
     n_geo=normalize(mix(n_geo,actual,wall_frame));

@@ -1,6 +1,9 @@
 // ---- 植被共用型別（與 src/vegetation/gpu_types.rs 逐欄位對齊）。----
 
 const INVALID: u32 = 0xffffffffu;
+// Persistent per-slot state: a visibility flag and three snorm8 ground bands.
+const INSTANCE_VISIBLE: u32 = 1u << 31u;
+const GROUND_BAND_MASK: u32 = 0x00ffffffu;
 const MAX_VEG_LODS: u32 = 8u;
 const DRAW_KINDS: u32 = 6u;
 const LAYER_TREE: u32 = 0u;

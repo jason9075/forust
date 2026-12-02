@@ -70,8 +70,9 @@ impl CameraPreset {
                 } else {
                     p + Vec2::X * 12.0
                 };
-                cam.position = p.extend(h(p) + 1.6);
-                cam.look_at(ahead.extend(h(ahead) + 1.0));
+                let surface = |p| crate::micro_relief::ground_height(t, trail, None, p);
+                cam.position = p.extend(surface(p) + 1.6);
+                cam.look_at(ahead.extend(surface(ahead) + 1.0));
                 cam.pitch = cam
                     .pitch
                     .clamp((-12.0f32).to_radians(), (4.0f32).to_radians());
@@ -169,7 +170,10 @@ mod tests {
         let c = CameraPreset::Ground.camera_with_trail(&t, &trail);
         let p = c.position.truncate();
         assert!(trail.source.nearest(p.to_array()).unwrap().0 < 0.001);
-        assert!((c.position.z - t.height_at(p.x, p.y) - 1.6).abs() < 0.001);
+        assert!(
+            (c.position.z - crate::micro_relief::ground_height(&t, &trail, None, p) - 1.6).abs()
+                < 0.001
+        );
         let ahead = trail.point(trail.camera_distance() + 12.0);
         assert!(
             c.forward()
@@ -190,7 +194,12 @@ mod tests {
             let a = p.camera(&t);
             let b = p.camera(&t);
             assert_eq!(a, b);
-            let g = t.height_at(a.position.x, a.position.y);
+            let g = crate::micro_relief::ground_height(
+                &t,
+                &crate::trail::Trail::default(),
+                None,
+                a.position.truncate(),
+            );
             assert!(a.position.z > g + 1.0, "{} 相機在地面下", p.name());
             assert_eq!(CameraPreset::parse(p.name()), Some(p));
         }

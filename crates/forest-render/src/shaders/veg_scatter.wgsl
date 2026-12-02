@@ -85,6 +85,19 @@ fn ground_height(p:vec2<f32>)->f32 {
     return h;
 }
 
+fn root_micro_sample(p: vec2<f32>) -> vec3<f32> {
+    return micro_sample(p,tex_uv(p),params.trail,trail_distance_tex,aux_tex,banks_tex,water_depth_tex,lin);
+}
+
+fn ground_bands(p: vec2<f32>) -> u32 {
+    if params.m_per_texel != 2.0 || any(p<vec2<f32>(0.0)) || any(p>=vec2<f32>(params.texels*params.m_per_texel)) {
+        return 0u;
+    }
+    let t = micro_triangle(p,MICRO_SPACING);
+    let h = root_micro_sample(t.a)*t.w.x+root_micro_sample(t.b)*t.w.y+root_micro_sample(t.c)*t.w.z;
+    return pack4x8snorm(vec4<f32>(h/MICRO_SCALE,0.0));
+}
+
 fn hash3(a: u32, b: u32, c: u32) -> u32 {
     return hash_u32(a ^ hash_u32(b ^ hash_u32(c + params.seed)));
 }
@@ -441,7 +454,7 @@ fn host_attachments(site: Site) -> Attachments {
     return a;
 }
 
-fn emit_attachment(base:u32, capacity:u32, chosen:u32, p:vec3<f32>, scale:f32, yaw:f32, n:vec3<f32>, seed:u32) {
+fn emit_attachment(base:u32, capacity:u32, chosen:u32, p:vec3<f32>, scale:f32, yaw:f32, n:vec3<f32>, seed:u32, bands:u32) {
     if chosen==INVALID { return; }
     let slot=atomicAdd(&tile_count,1u);
     if slot>=capacity { return; }
@@ -451,6 +464,7 @@ fn emit_attachment(base:u32, capacity:u32, chosen:u32, p:vec3<f32>, scale:f32, y
     inst.tint=128u | (128u<<8u) | (128u<<16u);
     inst.rank=hash_f(seed ^ 0xf00du)*0.3;
     inst.terrain_normal=pack2x16snorm(encode_normal(n));
+    visibility[base+slot]=bands;
     instances[base+slot]=inst;
 }
 
@@ -545,6 +559,8 @@ fn scatter(@builtin(workgroup_id) wg: vec3<u32>, @builtin(num_workgroups) groups
         if site.open && sp.bank_class == 0u && sp.height * scale >= 1.5 { inst.tint |= OPEN_SITE; }
         inst.rank = hash_f(h3 ^ 0xf00du);
         inst.terrain_normal = pack2x16snorm(encode_normal(site.ground_normal));
+        let bands = ground_bands(p);
+        visibility[base+slot] = bands;
         if req.layer == LAYER_TREE {
             let attached = host_attachments(site);
             if attached.root != INVALID { inst.tint |= HOST_ROOT; }
@@ -555,7 +571,7 @@ fn scatter(@builtin(workgroup_id) wg: vec3<u32>, @builtin(num_workgroups) groups
         if req.layer == LAYER_GROUND && sp.floor_detail == 2u && sp.bank_class == 0u && c % 8u == 0u {
             let ep=attachment_species(4u,site,hash_u32(h3 ^ 0x331u));
             let top=vec3<f32>(p,inst.pz)+site.ground_normal*(sp.height*scale)-vec3<f32>(0.0,0.0,0.045);
-            emit_attachment(base,info.capacity,ep,top,1.0,inst.yaw,vec3<f32>(0.0,0.0,1.0),h3);
+            emit_attachment(base,info.capacity,ep,top,1.0,inst.yaw,vec3<f32>(0.0,0.0,1.0),h3,bands);
         }
     }
 
@@ -567,23 +583,25 @@ fn scatter(@builtin(workgroup_id) wg: vec3<u32>, @builtin(num_workgroups) groups
             let site=eval_site(LAYER_TREE,tx,ty,origin,c);
             if !site.ok {continue;}
             let attached=host_attachments(site);
+            if attached.root==INVALID && attached.liana==INVALID && attached.fern==INVALID {continue;}
+            let bands=ground_bands(site.p);
             let seed=hash_u32(site.h3 ^ 0xe919u);
             let tree=species[site.species];
             let yaw=hash_f(site.h3 ^ 0x5555u)*6.2831853;
-            emit_attachment(base,info.capacity,attached.root,vec3<f32>(site.p,site.height-0.035),1.0,yaw,site.ground_normal,seed);
+            emit_attachment(base,info.capacity,attached.root,vec3<f32>(site.p,site.height-0.035),1.0,yaw,site.ground_normal,seed,bands);
             if attached.liana!=INVALID {
                 let d=1.5;
                 let gx=trail_distance(site.p+vec2<f32>(d,0.0),params.trail,trail_distance_tex,lin)-trail_distance(site.p-vec2<f32>(d,0.0),params.trail,trail_distance_tex,lin);
                 let gy=trail_distance(site.p+vec2<f32>(0.0,d),params.trail,trail_distance_tex,lin)-trail_distance(site.p-vec2<f32>(0.0,d),params.trail,trail_distance_tex,lin);
                 let radius=tree.height*site.scale*0.011;
                 let native_radius=0.17+0.0175*species[attached.liana].height;
-                emit_attachment(base,info.capacity,attached.liana,vec3<f32>(site.p,site.height-0.03),clamp(radius/native_radius,0.85,1.1),atan2(gy,gx),vec3<f32>(0.0,0.0,1.0),seed);
+                emit_attachment(base,info.capacity,attached.liana,vec3<f32>(site.p,site.height-0.03),clamp(radius/native_radius,0.85,1.1),atan2(gy,gx),vec3<f32>(0.0,0.0,1.0),seed,bands);
             }
             let angle=hash_f(seed ^ 0x55u)*6.2831853;
             let dir=vec2<f32>(cos(angle),sin(angle));
             let radius=clamp(tree.height*site.scale*0.011,0.08,0.4);
             let up=mix(0.9,2.6,hash_f(seed ^ 0x1111u));
-            emit_attachment(base,info.capacity,attached.fern,vec3<f32>(site.p+dir*max(radius-0.045,0.03),site.height-tinfo.sink*site.scale+up),mix(1.0,1.05,hash_f(seed ^ 0x2222u)),angle,normalize(vec3<f32>(dir*0.2,1.0)),seed);
+            emit_attachment(base,info.capacity,attached.fern,vec3<f32>(site.p+dir*max(radius-0.045,0.03),site.height-tinfo.sink*site.scale+up),mix(1.0,1.05,hash_f(seed ^ 0x2222u)),angle,normalize(vec3<f32>(dir*0.2,1.0)),seed,bands);
         }
     }
 }
