@@ -1133,3 +1133,15 @@ catalog_faces = 10080
 elevation = [300, 2600]
 elevation_fade_m = 180.0
 moisture_preference = [0.18, 0.63]
+
+[[assets]]
+id = "alpine_miscanthus_autumn"
+name = "Alpine silvergrass (autumn)"
+source = "../../rust-forest/assets/close/alpine_miscanthus_autumn.usdz"
+kind = "grass"
+layer = "understory"
+density_per_m2 = 0.17
+catalog_faces = 9900
+elevation = [2000, 3500]
+elevation_fade_m = 180.0
+moisture_preference = [0.18, 0.62]
