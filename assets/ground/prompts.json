@@ -71,5 +71,58 @@
     ],
     "resampling": "Lanczos to 2048 square; source resolution retained in generated PNG"
   },
-  "refinement_all_ground": "Edit target: supplied forest-floor texture. Make a production seamless repeating 2048x2048 albedo. Preserve material identity and realistic fine details. Fix opposite-edge continuity so leaves/twigs/soil connect naturally. Remove recognizable large repeated motifs and diagonal dark bands; redistribute fine small detail uniformly. Reduce dark voids and hero leaves. Uniform diffuse albedo, no shadows or lighting gradient. Output one tile, no collage/text/border."
+  "refinement_all_ground": "Edit target: supplied forest-floor texture. Make a production seamless repeating 2048x2048 albedo. Preserve material identity and realistic fine details. Fix opposite-edge continuity so leaves/twigs/soil connect naturally. Remove recognizable large repeated motifs and diagonal dark bands; redistribute fine small detail uniformly. Reduce dark voids and hero leaves. Uniform diffuse albedo, no shadows or lighting gradient. Output one tile, no collage/text/border.",
+  "ground_variation_2026_12_02": {
+    "generation_mode": "built-in image_gen",
+    "source_tile_m": [
+      2,
+      2
+    ],
+    "quilted_tile_m": [
+      3.2,
+      3.2
+    ],
+    "resolution_px": [
+      2048,
+      2048
+    ],
+    "variants": {
+      "leaves": {
+        "file": "leaves-variant.png",
+        "generated_resolution_px": [
+          1254,
+          1254
+        ],
+        "sha256": "68dda6b3c5f69c531ec15424b5b1624802ed0cbc88d1626762abc35d475a63a7",
+        "prompt": "Single square seamless photogrammetry-style PBR base color material. A pocket of decaying Taiwanese evergreen leaf litter interwoven with brittle brown fern pinnae, fragmented bamboo sheaths and occasional narrow fallen bamboo leaves. Oak and laurel blades overlap loosely with islands of bare umber humus. Distinct fine ribs, desaturated cinnamon and russet among deep umber, few tan leaves. Uneven small groupings. True physical field of view TWO METRES square, any intact leaves are 8–15 cm long, much smaller than a hand span in this field, realistic microtexture. Orthographic straight down, perfectly flat overcast diffuse albedo, no cast shadows, no lighting gradients, vignette, shine, text, borders or panels. Edge-to-edge organic distribution suitable for periodic tiling, no central hero feature, no diagonal stripes. Real lowland subtropical forest in Taiwan."
+      },
+      "mud": {
+        "file": "mud-variant.png",
+        "generated_resolution_px": [
+          1254,
+          1254
+        ],
+        "sha256": "ca94e5d9f11a074bc62f5badb26fe5326214ffd5a150497b56bbb1332967f952",
+        "prompt": "Single square seamless photogrammetry-style PBR base color material. Damp nearly black-brown crumb humus threaded by several disconnected networks of slender exposed woody feeder roots 4–14 mm thick and short broken dark twigs, some partially buried. Scattered tiny grit, very few whole decomposing leaves. Irregular soil aggregates separated by flatter moist areas. No large tree roots. True physical field of view TWO METRES square, any intact leaves are 8–15 cm long, much smaller than a hand span in this field, realistic microtexture. Orthographic straight down, perfectly flat overcast diffuse albedo, no cast shadows, no lighting gradients, vignette, shine, text, borders or panels. Edge-to-edge organic distribution suitable for periodic tiling, no central hero feature, no diagonal stripes. Real lowland subtropical forest in Taiwan."
+      },
+      "moss": {
+        "file": "moss-variant.png",
+        "generated_resolution_px": [
+          1254,
+          1254
+        ],
+        "sha256": "1002119e81a1d70226e94252991daccf7a0e82e5b0045a91d3c7b391e1a40a8c",
+        "prompt": "Single square seamless photogrammetry-style PBR base color material. Weathered Taiwan colluvial gravel with irregular low mats of dark olive and bottle-green velvet moss creeping over embedded grey-brown shale chips. Patches of moist earth and old shredded leaves among the stones. Roughly half moss, mostly 1–5 cm stones and occasional 8 cm pieces. No large boulders, no bright lime grass. True physical field of view TWO METRES square, any intact leaves are 8–15 cm long, much smaller than a hand span in this field, realistic microtexture. Orthographic straight down, perfectly flat overcast diffuse albedo, no cast shadows, no lighting gradients, vignette, shine, text, borders or panels. Edge-to-edge organic distribution suitable for periodic tiling, no central hero feature, no diagonal stripes. Real lowland subtropical forest in Taiwan."
+      },
+      "path": {
+        "file": "path-variant.png",
+        "generated_resolution_px": [
+          1254,
+          1254
+        ],
+        "sha256": "3aac0555b7e52e3d2e37e69664c69be07e08a6da6dcee839ed6e716d77a3c2d4",
+        "prompt": "Single square seamless photogrammetry-style PBR base color material. A compacted Taiwan hillside footpath of fine buff-brown mineral soil and partially exposed angular blue-grey and tan shale grit, broken down by foot traffic. Small irregular pockets of crushed leaf veins, occasional tiny twig lines, plenty of flat packed earth between pebble clusters, no border or footprints. Stones mostly 1–4 cm and occasionally 6 cm across. No whole bright leaves. True physical field of view TWO METRES square, any intact leaves are 8–15 cm long, much smaller than a hand span in this field, realistic microtexture. Orthographic straight down, perfectly flat overcast diffuse albedo, no cast shadows, no lighting gradients, vignette, shine, text, borders or panels. Edge-to-edge organic distribution suitable for periodic tiling, no central hero feature, no diagonal stripes. Real lowland subtropical forest in Taiwan."
+      }
+    }
+  }
 }

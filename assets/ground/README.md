@@ -1,43 +1,48 @@
 # Generated Taiwan forest floor
 
-Created with the built-in `image_gen` tool, 2026-11-15. Prompts are recorded in
-`prompts.json`. T9-A replaces leaves, moss and mud; leaves and mud have a second
-scale-correction pass. The original path material is retained. Whole broad leaves
-target 8–15 cm, with dark wet brown litter and sparse muted yellow-green new leaves.
-`*-generated.png` are the selected tool outputs (1254²); `*-base.png` are explicit
-2048² resamples. This is generated appearance, not captured scan data. No external
-asset-library image was used to make these textures.
+The lowland forest floor uses four 2048² materials. Each has two 2×2 m
+generated albedo sources. The original November sources are named
+`*-generated.png`. The December variants are named `*-variant.png`.
+`prompts.json` records the built-in imagegen prompts and variant checksums.
 
-Each `.usda` is Z-up metres and exposes a `UsdPreviewSurface` with base color,
-height via displacement, OpenGL normal and roughness image connections. The
-baker resolves those USD connections; PNGs alone are not engine input.
-Each tile spans **2×2 m per UV repeat**. USDA `customLayerData` records
-`tileWidthM`, `tileHeightM`, `heightScaleM`; the baker reads these into the existing
-fground header and rejects mixed layer scales. Ground v1 has one shared scale.
-`prompts.json` records the three T9 material footprints and leaf size in metres.
-Derive the approximate height, wrapped normal, roughness
-and USDA reproducibly with:
+| Layer | December variant |
+| --- | --- |
+| Leaves | Brown fern pinnae and narrow bamboo litter among decaying evergreen leaves |
+| Mud | Dark humus, fine feeder roots and partly buried twigs |
+| Moss | Irregular moss mats on embedded shale and humus |
+| Path | Compacted earth with angular shale grit and crushed leaf veins |
+
+The preparation tool places rotated source patches at their physical scale,
+choosing low-colour-error cuts through 40 cm overlaps, including across the
+repeat edges. It brings the two sources to similar exposure and mixes them
+in irregular, periodic pockets before deriving the height, normal and roughness
+maps. A **3.2×3.2 m** repeat covers 2.56 times the previous area. Sampling
+density is 640 texels/m (previously 1024 texels/m). Whole leaves target
+8–15 cm. The existing terrain shader offsets samples at low frequency and
+selects layers using slope, moisture, forest cover and distance to the trail.
+
+Each Z-up metre USDA connects its four maps to a `UsdPreviewSurface` and
+records the repeat dimensions and 4 cm height scale in `customLayerData`.
+The v1 fground header carries the shared repeat size. The renderer uploads
+the memory-mapped file to the existing three four-layer BC arrays with 12
+mips; the new sources add zero bytes to the GPU texture allocation.
 
 ```sh
 for kind in leaves mud moss path; do
-  tools/capped -- python3 tools/prepare_ground_maps.py "$kind" "assets/ground/$kind-generated.png"
+  tools/capped 12 -- python3 tools/prepare_ground_maps.py "$kind" \
+    "assets/ground/$kind-generated.png" --variant "assets/ground/$kind-variant.png"
 done
-tools/capped -- target/release/forest-bake ground --source assets/ground --out baked/ground.fground
-tools/capped -- python3 tools/preview_ground.py baked/ground.fground --out out/t7-ground/baked-pbr.jpg
+flock /tmp/rust-forest-build.lock tools/capped 12 -- target/release/forest-bake ground \
+  --source assets/ground --out baked/ground.fground
+tools/capped 12 -- python3 tools/preview_ground.py baked/ground.fground --out out/ground-preview.jpg
 ```
 
 Height is luminance-based with a 4 cm decode range; it may mistake pigment for
 relief. Roughness is high and material-dependent, with a small relief variation;
 it is not an independently measured microfacet surface. AO is deliberately neutral.
-T9 three-by-three checks are recorded in `out/t9-a/ground/*-3x3.jpg`. They show
-no obvious straight tile border; repeat recognition across large areas still
-requires the renderer's stochastic/multiscale material sampling. Quantitative
-boundary statistics are saved alongside previews; they are not an exact proof
-of continuity. Finest edge pixels are not an exact periodic capture.
+Preparation also writes a 3×3 repeat preview and horizontal/vertical edge
+difference statistics alongside it. Compare the edge differences with the
+mean adjacent-pixel difference inside each tile.
 
-`cards/` contains generated real-alpha litter and herb PNGs, their 32-triangle
-USD ground meshes, and self-contained USDZ packages. Repackage with
-`tools/package_ground_cards.py`. Use `assets/ground-cards.toml` for a separate
-bake; after the other A-track audit, merge approved entries with adjusted source
-paths into the main selection. Cards are 0.48 / 0.40 m wide, not large billboards.
-Keep the litter above terrain: a 2 cm generic plant sink would bury it.
+The litter and herb cutouts in `cards/` are separate geometry assets. Their
+USDZs and alpha textures are packaged by `tools/package_ground_cards.py`.
