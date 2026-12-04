@@ -172,7 +172,8 @@ fn far_crown_height(xy: vec2<f32>, ground: f32, w: f32) -> f32 {
     let elev = frame.zone.x + ground + zone.x;
     let n = textureSampleLevel(normal_tex, material_sampler, uv, 3.0).xyz;
     let steep = smoothstep(0.34202015, 0.5, n.z);
-    return tree_cover(mask) * zone_tree_cover(elev, zone.y, xy) * steep * zone_height(elev) * 0.8 * w;
+    let trail_d = trail_distance(xy, frame.trail, trail_distance_tex, linear_clamp);
+    return tree_cover(mask) * zone_tree_cover(elev, zone.y, zone.x, trail_d, xy) * steep * zone_height(elev) * 0.8 * w;
 }
 
 @vertex
@@ -503,7 +504,9 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     // 植物帶：等效海拔與喬木覆蓋倍數（與 GPU 散佈用同一張圖、同一組函式）。
     let zone = textureSampleLevel(zone_tex, height_sampler, uv, 0.0).rg;
     let elev = frame.zone.x + ground_z + zone.x;
-    let grassland = zone_grassland(elev, zone.y, in.world.xy);
+    // One raw trail-distance lookup per pixel, shared with the trail shading below.
+    let trail_raw = trail_distance(in.world.xy, frame.trail, trail_distance_tex, linear_clamp);
+    let grassland = zone_grassland(elev, zone.y, zone.x, trail_raw, in.world.xy);
     let zone_trees = zone_tree_cover_with(elev, zone.y, grassland);
     let conifer = zone_conifer(elev);
     let alpine = zone_alpine(elev);
@@ -651,8 +654,12 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     var grass = mix(meadow, mix(bamboo_col * mix(0.9, 0.56, tuft * 0.6), meadow, shrub_w), bamboo_belt);
     // T52 芒草坡（ADR 0011）：橄欖綠葉叢底、向陽處與遠處是淡金的花穗與枯葉。
     // Linear albedo; the reference hillside (out/miscanthus/reference.jpg) is tan, R > G.
-    let silvergrass = mix(vec3<f32>(0.080, 0.090, 0.036), vec3<f32>(0.250, 0.205, 0.120),
+    // That tan stands in for the plumes at a distance; near the camera, where the
+    // tussock instances stand, the ground between them is dark thatch and soil.
+    let silver_far = mix(vec3<f32>(0.080, 0.090, 0.036), vec3<f32>(0.250, 0.205, 0.120),
         clamp(0.62 + macro_n.x * 0.6 + patches.x * 0.35 - tuft * 0.25, 0.0, 1.0));
+    let thatch = mix(vec3<f32>(0.040, 0.048, 0.020), vec3<f32>(0.075, 0.062, 0.035), clamp(0.5 + patches.x + fine.x * 0.5, 0.0, 1.0));
+    let silvergrass = mix(thatch, silver_far, smoothstep(25.0, 80.0, distance(cam, in.world)));
     grass = mix(grass, silvergrass, grassland);
     // T44: beyond a few tens of metres the procedural sward reads as smooth
     // colour blobs; the generated meadow / bamboo-grass photographs take over.
@@ -905,7 +912,7 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     albedo *= 0.8 + 0.4 * clamp(0.5 + detail.x * 0.5 + fine.x * 0.35, 0.0, 1.0);
     // 林下：隔一段距離看，樹冠縫隙裡是林下層的暗綠，不是土色地面（近處才看得到落葉與泥土）。
     // 蕨類 / 地被隨距離變稀時由這裡接手：遠處地面顏色 = 地被的平均色（小徑保留到更遠）。
-    let trail_far = 1.0 - smoothstep(0.7, 1.4, trail_distance(in.world.xy, frame.trail, trail_distance_tex, linear_clamp));
+    let trail_far = 1.0 - smoothstep(0.7, 1.4, trail_raw);
     let under = canopy_cover * (1.0 - far_canopy)
         * smoothstep(16.0, 70.0, dist + patches.x * 8.0) * (1.0 - trail_far * (1.0 - smoothstep(60.0, 140.0, dist)));
     // 鐵杉、冷杉林下是箭竹海，不是蕨。
@@ -915,13 +922,14 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     // ---- 林床（近處）：四層材質依遮罩決定權重，再依各層高度圖做 height blend。----
     // 步道與林床的交界不是一條線：邊界被幾公尺、幾十公分兩種尺度的噪聲推進推出，
     // 落葉與地被從兩側蓋進來（再由下面的 height blend 沿葉片輪廓收邊）。
-    let trail_d = trail_distance(in.world.xy, frame.trail, trail_distance_tex, linear_clamp)
+    let trail_d = trail_raw
         + patches.x * 0.85 + detail.x * 0.45 + fine.x * 0.15;
     let trail_w = 1.0 - smoothstep(0.30, 1.20, trail_d);
     let forest_w = smoothstep(0.06, 0.3, max(masks.x, masks.y));
     // 路肩在植被遮罩被步道清掉的範圍內仍是林床，不退回草地色。
-    // T52: a grass slope is sward, not forest litter.
-    let floor_cover = max(max(forest_w * (1.0 - grassland), banks.b * bank_soil), 1.0 - smoothstep(2.5, 4.5, trail_d)) * (1.0 - far_canopy) * (1.0 - under)
+    // T52: a grass slope keeps the textured near ground (turf / soil between the
+    // tussocks, an untextured sunlit sheet otherwise); beyond ~60 m it is sward colour.
+    let floor_cover = max(max(mix(forest_w, 1.0 - smoothstep(25.0, 60.0, dist), grassland), banks.b * bank_soil), 1.0 - smoothstep(2.5, 4.5, trail_d)) * (1.0 - far_canopy) * (1.0 - under)
         * (1.0 - smoothstep(70.0, 150.0, dist)) * (1.0 - rock_w) * (1.0 - bed_w * (1.0 - bank_soil * 0.7)) * (1.0 - scree_w)
         * smoothstep(0.34202015,0.57,min(n_geo.z,face_up));
     var floor_shadow = 1.0;

@@ -212,7 +212,7 @@ fn eval_site(layer: u32, tx: u32, ty: u32, origin: vec2<f32>, c: u32) -> Site {
     let open_wide = textureSampleLevel(aux_tex, lin, uv, 3.5).z;
     let edge_cover = forest_edge_cover(m.x, open_wide, p);
     let trail_d = trail_distance(p, params.trail, trail_distance_tex, lin) + (value_noise(p / 1.7, 4231u) - 0.5) * 0.7;
-    let grass = zone_grassland(elev, zone.y, p);
+    let grass = zone_grassland(elev, zone.y, zone.x, trail_distance(p, params.trail, trail_distance_tex, lin), p);
     let zone_trees = zone_tree_cover_with(elev, zone.y, grass);
     var canopy = edge_cover * zone_trees;
     if layer != LAYER_TREE {
@@ -540,6 +540,12 @@ fn scatter(@builtin(workgroup_id) wg: vec3<u32>, @builtin(num_workgroups) groups
             let patch_v = value_noise(p / 6.0, 911u);
             let b = (0.62 + 0.22 * patch_v + 0.16 * bright) * select(1.0, 1.25, hash_f(h3 ^ 0x4242u) < 0.06);
             tint = mix(vec3<f32>(1.0),vec3<f32>(1.18,1.13,0.78),1.0-smoothstep(900.0,1400.0,site.elev)) * vec3<f32>(b * (0.72 + 0.12 * (hue - 0.5)), b * 0.94, b * (0.88 - 0.12 * (hue - 0.5)));
+        }
+        // T52: silvergrass (grass-slope dominant) is a sun plant with tan plumes;
+        // the forest-floor darkening above (red x0.72) turned them blue-grey.
+        if req.layer != LAYER_TREE && sp.grassland > 1.5 {
+            let g = 0.82 + 0.18 * bright;
+            tint = vec3<f32>(g * (1.0 + 0.08 * (hue - 0.5)), g, g * (0.96 - 0.08 * (hue - 0.5)));
         }
         if sp.floor_detail == 1u { tint = vec3<f32>(0.94,0.90,0.83); }
         if sp.floor_detail == 2u { tint = vec3<f32>(0.9,0.9,0.86); }

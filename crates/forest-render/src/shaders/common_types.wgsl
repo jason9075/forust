@@ -336,25 +336,36 @@ fn zone_meadow(e: f32, field: f32) -> f32 {
     return smoothstep(2650.0, 3000.0, e) * smoothstep(0.42, 0.62, field);
 }
 
-// T52 開闊草坡（芒草原，ADR 0011）：箭竹帶以下的曝露稜線與向陽坡，只有一部分稜線
+// T52 開闊草坡（芒草原，ADR 0011）：箭竹帶以下的曝露稜線與向陽乾燥坡，只有一部分稜線
 // （~500 m 與 ~150 m 的斑塊噪聲）是草坡，林冠退讓給成片芒草、只剩零星孤立木。
+// correction = zone_tex.r（等效海拔修正：向陽、背風、乾燥、稜線為負）。
+// trail_d = 未加噪聲的步道距離：步道經過略曝露的地面時，有幾段兩側 ~16 m 是芒草。
 const GRASSLAND_LO: f32 = 300.0;
 const GRASSLAND_HI: f32 = 2500.0;
-fn zone_grassland(e: f32, field: f32, p: vec2<f32>) -> f32 {
+fn zone_grassland(e: f32, field: f32, correction: f32, trail_d: f32, p: vec2<f32>) -> f32 {
     let belt = smoothstep(GRASSLAND_LO - 150.0, GRASSLAND_LO + 150.0, e)
         * (1.0 - smoothstep(GRASSLAND_HI - 150.0, GRASSLAND_HI + 150.0, e));
+    if belt <= 0.0 { return 0.0; }
+    let f = field + clamp(-correction / 200.0, -1.0, 1.0) * 0.12;
+    var trail_open = 0.0;
+    if trail_d < 16.0 {
+        // Only the sunny, dry side (correction below ~+45 m): shaded ravine trail stays forest.
+        trail_open = (1.0 - smoothstep(5.0, 16.0, trail_d)) * smoothstep(0.38, 0.52, edge_noise(p / 240.0 + 51.3))
+            * smoothstep(45.0, 0.0, correction);
+    }
     // Early outs are exact: `ragged` is within ±0.08. Most of the map leaves here.
-    if belt <= 0.0 || field <= 0.26 { return 0.0; }
+    if f <= 0.26 && (trail_open <= 0.0 || f <= -0.14) { return 0.0; }
     let patches = edge_noise(p / 520.0 + 23.7) * 0.75 + edge_noise(p / 150.0 + 7.3) * 0.25;
-    if patches <= 0.39 { return 0.0; }
+    if patches <= 0.39 && trail_open <= 0.0 { return 0.0; }
     // ~25 m noise breaks the edge so the forest does not end in a contour-parallel wall.
     let ragged = (edge_noise(p / 26.0 + 3.1) - 0.5) * 0.16;
-    return belt * smoothstep(0.34, 0.62, field + ragged) * smoothstep(0.47, 0.64, patches + ragged);
+    let slope_open = smoothstep(0.34, 0.62, f + ragged) * smoothstep(0.47, 0.64, patches + ragged);
+    return belt * max(slope_open, trail_open * smoothstep(-0.06, 0.10, f + ragged));
 }
 
 // 喬木覆蓋倍數（0 = 沒有喬木）。散佈、地形遠景樹冠、地形殼共用，三者才一致。
-fn zone_tree_cover(e: f32, field: f32, p: vec2<f32>) -> f32 {
-    return zone_tree_cover_with(e, field, zone_grassland(e, field, p));
+fn zone_tree_cover(e: f32, field: f32, correction: f32, trail_d: f32, p: vec2<f32>) -> f32 {
+    return zone_tree_cover_with(e, field, zone_grassland(e, field, correction, trail_d, p));
 }
 // Same, for callers that already evaluated `zone_grassland` at this point.
 fn zone_tree_cover_with(e: f32, field: f32, grassland: f32) -> f32 {

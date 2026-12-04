@@ -63,7 +63,7 @@ def make_textures(folder):
     # hairs per spikelet. The mesh bends and orients each raceme independently.
     h, w = 512, 128
     plume = np.empty((h, w, 4))
-    plume[:, :, :3] = (228, 212, 172)
+    plume[:, :, :3] = (184, 160, 116)
     plume[:, :, 3] = 0
 
     def stroke(x0, y0, x1, y1, radius, color):
@@ -83,7 +83,9 @@ def make_textures(folder):
         for side in (-1, 1):
             reach = side * (10 + 35 * math.sin(math.pi*y/h)**.7) * rng.uniform(.48, 1)
             tip_y = y - rng.uniform(14, 33)
-            color = np.array((241, 227, 197)) * rng.uniform(.83, 1.03)
+            # T52: tan, not cream. Backlit silver comes from the engine's
+            # transmission; cream albedo rendered blue-white and overexposed.
+            color = np.array((206, 182, 138)) * rng.uniform(.83, 1.03)
             stroke(64, y, 64+reach*.63, tip_y, 3.0, color)
             for _ in range(4):
                 stroke(64+reach*.37, (y+tip_y)/2, 64+reach*rng.uniform(.75, 1.22),

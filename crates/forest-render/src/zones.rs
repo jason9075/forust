@@ -201,18 +201,37 @@ pub fn edge_noise(x: f32, y: f32) -> f32 {
 }
 
 /// CPU mirror of `zone_grassland` (`common_types.wgsl`): open grass slope weight
-/// 0..1 for an equivalent elevation, meadow field and world position.
-pub fn grassland(elevation: f32, field: f32, p: [f32; 2]) -> f32 {
+/// 0..1 for an equivalent elevation, meadow field, zone correction (`zone_tex.r`),
+/// raw trail distance and world position.
+pub fn grassland(elevation: f32, field: f32, correction: f32, trail_d: f32, p: [f32; 2]) -> f32 {
     let [lo, hi] = GRASSLAND_RANGE;
     let belt = smoothstep(lo - 150.0, lo + 150.0, elevation)
         * (1.0 - smoothstep(hi - 150.0, hi + 150.0, elevation));
     if belt <= 0.0 {
         return 0.0;
     }
-    let ragged = (edge_noise(p[0] / 26.0 + 3.1, p[1] / 26.0 + 3.1) - 0.5) * 0.16;
+    let f = field + (-correction / 200.0).clamp(-1.0, 1.0) * 0.12;
+    let mut trail_open = 0.0;
+    if trail_d < 16.0 {
+        trail_open = (1.0 - smoothstep(5.0, 16.0, trail_d))
+            * smoothstep(
+                0.38,
+                0.52,
+                edge_noise(p[0] / 240.0 + 51.3, p[1] / 240.0 + 51.3),
+            )
+            * smoothstep(45.0, 0.0, correction);
+    }
+    if f <= 0.26 && (trail_open <= 0.0 || f <= -0.14) {
+        return 0.0;
+    }
     let patches = edge_noise(p[0] / 520.0 + 23.7, p[1] / 520.0 + 23.7) * 0.75
         + edge_noise(p[0] / 150.0 + 7.3, p[1] / 150.0 + 7.3) * 0.25;
-    belt * smoothstep(0.34, 0.62, field + ragged) * smoothstep(0.47, 0.64, patches + ragged)
+    if patches <= 0.39 && trail_open <= 0.0 {
+        return 0.0;
+    }
+    let ragged = (edge_noise(p[0] / 26.0 + 3.1, p[1] / 26.0 + 3.1) - 0.5) * 0.16;
+    let slope_open = smoothstep(0.34, 0.62, f + ragged) * smoothstep(0.47, 0.64, patches + ragged);
+    belt * slope_open.max(trail_open * smoothstep(-0.06, 0.10, f + ragged))
 }
 
 impl ZoneMap {
@@ -310,11 +329,14 @@ mod tests {
         let start = wgsl.find("fn zone_grassland").unwrap();
         let body = &wgsl[start..start + wgsl[start..].find("\n}").unwrap()];
         for term in [
-            "field <= 0.26",
-            "patches <= 0.39",
+            "let f = field + clamp(-correction / 200.0, -1.0, 1.0) * 0.12;",
+            "(1.0 - smoothstep(5.0, 16.0, trail_d)) * smoothstep(0.38, 0.52, edge_noise(p / 240.0 + 51.3))\n            * smoothstep(45.0, 0.0, correction);",
+            "if f <= 0.26 && (trail_open <= 0.0 || f <= -0.14) { return 0.0; }",
+            "if patches <= 0.39 && trail_open <= 0.0 { return 0.0; }",
             "edge_noise(p / 520.0 + 23.7) * 0.75 + edge_noise(p / 150.0 + 7.3) * 0.25",
             "(edge_noise(p / 26.0 + 3.1) - 0.5) * 0.16",
-            "smoothstep(0.34, 0.62, field + ragged) * smoothstep(0.47, 0.64, patches + ragged)",
+            "smoothstep(0.34, 0.62, f + ragged) * smoothstep(0.47, 0.64, patches + ragged)",
+            "belt * max(slope_open, trail_open * smoothstep(-0.06, 0.10, f + ragged))",
         ] {
             assert!(body.contains(term), "zone_grassland lost `{term}`");
         }
@@ -333,15 +355,25 @@ mod tests {
         for _ in 0..20_000 {
             let p = [next() * 8000.0, next() * 8000.0];
             let field = next();
-            let g = grassland(1200.0, field, p);
+            let g = grassland(1200.0, field, 0.0, 100.0, p);
             assert!((0.0..=1.0).contains(&g));
             open += usize::from(g > 0.5);
-            assert_eq!(grassland(GRASSLAND_RANGE[0] - 151.0, field, p), 0.0);
-            assert_eq!(grassland(GRASSLAND_RANGE[1] + 151.0, field, p), 0.0);
+            assert_eq!(
+                grassland(GRASSLAND_RANGE[0] - 151.0, field, 0.0, 0.0, p),
+                0.0
+            );
+            assert_eq!(
+                grassland(GRASSLAND_RANGE[1] + 151.0, field, 0.0, 0.0, p),
+                0.0
+            );
             // The early outs only skip points the full expression maps to zero.
             if field <= 0.26 {
                 assert_eq!(g, 0.0);
             }
+            // A sunny, dry slope (negative correction) is never less open.
+            assert!(grassland(1200.0, field, -150.0, 100.0, p) >= g);
+            // The trail only ever adds grass slope.
+            assert!(grassland(1200.0, field, 0.0, 2.0, p) >= g);
         }
         // Some, not all, exposed ground in the belt is grass slope.
         assert!(open > 200 && open < 8000, "{open}");
