@@ -232,10 +232,10 @@ float grid(float size) {
 }
 void main() {
   float d = length(vec3(vWorld, 0.0) - uCam);
-  vec3 c = vec3(0.125, 0.130, 0.140);
-  c = mix(c, vec3(0.180, 0.188, 0.202), grid(1.0) * (1.0 - smoothstep(25.0, 70.0, d)));
-  c = mix(c, vec3(0.250, 0.260, 0.280), grid(10.0) * (1.0 - smoothstep(250.0, 700.0, d)));
-  c = mix(c, vec3(0.340, 0.355, 0.380), grid(100.0) * (1.0 - smoothstep(2500.0, 5500.0, d)));
+  vec3 c = vec3(0.300, 0.305, 0.300);
+  c = mix(c, vec3(0.360, 0.366, 0.362), grid(1.0) * (1.0 - smoothstep(25.0, 70.0, d)));
+  c = mix(c, vec3(0.430, 0.438, 0.434), grid(10.0) * (1.0 - smoothstep(250.0, 700.0, d)));
+  c = mix(c, vec3(0.520, 0.530, 0.526), grid(100.0) * (1.0 - smoothstep(2500.0, 5500.0, d)));
   c = mix(c, vec3(0.43, 0.45, 0.48), smoothstep(1500.0, 6000.0, d));
   oColor = vec4(c, 1.0);
 }`;
