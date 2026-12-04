@@ -1,6 +1,13 @@
-# 現況交接（2026-12-04 T53 林下遠景 voxel 完成）
+# 現況交接（2026-12-04 T54–T55 幼樹 LOD、板根 LOD 距離）
 
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
+
+
+## T54 台灣幼樹 LOD 鏈、T55 山毛櫸幼苗 LOD、板根 LOD 距離（2026-12-04）
+
+- T54（codex-jason 診斷與實作，額度用完後由 Claude 拆分提交 `23c24ed`）：`taiwan_sapling_01/02/03` 近→整株交棒時 210 枝各變一張平卡，側視少 6–14% 葉量；voxel 被 `is_tree_kind` 走喬木色。改為每枝保留正、側兩投影（`spray_cards.py` 對 sapling 強制 crossed、最粗 whole 目標 1500），`compensate_lods.py` 對 sapling 加三個水平方向、容差 5%；manifest `voxel_from_leaves = true` 讓 baker 由細葉＋貼圖色體素化，並以 `tools/sapling_voxel.py` 將密度校正到最後 mesh 級。實際面數（含 override）01：N2 2838→3258、W0/W1 2136→2556、W2 1174→1594、W3 778→1110。1440p veg 合計 ground 10.67→10.83、mid 9.54→9.57、aerial 3.59→3.64 ms（整幀在雜訊內）；temporal 五路原閘門全過。紀錄與對照圖 `out/sapling-lod/`（`cause.md`、`lod-comparison.jpg`、`game-comparison.jpg`）。
+- T55（codex-alice，`5ae4740`）：`beech_sapling_a`（仍只在 `forest-next.toml`）舊 N4/N5 刪掉整片小葉、W3 再把殘三角放大 8.86 倍。`tools/beech_lod.py`＋`whole::beech_chain`：沿用 160 個枝實例，逐級合併同枝小葉投影，W3 保留連續主幹。相鄰級最大覆蓋差 96.11%→4.25%；N4/N5 21043/17491→11338/8971、W2/W3 5919/1969→4968/2875。走近 360 幀零失敗。alice 建議仍留候選（溫帶落葉樹），是否納入由使用者決定。紀錄 `out/sapling-lod/beech-result.md`。
+- 板根（Claude，`16fce97`）：`buttress_root_0X` 用林下葉叢 2×96 px 誤差預算，4.5–7.5 m 就到最粗級並撐到 38–104 m 淡出。`near_lod_budget` 對 terrain_kind 3 乘 1/24（主視圖 8 px），細級保留到 31–37 m 後分段；`tools/lod-viewer/lod.js` 同步。未解：板根淡出後宿主仍關閉 shader 板根外推（沒有交叉淡化）；淡出距離隨變體大小 38–104 m。
 
 ## T52 開闊芒草坡（Claude，2026-12-04）與 T51 芒草（codex-alice／jason，2026-12-02）
 
