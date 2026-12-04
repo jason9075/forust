@@ -1,6 +1,14 @@
-# 現況交接（2026-12-02 T50 箭竹粗 LOD 重修完成；T49 微地形待使用者目視驗收）
+# 現況交接（2026-12-04 T52 開闊芒草坡完成；芒草花穗色待修）
 
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
+
+## T52 開闊芒草坡（Claude，2026-12-04）與 T51 芒草（codex-alice／jason，2026-12-02）
+
+- T51：alice `11fe0b3` Blender 程序化台灣芒草三變體（盛花／半花／葉叢，`tools/gen_miscanthus_blender.py`）；jason `cc9f854` 秋季高山芒（`tools/gen_alpine_miscanthus_blender.py`，2000–3500 m）。兩者單株品質可，但只靠海拔／濕度散佈，在林下零星出現。
+- T52（ADR 0011）：`zone_grassland` 在等效海拔 300–2500 m 的曝露稜線（草原場 × 520/150 m 斑塊噪聲 × 26 m 破邊）讓喬木退場（`zone_tree_cover` ×(1−0.92g)，散佈／遠景樹冠／地形殼一致），芒草 ×4 連成草毯，林床植物 ×0.12，地形改草皮與淡金遠景色。base 900 m 約 4% 面積；`cargo run --example grassland_sites -- 900` 列出位置（例：pos 4376,4328,634 look 4360,4100,600）。
+- 芒草改陽性（shade −0.6）且步道邊矮化（mid_layer −1）：T51 後 temporal suite walk 已失敗（cc9f854：10 spike、最大 22.5，花穗掃過鏡頭），改後五路原閘門全過（walk 1.55/5.46）。170 項測試、fmt、clippy 過。
+- 1440p：整幀在雜訊內（兩次基準差 ±2–3%）；terrain pass mid +0.09、aerial +0.14 ms。對照圖 `out/t52/summary.jpg`。
+- 未解：芒草花穗在遊戲內偏藍白過曝（參考照淡金），屬 T51 資產材質；草坡無坡向／步道兩側規則。
 
 ## T50 箭竹粗 LOD 重修（Claude 調度 codex-jason，2026-12-02）
 
