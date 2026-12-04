@@ -86,6 +86,8 @@ pub struct CullViewGpu {
     pub geometry_fade: [f32; 2],
     pub relief: [f32; 2],
     pub density: [f32; 4],
+    /// x: understorey volume pixel-threshold scale, y: farthest volume (m).
+    pub understory_voxel: [f32; 4],
 }
 
 #[repr(C)]
@@ -284,6 +286,7 @@ mod tests {
                 offset_of!(CullViewGpu, geometry_fade),
                 offset_of!(CullViewGpu, relief),
                 offset_of!(CullViewGpu, density),
+                offset_of!(CullViewGpu, understory_voxel),
             ],
         );
         let cull = crate::shaders::veg_cull();

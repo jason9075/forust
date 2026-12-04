@@ -230,9 +230,9 @@ fn stone_coverage_staggers_partial_depths_and_stays_continuous() {
         + r#"
 @group(0) @binding(0) var<storage,read_write> output:array<f32>;
 @compute @workgroup_size(64) fn probe(@builtin(global_invocation_id) id:vec3<u32>) {
- var a:VegAsset; a.layer=LAYER_GROUND;
+ var a:VegAsset; a.layer=LAYER_GROUND; a.voxel_bucket=INVALID;
  var inst:VegInstance; inst.tint=RIPARIAN_STONE; inst.scale=1.0; inst.rank=f32(id.x)/63.0;
- output[id.y*64u+id.x]=vegetation_coverage(a,inst,vec3<f32>(0.0,0.0,f32(id.y)*0.1),1000.0,vec4<f32>(0.0),0.0);
+ output[id.y*64u+id.x]=vegetation_coverage(a,inst,vec3<f32>(0.0,0.0,f32(id.y)*0.1),1000.0,vec4<f32>(0.0),0.0,vec2<f32>(1.0,0.0));
  if id.x==0u && id.y==0u {
   var rock:VegAsset; rock.layer=LAYER_GROUND; rock.flags=3u; rock.lod_count=7u;
   rock.lod_error_a=vec4<f32>(0.0,0.005,0.0113,0.0113);

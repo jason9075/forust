@@ -26,7 +26,10 @@ impl Voxels {
         let mut crown_center = Vec::new();
         for asset in &lib.assets {
             let path = asset.path.with_extension("fvox");
-            let volume = if enabled && asset.layer == Layer::Tree && path.exists() {
+            // T53: understorey volumes exist only for plants the baker chose
+            // (tall, not dense mats); see forest-bake `understory_voxel_candidate`.
+            let layer_ok = matches!(asset.layer, Layer::Tree | Layer::Understory);
+            let volume = if enabled && layer_ok && path.exists() {
                 match Self::upload(gpu, &path, &asset.path) {
                     Ok(v) => Some(v),
                     Err(e) => {

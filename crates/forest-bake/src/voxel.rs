@@ -17,7 +17,9 @@ struct AccumulatedCell {
     density: f32,
 }
 
-pub(super) fn build(view: &AssetView<'_>) -> Result<Vec<u8>> {
+/// `tints[material]` multiplies the base-color factor (T53: mean texture
+/// colour for understorey plants; empty keeps factors only, as for trees).
+pub(super) fn build(view: &AssetView<'_>, tints: &[[f32; 3]]) -> Result<Vec<u8>> {
     let header = view.header();
     let bounds_min = header.bounds_min;
     let bounds_max = header.bounds_max;
@@ -70,7 +72,7 @@ pub(super) fn build(view: &AssetView<'_>) -> Result<Vec<u8>> {
                 bounds_min,
                 voxel_size,
                 positions,
-                material.base_color_factor,
+                tinted(material.base_color_factor, tints.get(material_id as usize)),
                 material.flags,
             );
         }
@@ -82,6 +84,7 @@ pub(super) fn build(view: &AssetView<'_>) -> Result<Vec<u8>> {
             bounds_min,
             voxel_size,
             materials,
+            tints,
             &mut source_triangles,
         )?;
     }
@@ -114,6 +117,7 @@ pub(super) fn build(view: &AssetView<'_>) -> Result<Vec<u8>> {
     .map_err(Into::into)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn voxelize_authored_meshes(
     view: &AssetView<'_>,
     cells: &mut [AccumulatedCell],
@@ -121,6 +125,7 @@ fn voxelize_authored_meshes(
     bounds_min: [f32; 3],
     voxel_size: f32,
     materials: &[forest_asset::MaterialRecord],
+    tints: &[[f32; 3]],
     source_triangles: &mut usize,
 ) -> Result<()> {
     let vertices = view.vertices()?;
@@ -183,13 +188,26 @@ fn voxelize_authored_meshes(
                     bounds_min,
                     voxel_size,
                     positions,
-                    material.base_color_factor,
+                    tinted(
+                        material.base_color_factor,
+                        tints.get(mesh.material_id as usize),
+                    ),
                     material.flags,
                 );
             }
         }
     }
     Ok(())
+}
+
+fn tinted(factor: [f32; 4], tint: Option<&[f32; 3]>) -> [f32; 4] {
+    let t = tint.copied().unwrap_or([1.0; 3]);
+    [
+        factor[0] * t[0],
+        factor[1] * t[1],
+        factor[2] * t[2],
+        factor[3],
+    ]
 }
 
 fn decode_position(vertex: &PackedVertex, mesh: &forest_asset::MeshRecord) -> [f32; 3] {

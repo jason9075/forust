@@ -561,6 +561,7 @@ impl VegetationFeature {
             }
         }
         let bucket_count = buckets.len() as u32;
+        eprintln!("vegetation buckets: {bucket_count}/1024");
         let command_capacity = bucket_count + parts.len() as u32;
         anyhow::ensure!(
             bucket_count <= 1024,
@@ -603,7 +604,16 @@ impl VegetationFeature {
                     let blend = blend * blend * (3.0 - 2.0 * blend);
                     let cutoff = settings.ground_pixels.0
                         + (settings.understory_pixels.0 - settings.ground_pixels.0) * blend;
-                    extent * projection / cutoff
+                    let mesh = extent * projection / cutoff;
+                    // T53: a plant with a volume stays to a smaller size, capped.
+                    if voxels.available[s.asset as usize] {
+                        use crate::representations::{
+                            UNDERSTORY_VOXEL_MAX, UNDERSTORY_VOXEL_PX_SCALE,
+                        };
+                        (mesh / UNDERSTORY_VOXEL_PX_SCALE).min(UNDERSTORY_VOXEL_MAX.max(mesh))
+                    } else {
+                        mesh
+                    }
                 })
                 .fold(0.0_f32, f32::max);
             ((distance / TILE_SIZE).ceil() as i32 + 1).min(tiles_per_side.max(1))
@@ -1797,6 +1807,12 @@ impl VegetationFeature {
                 crate::representations::GEOMETRY_FADE_END,
             ],
             relief: self.scatter_params.micro.cull(),
+            understory_voxel: [
+                crate::representations::UNDERSTORY_VOXEL_PX_SCALE,
+                crate::representations::UNDERSTORY_VOXEL_MAX,
+                0.0,
+                0.0,
+            ],
         }
     }
 

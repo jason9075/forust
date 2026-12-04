@@ -244,7 +244,7 @@ fn bake_one(
         && let Ok(view) = mapped.view()
         && view.header().input_hash == input_hash
     {
-        ensure_tree_voxel(asset, &output_path, output_root)?;
+        ensure_voxel(asset, &output_path, output_root)?;
         return summary_from_view(asset.clone(), started.elapsed().as_millis(), true, &view);
     }
 
@@ -299,7 +299,7 @@ fn bake_one(
     fs::rename(&temporary, &output_path)?;
     let mapped = MappedAsset::open(&output_path)?;
     let view = mapped.view()?;
-    ensure_tree_voxel(asset, &output_path, output_root)?;
+    ensure_voxel(asset, &output_path, output_root)?;
     summary_from_view(asset.clone(), started.elapsed().as_millis(), false, &view)
 }
 
@@ -315,11 +315,14 @@ fn voxelize_manifest(manifest_path: &Path, asset_dir: &Path) -> Result<()> {
     let mut total_bytes = 0u64;
     let mut count = 0usize;
     for asset in &manifest.assets {
-        if !is_tree_kind(&asset.kind) {
+        if !is_tree_kind(&asset.kind) && !understory_voxel_candidate(asset) {
             continue;
         }
         let asset_path = asset_dir.join(format!("{}.fasset", asset.id));
-        let written = ensure_tree_voxel(asset, &asset_path, asset_dir)?;
+        let written = ensure_voxel(asset, &asset_path, asset_dir)?;
+        if written.is_none() && !asset_dir.join(format!("{}.fvox", asset.id)).exists() {
+            continue;
+        }
         let bytes = written.unwrap_or_else(|| {
             fs::metadata(asset_dir.join(format!("{}.fvox", asset.id)))
                 .map(|metadata| metadata.len())
@@ -338,7 +341,7 @@ fn voxelize_manifest(manifest_path: &Path, asset_dir: &Path) -> Result<()> {
         bail!("manifest contains no tree, sapling, or medium_tree assets");
     }
     println!(
-        "\n{} tree voxel sidecars under {} ({:.2} MiB total)",
+        "\n{} voxel sidecars under {} ({:.2} MiB total)",
         count,
         asset_dir.display(),
         total_bytes as f64 / (1024.0 * 1024.0)
@@ -347,13 +350,23 @@ fn voxelize_manifest(manifest_path: &Path, asset_dir: &Path) -> Result<()> {
 }
 
 /// Returns the sidecar byte count when it was written and `None` when its hash matched.
-fn ensure_tree_voxel(
+fn ensure_voxel(
     asset: &ManifestAsset,
     asset_path: &Path,
     output_root: &Path,
 ) -> Result<Option<u64>> {
-    if !is_tree_kind(&asset.kind) {
+    if !is_tree_kind(&asset.kind) && !understory_voxel_candidate(asset) {
         return Ok(None);
+    }
+    if !is_tree_kind(&asset.kind) {
+        let mapped = MappedAsset::open(asset_path)
+            .with_context(|| format!("could not map asset {}", asset_path.display()))?;
+        let view = mapped
+            .view()
+            .with_context(|| format!("invalid asset {}", asset_path.display()))?;
+        if view.header().bounds_max[2] < UNDERSTORY_VOXEL_MIN_HEIGHT {
+            return Ok(None);
+        }
     }
     let voxel_path = output_root.join(format!("{}.fvox", asset.id));
     if let Ok(mapped) = MappedVoxelVolume::open(&voxel_path)
@@ -370,7 +383,13 @@ fn ensure_tree_voxel(
     let view = mapped
         .view()
         .with_context(|| format!("invalid tree asset {}", asset_path.display()))?;
-    let bytes = voxel::build(&view).with_context(|| format!("could not voxelize {}", asset.id))?;
+    let tints = if is_tree_kind(&asset.kind) {
+        Vec::new()
+    } else {
+        material_texture_means(&view, &output_root.join(".intermediate").join(&asset.id))
+    };
+    let bytes =
+        voxel::build(&view, &tints).with_context(|| format!("could not voxelize {}", asset.id))?;
     let voxel_view = VoxelView::from_bytes(&bytes)?;
     if !voxel_view.matches_asset(&view.header().input_hash) {
         bail!("voxel hash mismatch for {}", asset.id);
@@ -393,6 +412,70 @@ fn ensure_tree_voxel(
         byte_count as f64 / (1024.0 * 1024.0)
     );
     Ok(Some(byte_count))
+}
+
+/// T53: mean linear colour of each material's base-color texture over its
+/// opaque texels, read from the extractor's intermediate PNGs. Materials
+/// without a readable texture keep 1 (factor only). A far volume of a
+/// silvergrass tussock is otherwise the generic canopy green.
+fn material_texture_means(view: &AssetView<'_>, intermediate: &Path) -> Vec<[f32; 3]> {
+    let Ok(materials) = view.materials() else {
+        return Vec::new();
+    };
+    let scene: Option<serde_json::Value> = fs::read(intermediate.join("scene.json"))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok());
+    let lookup = |name: &str| -> Option<[f32; 3]> {
+        let entry = scene.as_ref()?["materials"]
+            .as_array()?
+            .iter()
+            .find(|m| m["name"].as_str() == Some(name))?;
+        let file = entry["textures"]["base_color"]["file"].as_str()?;
+        let cutoff = entry["alpha_cutoff"].as_f64().unwrap_or(0.5) as f32;
+        let image = image::open(intermediate.join(file)).ok()?.into_rgba8();
+        let srgb = |c: u8| {
+            let c = c as f32 / 255.0;
+            if c <= 0.04045 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        let (mut sum, mut n) = ([0.0f64; 3], 0.0f64);
+        for px in image.pixels().step_by(3) {
+            if (px[3] as f32 / 255.0) < cutoff {
+                continue;
+            }
+            for (s, &c) in sum.iter_mut().zip(&px.0[..3]) {
+                *s += srgb(c) as f64;
+            }
+            n += 1.0;
+        }
+        (n > 0.0).then(|| sum.map(|s| (s / n) as f32))
+    };
+    materials
+        .iter()
+        .map(|m| {
+            view.string(m.name)
+                .ok()
+                .and_then(lookup)
+                .unwrap_or([1.0; 3])
+        })
+        .collect()
+}
+
+/// T53: understorey plants this tall keep a far volume after their mesh fades.
+const UNDERSTORY_VOXEL_MIN_HEIGHT: f32 = 0.8;
+/// Denser mats (arrow bamboo) would multiply far instances; the terrain paints them.
+const UNDERSTORY_VOXEL_MAX_DENSITY: f32 = 0.4;
+
+fn understory_voxel_candidate(asset: &ManifestAsset) -> bool {
+    asset.layer == "understory"
+        && matches!(
+            asset.kind.as_str(),
+            "fern" | "shrub" | "grass" | "groundcover"
+        )
+        && asset.density_per_m2 <= UNDERSTORY_VOXEL_MAX_DENSITY
 }
 
 fn is_tree_kind(kind: &str) -> bool {

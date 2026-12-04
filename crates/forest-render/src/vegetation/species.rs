@@ -440,7 +440,8 @@ mod tests {
     #[test]
     fn coverage_has_no_camera_proximity_fade() {
         let src = crate::shaders::VEG_COMMON;
-        let start = src.find("fn vegetation_coverage").unwrap();
+        // T53: the pixel ramp lives in `mesh_coverage`; `vegetation_coverage` wraps it.
+        let start = src.find("fn mesh_coverage").unwrap();
         let body = &src[start..start + src[start..].find("\n}").unwrap()];
         assert!(!body.contains("camera.xy"), "{body}");
         assert!(body.trim_end().ends_with("return far;"), "{body}");

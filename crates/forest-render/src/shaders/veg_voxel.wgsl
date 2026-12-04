@@ -23,7 +23,9 @@ fn vs_voxel(@builtin(vertex_index) vid:u32,@builtin(instance_index) iid:u32,@bui
     var out:VoxelVertex;
     out.clip=frame.view_proj*vec4<f32>(world,1.0);out.local=p;out.instance=instance;
     let packed=instance_temporal[instance].x;
-    out.blend=vec2<f32>(f32((packed>>6u)&255u)/255.0,0.0);
+    // Volume share times the instance's far coverage (1 for trees; staggered
+    // fade-out for understorey volumes, T53).
+    out.blend=vec2<f32>(f32((packed>>6u)&255u)/255.0*f32(packed&63u)/63.0,0.0);
     return out;
 }
 fn albedo_trans(n:vec3<f32>)->f32 { return 0.35*max(dot(-n,sun_direction()),0.0)+0.12; }

@@ -140,7 +140,7 @@ fn classify(@builtin(global_invocation_id) id: vec3<u32>) {
     if view.mode==0u && a.layer==LAYER_UNDERSTORY && dist>view.shadow_understory_distance { return; }
 
     // Same projected-footprint coverage as the vertex/fragment path.
-    if vegetation_coverage(a,inst,view.camera.xyz,view.camera.w,vec4<f32>(view.lod.zw,view.fade.xy),view.density.w)<0.5/63.0 { return; }
+    if vegetation_coverage(a,inst,view.camera.xyz,view.camera.w,vec4<f32>(view.lod.zw,view.fade.xy),view.density.w,view.understory_voxel.xy)<0.5/63.0 { return; }
     if a.layer==LAYER_TREE && dist>view.fade.z { return; }
     let in_frustum = sphere_in_frustum(center, radius);
     if view.mode == 1u {
@@ -178,7 +178,13 @@ fn classify(@builtin(global_invocation_id) id: vec3<u32>) {
     var second=INVALID;
     // A resolved root belongs to the near geometry. The far volume keeps
     // its original root and shader once the relief bands are unrepresented.
-    if view.mode != 0u && a.voxel_bucket != INVALID && relief_bits == 0u {
+    if view.mode != 0u && a.voxel_bucket != INVALID && relief_bits == 0u && a.layer != LAYER_TREE {
+        // T53: an understorey plant's volume takes over as its mesh fades.
+        let mesh=understory_mesh_share(a,inst,view.camera.xyz,view.camera.w,vec4<f32>(view.lod.zw,view.fade.xy),view.density.w);
+        let volume=a.voxel_bucket+min(u32(max(dist-view.voxel_origin,0.0)/view.voxel_step),3u);
+        if mesh<0.5/255.0 { b=volume; }
+        else if mesh<1.0 { second=volume; }
+    } else if view.mode != 0u && a.voxel_bucket != INVALID && relief_bits == 0u {
         let volume=a.voxel_bucket+min(u32(max(dist-view.voxel_origin,0.0)/view.voxel_step),3u);
         let far_distance=distance(view.camera.xyz,center)+radius;
         if dist>=view.geometry_fade.y {
@@ -279,8 +285,11 @@ fn compact(@builtin(global_invocation_id) id: vec3<u32>) {
         let lod=u32(state.x);let coarse=state.y;
         // Picks have been compacted. Reuse this scratch buffer as per-instance
         // draw metadata, saving repeated vertex calculations and another buffer.
-        let coverage=vegetation_coverage(a,inst,view.camera.xyz,view.camera.w,vec4<f32>(view.lod.zw,view.fade.xy),view.density.w);
-        let geometry=smoothstep(view.geometry_fade.x,view.geometry_fade.y,root_distance);
+        let coverage=vegetation_coverage(a,inst,view.camera.xyz,view.camera.w,vec4<f32>(view.lod.zw,view.fade.xy),view.density.w,view.understory_voxel.xy);
+        var geometry=smoothstep(view.geometry_fade.x,view.geometry_fade.y,root_distance);
+        if a.layer!=LAYER_TREE && a.voxel_bucket!=INVALID {
+            geometry=1.0-understory_mesh_share(a,inst,view.camera.xyz,view.camera.w,vec4<f32>(view.lod.zw,view.fade.xy),view.density.w);
+        }
         let packed=u32(round(coverage*63.0)) | (u32(round(geometry*255.0))<<6u) | (u32(round(coarse*255.0))<<22u) | (select(0u,1u,a.voxel_bucket!=INVALID)<<30u);
         picks[i]=vec4<u32>(packed,lod,bitcast<u32>(offset),0u);
     } else if offset != 0.0 {

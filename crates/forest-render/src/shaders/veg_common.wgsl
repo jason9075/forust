@@ -118,6 +118,7 @@ struct CullView {
     geometry_fade:vec2<f32>, // geometry/voxel transition start/end; density aligned to 16 bytes
     relief:vec2<f32>, // packed height scale in metres and bandwidth limit
     density:vec4<f32>, // retained fractions: tree, understory, groundcover; w = open-site understorey reach (m)
+    understory_voxel:vec4<f32>, // T53: x pixel-threshold scale for plants with a volume, y farthest volume (m)
 };
 
 fn decode_oct(e: u32) -> vec3<f32> {
@@ -174,8 +175,21 @@ fn terrain_orient(p: vec3<f32>, inst: VegInstance, a: VegAsset) -> vec3<f32> {
 // Understorey rooted in an open clearing (veg_scatter): few, fully exposed.
 const OPEN_SITE: u32 = 1u << 30u;
 // `open_reach` = metres to which the understorey stream is always resident.
-fn vegetation_coverage(a:VegAsset,inst:VegInstance,camera:vec3<f32>,projection:f32,fade:vec4<f32>,open_reach:f32)->f32 {
+// T53: understorey plants with a volume (`voxel_bucket`) keep their instance
+// down to `voxel.x` times the mesh thresholds and to `voxel.y` metres; the mesh
+// share (`understory_mesh_share`) hands over to the volume where the mesh alone
+// used to fade out.
+fn vegetation_coverage(a:VegAsset,inst:VegInstance,camera:vec3<f32>,projection:f32,fade:vec4<f32>,open_reach:f32,voxel:vec2<f32>)->f32 {
     if a.layer==LAYER_TREE { return 1.0; }
+    if a.voxel_bucket==INVALID { return mesh_coverage(a,inst,camera,projection,fade,open_reach,1.0); }
+    let start=voxel.y*(0.8+0.15*inst.rank);
+    let reach=1.0-smoothstep(start,start+voxel.y*0.05,distance(camera,instance_pos(inst)));
+    return min(mesh_coverage(a,inst,camera,projection,fade,open_reach,voxel.x),reach);
+}
+fn understory_mesh_share(a:VegAsset,inst:VegInstance,camera:vec3<f32>,projection:f32,fade:vec4<f32>,open_reach:f32)->f32 {
+    return mesh_coverage(a,inst,camera,projection,fade,open_reach,1.0);
+}
+fn mesh_coverage(a:VegAsset,inst:VegInstance,camera:vec3<f32>,projection:f32,fade:vec4<f32>,open_reach:f32,scale:f32)->f32 {
     let p=instance_pos(inst);
     if (inst.tint & RIPARIAN_STONE)!=0u {
         // Stagger the coverage ramps over the population, just like the
@@ -193,7 +207,7 @@ fn vegetation_coverage(a:VegAsset,inst:VegInstance,camera:vec3<f32>,projection:f
     let low=sqrt(max(a.height,0.05)*max(min(a.crown_radius*2.0,a.height*2.0),0.05));
     let extent=max(select(low,max(a.height,a.crown_radius*2.0),a.terrain_kind>2.5),0.05)*inst.scale;
     let pixels=extent*projection/max(distance(camera,p),0.1);
-    let limits=mix(fade.zw,fade.xy,smoothstep(1.0,3.0,a.height));
+    let limits=mix(fade.zw,fade.xy,smoothstep(1.0,3.0,a.height))*scale;
     let population=smoothstep(limits.x,limits.y,pixels);
     // Narrow per-instance ramp centred where the old 0.35-wide one was: the mean
     // coverage at a given distance is unchanged, but far fewer instances are

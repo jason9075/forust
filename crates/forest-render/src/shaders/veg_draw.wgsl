@@ -383,10 +383,10 @@ fn temporal_coverage(in:VsOut, wood:bool) {
     } else if coarse<0.99999 {
         if coarse<=0.0 || representation_noise(in.pos.xy+vec2<f32>(313.0,211.0))>=coarse { discard; }
     }
-    if in.layer==LAYER_TREE {
-        if !wood && (in.temporal&(1u<<30u))!=0u && geometry>0.0 {
-            if geometry>=1.0 || representation_noise(in.pos.xy)<geometry { discard; }
-        }
+    // Trees keep their wood under the volume (trunk bucket); understorey
+    // plants hand over whole (T53).
+    if (in.temporal&(1u<<30u))!=0u && geometry>0.0 && (!wood || in.layer!=LAYER_TREE) {
+        if geometry>=1.0 || representation_noise(in.pos.xy)<geometry { discard; }
     }
 
 }
