@@ -176,9 +176,12 @@ fn classify(@builtin(global_invocation_id) id: vec3<u32>) {
     if view.mode==0u && a.flags>0u { lod=max(lod,a.flags); }
     var b = a.bucket_base + lod;
     var second=INVALID;
-    // A resolved root belongs to the near geometry. The far volume keeps
-    // its original root and shader once the relief bands are unrepresented.
-    if view.mode != 0u && a.voxel_bucket != INVALID && relief_bits == 0u && a.layer != LAYER_TREE {
+    // T58: an understorey volume follows the same micro-relief root as its
+    // mesh (`grounded_pos` in veg_voxel). Excluding rooted plants left the
+    // mesh dithering out within MICRO_REACH with no volume taking over: the
+    // plant vanished between its mesh fade and 27 m, then reappeared.
+    // Tree volumes are far beyond the relief reach and keep their original root.
+    if view.mode != 0u && a.voxel_bucket != INVALID && a.layer != LAYER_TREE {
         // T53: an understorey plant's volume takes over as its mesh fades.
         let mesh=understory_mesh_share(a,inst,view.camera.xyz,view.camera.w,vec4<f32>(view.lod.zw,view.fade.xy),view.density.w);
         let volume=a.voxel_bucket+min(u32(max(dist-view.voxel_origin,0.0)/view.voxel_step),3u);

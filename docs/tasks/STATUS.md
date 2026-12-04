@@ -8,6 +8,7 @@
 - 使用者回報：從高處往前靠近時，先看到其他草，海芋卻一口氣「冒出來」。原因：`taro_05`／`taro_02` 的 T53 volume 走預設體素化（葉 coverage 0.42 × footprint），俯視時葉面欄位只有 27–46% 不透明（中位 37%），遠處海芋只剩稀疏的深色葉柄，換成 mesh 時看起來像新長出來。不是 LOD 距離或散佈半徑（地被串流 128 m）的問題。
 - 修正：兩者在 `assets/forest.toml` 加 `voxel_from_leaves = true`，沿用 T54 的 `tools/sapling_voxel.py` 把密度校正到最後 whole 級的俯視與兩側投影面積（誤差 <5%），俯視不透明度中位 37%→67%。只動資產資料，沒有改 shader。
 - 驗證：只含海芋的 manifest 前後對照（`out/t58/find/taro-only.jpg`）、全場景對照（`full-ba.jpg`）；temporal 五路原閘門全過（`out/t58/temporal.log`）。
+- 第二個、也是主要原因（使用者指出「遠景 voxel → 消失 → 再出現」）：`veg_cull.wgsl` 對有微地形根部偏移的植物（距相機 `MICRO_REACH` 27 m 內）不選 volume，但 mesh 仍照 volume 交棒比例抖動淡出，於是 mesh 淡出帶落在 27 m 內的物種（蕨類、海芋、`miscanthus_leaf`、薑、接骨木、幼樹近端；視窗越小越嚴重）在淡出帶到 27 m 之間完全不畫，過 27 m 才由 volume 接手。單株追蹤（`out/t58/one/`）：16 m mesh、20 m 殘影、25 m 全空、30 m volume。修正：林下 volume 不再排除有根部偏移者，`veg_voxel.wgsl` 以 `grounded_pos`（與 mesh 同一個偏移）放置 volume；修後 20 m 交疊、25 m 為 volume（`fix-sheet.jpg`）。1440p GPU 幀 ground 16.33→16.59、mid 16.03→15.44、aerial 10.28→10.18 ms（雜訊內，volume pass ground +0.04 ms）；temporal 五路原閘門全過（`out/t58/temporal-fix.log`）。
 - 未處理：海芋 mesh 半數淡出約 22 m（987 px 高）、volume 約 44 m，比芒草花穗（33／66 m）早，是依尺寸排序的正常結果。另 `hornbeam_seedling_03`（俯視 0.54）、`riparian_reed`（0.63）的 volume 也偏薄，可用同法校正。
 
 ## T57 F2 快速旅行、草坡去除樹木（Claude，2026-12-04）

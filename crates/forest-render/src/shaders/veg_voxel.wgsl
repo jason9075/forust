@@ -19,7 +19,7 @@ fn vs_voxel(@builtin(vertex_index) vid:u32,@builtin(instance_index) iid:u32,@bui
     let volume=voxel_info[inst.asset];
     let corner=vec3<f32>(f32(vid&1u),f32((vid>>1u)&1u),f32((vid>>2u)&1u));
     let p=mix(volume.minimum.xyz,volume.maximum.xyz,corner);
-    let world=instance_pos(inst)+rotate_z(p,inst.yaw)*inst.scale;
+    let world=grounded_pos(inst,instance_temporal[instance])+rotate_z(p,inst.yaw)*inst.scale;
     var out:VoxelVertex;
     out.clip=frame.view_proj*vec4<f32>(world,1.0);out.local=p;out.instance=instance;
     let packed=instance_temporal[instance].x;
@@ -54,7 +54,9 @@ fn fs_voxel(in:VoxelVertex,@builtin(front_facing) front:bool)->VoxelOutput {
     let info=voxel_info[inst.asset];
     let volume=u32(info.minimum.w);
     let minimum=info.minimum.xyz;let maximum=info.maximum.xyz;let extent=maximum-minimum;
-    let cam=rotate_z(frame.camera_pos.xyz-instance_pos(inst),-inst.yaw)/inst.scale;
+    // Micro-relief root offset, as the mesh (T58).
+    let root=grounded_pos(inst,instance_temporal[in.instance]);
+    let cam=rotate_z(frame.camera_pos.xyz-root,-inst.yaw)/inst.scale;
     let ray=normalize(in.local-cam);
     let inv=1.0/(sign(ray)*max(abs(ray),vec3<f32>(1e-6))+vec3<f32>(1e-20));
     let t0=(minimum-cam)*inv;let t1=(maximum-cam)*inv;
@@ -91,7 +93,7 @@ fn fs_voxel(in:VoxelVertex,@builtin(front_facing) front:bool)->VoxelOutput {
     let radial=(local-(minimum+maximum)*0.5)/max(extent*0.5,vec3<f32>(0.01));
     let local_n=voxel_normal(-vec3<f32>(gx,gy,gz)+voxel_normal(radial+vec3<f32>(0.0,0.0,0.1))*0.3);
     let n=rotate_z(local_n,inst.yaw);
-    let world=instance_pos(inst)+rotate_z(local,inst.yaw)*inst.scale;
+    let world=root+rotate_z(local,inst.yaw)*inst.scale;
     var albedo=color/max(opacity,1e-4);
     // v1 volumes contain factors only; white generic materials have no leaf
     // texels. Use the documented provisional crown palette for those cells.
