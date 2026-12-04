@@ -60,6 +60,10 @@ pub trait RenderFeature {
         None
     }
     fn sync_stats(&mut self, _gpu: &Gpu) {}
+    /// Offline whole-terrain species census (lod-viewer distribution map).
+    fn species_census(&self, _gpu: &Gpu) -> Option<crate::vegetation::census::SpeciesCensus> {
+        None
+    }
 
     /// 用於除錯。timestamp 標籤由各 pass 自行決定。
     fn name(&self) -> &str;

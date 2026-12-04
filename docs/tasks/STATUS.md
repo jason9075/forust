@@ -3,6 +3,12 @@
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
 
 
+## T59 lod-viewer 物種分佈地圖（Claude，2026-12-05）
+
+- `tools/lod-viewer/map.html`（LOD 檢視器左上連結）：全地形 2D 物種分佈，模式為優勢物種（跨層以「佔該層密度上限比例」比較）／密度（株/m²）／物種數；背景可換地形陰影、等效海拔、濕度、草坡、喬木帶；篩選層、kind、個別物種（點名稱單看）、海拔／濕度／草坡範圍；平滑 16–336 m；滑鼠停留顯示該格環境與各物種株數。
+- 資料來自 `forest-app --headless --species-census PREFIX`：新 compute entry（`veg_census.wgsl` 接在 `veg_scatter.wgsl` 後）直接呼叫散佈的 `eval_site`／`host_attachments`，16 m 格計數，整張 8 km 約 1.3 s GPU；不計每 tile slot 上限與執行期密度調參。server `/api/map/<manifest>/<基準海拔>` 依 manifest／執行檔時間自動重跑（約 20 s），快取在 `out/species-map/`。不影響每幀渲染。
+- 觀察（基準 1900 m，整張等效海拔 1644–3062 m）：92 個物種條目中 20 個為 0 株（低海拔的檳榔、竹叢、榕樹、海芋外的薑、tree fern 等）；以 80 m 平滑看，箭竹佔優勢面積 59%。
+
 ## T58 海芋遠景 volume 密度（Claude，2026-12-04）
 
 - 使用者回報：從高處往前靠近時，先看到其他草，海芋卻一口氣「冒出來」。原因：`taro_05`／`taro_02` 的 T53 volume 走預設體素化（葉 coverage 0.42 × footprint），俯視時葉面欄位只有 27–46% 不透明（中位 37%），遠處海芋只剩稀疏的深色葉柄，換成 mesh 時看起來像新長出來。不是 LOD 距離或散佈半徑（地被串流 128 m）的問題。

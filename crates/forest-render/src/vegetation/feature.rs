@@ -172,6 +172,7 @@ pub struct VegetationFeature {
     request_capacity: u32,
     scatter_pipeline: wgpu::ComputePipeline,
     scatter_bg: wgpu::BindGroup,
+    census: super::census::CensusSources,
 
     cull_views: Vec<wgpu::Buffer>,
     cull_work_counts: [u32; PASSES],
@@ -857,6 +858,33 @@ impl VegetationFeature {
             ],
         });
 
+        let census = super::census::CensusSources {
+            params: scatter_params_buffer.clone(),
+            species: species_buffer.clone(),
+            height: terrain.height_view.clone(),
+            masks: terrain.masks_view.clone(),
+            aux: terrain.aux_view.clone(),
+            trail: terrain.trail_view.clone(),
+            zone: terrain.zone_view.clone(),
+            banks: terrain.banks_view.clone(),
+            water_depth: terrain.water_depth_view.clone(),
+            sampler: lin.clone(),
+            tiles_per_side: tiles_per_side.max(1) as u32,
+            species_meta: species
+                .iter()
+                .enumerate()
+                .map(|(i, s)| {
+                    let a = &lib.assets[s.asset as usize];
+                    super::census::CensusSpecies {
+                        id: a.id.clone(),
+                        kind: a.kind.clone(),
+                        layer: ["tree", "understory", "groundcover"][s.layer as usize],
+                        bank_variant: i > 0 && species[i - 1].asset == s.asset,
+                    }
+                })
+                .collect(),
+        };
+
         // ---- 剔除 ----
         let cull_module = shaders::module(device, "veg-cull", &shaders::veg_cull());
         let cs = wgpu::ShaderStages::COMPUTE;
@@ -1234,6 +1262,7 @@ impl VegetationFeature {
             request_capacity,
             scatter_pipeline,
             scatter_bg,
+            census,
             cull_views,
             cull_work_counts: [instance_count; PASSES],
             shadow_tile_pad,
@@ -2025,6 +2054,9 @@ impl RenderFeature for VegetationFeature {
         species: &str,
     ) -> Option<crate::frame::VegetationTarget> {
         self.probe_target(gpu, around, layer, species)
+    }
+    fn species_census(&self, gpu: &Gpu) -> Option<super::census::SpeciesCensus> {
+        Some(self.census.run(gpu))
     }
     fn sync_stats(&mut self, gpu: &Gpu) {
         self.poll_stats();

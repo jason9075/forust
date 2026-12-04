@@ -89,8 +89,45 @@ class Catalog:
         return out
 
 
+APP = ROOT / "target/release/forest-app"
+MAP_DIR = ROOT / "out/species-map"
+
+
+class SpeciesMaps:
+    """`forest-app --headless --species-census` 的全地形物種普查（分佈地圖頁）。"""
+
+    def __init__(self, manifests: dict[str, Path]):
+        self.manifests = manifests
+        self.lock = threading.Lock()
+
+    def prefix(self, manifest: str, base: int) -> Path:
+        if manifest not in self.manifests or not 0 <= base <= 3000:
+            raise FileNotFoundError(manifest)
+        return MAP_DIR / f"{manifest}-{base}"
+
+    def ensure(self, manifest: str, base: int, force: bool = False) -> Path:
+        prefix = self.prefix(manifest, base)
+        meta = prefix.with_suffix(".json")
+        sources = [self.manifests[manifest], APP]
+        with self.lock:
+            fresh = meta.is_file() and meta.stat().st_mtime >= max(s.stat().st_mtime for s in sources)
+            if force or not fresh:
+                if not APP.is_file():
+                    raise RuntimeError(f"找不到 {APP.relative_to(ROOT)}；先 cargo build --release -p forest-app")
+                command = [
+                    "flock", "/tmp/rust-forest-build.lock", str(ROOT / "tools/capped"), "12", "--",
+                    str(APP), "--headless", "--manifest", str(self.manifests[manifest]),
+                    "--base-elevation", str(base), "--species-census", str(prefix),
+                ]
+                result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
+                if result.returncode != 0 or not meta.is_file():
+                    raise RuntimeError(result.stderr.strip()[-2000:] or f"forest-app 結束碼 {result.returncode}")
+        return prefix
+
+
 class Handler(SimpleHTTPRequestHandler):
     catalog: Catalog
+    maps: SpeciesMaps
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(VIEWER_DIR), **kwargs)
@@ -116,6 +153,16 @@ class Handler(SimpleHTTPRequestHandler):
                 query = parse_qs(url.query)
                 return self.send_file(self.catalog.fasset(parts[2], parts[3]),
                                       int(query["offset"][0]), int(query["bytes"][0]))
+            if parts[:2] == ["api", "map"] and len(parts) == 4:
+                # /api/map/<manifest>/<base>?force=1 → json；.../counts、.../env 為原始陣列
+                query = parse_qs(url.query)
+                prefix = self.maps.ensure(parts[2], int(parts[3]), query.get("force") == ["1"])
+                return self.send_file(prefix.with_suffix(".json"))
+            if parts[:2] == ["api", "map"] and len(parts) == 5 and parts[4] in ("counts", "env"):
+                prefix = self.maps.prefix(parts[2], int(parts[3]))
+                return self.send_file(prefix.with_suffix(".counts.u16" if parts[4] == "counts" else ".env.f32"))
+            if parts[:2] == ["api", "manifests"]:
+                return self.send_bytes(json.dumps(sorted(self.catalog.manifests)).encode(), "application/json")
             if parts[:1] == ["api"]:
                 return self.send_error(404, "unknown api")
         except FileNotFoundError:
@@ -167,6 +214,7 @@ def main():
         sys.exit(f"找不到 {EXPORTER.relative_to(ROOT)}；請用 `just lod-viewer` 啟動，或先執行\n"
                  "  tools/capped -- cargo build --release -p forest-render --example lod_export")
     Handler.catalog = Catalog([m.resolve() for m in manifests], args.baked.resolve())
+    Handler.maps = SpeciesMaps(Handler.catalog.manifests)
     count = len(Handler.catalog.entries())
     server = ThreadingHTTPServer((args.host, args.port), Handler)
     url = f"http://{args.host}:{args.port}/"

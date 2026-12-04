@@ -1,5 +1,6 @@
 //! 植被：資產庫、GPU 散佈、剔除 / LOD / indirect draw、Hi-Z、葉片著色。資料流見 `README.md`。
 
+pub mod census;
 pub mod feature;
 pub mod gpu_types;
 pub mod library;

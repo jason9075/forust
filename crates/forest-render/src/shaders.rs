@@ -62,6 +62,11 @@ pub fn veg_scatter() -> String {
     .concat()
 }
 
+/// Offline species census (lod-viewer distribution map): the scatter plus a counting entry point.
+pub fn veg_census() -> String {
+    veg_scatter() + include_str!("shaders/veg_census.wgsl")
+}
+
 pub fn veg_cull() -> String {
     [
         COMMON_TYPES,
@@ -482,6 +487,7 @@ fn audit(@builtin(local_invocation_index) i:u32) {
         validate("voxel_resolve", &super::voxel_resolve());
         validate("gi", &super::gi());
         validate("veg_scatter", &super::veg_scatter());
+        validate("veg_census", &super::veg_census());
         validate("veg_cull", &super::veg_cull());
         validate("veg_hiz", &super::veg_hiz());
         validate("veg_draw", &super::veg_draw(58));

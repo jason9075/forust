@@ -29,6 +29,10 @@ pub fn run(args: &Args) -> Result<()> {
         renderer.add_water(&terrain, w);
     }
     crate::add_vegetation(&mut renderer, args)?;
+    if let Some(prefix) = &args.species_census {
+        let manifest = args.manifest.as_deref().unwrap_or("assets/forest.toml");
+        return crate::census::write(&renderer, prefix, manifest, args.base_elevation);
+    }
     anyhow::ensure!(
         renderer.timer().enabled(),
         "adapter 不支援 TIMESTAMP_QUERY，無法量測"

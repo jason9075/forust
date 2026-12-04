@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>rust-forest 物種分佈地圖</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="map.css">
+</head>
+<body class="map-page">
+<aside id="map-sidebar">
+  <header>
+    <h1>物種分佈地圖</h1>
+    <a href="index.html" class="nav">LOD 檢視器 →</a>
+  </header>
+
+  <section>
+    <div class="row">
+      <select id="m-manifest" title="manifest"></select>
+      <label title="地形最低點的等效海拔（與 forest-app --base-elevation 相同）">基準海拔
+        <input id="m-base" type="number" value="1900" min="0" max="3000" step="100"></label>
+    </div>
+    <div class="row">
+      <button id="m-load">載入</button>
+      <button id="m-regen" title="重新跑 forest-app 普查（約 15 秒）">重新普查</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>顯示</h2>
+    <div class="seg" id="m-mode">
+      <label><input type="radio" name="mode" value="dominant" checked>優勢物種</label>
+      <label><input type="radio" name="mode" value="density">密度</label>
+      <label><input type="radio" name="mode" value="richness">物種數</label>
+    </div>
+    <div class="row">
+      <span title="以周圍格子平均，看出成片與帶狀分佈；16 m 為原始格子">平滑</span>
+      <select id="m-smooth">
+        <option value="0">16 m（原始）</option>
+        <option value="1">48 m</option>
+        <option value="2" selected>80 m</option>
+        <option value="5">176 m</option>
+        <option value="10">336 m</option>
+      </select>
+      <label class="check"><input id="m-log" type="checkbox" checked>對數色階</label>
+    </div>
+    <div class="row">
+      <span>背景</span>
+      <select id="m-env">
+        <option value="-1">地形陰影</option>
+        <option value="1">等效海拔</option>
+        <option value="2">濕度</option>
+        <option value="3">開闊草坡</option>
+        <option value="4">喬木帶覆蓋</option>
+      </select>
+    </div>
+    <label class="slider">植物圖層不透明度 <input id="m-alpha" type="range" min="0" max="1" step="0.05" value="0.85"></label>
+    <label class="check"><input id="m-trail" type="checkbox" checked>步道</label>
+    <label class="check"><input id="m-water" type="checkbox" checked>水域</label>
+  </section>
+
+  <section>
+    <h2>篩選</h2>
+    <div id="m-layers" class="chips"></div>
+    <div id="m-kinds" class="chips"></div>
+    <div class="range-grid">
+      <span>等效海拔 m</span><input id="f-elev-lo" type="number" step="50"><input id="f-elev-hi" type="number" step="50">
+      <span>濕度</span><input id="f-moist-lo" type="number" step="0.05"><input id="f-moist-hi" type="number" step="0.05">
+      <span>草坡</span><input id="f-grass-lo" type="number" step="0.05"><input id="f-grass-hi" type="number" step="0.05">
+    </div>
+    <button id="f-reset" class="small">重設範圍</button>
+  </section>
+
+  <section class="grow">
+    <h2>物種 <small id="m-species-count"></small></h2>
+    <input id="m-search" type="search" placeholder="搜尋 id／種類…" autocomplete="off">
+    <div class="row">
+      <button class="small" id="s-all">全選</button>
+      <button class="small" id="s-none">全不選</button>
+      <button class="small" id="s-invert">反選</button>
+      <label class="check"><input id="s-hide-empty" type="checkbox" checked>隱藏 0 株</label>
+    </div>
+    <div id="m-species"></div>
+  </section>
+</aside>
+
+<main id="map-main">
+  <canvas id="map"></canvas>
+  <div id="status"></div>
+  <div id="m-stats" class="panel"></div>
+  <div id="m-tip" class="panel"></div>
+  <div id="m-legend" class="panel"></div>
+  <div id="m-help" class="panel">滾輪縮放、拖曳平移、雙擊重設；點物種名稱＝只看它（再點一次恢復）。北方在上。</div>
+</main>
+<script type="module" src="map.js"></script>
+</body>
+</html>

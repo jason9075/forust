@@ -1,0 +1,65 @@
+body.map-page { display: flex; }
+#map-sidebar {
+  width: 310px; flex: none; display: flex; flex-direction: column; overflow: hidden;
+  border-right: 1px solid var(--line); background: #181b1f;
+}
+#map-sidebar header { display: flex; align-items: baseline; gap: 8px; padding: 12px 12px 4px; }
+#map-sidebar h1 { flex: 1; margin: 0; font-size: 15px; font-weight: 600; }
+#map-sidebar h2 { margin: 0 0 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; color: var(--dim); }
+#map-sidebar h2 small { font-weight: 400; letter-spacing: 0; }
+#map-sidebar section { padding: 8px 12px; border-bottom: 1px solid var(--line); }
+#map-sidebar section.grow { flex: 1; min-height: 0; display: flex; flex-direction: column; border-bottom: 0; }
+#map-sidebar a.nav { color: var(--accent); font-size: 12px; text-decoration: none; }
+#map-sidebar select, #map-sidebar input[type=number], #map-sidebar input[type=search], #map-sidebar button {
+  background: #20242a; color: var(--text); border: 1px solid var(--line);
+  border-radius: 6px; padding: 4px 8px; font: inherit;
+}
+#map-sidebar button { cursor: pointer; }
+#map-sidebar button:hover { border-color: var(--accent); }
+#map-sidebar button.small { padding: 2px 7px; font-size: 12px; }
+#map-sidebar input[type=number] { width: 78px; }
+.row { display: flex; align-items: center; gap: 8px; margin: 4px 0; flex-wrap: wrap; }
+.row select { flex: 1; }
+.check { display: inline-flex; align-items: center; gap: 4px; margin-right: 10px; cursor: pointer; }
+.slider { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+.slider input { flex: 1; }
+.seg { display: flex; gap: 4px; margin-bottom: 6px; }
+.seg label { flex: 1; text-align: center; padding: 3px 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.seg input { display: none; }
+.seg label:has(input:checked) { background: #242d36; border-color: var(--accent); }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+.chips label { padding: 1px 7px; border: 1px solid var(--line); border-radius: 999px; cursor: pointer; font-size: 12px; color: var(--dim); }
+.chips input { display: none; }
+.chips label:has(input:checked) { color: var(--text); border-color: var(--accent); background: #242d36; }
+.range-grid { display: grid; grid-template-columns: 1fr auto auto; gap: 4px 6px; align-items: center; margin-bottom: 6px; }
+#m-search { margin-bottom: 4px; }
+#m-species { flex: 1; overflow-y: auto; margin: 0 -12px; }
+#m-species .sp {
+  display: flex; align-items: center; gap: 6px; padding: 2px 12px; cursor: default;
+}
+#m-species .sp:hover { background: #20242a; }
+#m-species .sp.off .name { color: var(--dim); }
+#m-species .sw { width: 11px; height: 11px; border-radius: 2px; flex: none; }
+#m-species .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+#m-species .name.solo { color: var(--accent); }
+#m-species .tag { font-size: 11px; color: var(--dim); white-space: nowrap; }
+
+#map-main { position: relative; flex: 1; min-width: 0; }
+#map { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; image-rendering: pixelated; }
+#map.dragging { cursor: grabbing; }
+#map-main .panel {
+  position: absolute; background: var(--panel); border: 1px solid var(--line);
+  border-radius: 8px; padding: 8px 10px; font-size: 12px;
+}
+#m-stats { left: 12px; top: 12px; }
+#m-help { left: 12px; bottom: 12px; color: var(--dim); }
+#m-tip { pointer-events: none; display: none; min-width: 220px; z-index: 2; }
+#m-tip table { border-collapse: collapse; }
+#m-tip td { padding: 0 6px 0 0; white-space: nowrap; }
+#m-tip td.n { text-align: right; font-variant-numeric: tabular-nums; }
+#m-tip tr.off td { color: var(--dim); }
+#m-legend { right: 12px; top: 12px; max-height: calc(100% - 24px); overflow-y: auto; min-width: 200px; }
+#m-legend .item { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+#m-legend .item:hover { color: var(--accent); }
+#m-legend .bar { height: 10px; width: 200px; border-radius: 2px; }
+#m-legend .ticks { display: flex; justify-content: space-between; color: var(--dim); }

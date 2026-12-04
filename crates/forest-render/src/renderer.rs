@@ -255,6 +255,12 @@ impl Renderer {
             .iter()
             .find_map(|f| f.capture_target(&self.gpu, around, layer, species))
     }
+    /// Offline whole-terrain species census; `None` without vegetation.
+    pub fn species_census(&self) -> Option<crate::vegetation::census::SpeciesCensus> {
+        self.features
+            .iter()
+            .find_map(|f| f.species_census(&self.gpu))
+    }
     pub fn synchronize_statistics(&mut self) {
         for f in &mut self.features {
             f.sync_stats(&self.gpu);

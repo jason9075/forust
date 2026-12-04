@@ -7,6 +7,7 @@
 //! ```
 
 mod capture_path;
+mod census;
 mod headless;
 mod panel;
 mod scene_cache;
@@ -74,6 +75,8 @@ pub struct Args {
     pub look: Option<[f32; 3]>,
     /// Headless: use entry N of the F2 quick-travel list (printed to stderr).
     pub travel: Option<usize>,
+    /// Headless: write a whole-terrain species census to PREFIX.{json,counts.u16,env.f32} and exit.
+    pub species_census: Option<String>,
     /// 調參檔（TOML，`RenderTuning`）。命令列的其他旗標在它之上覆寫。
     pub tuning: Option<String>,
     /// 天氣預設組（clear / cloudy / foggy / sea-of-clouds），套在調參檔之後。
@@ -83,7 +86,7 @@ pub struct Args {
 }
 
 const USAGE: &str = "用法: forest-app [--headless] [--camera ground|mid|aerial|closeup|river|lake] [--size WxH] \
-[--tuning FILE.toml] [--weather clear|cloudy|foggy|sea-of-clouds] [--frames N] [--out x.png] [--timings x.json] [--depth-out x.f32] [--sun-azimuth 度] [--sun-elevation 度] [--ev100 EV] [--seed N] [--baked DIR] [--manifest TOML] [--no-veg] [--no-hiz] [--voxels] [--no-clouds] [--no-shadow-tiles] [--no-main-tiles] [--freeze-time] [--no-wind] [--no-air] [--no-auto-exposure] [--no-terrain-prepass] [--no-taa] [--veg-msaa] [--no-gi] [--motion-test] [--capture-frames] [--capture-path walk|fern|tree|sky|handoff|shrub|riverbed|wind|wind-fern|wind-fixed|pan|approach] [--capture-target X,Y,Z] [--capture-species ID前綴] [--scene-cache FILE] [--walk-distance METRES] [--walk-start METRES] [--base-elevation METRES] [--pos X,Y,Z] [--look X,Y,Z] [--yaw 度] [--pitch 度] [--travel N] [--lod-px N]";
+[--tuning FILE.toml] [--weather clear|cloudy|foggy|sea-of-clouds] [--frames N] [--out x.png] [--timings x.json] [--depth-out x.f32] [--sun-azimuth 度] [--sun-elevation 度] [--ev100 EV] [--seed N] [--baked DIR] [--manifest TOML] [--no-veg] [--no-hiz] [--voxels] [--no-clouds] [--no-shadow-tiles] [--no-main-tiles] [--freeze-time] [--no-wind] [--no-air] [--no-auto-exposure] [--no-terrain-prepass] [--no-taa] [--veg-msaa] [--no-gi] [--motion-test] [--capture-frames] [--capture-path walk|fern|tree|sky|handoff|shrub|riverbed|wind|wind-fern|wind-fixed|pan|approach] [--capture-target X,Y,Z] [--capture-species ID前綴] [--scene-cache FILE] [--walk-distance METRES] [--walk-start METRES] [--base-elevation METRES] [--pos X,Y,Z] [--look X,Y,Z] [--yaw 度] [--pitch 度] [--travel N] [--species-census PREFIX] [--lod-px N]";
 
 fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args> {
     let mut a = Args {
@@ -129,6 +132,7 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args> {
         pos: None,
         look: None,
         travel: None,
+        species_census: None,
         tuning: None,
         weather: None,
         base_elevation_set: false,
@@ -219,6 +223,7 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args> {
             }
             "--pos" => a.pos = Some(parse_vec3(&val()?)?),
             "--look" => a.look = Some(parse_vec3(&val()?)?),
+            "--species-census" => a.species_census = Some(val()?),
             "--travel" => a.travel = Some(val()?.parse().context("--travel 需要清單編號")?),
             "-h" | "--help" => {
                 println!("{USAGE}");
