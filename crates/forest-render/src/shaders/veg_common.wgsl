@@ -233,8 +233,15 @@ fn mesh_coverage(a:VegAsset,inst:VegInstance,camera:vec3<f32>,projection:f32,fad
 // camera is already inside (dist = 0.1, finest LOD) long before a leaf is 2 m away.
 fn near_lod_budget(a:VegAsset,budget:f32,dist:f32)->f32 {
     if a.layer==LAYER_TREE { return budget; }
-    return budget*smoothstep(1.5,4.0,dist);
+    // Root plates (terrain_kind 3) are opaque bark at a trunk's foot: their
+    // simplification shows in the silhouette, unlike a foliage clump. The 2x
+    // understorey budget took them to the coarsest level 4-8 m away and held
+    // it for the remaining 40-100 m. 1/24 of it (8 px in the main view) spreads
+    // the levels over the distance the plate is actually drawn.
+    let rigid=select(1.0,ROOT_PLATE_BUDGET_SCALE,a.terrain_kind>2.5);
+    return budget*rigid*smoothstep(1.5,4.0,dist);
 }
+const ROOT_PLATE_BUDGET_SCALE: f32 = 1.0/24.0;
 fn selected_geometry_lod(a:VegAsset,scale:f32,projection:f32,dist:f32,budget_far:f32)->u32 {
     let budget=near_lod_budget(a,budget_far,dist);
     var selected=0u;

@@ -27,9 +27,12 @@ export function assetRecord(meta) {
   };
 }
 
+// 板根（terrain_kind 3）是不透明樹皮，用 1/24 的預算（與 veg_common.wgsl 同步）。
+const ROOT_PLATE_BUDGET_SCALE = 1 / 24;
 function nearLodBudget(a, budget, dist) {
   if (a.layer === LAYER_TREE) return budget;
-  return budget * smoothstep(1.5, 4.0, dist);
+  const rigid = a.terrainKind > 2.5 ? ROOT_PLATE_BUDGET_SCALE : 1;
+  return budget * rigid * smoothstep(1.5, 4.0, dist);
 }
 
 function selectedGeometryLod(a, scale, projection, dist, budgetFar) {
