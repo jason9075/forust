@@ -167,6 +167,75 @@ impl ZoneMap {
     }
 }
 
+/// Equivalent-elevation range of the T52 open grass slopes (ADR 0011).
+pub const GRASSLAND_RANGE: [f32; 2] = [300.0, 2500.0];
+
+fn smoothstep(e0: f32, e1: f32, x: f32) -> f32 {
+    let t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+fn edge_hash(x: i32, y: i32) -> f32 {
+    let mut h = (x as u32).wrapping_mul(0x9e37_79b1) ^ (y as u32).wrapping_mul(0x85eb_ca77);
+    h ^= h >> 15;
+    h = h.wrapping_mul(0x2c1b_3c6d);
+    h ^= h >> 12;
+    h = h.wrapping_mul(0x297a_2d39);
+    h ^= h >> 15;
+    (h >> 8) as f32 / 16_777_216.0
+}
+
+/// CPU mirror of `edge_noise` in `common_types.wgsl`.
+pub fn edge_noise(x: f32, y: f32) -> f32 {
+    let (ix, iy) = (x.floor(), y.floor());
+    let (fx, fy) = (x - ix, y - iy);
+    let (ux, uy) = (fx * fx * (3.0 - 2.0 * fx), fy * fy * (3.0 - 2.0 * fy));
+    let (cx, cy) = (ix as i32, iy as i32);
+    let a = edge_hash(cx, cy);
+    let b = edge_hash(cx + 1, cy);
+    let c = edge_hash(cx, cy + 1);
+    let d = edge_hash(cx + 1, cy + 1);
+    let lo = a + (b - a) * ux;
+    let hi = c + (d - c) * ux;
+    lo + (hi - lo) * uy
+}
+
+/// CPU mirror of `zone_grassland` (`common_types.wgsl`): open grass slope weight
+/// 0..1 for an equivalent elevation, meadow field and world position.
+pub fn grassland(elevation: f32, field: f32, p: [f32; 2]) -> f32 {
+    let [lo, hi] = GRASSLAND_RANGE;
+    let belt = smoothstep(lo - 150.0, lo + 150.0, elevation)
+        * (1.0 - smoothstep(hi - 150.0, hi + 150.0, elevation));
+    if belt <= 0.0 {
+        return 0.0;
+    }
+    let ragged = (edge_noise(p[0] / 26.0 + 3.1, p[1] / 26.0 + 3.1) - 0.5) * 0.16;
+    let patches = edge_noise(p[0] / 520.0 + 23.7, p[1] / 520.0 + 23.7) * 0.75
+        + edge_noise(p[0] / 150.0 + 7.3, p[1] / 150.0 + 7.3) * 0.25;
+    belt * smoothstep(0.34, 0.62, field + ragged) * smoothstep(0.47, 0.64, patches + ragged)
+}
+
+impl ZoneMap {
+    /// Bilinear top-mip sample at a world position, like the shaders' `zone_tex`
+    /// lookup: (equivalent-elevation correction, meadow field).
+    pub fn sample(&self, extent_m: f32, p: [f32; 2]) -> [f32; 2] {
+        let n = self.size as usize;
+        let top = &self.mips[0];
+        let fx = (p[0] / extent_m * n as f32 - 0.5).clamp(0.0, (n - 1) as f32);
+        let fy = (p[1] / extent_m * n as f32 - 0.5).clamp(0.0, (n - 1) as f32);
+        let (x0, y0) = (fx.floor() as usize, fy.floor() as usize);
+        let (x1, y1) = ((x0 + 1).min(n - 1), (y0 + 1).min(n - 1));
+        let (tx, ty) = (fx - x0 as f32, fy - y0 as f32);
+        let mut out = [0.0; 2];
+        for (k, v) in out.iter_mut().enumerate() {
+            let a = top[y0 * n + x0][k] + (top[y0 * n + x1][k] - top[y0 * n + x0][k]) * tx;
+            let b = top[y1 * n + x0][k] + (top[y1 * n + x1][k] - top[y1 * n + x0][k]) * tx;
+            *v = a + (b - a) * ty;
+        }
+        out
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -229,5 +298,52 @@ mod tests {
                 assert_eq!(number(&range[0]), number(&belts[i - 1]["elevation"][1]));
             }
         }
+    }
+
+    /// `grassland` is the CPU mirror of `zone_grassland`; keep their constants equal.
+    #[test]
+    fn grassland_mirror_matches_wgsl() {
+        let wgsl = crate::shaders::COMMON_TYPES;
+        let [lo, hi] = GRASSLAND_RANGE;
+        assert!(wgsl.contains(&format!("const GRASSLAND_LO: f32 = {lo:.1};")));
+        assert!(wgsl.contains(&format!("const GRASSLAND_HI: f32 = {hi:.1};")));
+        let start = wgsl.find("fn zone_grassland").unwrap();
+        let body = &wgsl[start..start + wgsl[start..].find("\n}").unwrap()];
+        for term in [
+            "field <= 0.26",
+            "patches <= 0.39",
+            "edge_noise(p / 520.0 + 23.7) * 0.75 + edge_noise(p / 150.0 + 7.3) * 0.25",
+            "(edge_noise(p / 26.0 + 3.1) - 0.5) * 0.16",
+            "smoothstep(0.34, 0.62, field + ragged) * smoothstep(0.47, 0.64, patches + ragged)",
+        ] {
+            assert!(body.contains(term), "zone_grassland lost `{term}`");
+        }
+    }
+
+    #[test]
+    fn grassland_stays_in_its_belt_and_early_outs_are_exact() {
+        let mut rng = 0x1234_5678u32;
+        let mut next = || {
+            rng ^= rng << 13;
+            rng ^= rng >> 17;
+            rng ^= rng << 5;
+            rng as f32 / u32::MAX as f32
+        };
+        let mut open = 0;
+        for _ in 0..20_000 {
+            let p = [next() * 8000.0, next() * 8000.0];
+            let field = next();
+            let g = grassland(1200.0, field, p);
+            assert!((0.0..=1.0).contains(&g));
+            open += usize::from(g > 0.5);
+            assert_eq!(grassland(GRASSLAND_RANGE[0] - 151.0, field, p), 0.0);
+            assert_eq!(grassland(GRASSLAND_RANGE[1] + 151.0, field, p), 0.0);
+            // The early outs only skip points the full expression maps to zero.
+            if field <= 0.26 {
+                assert_eq!(g, 0.0);
+            }
+        }
+        // Some, not all, exposed ground in the belt is grass slope.
+        assert!(open > 200 && open < 8000, "{open}");
     }
 }

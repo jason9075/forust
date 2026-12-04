@@ -20,6 +20,7 @@ struct Species {
     leaf_tint: f32,     // 樹冠亮度倍數：闊葉 1，針葉 ZONE_CONIFER_TINT（墨綠）
     bank_class: u32,
     leaf_hue: u32,      // T47 針葉物種色相（RGB8，100 = 1，相對 CONIFER_RGB）
+    grassland: f32,     // T52 開闊草坡中心的適性倍數（芒草 > 1，林床植物 < 1）
 };
 
 struct LayerInfo {
@@ -122,8 +123,8 @@ fn band(x: f32, lo: f32, hi: f32, fade: f32) -> f32 {
 }
 
 // 物種在此處的適性（不含叢聚）：濕度 × 遮蔭 × 坡度 × 等效海拔 × 步道旁的層次。
-// site: x 草原場（稜線曝露），y 空地核心 0..1，zw 世界座標。
-fn suitability(sp: Species, layer: u32, moisture: f32, canopy: f32, slope: f32, elev: f32, trail_d: f32, site: vec4<f32>, bank_group: u32) -> f32 {
+// site: x 草原場（稜線曝露），y 空地核心 0..1，zw 世界座標。grass: 開闊草坡 0..1（zone_grassland）。
+fn suitability(sp: Species, layer: u32, moisture: f32, canopy: f32, slope: f32, elev: f32, trail_d: f32, site: vec4<f32>, bank_group: u32, grass: f32) -> f32 {
     let category = select(sp.bank_class, 3u, sp.bank_class >= 3u);
     if category != bank_group { return 0.0; }
     if bank_group > 0u {
@@ -135,6 +136,8 @@ fn suitability(sp: Species, layer: u32, moisture: f32, canopy: f32, slope: f32, 
             * band(moisture,sp.moist_lo,sp.moist_hi,0.15);
     }
     var suit = band(moisture, sp.moist_lo, sp.moist_hi, 0.15);
+    // T52: on an open grass slope silvergrass dominates and forest-floor plants thin out.
+    if layer != LAYER_TREE { suit *= mix(1.0, sp.grassland, grass); }
     // 空地裡的高草本身就是遮蔭：耐陰的蕨與草本在草地裡仍有一半的適性，空地才不會是裸地。
     let shade = max(canopy, 0.5 * site.y);
     suit *= mix(1.0 - shade, shade, sp.shade * 0.5 + 0.5) * 0.97 + 0.03;
@@ -209,21 +212,23 @@ fn eval_site(layer: u32, tx: u32, ty: u32, origin: vec2<f32>, c: u32) -> Site {
     let open_wide = textureSampleLevel(aux_tex, lin, uv, 3.5).z;
     let edge_cover = forest_edge_cover(m.x, open_wide, p);
     let trail_d = trail_distance(p, params.trail, trail_distance_tex, lin) + (value_noise(p / 1.7, 4231u) - 0.5) * 0.7;
-    var canopy = edge_cover * zone_tree_cover(elev, zone.y);
+    let grass = zone_grassland(elev, zone.y, p);
+    let zone_trees = zone_tree_cover_with(elev, zone.y, grass);
+    var canopy = edge_cover * zone_trees;
     if layer != LAYER_TREE {
         // The tree-exclusion mask is not an overhead-light mask. Crown cover
         // spans the narrow trail even where tree roots cannot be planted.
         let surrounding = textureSampleLevel(mask_tex,lin,uv,2.0).x;
-        let crown = tree_cover(surrounding)*zone_tree_cover(elev,zone.y);
+        let crown = tree_cover(surrounding)*zone_trees;
         canopy = max(canopy,crown*(1.0-smoothstep(3.0,7.0,trail_d)));
     }
     var layer_mask = canopy;
     // 林下與地被：樹冠下整片都長（林床要被蕨類 / 草本蓋滿），林外才看各自的遮罩。
     // 沒有喬木的高海拔（草原、高山）仍由原本的樹遮罩決定哪裡長灌叢與箭竹。
     if layer == LAYER_UNDERSTORY {
-        layer_mask = max(max(max(m.y, tree_cover(m.x)), canopy), 0.85 * open_core);
+        layer_mask = max(max(max(m.y, tree_cover(m.x)), canopy), max(0.85 * open_core, grass));
     } else if layer == LAYER_GROUND {
-        layer_mask = max(max(max(m.z, tree_cover(m.x)), canopy), 0.85 * open_core);
+        layer_mask = max(max(max(m.z, tree_cover(m.x)), canopy), max(0.85 * open_core, grass));
     }
     // 小徑：踩實的路面不長東西，路緣的邊界用噪聲打散；樹離路心至少 ~1.5 m。
     if layer == LAYER_TREE {
@@ -287,12 +292,13 @@ fn eval_site(layer: u32, tx: u32, ty: u32, origin: vec2<f32>, c: u32) -> Site {
     var supported_height = height;
     let site_v = vec4<f32>(zone.y, open_core, p);
     // 各物種權重：manifest 密度 × 適性 × 叢聚。
-    let clump_floor = select(0.06, 0.7, layer == LAYER_TREE);
+    // A grass slope is a continuous sward, not separate clumps in bare ground.
+    let clump_floor = select(mix(0.06, 0.6, grass), 0.7, layer == LAYER_TREE);
     var total = 0.0;
     var max_w = 0.0;
     for (var s = 0u; s < info.species_count; s++) {
         let sp = species[info.first_species + s];
-        let suit = suitability(sp, layer, aux.x, canopy, slope, elev, trail_d, site_v, bank_group);
+        let suit = suitability(sp, layer, aux.x, canopy, slope, elev, trail_d, site_v, bank_group, grass);
         let clump = smoothstep(0.25, 0.75, value_noise(p / sp.clump_scale, sp.asset * 131u + 17u));
         total += sp.weight * suit * (clump_floor + (1.0 - clump_floor) * clump);
         max_w = max(max_w, sp.weight);
@@ -330,7 +336,7 @@ fn eval_site(layer: u32, tx: u32, ty: u32, origin: vec2<f32>, c: u32) -> Site {
     var chosen = info.first_species;
     for (var s = 0u; s < info.species_count; s++) {
         let sp = species[info.first_species + s];
-        let suit = suitability(sp, layer, aux.x, canopy, slope, elev, trail_d, site_v, bank_group);
+        let suit = suitability(sp, layer, aux.x, canopy, slope, elev, trail_d, site_v, bank_group, grass);
         let clump = smoothstep(0.25, 0.75, value_noise(p / sp.clump_scale, sp.asset * 131u + 17u));
         let w = sp.weight * suit * (clump_floor + (1.0 - clump_floor) * clump);
         chosen = info.first_species + s;
@@ -370,7 +376,7 @@ fn eval_site(layer: u32, tx: u32, ty: u32, origin: vec2<f32>, c: u32) -> Site {
     }
     // 林緣的樹較年輕、較矮：高度由林內往空地漸降（靜態的逐棵尺寸，不隨相機變）。
     if layer == LAYER_TREE {
-        scale *= mix(0.62, 1.0, smoothstep(0.15, 0.9, edge_cover + (hash_f(h3 ^ 0x2222u) - 0.5) * 0.3));
+        scale *= mix(0.62, 1.0, smoothstep(0.15, 0.9, edge_cover * (1.0 - grass) + (hash_f(h3 ^ 0x2222u) - 0.5) * 0.3));
     }
     site.ok = true;
     site.p = p;
@@ -384,7 +390,7 @@ fn eval_site(layer: u32, tx: u32, ty: u32, origin: vec2<f32>, c: u32) -> Site {
     // Only clearings inside the forest belt: above the treeline every shrub
     // is "open" and drawing them all to the stream edge costs ~5 ms (T45).
     site.open = layer == LAYER_UNDERSTORY && canopy < 0.15 && open_core > 0.3
-        && zone_tree_cover(elev, zone.y) > 0.5;
+        && zone_trees > 0.5;
     if bank_group > 0u {
         let xy=ground_normal.xy/max(ground_normal.z,0.001);
         let limit=select(0.14,0.21256,bank_group==3u);

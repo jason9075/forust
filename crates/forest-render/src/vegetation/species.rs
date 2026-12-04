@@ -76,6 +76,33 @@ pub fn layer_config(layer: Layer) -> LayerConfig {
     }
 }
 
+/// T52 (ADR 0011): suitability multiplier at the centre of an open grass slope.
+/// Silvergrass forms the sward; other grasses, rocks and open-ground shrubs stay;
+/// forest-floor plants (ferns, litter, dead wood, shade herbs) mostly disappear.
+pub fn grassland_preference(a: &VegAsset) -> f32 {
+    // Trees thin through `zone_tree_cover` instead, consistently with the far canopy.
+    if a.riparian || a.layer == Layer::Tree {
+        return 1.0;
+    }
+    if a.kind == "grass" && a.id.contains("miscanthus") {
+        return GRASSLAND_SILVERGRASS;
+    }
+    if matches!(a.kind.as_str(), "grass" | "rock")
+        || ["juniper", "rhododendron", "arrow_bamboo"]
+            .iter()
+            .any(|k| a.id.contains(k))
+    {
+        return 1.0;
+    }
+    if a.kind == "shrub" {
+        return 0.45;
+    }
+    0.12
+}
+
+/// Silvergrass boost on a grass slope: about one tussock per m² (ADR 0011).
+pub const GRASSLAND_SILVERGRASS: f32 = 4.0;
+
 fn rule(a: &VegAsset) -> SpeciesGpu {
     let mut s = SpeciesGpu {
         asset: 0,
@@ -128,6 +155,7 @@ fn rule(a: &VegAsset) -> SpeciesGpu {
         } else {
             0
         },
+        grassland: grassland_preference(a),
     };
     // Attachments use dedicated host quotas, never ordinary ground density.
     if s.floor_detail >= 4 {
@@ -279,6 +307,14 @@ fn rule(a: &VegAsset) -> SpeciesGpu {
     }
     if a.kind == "leaf_litter" {
         s.elev_hi = s.elev_hi.min(2550.0);
+    }
+    // T52: silvergrass is a sun plant of grass slopes and forest edges, not
+    // a shade herb; under a closed canopy its pale plumes read as litter.
+    if a.kind == "grass" && a.id.contains("miscanthus") && !a.riparian {
+        s.shade = -0.6;
+        // Like arrow bamboo: 2 m plumes at the trail edge sweep through the
+        // walking camera (temporal suite walk spikes since T51); keep them low there.
+        s.mid_layer = -1.0;
     }
     // The manifest's habitat data overrides the per-kind defaults.
     if let Some([lo, hi]) = a.moisture_preference {
@@ -438,5 +474,11 @@ mod tests {
             // 最壞情況期望值不超過容量。
             assert!((c.cells * c.cells) as f32 * p <= c.capacity as f32, "{l:?}");
         }
+    }
+
+    #[test]
+    fn grass_slope_species_roles() {
+        let wgsl = crate::shaders::veg_scatter();
+        assert!(wgsl.contains("suit *= mix(1.0, sp.grassland, grass)"));
     }
 }

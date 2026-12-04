@@ -172,7 +172,7 @@ fn far_crown_height(xy: vec2<f32>, ground: f32, w: f32) -> f32 {
     let elev = frame.zone.x + ground + zone.x;
     let n = textureSampleLevel(normal_tex, material_sampler, uv, 3.0).xyz;
     let steep = smoothstep(0.34202015, 0.5, n.z);
-    return tree_cover(mask) * zone_tree_cover(elev, zone.y) * steep * zone_height(elev) * 0.8 * w;
+    return tree_cover(mask) * zone_tree_cover(elev, zone.y, xy) * steep * zone_height(elev) * 0.8 * w;
 }
 
 @vertex
@@ -503,7 +503,8 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     // 植物帶：等效海拔與喬木覆蓋倍數（與 GPU 散佈用同一張圖、同一組函式）。
     let zone = textureSampleLevel(zone_tex, height_sampler, uv, 0.0).rg;
     let elev = frame.zone.x + ground_z + zone.x;
-    let zone_trees = zone_tree_cover(elev, zone.y);
+    let grassland = zone_grassland(elev, zone.y, in.world.xy);
+    let zone_trees = zone_tree_cover_with(elev, zone.y, grassland);
     let conifer = zone_conifer(elev);
     let alpine = zone_alpine(elev);
     let ns = textureSample(normal_tex, material_sampler, uv);
@@ -606,7 +607,7 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
         slope + macro_n.x * 0.08 + detail.x * 0.04 + bare * 0.25));
     // 空地的坡面長滿高草，不露土（只留零星的裸土斑）。
     let dirt_w = (1.0 - rock_w) * smoothstep(0.14, 0.26, slope + macro_n.x * 0.06 + detail.x * 0.05 + patches.x * 0.04)
-        * (1.0 - 0.88 * clearing);
+        * (1.0 - 0.88 * max(clearing, grassland));
     let veg_w = max(1.0 - rock_w - dirt_w - bed_w, 0.0);
 
     // 植被地表：草（乾 / 濕）、林床落葉、苔蘚，依遮罩與斑塊噪聲混合。
@@ -648,6 +649,11 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
         meadow = mix(meadow, vec3<f32>(0.018, 0.040, 0.011) * mix(0.45, 1.15, shrub.x), shrub_w);
     }
     var grass = mix(meadow, mix(bamboo_col * mix(0.9, 0.56, tuft * 0.6), meadow, shrub_w), bamboo_belt);
+    // T52 芒草坡（ADR 0011）：橄欖綠葉叢底、向陽處與遠處是淡金的花穗與枯葉。
+    // Linear albedo; the reference hillside (out/miscanthus/reference.jpg) is tan, R > G.
+    let silvergrass = mix(vec3<f32>(0.080, 0.090, 0.036), vec3<f32>(0.250, 0.205, 0.120),
+        clamp(0.62 + macro_n.x * 0.6 + patches.x * 0.35 - tuft * 0.25, 0.0, 1.0));
+    grass = mix(grass, silvergrass, grassland);
     // T44: beyond a few tens of metres the procedural sward reads as smooth
     // colour blobs; the generated meadow / bamboo-grass photographs take over.
     // Near the camera the ground textures, cards and grass instances remain.
@@ -670,18 +676,22 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
         floor_params.controls.z > 0.0);
     // Each far layer is sampled at most once per pixel and shared below.
     var far_bamboo = vec3<f32>(0.0);
-    if far_w > 0.0 && (bamboo_belt > 0.0 || (tree_cover(masks.x) > 0.0 && zone_trees < 1.0)) {
+    // T52: grass slopes (open only because of `grassland`) reuse the meadow
+    // photograph below instead of sampling the bamboo grass as well.
+    let bamboo_sampled = far_w > 0.0
+        && (bamboo_belt > 0.0 || (tree_cover(masks.x) > 0.0 && zone_tree_cover_with(elev, zone.y, 0.0) < 1.0));
+    if bamboo_sampled {
         far_bamboo = far_slope(FAR_BAMBOO, in.world, n_geo, world_dx, world_dy);
     }
+    var detail_meadow = vec3<f32>(1.0);
     if far_w > 0.0 {
-        var detail_meadow = vec3<f32>(1.0);
         if bamboo_belt < 1.0 { detail_meadow = far_slope(FAR_MEADOW, in.world, n_geo, world_dx, world_dy) / FAR_MEADOW_MEAN; }
         let grass_detail = clamp(mix(detail_meadow, far_bamboo / FAR_BAMBOO_MEAN, bamboo_belt), vec3<f32>(0.25), vec3<f32>(2.5));
         grass *= mix(vec3<f32>(1.0), grass_detail, far_w);
     }
     let litter = mix(vec3<f32>(0.072, 0.062, 0.036), vec3<f32>(0.105, 0.085, 0.050), clamp(0.5 + fine.x, 0.0, 1.0));
     let moss = vec3<f32>(0.045, 0.072, 0.025);
-    let forest = clamp(masks.x * 1.2 - masks.z * 0.3 + patches.x * 0.5, 0.0, 1.0);
+    let forest = clamp(masks.x * 1.2 - masks.z * 0.3 + patches.x * 0.5, 0.0, 1.0) * (1.0 - grassland);
     var veg = mix(grass, litter, smoothstep(0.35, 0.65, forest));
     veg = mix(veg, moss, smoothstep(0.1, 0.5, patches.x + detail.x * 0.4) * 0.35 * forest);
     let dirt = mix(vec3<f32>(0.13, 0.098, 0.066), vec3<f32>(0.17, 0.135, 0.095), clamp(dry + fine.x * 0.4, 0.0, 1.0));
@@ -871,8 +881,11 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
         * select(smoothstep(30.0, 120.0, dist), 1.0, outside);
     var shrub_col = mix(bamboo_col, vec3<f32>(0.030, 0.052, 0.020), alpine * smoothstep(-0.1, 0.3, patches.x));
     if far_w > 0.0 && open_cover > 0.0 {
-        shrub_col *= mix(vec3<f32>(1.0), clamp(far_bamboo / FAR_BAMBOO_MEAN, vec3<f32>(0.25), vec3<f32>(2.5)), far_w * (1.0 - alpine * 0.5));
+        let open_detail = select(clamp(detail_meadow, vec3<f32>(0.25), vec3<f32>(2.5)),
+            clamp(far_bamboo / FAR_BAMBOO_MEAN, vec3<f32>(0.25), vec3<f32>(2.5)), bamboo_sampled);
+        shrub_col *= mix(vec3<f32>(1.0), open_detail, far_w * (1.0 - alpine * 0.5));
     }
+    shrub_col = mix(shrub_col, silvergrass, grassland);
     albedo = mix(albedo, shrub_col * (0.85 + 0.3 * clamp(0.5 + macro_n.x + detail.x * 0.4, 0.0, 1.0)), open_cover);
     // 高山植群帶：碎石坡與裸岩為主，灌叢與草本只剩零星斑塊。
     var scree_w = 0.0;
@@ -907,7 +920,8 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     let trail_w = 1.0 - smoothstep(0.30, 1.20, trail_d);
     let forest_w = smoothstep(0.06, 0.3, max(masks.x, masks.y));
     // 路肩在植被遮罩被步道清掉的範圍內仍是林床，不退回草地色。
-    let floor_cover = max(max(forest_w, banks.b * bank_soil), 1.0 - smoothstep(2.5, 4.5, trail_d)) * (1.0 - far_canopy) * (1.0 - under)
+    // T52: a grass slope is sward, not forest litter.
+    let floor_cover = max(max(forest_w * (1.0 - grassland), banks.b * bank_soil), 1.0 - smoothstep(2.5, 4.5, trail_d)) * (1.0 - far_canopy) * (1.0 - under)
         * (1.0 - smoothstep(70.0, 150.0, dist)) * (1.0 - rock_w) * (1.0 - bed_w * (1.0 - bank_soil * 0.7)) * (1.0 - scree_w)
         * smoothstep(0.34202015,0.57,min(n_geo.z,face_up));
     var floor_shadow = 1.0;
@@ -925,7 +939,7 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
         let moss_m = smoothstep(0.40, 0.74, patches.x * 0.8 + (aux.x - 0.5) * 0.6 + detail.x * 0.25 - macro_n.x * 0.25
             + cloud_belt * 0.24 + smoothstep(0.25, 0.55, slope) * 0.22);
         // 草生地的近景地面是草皮（苔層貼圖偏亮綠，當草皮用），不是林下的落葉。
-        let turf = clearing * (1.0 - canopy_cover);
+        let turf = max(clearing, grassland) * (1.0 - canopy_cover);
         var w = vec4<f32>(0.0);
         // 小徑上也有成堆沒被踩碎的落葉與露出的泥，不是一條均勻的色帶。
         // 越靠路緣落葉堆得越多，路心也有成片沒被踩碎的落葉。

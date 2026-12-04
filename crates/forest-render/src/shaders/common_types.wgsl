@@ -336,9 +336,29 @@ fn zone_meadow(e: f32, field: f32) -> f32 {
     return smoothstep(2650.0, 3000.0, e) * smoothstep(0.42, 0.62, field);
 }
 
+// T52 開闊草坡（芒草原，ADR 0011）：箭竹帶以下的曝露稜線與向陽坡，只有一部分稜線
+// （~500 m 與 ~150 m 的斑塊噪聲）是草坡，林冠退讓給成片芒草、只剩零星孤立木。
+const GRASSLAND_LO: f32 = 300.0;
+const GRASSLAND_HI: f32 = 2500.0;
+fn zone_grassland(e: f32, field: f32, p: vec2<f32>) -> f32 {
+    let belt = smoothstep(GRASSLAND_LO - 150.0, GRASSLAND_LO + 150.0, e)
+        * (1.0 - smoothstep(GRASSLAND_HI - 150.0, GRASSLAND_HI + 150.0, e));
+    // Early outs are exact: `ragged` is within ±0.08. Most of the map leaves here.
+    if belt <= 0.0 || field <= 0.26 { return 0.0; }
+    let patches = edge_noise(p / 520.0 + 23.7) * 0.75 + edge_noise(p / 150.0 + 7.3) * 0.25;
+    if patches <= 0.39 { return 0.0; }
+    // ~25 m noise breaks the edge so the forest does not end in a contour-parallel wall.
+    let ragged = (edge_noise(p / 26.0 + 3.1) - 0.5) * 0.16;
+    return belt * smoothstep(0.34, 0.62, field + ragged) * smoothstep(0.47, 0.64, patches + ragged);
+}
+
 // 喬木覆蓋倍數（0 = 沒有喬木）。散佈、地形遠景樹冠、地形殼共用，三者才一致。
-fn zone_tree_cover(e: f32, field: f32) -> f32 {
-    return zone_treeline(e) * (1.0 - 0.94 * zone_meadow(e, field));
+fn zone_tree_cover(e: f32, field: f32, p: vec2<f32>) -> f32 {
+    return zone_tree_cover_with(e, field, zone_grassland(e, field, p));
+}
+// Same, for callers that already evaluated `zone_grassland` at this point.
+fn zone_tree_cover_with(e: f32, field: f32, grassland: f32) -> f32 {
+    return zone_treeline(e) * (1.0 - 0.94 * zone_meadow(e, field)) * (1.0 - 0.92 * grassland);
 }
 
 // 高山植群帶：裸岩與碎石坡的比例。
