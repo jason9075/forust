@@ -556,6 +556,12 @@ fn compute_input_hash(
     let extractor_bytes = fs::read(extractor)
         .with_context(|| format!("could not read extractor {}", extractor.display()))?;
     hash.update(extractor_bytes);
+    if source
+        .file_name()
+        .is_some_and(|name| name == "SK_European_Beech_Saplings_01_A.usdz")
+    {
+        hash.update(fs::read(project_root.join("tools/beech_lod.py"))?);
+    }
     for relative in [
         "crates/forest-bake/src/main.rs",
         "crates/forest-bake/src/bake.rs",

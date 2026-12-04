@@ -379,6 +379,132 @@ fn build_authored_cards(
     Ok(output)
 }
 
+fn card_triangles(card: &SourceLeafCard, material: u32) -> [Triangle; 2] {
+    let u: [f32; 3] = std::array::from_fn(|i| card.points[1][i] - card.points[0][i]);
+    let v: [f32; 3] = std::array::from_fn(|i| card.points[3][i] - card.points[0][i]);
+    let normal = [
+        u[1] * v[2] - u[2] * v[1],
+        u[2] * v[0] - u[0] * v[2],
+        u[0] * v[1] - u[1] * v[0],
+    ];
+    let length = normal.iter().map(|x| x * x).sum::<f32>().sqrt().max(1e-12);
+    let n = normal.map(|c| c / length);
+    let v: [Vertex; 4] = std::array::from_fn(|i| Vertex {
+        position: card.points[i],
+        uv: card.uvs[i],
+        normal: n,
+        tangent: card_tangent(card),
+        material,
+    });
+    [[v[0], v[1], v[2]], [v[0], v[2], v[3]]]
+}
+
+/// W0 shares the last near-tier twig patches. Subsequent tiers combine only
+/// leaves on the same twig, with all 160 source transforms retained.
+pub(super) fn beech_chain(
+    data: &AssetWriteData,
+    projections: &HashMap<u32, Vec<Vec<SourceLeafCard>>>,
+) -> Result<GeometryWriteData> {
+    let mut trunk = Vec::new();
+    let mut twigs = Vec::new();
+    let mut crowns: [Vec<Triangle>; 4] = Default::default();
+    let mut output = GeometryWriteData::default();
+    let mut overrides = Vec::new();
+    // The extractor appends one atlas material after the untouched source materials.
+    let spray_material = u32::try_from(data.materials.len() - 1)?;
+    let mut source_error = 0.0f32;
+    for mesh in &data.meshes {
+        let levels =
+            &data.lods[mesh.first_lod as usize..(mesh.first_lod + mesh.lod_count) as usize];
+        let last = levels.last().context("empty beech mesh")?;
+        let local = triangles(data, mesh, last);
+        if mesh.prototype_id == NO_PROTOTYPE {
+            trunk.extend(local);
+            source_error = source_error.max(last.geometric_error);
+            continue;
+        }
+        let copies = data
+            .instances
+            .iter()
+            .filter(|i| i.prototype_id == mesh.prototype_id as u32);
+        if data.materials[mesh.material_id as usize].flags & MATERIAL_LEAF == 0 {
+            for i in copies {
+                twigs.extend(
+                    local
+                        .iter()
+                        .map(|tri| tri.map(|v| transformed(v, i.transform))),
+                );
+            }
+            continue;
+        }
+        let tiers = projections
+            .get(&mesh.material_id)
+            .context("missing beech twig projections")?;
+        if tiers.len() != 4 || tiers.iter().any(Vec::is_empty) {
+            bail!("expected four nonempty beech twig projection tiers");
+        }
+        let patches: Vec<Vec<_>> = tiers
+            .iter()
+            .map(|tier| {
+                tier.iter()
+                    .flat_map(|card| card_triangles(card, spray_material))
+                    .collect()
+            })
+            .collect();
+        let detail = triangles(data, mesh, &levels[0]);
+        let errors: Vec<_> = patches.iter().map(|p| nearest_error(&detail, p)).collect();
+        // N0..N3 preserve blade curvature. N4 and N5 otherwise prune entire
+        // blades, so substitute fine twig patches before that happens.
+        for lod in levels.iter().filter(|l| l.level >= 4) {
+            let tier = if lod.level == 4 { 3 } else { 2 };
+            overrides.push((
+                patches[tier].clone(),
+                mesh.first_lod + lod.level,
+                lod.level,
+                errors[tier],
+            ));
+        }
+        for i in copies {
+            let scale = (0..3)
+                .map(|j| {
+                    let v = &i.transform[4 * j..4 * j + 3];
+                    v.iter().map(|c| c * c).sum::<f32>().sqrt()
+                })
+                .fold(0.0, f32::max);
+            source_error = source_error.max(errors[2] * scale);
+            for (level, tier) in [2, 2, 1, 0].into_iter().enumerate() {
+                crowns[level].extend(
+                    patches[tier]
+                        .iter()
+                        .map(|tri| tri.map(|v| transformed(v, i.transform))),
+                );
+            }
+        }
+    }
+    let mut reference = twigs.clone();
+    reference.extend_from_slice(&crowns[0]);
+    let mut error = source_error;
+    for (level, (mut crown, wood_budget)) in crowns
+        .into_iter()
+        .zip([usize::MAX, 2000, 1000, 160])
+        .enumerate()
+    {
+        let (branches, displacement) = simplify_bark(&twigs, wood_budget.min(twigs.len()))?;
+        crown.extend(branches);
+        error = error.max(source_error + displacement + nearest_error(&reference, &crown));
+        // The 1,466-face connected stem still reads at eye height in W3.
+        // Reservoir sampling its bark opens gaps even when total area matches.
+        crown.extend_from_slice(&trunk);
+        append(&mut output, &crown, NO_SOURCE_LOD, level as u32, error)?;
+    }
+    output.whole_lod_count = 4;
+    output.switch_error = output.lods[0].geometric_error;
+    for (patches, id, level, error) in overrides {
+        append(&mut output, &patches, id, level, error)?;
+    }
+    Ok(output)
+}
+
 /// Keep every L2 shoot at its authored transform. A nested, distributed subset
 /// retains its L2 triangles while the others use a projection of that shoot.
 pub(super) fn bamboo_chain(
@@ -392,31 +518,12 @@ pub(super) fn bamboo_chain(
         let lod = &data.lods[(mesh.first_lod + mesh.lod_count - 1) as usize];
         source_error = source_error.max(lod.geometric_error);
         let local = triangles(data, mesh, lod);
-        let card_mesh = |card: &SourceLeafCard| {
-            let u: [f32; 3] = std::array::from_fn(|i| card.points[1][i] - card.points[0][i]);
-            let v: [f32; 3] = std::array::from_fn(|i| card.points[3][i] - card.points[0][i]);
-            let normal = [
-                u[1] * v[2] - u[2] * v[1],
-                u[2] * v[0] - u[0] * v[2],
-                u[0] * v[1] - u[1] * v[0],
-            ];
-            let length = normal.iter().map(|x| x * x).sum::<f32>().sqrt().max(1e-12);
-            let n = normal.map(|c| c / length);
-            let v: [Vertex; 4] = std::array::from_fn(|i| Vertex {
-                position: card.points[i],
-                uv: card.uvs[i],
-                normal: n,
-                tangent: card_tangent(card),
-                material: mesh.material_id,
-            });
-            [[v[0], v[1], v[2]], [v[0], v[2], v[3]]]
-        };
         if mesh.prototype_id == NO_PROTOTYPE {
             reference.extend_from_slice(&local);
             levels[0].extend_from_slice(&local);
             levels[1].extend_from_slice(&local);
             for card in &source.leaf_cards {
-                let faces = card_mesh(card);
+                let faces = card_triangles(card, mesh.material_id);
                 levels[2].extend(faces);
                 levels[3].extend(faces);
             }
@@ -424,7 +531,7 @@ pub(super) fn bamboo_chain(
             let [card] = source.leaf_cards.as_slice() else {
                 bail!("expected one bamboo shoot projection");
             };
-            let faces = card_mesh(card);
+            let faces = card_triangles(card, mesh.material_id);
             for (i, instance) in data
                 .instances
                 .iter()

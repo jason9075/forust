@@ -127,6 +127,7 @@ kind = "sapling"
 layer = "understory"
 density_per_m2 = 0.035
 catalog_faces = 89231
+voxel_from_leaves = true
 
 # Bamboo and palms are intentional vertical/special canopy accents, not round
 # broadleaf substitutions.

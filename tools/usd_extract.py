@@ -519,6 +519,9 @@ def extract(usdz: Path, out_dir: Path):
         "prototypes": prototypes,
         "instances": instances,
     }
+    if usdz.name == "SK_European_Beech_Saplings_01_A.usdz":
+        from beech_lod import prepare
+        prepare(scene, out_dir)
     (out_dir / "scene.json").write_text(json.dumps(scene, separators=(",", ":")), encoding="utf-8")
     archive.close()
     return source_triangles

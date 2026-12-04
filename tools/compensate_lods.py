@@ -50,7 +50,9 @@ def repair(asset, ids, scale):
             edge = np.linalg.norm(tri[:,[1,2,0]]-tri,axis=2).max(axis=1)
             shrink = np.minimum(1,maximum/np.maximum(edge,1e-12))
             grown[leaf] = centers[leaf]+(tri-centers[leaf])*shrink[:,None,None]
-        grown=np.clip(grown,np.array(asset.header.bounds_min),np.array(asset.header.bounds_max))
+        # Twig overrides are prototype-local and may extend below local Z=0.
+        if not getattr(asset, 'beech_projections', False) or id < asset.whole_count:
+            grown=np.clip(grown,np.array(asset.header.bounds_min),np.array(asset.header.bounds_max))
         result[id]=np.ascontiguousarray(grown.reshape(-1,3),dtype=np.float32)
     return result
 
@@ -167,7 +169,9 @@ def main():
     args=parser.parse_args()
     asset=AssetPreview(args.asset,args.asset.parent/'.coverage-build',writable=True)
     scene = json.loads(args.source_scene.read_text()) if args.source_scene else {}
-    asset.paired_cards = any(mesh.get('leaf_cards') for mesh in scene.get('meshes', []))
+    beech = scene.get('source') == 'SK_European_Beech_Saplings_01_A.usdz'
+    asset.beech_projections = beech
+    asset.paired_cards = beech or any(mesh.get('leaf_cards') for mesh in scene.get('meshes', []))
     # Legacy triangle reservoirs must not recover coverage by inventing metre-
     # scale bare leaf triangles. Intact authored twig cards use their complete
     # alpha silhouette; this cap is for the legacy fragment representation.
@@ -175,8 +179,10 @@ def main():
     asset.bamboo_chain = scene.get('source') == 'taiwan_arrow_bamboo_01.usdz' and any(
         m['prototype_id'] < 0 and m.get('leaf_cards') for m in scene.get('meshes', []))
     reference_level = max(m[9] for m in asset.meshes)-1 if asset.bamboo_chain else 0
-    sapling = scene.get('source', '').startswith('taiwan_sapling_')
+    sapling = beech or scene.get('source', '').startswith('taiwan_sapling_')
     directions = DIRECTIONS + [(1,0,0), (0,1,0), (1,1,0)] if sapling else DIRECTIONS
+    if beech:
+        directions = [*directions, (1e-7,0,1)]
     near_limit = .05 if sapling else .15
     whole_limit = .05 if sapling else (.055 if asset.bamboo_chain else .1)
     reference=[]

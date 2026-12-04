@@ -30,6 +30,8 @@ struct Scene {
     whole_lod_minimum: usize,
     #[serde(default = "default_whole_targets")]
     whole_lod_targets: [usize; 4],
+    #[serde(default)]
+    beech_projections: HashMap<u32, Vec<Vec<SourceLeafCard>>>,
     materials: Vec<SourceMaterial>,
     meshes: Vec<SourceMesh>,
     prototypes: Vec<SourcePrototype>,
@@ -322,7 +324,9 @@ pub(super) fn build_asset(intermediate: &Path, input_hash: &[u8; 32]) -> Result<
         bail!("whole-tree minimum exceeds 60k triangles");
     }
     validate_whole_targets(scene.whole_lod_targets)?;
-    let geometry = if scene.source == "taiwan_arrow_bamboo_01.usdz"
+    let geometry = if scene.source == "SK_European_Beech_Saplings_01_A.usdz" {
+        whole::beech_chain(&write_data, &scene.beech_projections)?
+    } else if scene.source == "taiwan_arrow_bamboo_01.usdz"
         && scene
             .meshes
             .iter()
