@@ -1,7 +1,14 @@
-# 現況交接（2026-12-04 T54–T55 幼樹 LOD、板根 LOD 距離）
+# 現況交接（2026-12-04 T56 全庫 LOD 距離分佈）
 
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
 
+
+## T56 全庫 LOD 距離分佈（Claude，2026-12-04，`e3befed`）
+
+- 使用者回報 `taiwan_subcanopy_02` 的 L4/L5/L6 在 21/27/33 m 幾乎同時出現。全庫掃描（`out/lod-review/sweep.txt`，lod-viewer 的 JS 選級移植、實例縮放 1、1440p）：整株 LOD 誤差在級間成長很少（覆蓋補償），各級都在前一級淡化結束就到期，數公尺內連換三級，之後最粗級撐完整段距離——林下 4–12 m 起到 10–130 m 淡出，喬木 38–56 m 起到 190 m voxel 交棒。
+- 修法：`view_lod` 中每個繪製的整株級至少撐到距離加倍（`LOD_HOLD_RATIO = 2.0`）；林下／地被取消 2 倍誤差預算（`layer_lod_budget`，原於 `f1dbeb9` 為換密度而放寬），與喬木同為 96 px；板根維持 8 px（1/12）。`tools/lod-viewer/lod.js` 同步。改後例：subcanopy_02 26/44/80 m→189 m voxel，shade_tree_01 9/15/26 m，tree_fern 22/40/75 m，sapling 7/12/21 m（`out/lod-review/sweep-after.txt`）。不走整株序列的蕨類只受預算影響（約 3–6 m）。
+- 1440p（同一 build 只切換常數）：ground 15.97→16.49 ms（veg:phase1 +0.54），mid／aerial 不變。使用者同意先忽略效能，之後再處理。temporal 五路原閘門全過；固定 LOD 距離的三個單元測試改為新值。對照圖 `out/lod-review/lod-compare.jpg`、`ground-compare.jpg`。
+- 未解：效能回收（例如只對可見度高的林下物種保留細級）；整株誤差量法仍低估粗級差異，根本解是 baker 端改以覆蓋／輪廓差量誤差。
 
 ## T54 台灣幼樹 LOD 鏈、T55 山毛櫸幼苗 LOD、板根 LOD 距離（2026-12-04）
 
