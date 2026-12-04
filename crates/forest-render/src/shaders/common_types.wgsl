@@ -368,8 +368,11 @@ fn zone_tree_cover(e: f32, field: f32, correction: f32, trail_d: f32, p: vec2<f3
     return zone_tree_cover_with(e, field, zone_grassland(e, field, correction, trail_d, p));
 }
 // Same, for callers that already evaluated `zone_grassland` at this point.
+// The grass slope's core is treeless: ADR 0011 first kept ~8% lone trees there,
+// which read as trees dotted through the silvergrass (T57). The edge still thins
+// and lowers the forest gradually.
 fn zone_tree_cover_with(e: f32, field: f32, grassland: f32) -> f32 {
-    return zone_treeline(e) * (1.0 - 0.94 * zone_meadow(e, field)) * (1.0 - 0.92 * grassland);
+    return zone_treeline(e) * (1.0 - 0.94 * zone_meadow(e, field)) * (1.0 - grassland);
 }
 
 // 高山植群帶：裸岩與碎石坡的比例。

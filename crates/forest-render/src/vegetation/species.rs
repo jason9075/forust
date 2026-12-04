@@ -77,25 +77,33 @@ pub fn layer_config(layer: Layer) -> LayerConfig {
 }
 
 /// T52 (ADR 0011): suitability multiplier at the centre of an open grass slope.
-/// Silvergrass forms the sward; other grasses, rocks and open-ground shrubs stay;
+/// Silvergrass forms the sward; other grasses, rocks and arrow bamboo stay;
 /// forest-floor plants (ferns, litter, dead wood, shade herbs) mostly disappear.
+/// T57: woody understorey (small trees, palms, shrubs, juniper, rhododendron)
+/// is absent from the core: at 0.12-0.45, then multiplied by the forest-edge
+/// thicket boost, it dotted the silvergrass with round crowns.
 pub fn grassland_preference(a: &VegAsset) -> f32 {
+    grassland_weight(a.layer, &a.kind, &a.id, a.riparian)
+}
+
+fn grassland_weight(layer: Layer, kind: &str, id: &str, riparian: bool) -> f32 {
     // Trees thin through `zone_tree_cover` instead, consistently with the far canopy.
-    if a.riparian || a.layer == Layer::Tree {
+    if riparian || layer == Layer::Tree {
         return 1.0;
     }
-    if a.kind == "grass" && a.id.contains("miscanthus") {
+    if kind == "grass" && id.contains("miscanthus") {
         return GRASSLAND_SILVERGRASS;
     }
-    if matches!(a.kind.as_str(), "grass" | "rock")
-        || ["juniper", "rhododendron", "arrow_bamboo"]
-            .iter()
-            .any(|k| a.id.contains(k))
-    {
+    if matches!(kind, "grass" | "rock") || id.contains("arrow_bamboo") {
         return 1.0;
     }
-    if a.kind == "shrub" {
-        return 0.45;
+    // Woody plants of the understorey layer, including tree-hosted attachments.
+    let woody = matches!(
+        kind,
+        "medium_tree" | "shrub" | "liana" | "root" | "epiphyte"
+    ) || ["juniper", "rhododendron"].iter().any(|k| id.contains(k));
+    if woody {
+        return 0.0;
     }
     0.12
 }
@@ -481,5 +489,25 @@ mod tests {
     fn grass_slope_species_roles() {
         let wgsl = crate::shaders::veg_scatter();
         assert!(wgsl.contains("suit *= mix(1.0, sp.grassland, grass)"));
+        let u = Layer::Understory;
+        let w = |kind, id| grassland_weight(u, kind, id, false);
+        assert_eq!(w("grass", "miscanthus_bloom"), GRASSLAND_SILVERGRASS);
+        assert_eq!(w("groundcover", "taiwan_arrow_bamboo_01"), 1.0);
+        assert_eq!(w("rock", "floor_moss_rock"), 1.0);
+        // T57: no woody understorey in the core of a grass slope.
+        for (kind, id) in [
+            ("medium_tree", "taiwan_sapling_01"),
+            ("medium_tree", "taiwan_shade_tree_01"),
+            ("medium_tree", "areca_palm_01"),
+            ("shrub", "elderberry_03"),
+            ("groundcover", "taiwan_juniper_01"),
+            ("groundcover", "taiwan_rhododendron_01"),
+        ] {
+            assert_eq!(w(kind, id), 0.0, "{id}");
+        }
+        assert_eq!(w("fern", "fern_04"), 0.12);
+        assert_eq!(grassland_weight(Layer::Tree, "hero", "x", false), 1.0);
+        assert_eq!(grassland_weight(u, "medium_tree", "x", true), 1.0);
+        assert!(wgsl.contains("* (1.0 - grassland);"), "treeless grass core");
     }
 }

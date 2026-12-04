@@ -39,3 +39,12 @@ T51 的芒草（`miscanthus_*`、`alpine_miscanthus_autumn`）只能用海拔與
 
 - 開闊處日照比林下亮很多，自動曝光以林下為準時草坡偏亮。
 - 遠處（實例淡出後）草坡只是地形著色，沒有輪廓。
+
+## Amendment (T57, 2026-12-04)
+
+The user judged the grass slope's core mixed with small trees. Two sources, both removed:
+
+- `zone_tree_cover_with` now multiplies by `1 − grassland` (was `1 − 0.92 × grassland`): no lone canopy trees in the core; the edge still thins the forest gradually, and scatter, far canopy colour and the terrain shell stay consistent through the same function.
+- `grassland_preference`: woody understorey (`medium_tree` — saplings, shade/suppressed trees, tree ferns, palms — `shrub`, liana/root/epiphyte attachments, juniper, rhododendron) is 0 in the core (was 0.12, shrubs 0.45, juniper/rhododendron 1.0). The forest-edge thicket boost multiplied those back up to ×7. Arrow bamboo, other grasses and rocks stay at 1.
+
+1440p: benchmark views within noise; grass-slope views ±0.15 ms. Comparison `out/t57/grass-compare.jpg`.
