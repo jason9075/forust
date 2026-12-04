@@ -57,9 +57,9 @@ Near columns count every prototype transform. Repeated counts mean repeated geom
 | taiwan_shade_tree_01 | 38536 | 294248 / 146538 / 58432 / 24026 / 13310 | 36000 / 12000 / 4000 / 2000 |
 | taiwan_shade_tree_02 | 38536 | 294248 / 146094 / 58566 / 24026 / 12712 | 36000 / 12000 / 4000 / 2000 |
 | taiwan_shade_tree_03 | 38536 | 294248 / 146588 / 58330 / 23498 / 12906 | 36000 / 12000 / 4000 / 2000 |
-| taiwan_sapling_01 | 12584 | 63336 / 31658 / 12698 / 8846 | 25226 / 12000 / 3999 / 2000 |
-| taiwan_sapling_02 | 12584 | 63336 / 31618 / 12524 / 8676 | 25056 / 12000 / 4000 / 1999 |
-| taiwan_sapling_03 | 12584 | 63336 / 31668 / 12706 / 8868 | 25248 / 12000 / 3999 / 2000 |
+| taiwan_sapling_01 | 12584 | 63336 / 31660 / 3258 / 2556 | 2556 / 2556 / 1594 / 1110 |
+| taiwan_sapling_02 | 12584 | 63336 / 31668 / 3258 / 2394 | 2394 / 2394 / 1598 / 1099 |
+| taiwan_sapling_03 | 12584 | 63336 / 31668 / 3258 / 2570 | 2570 / 2570 / 1606 / 1132 |
 | taiwan_tree_fern_01 | 6288 | 43008 / 21409 / 11701 | 29216 / 12000 / 3999 / 2000 |
 | taiwan_tree_fern_02 | 6972 | 43692 / 21731 / 10728 | 29235 / 11999 / 4000 / 1999 |
 | fallen_log_01 | 6002 | 6002 / 2999 / 1797 |  |
@@ -84,3 +84,9 @@ Near columns count every prototype transform. Repeated counts mean repeated geom
 | taiwan_arrow_bamboo_01 | 9332 | 63744 / 31530 / 12335 / 11439 | 7999 / 2500 / 768 / 512 |
 | lowland_shell_ginger | 116 | 740 | 420 / 420 / 420 / 420 |
 | lowland_climbing_vine | 486 | 870 | 670 / 670 / 670 / 596 |
+
+## T54 sapling LODs
+
+The three sapling rows include the baked prototype overrides. Each of the 210 shoots carries front and side projections of its own leaves. The final whole-tree budget reserves 840 triangles for these projections. The baker checks coverage against the fine mesh from three oblique and three horizontal directions, with a 5% tolerance. The finest camera level combines detailed leaves with coarse wood.
+
+To reproduce the source packages, run `tools/gen_t11_assets.py --only taiwan_sapling_0X` for each variant, then `tools/spray_cards.py --samples 12 taiwan_sapling_01 taiwan_sapling_02 taiwan_sapling_03` under the repository build lock and memory cap. The manifest enables `voxel_from_leaves` for these three entries. The baker samples the fine leaves and texture colour and fits the volume's optical density to the last whole-tree mesh viewed along each axis.

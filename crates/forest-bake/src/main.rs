@@ -8,7 +8,7 @@ use std::{
     fs::{self, File},
     io::{Read, Write},
     path::{Path, PathBuf},
-    process::Command,
+    process::{Command, Stdio},
     time::Instant,
 };
 
@@ -39,6 +39,9 @@ struct ManifestAsset {
     layer: String,
     density_per_m2: f32,
     catalog_faces: u64,
+    /// Rasterize the original leaf geometry and its texture colour for small spray-card trees.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    voxel_from_leaves: Option<bool>,
     /// Equivalent altitude, metres. None keeps legacy manifests readable.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     elevation: Option<[f32; 2]>,
@@ -383,13 +386,43 @@ fn ensure_voxel(
     let view = mapped
         .view()
         .with_context(|| format!("invalid tree asset {}", asset_path.display()))?;
-    let tints = if is_tree_kind(&asset.kind) {
+    let from_leaves = asset.voxel_from_leaves.unwrap_or(false);
+    let tints = if is_tree_kind(&asset.kind) && !from_leaves {
         Vec::new()
     } else {
         material_texture_means(&view, &output_root.join(".intermediate").join(&asset.id))
     };
-    let bytes =
-        voxel::build(&view, &tints).with_context(|| format!("could not voxelize {}", asset.id))?;
+    let mut bytes = voxel::build(&view, &tints, from_leaves)
+        .with_context(|| format!("could not voxelize {}", asset.id))?;
+    if from_leaves {
+        // Match the final mesh in two horizontal views and from above before
+        // publishing. Only the density channel of occupied cells is adjusted.
+        let mut child = Command::new("python3")
+            .arg(project_root().join("tools/sapling_voxel.py"))
+            .arg(asset_path)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()?;
+        child
+            .stdin
+            .take()
+            .context("missing voxel calibration stdin")?
+            .write_all(&bytes)?;
+        let output = child.wait_with_output()?;
+        let volume = VoxelView::from_bytes(&bytes)?;
+        if !output.status.success() || output.stdout.len() != volume.cells().len() {
+            bail!("sapling voxel density calibration failed for {}", asset.id);
+        }
+        let offset = volume.header().data_offset as usize;
+        for (cell, density) in bytes[offset..]
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .zip(output.stdout)
+        {
+            cell[3] = density;
+        }
+    }
     let voxel_view = VoxelView::from_bytes(&bytes)?;
     if !voxel_view.matches_asset(&view.header().input_hash) {
         bail!("voxel hash mismatch for {}", asset.id);
@@ -534,6 +567,12 @@ fn compute_input_hash(
     ] {
         hash.update(fs::read(project_root.join(relative))?);
     }
+    if asset.voxel_from_leaves.unwrap_or(false) {
+        hash.update(fs::read(
+            project_root.join("crates/forest-bake/src/voxel.rs"),
+        )?);
+        hash.update(fs::read(project_root.join("tools/sapling_voxel.py"))?);
+    }
     Ok(hash.finalize().into())
 }
 
@@ -606,6 +645,7 @@ fn inspect_file(path: &Path) -> Result<()> {
             layer: String::new(),
             density_per_m2: 0.0,
             catalog_faces: 0,
+            voxel_from_leaves: None,
             elevation: None,
             elevation_fade_m: None,
             moisture_preference: None,

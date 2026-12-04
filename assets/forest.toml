@@ -507,6 +507,7 @@ moisture_preference = [0.3, 0.95]
 
 [[assets]]
 id = "taiwan_sapling_01"
+voxel_from_leaves = true
 name = "taiwan_sapling_01"
 source = "../../rust-forest/assets/close/taiwan_sapling_01.usdz"
 kind = "medium_tree"
@@ -519,6 +520,7 @@ moisture_preference = [0.3, 0.95]
 
 [[assets]]
 id = "taiwan_sapling_02"
+voxel_from_leaves = true
 name = "taiwan_sapling_02"
 source = "../../rust-forest/assets/close/taiwan_sapling_02.usdz"
 kind = "medium_tree"
@@ -531,6 +533,7 @@ moisture_preference = [0.3, 0.95]
 
 [[assets]]
 id = "taiwan_sapling_03"
+voxel_from_leaves = true
 name = "taiwan_sapling_03"
 source = "../../rust-forest/assets/close/taiwan_sapling_03.usdz"
 kind = "medium_tree"

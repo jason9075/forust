@@ -55,14 +55,14 @@ def repair(asset, ids, scale):
     return result
 
 
-def fit(asset, ids, reference, level=None, whole=None, tolerance=0.1):
+def fit(asset, ids, reference, level=None, whole=None, tolerance=0.1, directions=DIRECTIONS):
     evaluations={}
     def evaluate(scale):
         key=tuple(float(x) for x in scale)
         if key in evaluations: return evaluations[key]
         positions=repair(asset,ids,np.array(scale))
         counts=[]; ious=[]
-        for direction,ref in zip(DIRECTIONS,reference):
+        for direction,ref in zip(directions,reference):
             _,mask,_=asset.draw(level or 0,whole,direction,positions=positions)
             counts.append(int(mask.sum()))
             ious.append(float((mask&ref).sum()/max(1,(mask|ref).sum())))
@@ -175,11 +175,15 @@ def main():
     asset.bamboo_chain = scene.get('source') == 'taiwan_arrow_bamboo_01.usdz' and any(
         m['prototype_id'] < 0 and m.get('leaf_cards') for m in scene.get('meshes', []))
     reference_level = max(m[9] for m in asset.meshes)-1 if asset.bamboo_chain else 0
+    sapling = scene.get('source', '').startswith('taiwan_sapling_')
+    directions = DIRECTIONS + [(1,0,0), (0,1,0), (1,1,0)] if sapling else DIRECTIONS
+    near_limit = .05 if sapling else .15
+    whole_limit = .05 if sapling else (.055 if asset.bamboo_chain else .1)
     reference=[]
-    for direction in DIRECTIONS:
+    for direction in directions:
         _,mask,_=asset.draw(reference_level,direction=direction,corrected=False)
         reference.append(mask)
-    report={'reference_prototype_level':reference_level,'paired_cards':asset.paired_cards,'legacy_leaf_edge_max_m':asset.max_leaf_edge,'size':asset.size,'directions':DIRECTIONS,'reference_pixels':[int(m.sum()) for m in reference],'levels':[]}
+    report={'reference_prototype_level':reference_level,'paired_cards':asset.paired_cards,'legacy_leaf_edge_max_m':asset.max_leaf_edge,'size':asset.size,'directions':directions,'reference_pixels':[int(m.sum()) for m in reference],'levels':[]}
     print(f'coverage prototype {reference_level} {report["reference_pixels"]}',flush=True)
     repaired={}
     # Near prototype levels replaced by spray cards are compensated too, also
@@ -192,11 +196,11 @@ def main():
         for mesh in asset.meshes:
             source=mesh[8]+min(level,mesh[9]-1)
             if source in asset.overrides: ids.append(asset.overrides[source])
-        if ids or not asset.whole_count: jobs.append((sorted(set(ids)),level,None,0.15))
-    jobs+=[([i],None,i,0.055 if asset.bamboo_chain else 0.1) for i in range(asset.whole_count)]
+        if ids or not asset.whole_count: jobs.append((sorted(set(ids)),level,None,near_limit))
+    jobs+=[([i],None,i,whole_limit) for i in range(asset.whole_count)]
     if not jobs: jobs=[([],0,None,0.15)]
     for ids,level,whole,tolerance in jobs:
-        positions,metrics=fit(asset,ids,reference,level,whole,tolerance)
+        positions,metrics=fit(asset,ids,reference,level,whole,tolerance,directions)
         repaired.update({i:(p,metrics['scale']) for i,p in positions.items()})
         report['levels'].append(dict(level=level,whole=whole,**metrics))
         print(f'coverage level={level} whole={whole}: {metrics}',flush=True)
@@ -212,11 +216,11 @@ def main():
         FOOTER.pack_into(asset.blob,len(asset.blob)-64,*footer)
     for item in report['levels']:
         final=[]
-        for direction,ref in zip(DIRECTIONS,reference):
+        for direction,ref in zip(directions,reference):
             _,mask,_=asset.draw(item['level'] or 0,item['whole'],direction)
             final.append(int(mask.sum()))
         relative=(np.array(final)/np.array(report['reference_pixels'])-1).tolist()
-        limit=(0.055 if asset.bamboo_chain else 0.1) if item['whole'] is not None else 0.15
+        limit=whole_limit if item['whole'] is not None else near_limit
         if max(abs(x) for x in relative)>=limit: raise RuntimeError(f'quantized coverage failed: {relative}')
         item['coverage']=final; item['relative_difference']=relative
     asset.blob.flush(); os.fsync(asset.file.fileno()); asset.close()

@@ -18,15 +18,31 @@
           "flatness_m": 0.046731692582977186
         },
         {
+          "prototype": "Cluster_0_0_leaf_mesh_x",
+          "size_m": [
+            0.07869812348519115,
+            0.4223598811264605
+          ],
+          "flatness_m": 0.11282920629411244
+        },
+        {
           "prototype": "Cluster_1_0_leaf_mesh",
           "size_m": [
             0.23451411407994435,
             0.4297999398527185
           ],
           "flatness_m": 0.0476659409386612
+        },
+        {
+          "prototype": "Cluster_1_0_leaf_mesh_x",
+          "size_m": [
+            0.07956656161697778,
+            0.4297999398527185
+          ],
+          "flatness_m": 0.11761256589571027
         }
       ]
     }
   ],
-  "sha256": "555716fbc42f2946b5dfe1393c7447fee218935c64c60fbb52faea3c86bf463e"
+  "sha256": "6cf3048e8c819fc78a6ebaacb353cdef82782d664c75d9ddbba8cc7586b5a33c"
 }

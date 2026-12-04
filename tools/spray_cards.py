@@ -116,6 +116,14 @@ def process(asset, blender, work, samples, crossed=False):
     root = stage.GetDefaultPrim()
     if root.GetAttribute('forest:sprayCards').Get():
         raise SystemExit(f'{asset}: spray cards already applied; regenerate the source first')
+    if asset.startswith('taiwan_sapling_'):
+        # The low crown is seen at eye level. Keep both the face and the
+        # profile of the same shoot on its original twig transform.
+        crossed = True
+        targets = root.GetAttribute('forest:wholeLodTriangleTargets')
+        budgets = list(targets.Get())
+        budgets[-1] = 1500  # reserve 840 triangles for 210 crossed sprays
+        targets.Set(budgets)
     groups = {}
     for prim in stage.Traverse():
         if not prim.IsA(UsdGeom.PointInstancer):

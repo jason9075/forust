@@ -19,7 +19,11 @@ struct AccumulatedCell {
 
 /// `tints[material]` multiplies the base-color factor (T53: mean texture
 /// colour for understorey plants; empty keeps factors only, as for trees).
-pub(super) fn build(view: &AssetView<'_>, tints: &[[f32; 3]]) -> Result<Vec<u8>> {
+pub(super) fn build(
+    view: &AssetView<'_>,
+    tints: &[[f32; 3]],
+    from_leaves: bool,
+) -> Result<Vec<u8>> {
     let header = view.header();
     let bounds_min = header.bounds_min;
     let bounds_max = header.bounds_max;
@@ -41,7 +45,7 @@ pub(super) fn build(view: &AssetView<'_>, tints: &[[f32; 3]]) -> Result<Vec<u8>>
     let mut source_triangles = 0usize;
 
     let whole_lods = view.whole_tree_lods()?;
-    if let Some(lod) = whole_lods.first() {
+    if let Some(lod) = whole_lods.first().filter(|_| !from_leaves) {
         let vertices = view.geometry_vertices()?;
         let indices = view.geometry_indices()?;
         let start = lod.first_index as usize;
@@ -86,6 +90,7 @@ pub(super) fn build(view: &AssetView<'_>, tints: &[[f32; 3]]) -> Result<Vec<u8>>
             materials,
             tints,
             &mut source_triangles,
+            from_leaves,
         )?;
     }
     if source_triangles == 0 {
@@ -127,6 +132,7 @@ fn voxelize_authored_meshes(
     materials: &[forest_asset::MaterialRecord],
     tints: &[[f32; 3]],
     source_triangles: &mut usize,
+    from_leaves: bool,
 ) -> Result<()> {
     let vertices = view.vertices()?;
     let indices = view.indices()?;
@@ -136,7 +142,10 @@ fn voxelize_authored_meshes(
         if mesh.lod_count == 0 {
             continue;
         }
-        let lod_id = (mesh.first_lod + mesh.lod_count - 1) as usize;
+        // Crossed spray cards project a shoot twice. Its original leaves
+        // contribute once each and preserve the holes between shoots.
+        let level = if from_leaves { 0 } else { mesh.lod_count - 1 };
+        let lod_id = (mesh.first_lod + level) as usize;
         let lod = &lods[lod_id];
         let material = materials
             .get(mesh.material_id as usize)
