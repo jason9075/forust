@@ -3,6 +3,7 @@
 //! 操作：WASD 移動、E/Space 上升、Q/Ctrl 下降、Shift 加速、滾輪調速度、右鍵拖曳轉視角、
 //! 1/2/3/4 切換 ground/mid/aerial/closeup preset、方向鍵調太陽、-/= 調曝光、Esc 離開。
 //! F1 開關調參面板（`panel.rs`）；滑鼠在面板上時不轉相機、不調速度，打字時不移動。
+//! F2 開關快速旅行清單（`travel.rs`）：點選即瞬移到該視角。
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -94,19 +95,20 @@ impl App<'_> {
             format,
             present_mode
         );
+        let zones = crate::make_zones(self.args, &self.terrain);
         let mut renderer = Renderer::new_with_zones(
             gpu,
             (config.width, config.height),
             &self.terrain,
             crate::settings_from(self.args)?,
             self.trail.clone(),
-            &crate::make_zones(self.args, &self.terrain),
+            &zones,
         )?;
         if let Some(w) = &self.water {
             renderer.add_water(&self.terrain, w);
         }
         crate::add_vegetation(&mut renderer, self.args)?;
-        let panel = crate::panel::Panel::new(
+        let mut panel = crate::panel::Panel::new(
             &window,
             &renderer.gpu().device,
             format,
@@ -117,6 +119,14 @@ impl App<'_> {
             &renderer.settings.tuning,
             std::env::var_os("FOREST_PANEL").is_some(),
         );
+        panel.set_travel(crate::travel::viewpoints(
+            &self.terrain,
+            &self.trail,
+            self.water.as_ref(),
+            &zones,
+            renderer.settings.tuning.micro_relief,
+        ));
+        panel.travel_visible = std::env::var_os("FOREST_TRAVEL").is_some();
         self.state = Some(State {
             panel,
             window,
@@ -197,7 +207,37 @@ impl App<'_> {
         }
     }
 
+    /// 數字鍵 preset 與 F2 清單共用：移到指定視角。
+    fn travel_to(&mut self, target: crate::travel::Target) {
+        match target {
+            crate::travel::Target::Preset(p) => {
+                self.camera = crate::preset_camera(
+                    p,
+                    &self.terrain,
+                    &self.trail,
+                    self.water.as_ref(),
+                    self.state
+                        .as_ref()
+                        .map_or_else(forest_render::tuning::MicroReliefTuning::default, |st| {
+                            st.renderer.settings.tuning.micro_relief
+                        }),
+                );
+                self.closeup_pending = p == CameraPreset::Closeup;
+            }
+            crate::travel::Target::Spot { position, look } => {
+                // River / lake presets widen the view; spots use the default lens.
+                self.camera.fov_y = Camera::default().fov_y;
+                self.camera.position = position;
+                self.camera.look_at(look);
+                self.closeup_pending = false;
+            }
+        }
+    }
+
     fn redraw(&mut self) {
+        if let Some(t) = self.state.as_mut().and_then(|st| st.panel.take_travel()) {
+            self.travel_to(t);
+        }
         let now = Instant::now();
         let dt = (now - self.last_frame).as_secs_f32().min(0.1);
         self.last_frame = now;
@@ -224,7 +264,7 @@ impl App<'_> {
         };
         let view = frame.texture.create_view(&Default::default());
         if self.frames == 240
-            && st.panel.visible
+            && st.panel.active()
             && let Some(path) = self.panel_shot.take()
         {
             let device = &st.renderer.gpu().device;
@@ -272,7 +312,7 @@ impl App<'_> {
                 Err(e) => eprintln!("面板截圖失敗：{e:#}"),
             }
         }
-        if st.panel.visible {
+        if st.panel.active() {
             let timings = st.renderer.timer().last().clone();
             st.panel.build(
                 &st.window,
@@ -333,15 +373,22 @@ impl ApplicationHandler for App<'_> {
         // 面板先看事件：它吃掉的（點按鈕、拖滑桿、打字、在面板上捲動）不再拿去控制相機。
         let mut over_panel = false;
         if let Some(st) = &mut self.state {
-            let toggle = matches!(
-                &event,
-                WindowEvent::KeyboardInput { event: k, .. }
-                    if k.state == ElementState::Pressed
-                        && !k.repeat
-                        && k.physical_key == PhysicalKey::Code(KeyCode::F1)
-            );
-            if toggle {
-                st.panel.visible = !st.panel.visible;
+            let pressed = |key| {
+                matches!(
+                    &event,
+                    WindowEvent::KeyboardInput { event: k, .. }
+                        if k.state == ElementState::Pressed
+                            && !k.repeat
+                            && k.physical_key == PhysicalKey::Code(key)
+                )
+            };
+            let (f1, f2) = (pressed(KeyCode::F1), pressed(KeyCode::F2));
+            if f1 || f2 {
+                if f1 {
+                    st.panel.visible = !st.panel.visible;
+                } else {
+                    st.panel.travel_visible = !st.panel.travel_visible;
+                }
                 self.looking = false;
                 self.mouse_delta = (0.0, 0.0);
                 return;
@@ -400,17 +447,7 @@ impl ApplicationHandler for App<'_> {
                                 _ => None,
                             };
                             if let Some(p) = preset {
-                                self.camera = crate::preset_camera(
-                                    p,
-                                    &self.terrain,
-                                    &self.trail,
-                                    self.water.as_ref(),
-                                    self.state.as_ref().map_or_else(
-                                        forest_render::tuning::MicroReliefTuning::default,
-                                        |st| st.renderer.settings.tuning.micro_relief,
-                                    ),
-                                );
-                                self.closeup_pending = p == CameraPreset::Closeup;
+                                self.travel_to(crate::travel::Target::Preset(p));
                             }
                         }
                         ElementState::Released => {

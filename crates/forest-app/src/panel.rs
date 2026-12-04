@@ -18,6 +18,11 @@ pub struct Panel {
     state: egui_winit::State,
     renderer: egui_wgpu::Renderer,
     pub visible: bool,
+    /// F2 快速旅行清單。
+    pub travel_visible: bool,
+    travel: Vec<crate::travel::Viewpoint>,
+    /// 清單裡被點選、尚未套用的視角。
+    travel_pick: Option<usize>,
     /// 存檔 / 載入的路徑。
     path: String,
     status: String,
@@ -97,6 +102,9 @@ impl Panel {
             state,
             renderer,
             visible,
+            travel_visible: false,
+            travel: Vec::new(),
+            travel_pick: None,
             path,
             status: String::new(),
             started_elevation: tuning.base_elevation_m,
@@ -108,17 +116,32 @@ impl Panel {
 
     /// 把視窗事件交給 egui。回傳 true 表示面板吃掉了（不要再拿去控制相機）。
     pub fn on_event(&mut self, window: &Window, event: &winit::event::WindowEvent) -> bool {
-        self.visible && self.state.on_window_event(window, event).consumed
+        self.active() && self.state.on_window_event(window, event).consumed
+    }
+
+    /// 調參面板或快速旅行清單有任一開著（要建 UI）。
+    pub fn active(&self) -> bool {
+        self.visible || self.travel_visible
+    }
+
+    pub fn set_travel(&mut self, list: Vec<crate::travel::Viewpoint>) {
+        self.travel = list;
+    }
+
+    /// 取出清單上剛點選的視角。
+    pub fn take_travel(&mut self) -> Option<crate::travel::Target> {
+        let i = self.travel_pick.take()?;
+        self.travel.get(i).map(|v| v.target.clone())
     }
 
     /// 滑鼠在面板上或正在拖面板的控制項。
     pub fn wants_pointer(&self) -> bool {
-        self.visible && (self.ctx.egui_wants_pointer_input() || self.ctx.is_pointer_over_egui())
+        self.active() && (self.ctx.egui_wants_pointer_input() || self.ctx.is_pointer_over_egui())
     }
 
     /// 正在面板的文字欄位打字。
     pub fn wants_keyboard(&self) -> bool {
-        self.visible && self.ctx.egui_wants_keyboard_input()
+        self.active() && self.ctx.egui_wants_keyboard_input()
     }
 
     fn record(&mut self, timings: &FrameTimings) {
@@ -149,6 +172,12 @@ impl Panel {
         let input = self.state.take_egui_input(window);
         let ctx = self.ctx.clone();
         let output = ctx.run_ui(input, |ui| {
+            if self.travel_visible {
+                self.travel_window(ui.ctx(), window, camera);
+            }
+            if !self.visible {
+                return;
+            }
             egui::Window::new("調參面板（F1 開關）")
                 .default_pos([12.0, 12.0])
                 .default_width(400.0)
@@ -174,6 +203,40 @@ impl Panel {
                 pixels_per_point: output.pixels_per_point,
             },
         ));
+    }
+
+    fn travel_window(&mut self, ctx: &egui::Context, window: &Window, camera: &Camera) {
+        let size = window.inner_size();
+        let (width, height) = (
+            size.width as f32 / ctx.pixels_per_point(),
+            size.height as f32 / ctx.pixels_per_point(),
+        );
+        egui::Window::new("快速旅行（F2 開關）")
+            .default_pos([width - 300.0, 12.0])
+            .default_width(280.0)
+            .default_height(height - 40.0)
+            .resizable(true)
+            .show(ctx, |ui| {
+                let p = camera.position;
+                ui.label(
+                    RichText::new(format!("目前位置 {:.0}, {:.0}, {:.0}", p.x, p.y, p.z)).weak(),
+                );
+                egui::ScrollArea::vertical()
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        let mut group = "";
+                        for (i, v) in self.travel.iter().enumerate() {
+                            if v.group != group {
+                                group = v.group;
+                                ui.add_space(4.0);
+                                ui.label(RichText::new(group).strong());
+                            }
+                            if ui.button(&v.name).clicked() {
+                                self.travel_pick = Some(i);
+                            }
+                        }
+                    });
+            });
     }
 
     /// 在 tonemap 之後把面板畫到輸出上（`Renderer::render_with` 的 overlay）。

@@ -16,13 +16,14 @@ pub fn run(args: &Args) -> Result<()> {
     let gpu = Gpu::headless()?;
     let adapter = gpu.adapter_name();
     eprintln!("adapter: {adapter}");
+    let zones = crate::make_zones(args, &terrain);
     let mut renderer = Renderer::new_with_zones(
         gpu,
         args.size,
         &terrain,
         crate::settings_from(args)?,
         trail.clone(),
-        &crate::make_zones(args, &terrain),
+        &zones,
     )?;
     if let Some(w) = &water {
         renderer.add_water(&terrain, w);
@@ -34,6 +35,23 @@ pub fn run(args: &Args) -> Result<()> {
     );
     let relief = renderer.settings.tuning.micro_relief;
     let mut camera = crate::camera_from(args, &terrain, &trail, water.as_ref(), relief);
+    if let Some(i) = args.travel {
+        let list = crate::travel::viewpoints(&terrain, &trail, water.as_ref(), &zones, relief);
+        for (k, v) in list.iter().enumerate() {
+            eprintln!("travel {k:2}: [{}] {}", v.group, v.name);
+        }
+        match list.get(i).map(|v| v.target.clone()) {
+            Some(crate::travel::Target::Preset(p)) => {
+                camera = crate::preset_camera(p, &terrain, &trail, water.as_ref(), relief);
+            }
+            Some(crate::travel::Target::Spot { position, look }) => {
+                camera.fov_y = forest_render::Camera::default().fov_y;
+                camera.position = position;
+                camera.look_at(look);
+            }
+            None => anyhow::bail!("--travel {i} 超出清單（共 {} 項）", list.len()),
+        }
+    }
     eprintln!(
         "camera {}: pos {:.1?} yaw {:.1}° pitch {:.1}°",
         args.camera.name(),
