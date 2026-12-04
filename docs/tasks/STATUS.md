@@ -1,4 +1,4 @@
-# 現況交接（2026-12-04 T52 開闊芒草坡＋花穗色＋向陽／步道規則完成；遠景林下消失待決）
+# 現況交接（2026-12-04 T53 林下遠景 voxel 完成）
 
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
 
@@ -9,7 +9,13 @@
 - 芒草改陽性（shade −0.6）且步道邊矮化（mid_layer −1）：T51 後 temporal suite walk 已失敗（cc9f854：10 spike、最大 22.5，花穗掃過鏡頭），改後五路原閘門全過（walk 1.55/5.46）。170 項測試、fmt、clippy 過。
 - 1440p：整幀在雜訊內（兩次基準差 ±2–3%）；terrain pass mid +0.09、aerial +0.14 ms。對照圖 `out/t52/summary.jpg`。
 - 第二輪 `534d4a2`：花穗貼圖奶白→淡金（206,182,138），草坡主角芒草用中性色調（原林下去黃讓它變藍灰）；草坡偏向陽面（−correction/200×0.12），向陽步道段兩側 5–16 m 變芒草（240 m 斑塊，陰濕段維持森林，ground 基準相機不受影響）；近景草坡保留草皮貼圖＋深色枯草，25–80 m 才混入淡金遠景色。覆蓋 base 900：5.6% 面積、步道 16%。temporal 五路全過；terrain pass mid +0.11、aerial +0.19 ms，整幀在雜訊內。圖 `out/t52/trail-900c.png`、`plume-eye2.png`。
-- 未解：遠處林下植物消失（長期問題）。原因是林下實例依螢幕像素淡出（高林下 32–84 px、地被 34–92 px，約 40–60 m 外就沒了）；門檻減半 ground +4.4 ms 不可行。待使用者選方案（地形彩繪替身／林下殼／聚合代理）。另：`understory_px` 降到 [10,26] 時 dispatch 超過 65535 群組而崩潰（潛在 bug，未修）。
+
+## T53 林下遠景 voxel（Claude，2026-12-04，ADR 0012）
+
+- 使用者選逐株 voxel。baker 對林下 fern/shrub/grass/groundcover（≥0.8 m、≤0.4 /m²，排除箭竹）多輸出 22 個 `.fvox`，顏色乘材質貼圖平均色（取自 `baked/.intermediate` PNG，只限林下）。執行期林下 volume 也載入；網格在原像素淡出處抖動交棒給 volume，實例保留到 0.5 倍像素門檻、最遠 300 m。
+- 重烘：`forest-bake voxelize --manifest assets/forest.toml --assets baked/`（快取以 hash 判定；改了顏色演算法要先刪舊 `.fvox`）。
+- 1440p 整幀三視角在雜訊內（ground voxel pass +0.36 ms）；芒草坡遠景 13.96→14.51 ms，200–300 m 裸坡長出芒草（`out/t53/cmp-far2.jpg`）。temporal 五路全過，測試／fmt／clippy 過。
+- 未解：300 m 外仍是地形色，芒草坡地形遠景色與 voxel 花穗色交界可見；低矮地被（<0.8 m）遠處仍只靠地形；`understory_px` 降到 [10,26] 時 dispatch 超過 65535 群組崩潰（潛在 bug）。
 
 ## T50 箭竹粗 LOD 重修（Claude 調度 codex-jason，2026-12-02）
 
