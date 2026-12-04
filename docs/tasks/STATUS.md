@@ -3,6 +3,13 @@
 所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
 
 
+## T58 海芋遠景 volume 密度（Claude，2026-12-04）
+
+- 使用者回報：從高處往前靠近時，先看到其他草，海芋卻一口氣「冒出來」。原因：`taro_05`／`taro_02` 的 T53 volume 走預設體素化（葉 coverage 0.42 × footprint），俯視時葉面欄位只有 27–46% 不透明（中位 37%），遠處海芋只剩稀疏的深色葉柄，換成 mesh 時看起來像新長出來。不是 LOD 距離或散佈半徑（地被串流 128 m）的問題。
+- 修正：兩者在 `assets/forest.toml` 加 `voxel_from_leaves = true`，沿用 T54 的 `tools/sapling_voxel.py` 把密度校正到最後 whole 級的俯視與兩側投影面積（誤差 <5%），俯視不透明度中位 37%→67%。只動資產資料，沒有改 shader。
+- 驗證：只含海芋的 manifest 前後對照（`out/t58/find/taro-only.jpg`）、全場景對照（`full-ba.jpg`）；temporal 五路原閘門全過（`out/t58/temporal.log`）。
+- 未處理：海芋 mesh 半數淡出約 22 m（987 px 高）、volume 約 44 m，比芒草花穗（33／66 m）早，是依尺寸排序的正常結果。另 `hornbeam_seedling_03`（俯視 0.54）、`riparian_reed`（0.63）的 volume 也偏薄，可用同法校正。
+
 ## T57 F2 快速旅行、草坡去除樹木（Claude，2026-12-04）
 
 - `68cb8b0`：F2 開關快速旅行清單（`crates/forest-app/src/travel.rs`），啟動時依目前 base elevation 計算：六個 preset、步道四段、芒草草坡（草叢上方 3.2 m／坡上俯瞰）、步道旁芒草、高／低海拔森林（離地 6 m，避開箭竹與芋葉遮眼）、最高峰上空、最陡山壁、林冠上方 70 m（選最開闊的方向）、東北／西北鳥瞰。headless `--travel N` 渲染第 N 項並列出清單。截圖 `out/travel/after-sheet.jpg`、`f2-window.png`。點選本身未自動化測試。

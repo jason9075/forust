@@ -201,6 +201,7 @@ catalog_faces = 520
 elevation = [0, 1300]
 elevation_fade_m = 180.0
 moisture_preference = [0.55, 1.0]
+voxel_from_leaves = true
 
 [[assets]]
 id = "beech_fern_05"
@@ -597,6 +598,7 @@ catalog_faces = 520
 elevation = [0, 1300]
 elevation_fade_m = 180.0
 moisture_preference = [0.7, 1.0]
+voxel_from_leaves = true
 
 
 [[assets]]
