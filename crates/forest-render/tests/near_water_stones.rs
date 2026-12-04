@@ -238,9 +238,9 @@ fn stone_coverage_staggers_partial_depths_and_stays_continuous() {
   rock.lod_error_a=vec4<f32>(0.0,0.005,0.0113,0.0113);
   rock.lod_error_b=vec4<f32>(0.0113,0.030,0.057,0.0);
   inst.scale=0.6;
-  output[321u*64u]=view_lod(rock,inst,vec3<f32>(0.0,0.0,7.0),1247.0,7.0,192.0).x;
+  output[321u*64u]=view_lod(rock,inst,vec3<f32>(0.0,0.0,7.0),1247.0,7.0,layer_lod_budget(rock,96.0)).x;
   inst.tint=0u;
-  output[321u*64u+1u]=view_lod(rock,inst,vec3<f32>(0.0,0.0,7.0),1247.0,7.0,192.0).x;
+  output[321u*64u+1u]=view_lod(rock,inst,vec3<f32>(0.0,0.0,7.0),1247.0,7.0,layer_lod_budget(rock,96.0)).x;
  }
 
 }
@@ -293,9 +293,11 @@ fn stone_coverage_staggers_partial_depths_and_stays_continuous() {
         values[321 * 64] < 6.0,
         "seven-metre stones must retain more than the coarsest geometry"
     );
+    // Ordinary vegetation: level 6 is within budget at 7 m, but level 5 is held
+    // until the distance doubles from its 5 m start (LOD_HOLD_RATIO).
     assert_eq!(
         values[321 * 64 + 1],
-        6.0,
+        5.0,
         "ordinary vegetation LOD budget changed"
     );
     for rank in 0..64 {

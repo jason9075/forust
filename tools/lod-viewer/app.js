@@ -1,7 +1,7 @@
 // rust-forest LOD 檢視器（WebGL2，無外部相依）。
 // 幾何、誤差與內部實例來自 lod_export（＝執行期的 VegLibraryData）；選級邏輯在 lod.js。
 // 著色是簡化版（單一太陽 + 半球環境光），不是引擎的畫面；這裡要看的是幾何與切換距離。
-import { LAYER_TREE, assetRecord, evaluate } from './lod.js';
+import { LAYER_TREE, assetRecord, evaluate, layerLodBudget } from './lod.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('view');
@@ -886,7 +886,7 @@ function frame(now) {
     $('r-level').textContent = level;
     $('r-fade').textContent = fade;
     $('r-error').textContent = ev.culled || ev.voxelOnly ? '—'
-      : `${ev.errorPx.toFixed(1)} px／預算 ${p.lodPx * (a.meta.layer === LAYER_TREE ? 1 : 2)}`;
+      : `${ev.errorPx.toFixed(1)} px／預算 ${layerLodBudget(a.record, p.lodPx)}`;
     $('r-tris').textContent = compact(triangles);
     $('r-root').textContent = `${ev.rootDistance.toFixed(1)} m`;
     $('r-speed').textContent = `${state.speed.toFixed(1)} m/s`;

@@ -163,7 +163,7 @@ fn classify(@builtin(global_invocation_id) id: vec3<u32>) {
     }
 
     // LOD：投影誤差不超過預算的最粗一級。
-    let budget=view.lod.x*select(2.0,1.0,a.layer==LAYER_TREE);
+    let budget=layer_lod_budget(a,view.lod.x);
     let lod_state=view_lod(a,inst,view.camera.xyz,view.camera.w,dist,budget);
     var lod=u32(lod_state.x);
     // Shadow casters have no cross-fade partner, so the main view's sequenced
@@ -280,7 +280,7 @@ fn compact(@builtin(global_invocation_id) id: vec3<u32>) {
         let root_distance=distance(view.camera.xyz,instance_pos(inst));
         let center=instance_pos(inst)+terrain_orient(rotate_z(a.sphere.xyz,inst.yaw),inst,a)*inst.scale;
         let dist=max(distance(view.camera.xyz,center)-a.sphere.w*inst.scale,0.1);
-        let budget=view.lod.x*select(2.0,1.0,a.layer==LAYER_TREE);
+        let budget=layer_lod_budget(a,view.lod.x);
         let state=view_lod(a,inst,view.camera.xyz,view.camera.w,dist,budget);
         let lod=u32(state.x);let coarse=state.y;
         // Picks have been compacted. Reuse this scratch buffer as per-instance

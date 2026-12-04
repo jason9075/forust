@@ -27,8 +27,13 @@ export function assetRecord(meta) {
   };
 }
 
-// 板根（terrain_kind 3）是不透明樹皮，用 1/24 的預算（與 veg_common.wgsl 同步）。
-const ROOT_PLATE_BUDGET_SCALE = 1 / 24;
+// 板根（terrain_kind 3）是不透明樹皮，用 1/12 的預算（與 veg_common.wgsl 同步）。
+const ROOT_PLATE_BUDGET_SCALE = 1 / 12;
+// 林下／地被與喬木同一預算（veg_common.wgsl 的 UNDERSTORY_LOD_BUDGET_SCALE）。
+export const UNDERSTORY_LOD_BUDGET_SCALE = 1;
+export const LOD_HOLD_RATIO = 2.0;
+export const layerLodBudget = (a, lodPx) =>
+  lodPx * (a.layer === LAYER_TREE ? 1 : UNDERSTORY_LOD_BUDGET_SCALE);
 function nearLodBudget(a, budget, dist) {
   if (a.layer === LAYER_TREE) return budget;
   const rigid = a.terrainKind > 2.5 ? ROOT_PLATE_BUDGET_SCALE : 1;
@@ -71,15 +76,19 @@ export function viewLod(a, scale, camera, projection, dist, budget) {
     }
     const metres = (scale * projection) / Math.max(budget, 1e-6);
     let previous = 1;
+    let lastStart = 0;
     for (let level = 2; level < a.lodCount; level++) {
       if (level <= a.flags && !tree) continue;
-      const due = Math.max(end, a.errors[level] * metres);
+      let due = Math.max(end, a.errors[level] * metres);
+      // 每一級至少撐到距離放大 LOD_HOLD_RATIO 倍（veg_common.wgsl 同步）。
+      if (level > a.flags + 1) due = Math.max(due, lastStart * LOD_HOLD_RATIO);
       let start = due;
       if (!tree && level === a.flags + 1) start = Math.max(end, a.errors[a.flags] * metres);
       end = start + Math.max(Math.max(width, start / 9), due - start);
       if (level <= a.flags) continue;
       if (dist >= start) state = [level, smoothstep(start, end, dist), previous];
       previous = level;
+      lastStart = start;
     }
     return state;
   }
@@ -129,7 +138,7 @@ export function evaluate(a, camera, p) {
     return out;
   }
 
-  const budget = p.lodPx * (a.layer === LAYER_TREE ? 1 : 2);
+  const budget = layerLodBudget(a, p.lodPx);
   const state = viewLod(a, s, camera, p.projection, dist, budget);
   const lod = Math.min(Math.trunc(state[0]), a.lodCount - 1);
   out.level = lod;

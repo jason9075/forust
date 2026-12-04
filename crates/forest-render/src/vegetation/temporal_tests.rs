@@ -268,21 +268,23 @@ fn tree_lod_ladder_cross_fades_continuously_and_skips_transitional_levels() {
     let first = assert_continuous(&states);
     // Levels 2 and 3 (the shadow silhouette) are never drawn by the camera, and the
     // whole-tree levels keep the sequenced distances: 18 m = two reserved 6 m fades after the first.
+    // Each later level is held until the distance has doubled (LOD_HOLD_RATIO), although
+    // levels 5 and 6 are within budget at 26 m and 52 m.
     let levels: Vec<u32> = first.iter().map(|f| f.0).collect();
     assert_eq!(levels, [1, 4, 5, 6]);
-    for (found, expected) in first[1..].iter().zip([18.0, 25.98, 52.45]) {
+    for (found, expected) in first[1..].iter().zip([18.0, 36.0, 72.0]) {
         assert!((found.1 - expected).abs() < 0.06, "{first:?}");
     }
 }
 
-/// Understorey whole-plant assets (taiwan_shade_tree_01; budget is twice the tree's).
+/// Understorey whole-plant assets (taiwan_shade_tree_01; same budget as trees).
 /// Their levels used to change within 2-7 m over 10% projected-error windows.
 #[test]
 fn understorey_plant_lod_ladder_fades_over_world_metres() {
     let Some(states) = lod_ladder(
         "a.lod_error_a=vec4<f32>(0.0026,0.0416,0.0552,0.3366);a.lod_error_b=vec4<f32>(0.4733,0.7492,1.0971,0.0);
  a.lod_count=7u;a.layer=LAYER_UNDERSTORY;a.flags=3u;a.height=4.8;a.crown_radius=2.4;",
-        192.0,
+        96.0,
     ) else {
         return;
     };
@@ -295,7 +297,9 @@ fn understorey_plant_lod_ladder_fades_over_world_metres() {
             .iter()
             .all(|s| s[3] < 2.5 || s[0] > 1.0 || s[1] > 0.999)
     );
-    for (found, expected) in first[1..].iter().zip([2.5, 4.87, 7.13]) {
+    // Level 4 starts where the skipped silhouette level is within budget (4.37 m);
+    // level 5 is due at 9.73 m (later than twice 4.4 m) and level 6 is held to twice that.
+    for (found, expected) in first[1..].iter().zip([4.4, 9.75, 19.5]) {
         assert!((found.1 - expected).abs() < 0.06, "{first:?}");
     }
     for &(level, start) in &first[1..] {

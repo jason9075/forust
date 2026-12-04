@@ -234,14 +234,26 @@ fn mesh_coverage(a:VegAsset,inst:VegInstance,camera:vec3<f32>,projection:f32,fad
 fn near_lod_budget(a:VegAsset,budget:f32,dist:f32)->f32 {
     if a.layer==LAYER_TREE { return budget; }
     // Root plates (terrain_kind 3) are opaque bark at a trunk's foot: their
-    // simplification shows in the silhouette, unlike a foliage clump. The 2x
-    // understorey budget took them to the coarsest level 4-8 m away and held
-    // it for the remaining 40-100 m. 1/24 of it (8 px in the main view) spreads
+    // simplification shows in the silhouette, unlike a foliage clump. The
+    // foliage budget took them to the coarsest level 4-8 m away and held it
+    // for the remaining 40-100 m. 1/12 of it (8 px in the main view) spreads
     // the levels over the distance the plate is actually drawn.
     let rigid=select(1.0,ROOT_PLATE_BUDGET_SCALE,a.terrain_kind>2.5);
     return budget*rigid*smoothstep(1.5,4.0,dist);
 }
-const ROOT_PLATE_BUDGET_SCALE: f32 = 1.0/24.0;
+const ROOT_PLATE_BUDGET_SCALE: f32 = 1.0/12.0;
+
+// Projected-error budget of an asset's layer. The understorey and ground
+// layers once had twice the trees' budget, to trade triangles for density.
+// Their whole-plant levels all arrived within 2-12 m of the plant and the
+// coarsest level was then held to its fade 10-130 m away, so they now share
+// the trees' budget. Mirrored in tools/lod-viewer/lod.js.
+const UNDERSTORY_LOD_BUDGET_SCALE: f32 = 1.0;
+// Minimum distance ratio between the starts of consecutive whole-plant levels.
+const LOD_HOLD_RATIO: f32 = 2.0;
+fn layer_lod_budget(a:VegAsset,budget:f32)->f32 {
+    return budget*select(UNDERSTORY_LOD_BUDGET_SCALE,1.0,a.layer==LAYER_TREE);
+}
 fn selected_geometry_lod(a:VegAsset,scale:f32,projection:f32,dist:f32,budget_far:f32)->u32 {
     let budget=near_lod_budget(a,budget_far,dist);
     var selected=0u;
@@ -292,9 +304,16 @@ fn view_lod(a:VegAsset,inst:VegInstance,camera:vec3<f32>,projection:f32,dist:f32
         let stone_budget=select(budget,min(budget,4.0),(inst.tint & RIPARIAN_STONE)!=0u);
         let metres=inst.scale*projection/max(stone_budget,1e-6);
         var previous=1.0;
+        var last_start=0.0;
         for(var level=2u;level<a.lod_count;level++) {
             if level<=a.flags && !tree { continue; }
-            let due=max(end,lod_error(a,level)*metres);
+            var due=max(end,lod_error(a,level)*metres);
+            // Whole-plant errors grow little between levels (coverage is
+            // compensated), so every level used to be due within one fade of
+            // the last: three fades in a few metres, then the coarsest level
+            // held for the rest of the range. Hold each drawn level until the
+            // distance has grown by LOD_HOLD_RATIO.
+            if level>a.flags+1u { due=max(due,last_start*LOD_HOLD_RATIO); }
             var start=due;
             // The understorey's one direct fade begins where the skipped
             // silhouette level was due and completes no earlier than the
@@ -304,6 +323,7 @@ fn view_lod(a:VegAsset,inst:VegInstance,camera:vec3<f32>,projection:f32,dist:f32
             if level<=a.flags { continue; }
             if dist>=start { state=vec3<f32>(f32(level),smoothstep(start,end,dist),previous); }
             previous=f32(level);
+            last_start=start;
         }
         return state;
     }
