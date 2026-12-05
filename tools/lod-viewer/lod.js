@@ -139,7 +139,13 @@ export function evaluate(a, camera, p) {
   }
 
   const budget = layerLodBudget(a, p.lodPx);
-  const state = viewLod(a, s, camera, p.projection, dist, budget);
+  let state = viewLod(a, s, camera, p.projection, dist, budget);
+  // veg_cull.wgsl 的 tree_volume_fading／settle_lod_fade：voxel 開始淡入後佔用唯一的
+  // 第二 bucket，進行中的整株交叉淡化在中點定案，不再只畫淡入中的那一級（T60）。
+  const treeVolume = p.voxels && a.voxel && a.layer === LAYER_TREE && rootDistance > p.geometryFade[0];
+  if (treeVolume && state[1] < 1) {
+    state = state[1] >= 0.5 ? [state[0], 1, state[2]] : [state[2], 1, state[2]];
+  }
   const lod = Math.min(Math.trunc(state[0]), a.lodCount - 1);
   out.level = lod;
   out.coarse = state[1];
@@ -150,7 +156,7 @@ export function evaluate(a, camera, p) {
   let secondVoxel = false;
   if (p.voxels && a.voxel) {
     if (dist >= p.geometryFade[1]) primaryVoxel = true;
-    else if (centerDistance + radius > p.geometryFade[0]) secondVoxel = true;
+    else if (treeVolume) secondVoxel = true;
     out.geometry = smoothstep(p.geometryFade[0], p.geometryFade[1], rootDistance);
   }
   const visibility = out.visibility;

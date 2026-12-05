@@ -164,7 +164,9 @@ fn classify(@builtin(global_invocation_id) id: vec3<u32>) {
 
     // LOD：投影誤差不超過預算的最粗一級。
     let budget=layer_lod_budget(a,view.lod.x);
-    let lod_state=view_lod(a,inst,view.camera.xyz,view.camera.w,dist,budget);
+    var lod_state=view_lod(a,inst,view.camera.xyz,view.camera.w,dist,budget);
+    let tree_volume=view.mode!=0u && tree_volume_fading(a,distance(view.camera.xyz,pos),view.geometry_fade.x,relief_bits==0u);
+    if tree_volume { lod_state=settle_lod_fade(lod_state); }
     var lod=u32(lod_state.x);
     // Shadow casters have no cross-fade partner, so the main view's sequenced
     // fade distances buy them nothing: use the plain error threshold.
@@ -189,7 +191,6 @@ fn classify(@builtin(global_invocation_id) id: vec3<u32>) {
         else if mesh<1.0 { second=volume; }
     } else if view.mode != 0u && a.voxel_bucket != INVALID && relief_bits == 0u {
         let volume=a.voxel_bucket+min(u32(max(dist-view.voxel_origin,0.0)/view.voxel_step),3u);
-        let far_distance=distance(view.camera.xyz,center)+radius;
         if dist>=view.geometry_fade.y {
             b=volume;
             if distance(view.camera.xyz,instance_pos(inst))<900.0
@@ -197,7 +198,10 @@ fn classify(@builtin(global_invocation_id) id: vec3<u32>) {
                 second=a.voxel_bucket+4u;
             }
         }
-        else if far_distance>view.geometry_fade.x { second=volume; }
+        // The volume's share is per instance, smoothstep(geometry_fade) of the
+        // root distance: before that it is invisible and the second bucket
+        // belongs to the whole-level cross-fade.
+        else if tree_volume { second=volume; }
     }
     if view.mode!=0u && second==INVALID && b<a.bucket_base+a.lod_count && lod>0u && lod_state.y<1.0 {
         second=a.bucket_base+u32(lod_state.z);
@@ -284,7 +288,8 @@ fn compact(@builtin(global_invocation_id) id: vec3<u32>) {
         let center=instance_pos(inst)+terrain_orient(rotate_z(a.sphere.xyz,inst.yaw),inst,a)*inst.scale;
         let dist=max(distance(view.camera.xyz,center)-a.sphere.w*inst.scale,0.1);
         let budget=layer_lod_budget(a,view.lod.x);
-        let state=view_lod(a,inst,view.camera.xyz,view.camera.w,dist,budget);
+        var state=view_lod(a,inst,view.camera.xyz,view.camera.w,dist,budget);
+        if view.mode!=0u && tree_volume_fading(a,root_distance,view.geometry_fade.x,(p.z>>24u)==0u) { state=settle_lod_fade(state); }
         let lod=u32(state.x);let coarse=state.y;
         // Picks have been compacted. Reuse this scratch buffer as per-instance
         // draw metadata, saving repeated vertex calculations and another buffer.

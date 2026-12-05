@@ -331,3 +331,17 @@ fn view_lod(a:VegAsset,inst:VegInstance,camera:vec3<f32>,projection:f32,dist:f32
     if a.flags==0u || l>1u {return vec3<f32>(f32(l),coarse_lod_coverage(a,l,inst.scale,projection,dist,budget),f32(max(l,1u)-1u));}
     return vec3<f32>(1.0,smoothstep(1.5,4.0,dist),0.0);
 }
+
+// A canopy tree has one second bucket. Once its volume is fading in (root
+// beyond geometry_fade.x) the volume takes it, so a whole-level cross-fade
+// still in progress cannot keep its outgoing level: settle the fade at its
+// midpoint instead of drawing only the dithered-in level (T60: tall conifers
+// vanished between their last whole-level switch and the volume hand-off).
+// Main-view cull classify and compact must apply this identically.
+fn tree_volume_fading(a:VegAsset,root_distance:f32,geometry_fade_start:f32,relief_free:bool)->bool{
+    return a.layer==LAYER_TREE && a.voxel_bucket!=INVALID && relief_free && root_distance>geometry_fade_start;
+}
+fn settle_lod_fade(state:vec3<f32>)->vec3<f32>{
+    if state.y>=1.0 { return state; }
+    return select(vec3<f32>(state.z,1.0,state.z),vec3<f32>(state.x,1.0,state.z),state.y>=0.5);
+}
