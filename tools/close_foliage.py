@@ -165,6 +165,43 @@ def compact_needles(width,atlas):
     return g
 
 
+def hinoki_fan():
+    """One flattened, forked scale-leaf spray, with drooping fingertip shoots."""
+    atlas = 'hinoki_leaf'
+    box, _ = unit_bounds(atlas, 0)
+    aspect = (box[2]-box[0])/(box[3]-box[1])
+    uv = opaque_uv(atlas, 0)
+    g = gt.Geometry()
+    midrib = np.array([(0, 0, 0), (.025, .35, .035), (.015, .68, .02), (.065, .94, -.045)])
+    stem(g, midrib, .004, uv)
+    for i, t in enumerate([.19, .26, .41, .49, .61, .73, .87]):
+        side = -1 if i % 2 else 1
+        segment = t*(len(midrib)-1)
+        a = int(segment)
+        base = midrib[a]+(midrib[a+1]-midrib[a])*(segment-a)
+        width = .12+.25*math.sin(math.pi*t)
+        mid = base+np.array([side*width*.56, .11, .025])
+        tip = base+np.array([side*width, .22+.10*(1-t), -.025-.045*t])
+        stem(g, [base, mid, tip], .002, uv, sides=3)
+        for j in range(5):
+            u = j/4
+            origin = base+(mid-base)*min(2*u, 1)+(tip-mid)*max(2*u-1, 0)
+            # The texture already contains a complete, finely divided spray.
+            # Splay it along the fork, narrowing toward its hanging tip.
+            yaw = -side*(.76+(-1 if j % 2 else 1)*.37*(1-u))
+            leaf = single(0, .22-.065*u, aspect, atlas=atlas, simple=True)
+            # Keep the finger arched in profile, including the scale leaves
+            # themselves. Their tips turn below the supporting woody axis.
+            pitch = .08-.48*u*u
+            c, s = math.cos(pitch), math.sin(pitch)
+            tilt = np.array([[1, 0, 0], [0, c, -s], [0, s, c]])
+            leaf.points = [tuple(tilt@p) for p in leaf.points]
+            leaf.normals = [tuple(tilt@n) for n in leaf.normals]
+            append(g, leaf, origin, yaw)
+    append(g, single(0, .18, aspect, atlas=atlas, simple=True), midrib[-1], -.12)
+    return g
+
+
 def branchlet(cell=0,width=.55,atlas='broad',conifer=False,sprays=None,whole_blades=False):
     g=gt.Geometry();u0,v0,u1,v1=tile(cell)
     uv=opaque_uv(atlas,cell)

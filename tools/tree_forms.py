@@ -8,7 +8,7 @@ gravity sag, lateral shoots and spray orientation:
   spruce       tall narrow spire; sweeping limbs with hanging branchlet curtains
   fir          dense, short, stiff whorls; blunt subalpine cone
   red_cypress  buttressed giant, broken top, few huge sinuous limbs, cloud pads
-  hinoki       straight bole, dense round-conical crown of fan sprays
+  hinoki       straight bole, staggered leaders and layered fans with hanging tips
   taiwania     columnar bole, high domed crown, pendulous whip branchlets
   pine_two     curved trunk, irregular flat-topped crown, upturned tufted tips
   pine_five    tiered whorls, broad cone, drooping long-needle tufts
@@ -326,17 +326,66 @@ def hinoki(crown, H, R, dbh):
     bole(crown, path, dbh, top_radius=.04, power=1.05, buttress=True)
     dead_stubs(crown, path, H*.3, H*.48, 16, 2.2, droop=-.15)
 
-    def shoot(prim, L, t):
-        crown.shoots(prim, L, t0=.15, count=int(6+L*3), frac=.5, spread=1.1, sag=-.45,
-                     normal=flat, spacing=.34, scale=1.25, radius=.012, tilt=.45, roll=.5)
-    # Dense, rounded-conical crown on a straight bole; branches ascend then arch.
-    whorls(crown, path, z0=H*.46, z1=H*.985, tiers=24, arms=lambda t: 7 if t < .7 else 5, skip=.15,
-           length=lambda t: R*.95*((1-t)**.6*(.75+.25*math.sin(t*math.pi)))+.4,
-           elevation=lambda t, u: math.radians(20+25*t-40*u),
-           radius=lambda t: max(.03, dbh*.025*(1-t*.8)), shoot=shoot)
-    for k in range(4):
-        q, _ = at(path, 1.)
-        crown.spray(q-[0, 0, k*.5], direction(k*1.6, math.radians(65)), [1, 0, 0], 1.1)
+    def bough(origin, azimuth, reach, lift):
+        # The live fans occupy the outer fork of each bough. Older wood
+        # between the trunk and the first fork stays visible from below.
+        sag = rng.uniform(26, 52)
+        primary = curve(origin, azimuth, reach, lambda u: math.radians(lift-sag*u),
+                        steps=7, rng=rng, wobble=.14)
+        crown.limb(primary, .025+.023*reach, .012, sides=7)
+        vigor = rng.uniform(.65, 1.12)
+        first = rng.uniform(.20, .51)
+        count = max(4, int(reach*rng.uniform(1.35, 1.85)))
+        for i in range(count):
+            t = first+(1-first)*(i+rng.uniform(.1, .9))/count
+            p, axis = at(primary, t)
+            side = 1 if i % 2 else -1
+            spread = side*rng.uniform(.48, 1.18)
+            angle = math.atan2(axis[1], axis[0])+spread
+            length = .35+reach*(1-t)*rng.uniform(.50, .85)
+            pitch = rng.uniform(6, 28)
+            droop = rng.uniform(28, 58)
+            fork = curve(p, angle, length, lambda u: math.radians(pitch-droop*u), steps=4)
+            crown.limb(fork, .014+.012*length, .006, sides=4)
+            # Neighbouring sprays share the bank of their fork; tips hang
+            # further over as it sags. Each pair opens away from the wood.
+            bank = rng.uniform(-.50, .50)
+            fans = max(3, round(length*vigor*rng.uniform(2.8, 4.4)))
+            for j in range(fans):
+                u = (j+rng.uniform(.25, .85))/fans
+                q, tangent = at(fork, u)
+                yaw = angle+(-1 if j % 2 else 1)*rng.uniform(.3, .95)*(1-.6*u)
+                axis = direction(yaw, math.asin(tangent[2])+rng.uniform(-.25, .14))
+                crown.spray(q, axis, rotate(flat(axis, side), axis, bank),
+                            (.67+.36*vigor)*rng.uniform(.70, 1.24))
+        tip, axis = at(primary, 1.)
+        crown.spray(tip, axis, flat(axis, 1), .95)
+
+    # A few dominant limbs share the bright side of the tree. On the
+    # sheltered side they stop short, leaving windows into the crown.
+    light = rng.uniform(0, math.tau)
+
+    def grow_boughs(axis, count, z0, z1, radius):
+        for i in range(count):
+            t = (i+rng.random())/count
+            z = z0+(z1-z0)*t
+            a = i*2.39996+rng.uniform(-.85, .85)+light
+            envelope = (.62+.50*math.sin(math.pi*t))*(1-t)**.43
+            reach = .35+radius*envelope*(1+.19*math.cos(a-light))*rng.uniform(.68, 1.2)
+            bough(along(axis, z), a, reach, rng.uniform(12, 39)+14*t)
+        q, tangent = at(axis, 1.)
+        crown.spray(q, tangent, [1, 0, 0], .8)
+
+    grow_boughs(path, 37, H*.445, H*.997, R)
+    # Secondary leaders fork out of the bole and turn upwards, each
+    # carrying a smaller crown at a different height and azimuth.
+    for offset, start, top, width in [(.65, .63, .95, .45), (3.2, .55, .85, .52)]:
+        origin = along(path, H*start)
+        radial = direction(light+offset, 0)
+        leader = np.array([origin+radial*R*width*(1-(1-u)**2.6)+UP*H*(top-start)*u
+                           for u in np.linspace(0, 1, 9)])
+        crown.limb(leader, dbh*.085, .035, sides=9)
+        grow_boughs(leader, 13, origin[2]+(top-start)*H*.32, top*H, R*width)
     return H
 
 
