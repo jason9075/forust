@@ -9,6 +9,7 @@
 - 消失（Claude，`c110218`）：不是模型問題。喬木只有一個 second bucket；cull 以「包圍球遠側」超過 `geometry_fade.x`（110 m）就把它給 voxel，但 voxel 份額是依根部距離逐實例計算、此時仍為 0，於是整株交叉淡化的淡出級沒畫，只剩剛淡入的那一級（扁柏 73–78 m 幾乎全空）。lod.js 掃描：12 種高大針葉／榕樹在縮放 0.8–1.3 都有 0–0.8 覆蓋率的空窗。改為根部過 110 m 才交給 voxel，仍在交叉淡化中則在中點定案（`settle_lod_fade`，classify／compact 一致）；lod.js 同步，掃描後全庫最低覆蓋 1.0。1440p 反序重測整幀 ground −0.9%、mid +0.0%、aerial +0.7%（正序首測 +3～9% 為暖機偏差，非 veg pass）。temporal 五路原閘門全過（`out/t60/`）。對照 `out/hinoki-lod/fine2.png`（前）、`fixed_sheet.png`（後）。
 - 樹基（codex-jason，`3017b66`）：`compensate_lods.py` 校正覆蓋率時把樹皮法線改成逐面法線（底座變亮、出稜），L5/L6 的 `simplify_sloppy` 又把板根環塌掉。保留樹皮法線／切線，baker 對 manifest `whole_bark_base_height_m` 以下鎖住樹皮三角形再做 UV-aware 邊塌縮；扁柏、紅檜、台灣杉、榕樹、山黃麻重烘，面數 ±8% 內。對照與量測 `out/hinoki-base/`（`handoff.md`、`*-base.jpg`）。
 - 未驗：遊戲內 headless 實機截圖（現有 handoff 路線抓不到此空窗，數值與 T58 相同）；中點定案在根部 110 m 處會有一次半級跳變。
+- 扁柏樹冠（codex-alice，`704a69d`）：使用者嫌葉片分佈機械。`tree_forms.hinoki` 改為兩個錯開的次頂、不規則枝長／角度，`close_foliage.hinoki_fan` 分叉下垂的扇形鱗葉枝片取代細長平卡。近景繪製面數 +7.1%、整株各級 ≤+0.7%，覆蓋偏差 ≤2.0%，樹基 98 面保留。對照 `out/hinoki-look/`（`crown-comparison.jpg`、`lod-comparison.jpg`、`result.md`）。未做：1440p 基準、遊戲內森林截圖；葉片近景質感（貼圖、扇片形狀）仍可再改進。
 
 ## T59 lod-viewer 物種分佈地圖（Claude，2026-12-05）
 
