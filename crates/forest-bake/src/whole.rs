@@ -4,7 +4,7 @@ use forest_asset::{GeometryLod, GeometryVertex, GeometryWriteData, NO_SOURCE_LOD
 use std::io::{BufWriter, Write};
 
 #[repr(C)]
-#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+#[derive(Clone, Copy, Default, bytemuck::Pod, bytemuck::Zeroable)]
 struct Vertex {
     position: [f32; 3],
     normal: [f32; 3],
@@ -12,15 +12,12 @@ struct Vertex {
     material: u32,
     // Zero means "no authored UV frame"; append() then uses its fixed default.
     tangent: [f32; 3],
+    tangent_sign: f32,
 }
 type Triangle = [Vertex; 3];
 
-fn decode(v: PackedVertex, mesh: &MeshRecord) -> Vertex {
-    let mut n = [
-        v.normal_oct[0] as f32 / 32767.0,
-        v.normal_oct[1] as f32 / 32767.0,
-        0.0,
-    ];
+fn decode_oct(oct: [i16; 2]) -> [f32; 3] {
+    let mut n = [oct[0] as f32 / 32767.0, oct[1] as f32 / 32767.0, 0.0];
     n[2] = 1.0 - n[0].abs() - n[1].abs();
     if n[2] < 0.0 {
         let x = n[0];
@@ -28,14 +25,19 @@ fn decode(v: PackedVertex, mesh: &MeshRecord) -> Vertex {
         n[1] = (1.0 - x.abs()) * n[1].signum();
     }
     let len = n.iter().map(|x| x * x).sum::<f32>().sqrt().max(1e-10);
+    n.map(|x| x / len)
+}
+
+fn decode(v: PackedVertex, mesh: &MeshRecord) -> Vertex {
     Vertex {
         position: std::array::from_fn(|a| {
             mesh.position_min[a] + f32::from(v.position[a]) * mesh.position_scale[a]
         }),
-        normal: n.map(|x| x / len),
+        normal: decode_oct(v.normal_oct),
         uv: std::array::from_fn(|a| mesh.uv_min[a] + f32::from(v.uv[a]) * mesh.uv_scale[a]),
         material: mesh.material_id,
-        tangent: [0.0; 3],
+        tangent: decode_oct(v.tangent_oct),
+        tangent_sign: if v.wind_radial & 128 == 0 { 1.0 } else { -1.0 },
     }
 }
 
@@ -69,6 +71,7 @@ fn transformed(mut v: Vertex, m: [f32; 16]) -> Vertex {
         });
         let len = t.iter().map(|x| x * x).sum::<f32>().sqrt().max(1e-10);
         v.tangent = t.map(|x| x / len);
+        v.tangent_sign *= sign;
     }
     v
 }
@@ -88,9 +91,10 @@ pub(super) fn build(
     sources: &[SourceMesh],
     minimum: usize,
     targets: [usize; 4],
+    bark_base_height: Option<f32>,
 ) -> Result<GeometryWriteData> {
     if sources.iter().any(|s| !s.leaf_cards.is_empty()) {
-        return build_authored_cards(data, sources, minimum, targets);
+        return build_authored_cards(data, sources, minimum, targets, bark_base_height);
     }
     let mut output = GeometryWriteData::default();
     if !data.instances.is_empty() {
@@ -210,9 +214,10 @@ pub(super) fn build(
         {
             // Reserve foliage area even when a detailed branched trunk's last
             // discrete LOD is already ~1800 faces (the entire 2k tree budget).
-            let (mut selected, bark_error) = simplify_bark(&static_body, (target / 5).max(1))?;
+            let (mut selected, bark_error, reserved) =
+                simplify_scaffold(&static_body, (target / 5).max(1), bark_base_height)?;
             let mut error = source_error + bark_error;
-            let remaining = target.saturating_sub(selected.len());
+            let remaining = target.saturating_sub(reserved);
             for (material, group) in groups.iter().enumerate() {
                 let Some(mapping) = group else {
                     continue;
@@ -225,7 +230,7 @@ pub(super) fn build(
                 {
                     representatives(group, budget)
                 } else {
-                    simplify_bark(group, budget)?
+                    simplify_bark(group, budget, None)?
                 };
                 error = error.max(source_error + e);
                 selected.extend(reduced);
@@ -271,6 +276,7 @@ fn build_authored_cards(
     sources: &[SourceMesh],
     minimum: usize,
     targets: [usize; 4],
+    bark_base_height: Option<f32>,
 ) -> Result<GeometryWriteData> {
     let mut cards: Vec<[Vertex; 4]> = Vec::new();
     let mut body = Vec::new();
@@ -313,6 +319,7 @@ fn build_authored_cards(
                             uv: card.uvs[i],
                             material: mesh.material_id,
                             tangent,
+                            tangent_sign: 1.0,
                         },
                         instance.transform,
                     )
@@ -354,8 +361,9 @@ fn build_authored_cards(
         .map(|target| target.max(minimum))
         .enumerate()
     {
-        let (mut selected, error) = simplify_bark(&body, target / 5)?;
-        let count = ((target - selected.len()) / 2).min(cards.len());
+        let (mut selected, error, reserved) =
+            simplify_scaffold(&body, target / 5, bark_base_height)?;
+        let count = ((target - reserved) / 2).min(cards.len());
         for i in 0..count {
             let card = cards[(2 * i + 1) * cards.len() / (2 * count)];
             selected.push([card[0], card[1], card[2]]);
@@ -394,6 +402,7 @@ fn card_triangles(card: &SourceLeafCard, material: u32) -> [Triangle; 2] {
         uv: card.uvs[i],
         normal: n,
         tangent: card_tangent(card),
+        tangent_sign: 1.0,
         material,
     });
     [[v[0], v[1], v[2]], [v[0], v[2], v[3]]]
@@ -489,7 +498,7 @@ pub(super) fn beech_chain(
         .zip([usize::MAX, 2000, 1000, 160])
         .enumerate()
     {
-        let (branches, displacement) = simplify_bark(&twigs, wood_budget.min(twigs.len()))?;
+        let (branches, displacement) = simplify_bark(&twigs, wood_budget.min(twigs.len()), None)?;
         crown.extend(branches);
         error = error.max(source_error + displacement + nearest_error(&reference, &crown));
         // The 1,466-face connected stem still reads at eye height in W3.
@@ -630,6 +639,7 @@ fn spray_card_overrides(
                 uv: card.uvs[i],
                 material: mesh.material_id,
                 tangent,
+                tangent_sign: 1.0,
             };
             quads.push([corner(0), corner(1), corner(2)]);
             quads.push([corner(0), corner(2), corner(3)]);
@@ -679,7 +689,28 @@ fn spray_card_overrides(
     Ok(())
 }
 
-fn simplify_bark(group: &[Triangle], target: usize) -> Result<(Vec<Triangle>, f32)> {
+// The remaining face count determines *which* leaf cards survive. Preserve
+// that allocation when protecting the trunk, even if an edge collapse removes
+// two triangles and slightly undershoots the wood budget.
+fn simplify_scaffold(
+    group: &[Triangle],
+    target: usize,
+    base_height: Option<f32>,
+) -> Result<(Vec<Triangle>, f32, usize)> {
+    let (reduced, error) = simplify_bark(group, target, None)?;
+    let reserved = reduced.len();
+    if base_height.is_some() && reserved < group.len() {
+        let (rooted, error) = simplify_bark(group, reserved, base_height)?;
+        return Ok((rooted, error, reserved));
+    }
+    Ok((reduced, error, reserved))
+}
+
+fn simplify_bark(
+    group: &[Triangle],
+    target: usize,
+    base_height: Option<f32>,
+) -> Result<(Vec<Triangle>, f32)> {
     let mut materials = std::collections::BTreeMap::<u32, Vec<Triangle>>::new();
     for triangle in group {
         let material = triangle[0].material;
@@ -689,9 +720,12 @@ fn simplify_bark(group: &[Triangle], target: usize) -> Result<(Vec<Triangle>, f3
         materials.entry(material).or_default().push(*triangle);
     }
     if materials.len() <= 1 {
-        return simplify_bark_material(group, target);
+        return simplify_bark_material(group, target, base_height);
     }
     if target < materials.len() {
+        if base_height.is_some() {
+            bail!("rooted scaffold budget is smaller than its material count");
+        }
         return Ok(representatives(group, target));
     }
     let mut result = Vec::new();
@@ -703,7 +737,7 @@ fn simplify_bark(group: &[Triangle], target: usize) -> Result<(Vec<Triangle>, f3
         let budget = (target * material.len() / group.len())
             .max(1)
             .min(remaining.saturating_sub(groups_left));
-        let (triangles, e) = simplify_bark_material(material, budget)?;
+        let (triangles, e) = simplify_bark_material(material, budget, base_height)?;
         remaining -= triangles.len();
         result.extend(triangles);
         error = error.max(e);
@@ -711,24 +745,66 @@ fn simplify_bark(group: &[Triangle], target: usize) -> Result<(Vec<Triangle>, f3
     Ok((result, error))
 }
 
-fn simplify_bark_material(group: &[Triangle], target: usize) -> Result<(Vec<Triangle>, f32)> {
+fn simplify_bark_material(
+    group: &[Triangle],
+    target: usize,
+    base_height: Option<f32>,
+) -> Result<(Vec<Triangle>, f32)> {
     if target >= group.len() {
         return Ok((group.to_vec(), 0.0));
     }
     let vertices: Vec<Vertex> = group.iter().flatten().copied().collect();
-    let positions: Vec<[f32; 3]> = vertices.iter().map(|v| v.position).collect();
+    // Restore shared edges for collapse while preserving authored UV/normal seams.
+    let (vertices, indices) = if base_height.is_some() {
+        let (count, remap) = meshopt::generate_vertex_remap(&vertices, None);
+        (
+            meshopt::remap_vertex_buffer(&vertices, count, &remap),
+            remap,
+        )
+    } else {
+        let indices = (0..vertices.len() as u32).collect();
+        (vertices, indices)
+    };
+    let positions: Vec<_> = vertices.iter().map(|v| v.position).collect();
     let adapter = vertex_adapter(&positions)?;
-    let indices: Vec<u32> = (0..vertices.len() as u32).collect();
     let mut error = 0.0;
-    let simplified =
-        meshopt::simplify_sloppy(&indices, &adapter, target * 3, 1.0, Some(&mut error));
+    let simplified = if let Some(z) = base_height {
+        // Keep the entire face crossing the upper edge of the protected band.
+        // Moving its upper corner changes the slope and UVs of the root flare.
+        let mut locks = vec![false; vertices.len()];
+        for face in indices.as_chunks::<3>().0 {
+            if face.iter().any(|&i| positions[i as usize][2] <= z) {
+                for &i in face {
+                    locks[i as usize] = true;
+                }
+            }
+        }
+        let uvs: Vec<_> = vertices.iter().flat_map(|v| v.uv).collect();
+        simplify_with_attributes_and_locks(
+            &indices,
+            &adapter,
+            &uvs,
+            &[0.35, 0.35],
+            size_of::<[f32; 2]>(),
+            &locks,
+            target * 3,
+            f32::MAX,
+            SimplifyOptions::Permissive,
+            Some(&mut error),
+        )
+    } else {
+        meshopt::simplify_sloppy(&indices, &adapter, target * 3, 1.0, Some(&mut error))
+    };
     let result: Vec<Triangle> = simplified
         .as_chunks::<3>()
         .0
         .iter()
         .map(|t| std::array::from_fn(|i| vertices[t[i] as usize]))
         .collect();
-    if result.len() < target.div_ceil(2) {
+    if base_height.is_some() && (result.is_empty() || result.len() > target) {
+        bail!("locked bark base cannot fit its {target}-triangle budget");
+    }
+    if base_height.is_none() && result.len() < target.div_ceil(2) {
         // Sloppy grids can erase thin twig surfaces; keep distributed facets.
         return Ok(representatives(group, target));
     }
@@ -873,7 +949,7 @@ fn append(
                     normal_oct: oct_encode(v.normal),
                     tangent_oct: oct_encode([tangent[0], tangent[1], tangent[2]]),
                     uv: std::array::from_fn(|a| quantize(v.uv[a], uv_min[a], us[a])),
-                    wind_radial: 0,
+                    wind_radial: if v.tangent_sign < 0.0 { 128 } else { 0 },
                     wind_height: 0,
                 },
                 material_id: v.material,
@@ -911,6 +987,7 @@ mod tests {
             normal: [0.0, 0.0, 1.0],
             uv: [0.0; 2],
             tangent: [0.0; 3],
+            tangent_sign: 1.0,
         };
         let mut group = Vec::new();
         for material in [0, 1] {
@@ -924,7 +1001,7 @@ mod tests {
                 ]);
             }
         }
-        let (reduced, _) = simplify_bark(&group, 40).unwrap();
+        let (reduced, _) = simplify_bark(&group, 40, None).unwrap();
         assert!(!reduced.is_empty() && reduced.len() <= 40);
         assert!(
             reduced
@@ -943,6 +1020,7 @@ mod tests {
             uv: [0.0; 2],
             material: 0,
             tangent: [0.0; 3],
+            tangent_sign: 1.0,
         };
         let a = [
             vertex([0.0, 0.0, 0.0]),
@@ -1006,7 +1084,7 @@ mod tests {
         let directory =
             std::env::temp_dir().join(format!("forest-whole-test-{}", std::process::id()));
         fs::create_dir_all(&directory).unwrap();
-        let geometry = build(&data, &directory, &[], 0, default_whole_targets()).unwrap();
+        let geometry = build(&data, &directory, &[], 0, default_whole_targets(), None).unwrap();
         assert_eq!(geometry.whole_lod_count, 4);
         for (lod, target) in geometry.lods.iter().zip([60000, 20000, 6000, 2000]) {
             assert_eq!(lod.source_lod, NO_SOURCE_LOD);
@@ -1047,7 +1125,7 @@ mod tests {
         }
         data.lods[1].index_count = 1800 * 3;
         data.lods[1].triangle_count = 1800;
-        let branched = build(&data, &directory, &[], 0, default_whole_targets()).unwrap();
+        let branched = build(&data, &directory, &[], 0, default_whole_targets(), None).unwrap();
         let last = branched.lods.last().unwrap();
         let vertices = &branched.vertices
             [last.first_vertex as usize..(last.first_vertex + last.vertex_count) as usize];
@@ -1084,9 +1162,25 @@ mod tests {
             ],
             uvs: [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
         });
-        let grouped = build(&data, &directory, &sources, 4000, default_whole_targets()).unwrap();
+        let grouped = build(
+            &data,
+            &directory,
+            &sources,
+            4000,
+            default_whole_targets(),
+            None,
+        )
+        .unwrap();
         assert_eq!(grouped.lods.last().unwrap().index_count / 3, 4000);
-        let authored = build(&data, &directory, &sources, 0, default_whole_targets()).unwrap();
+        let authored = build(
+            &data,
+            &directory,
+            &sources,
+            0,
+            default_whole_targets(),
+            None,
+        )
+        .unwrap();
         let last = authored.lods.last().unwrap();
         assert!(last.index_count / 3 <= 2000);
         let vertices = &authored.vertices
@@ -1173,6 +1267,7 @@ mod tests {
             &[source(vec![card.clone()])],
             0,
             default_whole_targets(),
+            None,
         )
         .unwrap();
         let overrides: Vec<_> = spray
@@ -1196,6 +1291,7 @@ mod tests {
             &[source(vec![card.clone(), card.clone(), card])],
             0,
             default_whole_targets(),
+            None,
         )
         .unwrap();
         assert!(leaves.lods.iter().all(|l| l.source_lod == NO_SOURCE_LOD));

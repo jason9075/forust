@@ -211,7 +211,11 @@ impl TextureCache {
     }
 }
 
-pub(super) fn build_asset(intermediate: &Path, input_hash: &[u8; 32]) -> Result<Vec<u8>> {
+pub(super) fn build_asset(
+    intermediate: &Path,
+    input_hash: &[u8; 32],
+    bark_base_height: Option<f32>,
+) -> Result<Vec<u8>> {
     let mut scene: Scene = serde_json::from_slice(&fs::read(intermediate.join("scene.json"))?)
         .context("could not parse pxr intermediate scene")?;
     if scene.schema != 1 || scene.up_axis != "Z" || (scene.meters_per_unit - 1.0).abs() > 1e-6 {
@@ -340,6 +344,7 @@ pub(super) fn build_asset(intermediate: &Path, input_hash: &[u8; 32]) -> Result<
             &scene.meshes,
             scene.whole_lod_minimum,
             scene.whole_lod_targets,
+            bark_base_height,
         )?
     };
     let encoded = forest_asset::encode_asset_with_geometry(&write_data, &geometry)

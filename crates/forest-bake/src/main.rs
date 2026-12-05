@@ -39,6 +39,9 @@ struct ManifestAsset {
     layer: String,
     density_per_m2: f32,
     catalog_faces: u64,
+    /// Preserve the near scaffold below this local Z in whole-tree bark simplification.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    whole_bark_base_height_m: Option<f32>,
     /// Rasterize the original leaf geometry and its texture colour for small spray-card trees.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     voxel_from_leaves: Option<bool>,
@@ -165,6 +168,14 @@ fn bake_manifest(manifest_path: &Path, output_path: &Path) -> Result<()> {
     }
     for asset in &manifest.assets {
         asset.validate_habitat()?;
+        if let Some(z) = asset.whole_bark_base_height_m
+            && (!z.is_finite() || z <= 0.0)
+        {
+            bail!(
+                "{}: whole_bark_base_height_m must be positive and finite",
+                asset.id
+            );
+        }
     }
     let root = project_root();
     let library_root = expand_path(&manifest.library_root)?;
@@ -271,7 +282,7 @@ fn bake_one(
     }
     eprint!("{}", String::from_utf8_lossy(&result.stdout));
 
-    let encoded = bake::build_asset(&intermediate, &input_hash)
+    let encoded = bake::build_asset(&intermediate, &input_hash, asset.whole_bark_base_height_m)
         .with_context(|| format!("could not bake {}", asset.id))?;
     let temporary = output_path.with_extension("fasset.tmp");
     {
@@ -652,6 +663,7 @@ fn inspect_file(path: &Path) -> Result<()> {
             density_per_m2: 0.0,
             catalog_faces: 0,
             voxel_from_leaves: None,
+            whole_bark_base_height_m: None,
             elevation: None,
             elevation_fade_m: None,
             moisture_preference: None,

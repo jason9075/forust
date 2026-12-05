@@ -722,6 +722,7 @@ moisture_preference = [0.2, 0.85]
 
 [[assets]]
 id = "taiwan_red_cypress_01"
+whole_bark_base_height_m = 1.3
 name = "taiwan_red_cypress_01"
 source = "../../rust-forest/assets/close/taiwan_red_cypress_01.usdz"
 kind = "hero"
@@ -734,6 +735,7 @@ moisture_preference = [0.6, 1.0]
 
 [[assets]]
 id = "taiwan_hinoki_01"
+whole_bark_base_height_m = 1.6
 name = "taiwan_hinoki_01"
 source = "../../rust-forest/assets/close/taiwan_hinoki_01.usdz"
 kind = "hero"
@@ -746,6 +748,7 @@ moisture_preference = [0.6, 1.0]
 
 [[assets]]
 id = "taiwan_taiwania_01"
+whole_bark_base_height_m = 1.6
 name = "taiwan_taiwania_01"
 source = "../../rust-forest/assets/close/taiwan_taiwania_01.usdz"
 kind = "hero"
@@ -806,6 +809,7 @@ moisture_preference = [0.25, 0.85]
 
 [[assets]]
 id = "taiwan_banyan_01"
+whole_bark_base_height_m = 0.14
 name = "taiwan_banyan_01"
 source = "../../rust-forest/assets/close/taiwan_banyan_01.usdz"
 kind = "hero"
@@ -818,6 +822,7 @@ moisture_preference = [0.35, 1.0]
 
 [[assets]]
 id = "taiwan_trema_01"
+whole_bark_base_height_m = 0.25
 name = "taiwan_trema_01"
 source = "../../rust-forest/assets/close/taiwan_trema_01.usdz"
 kind = "hero"

@@ -127,7 +127,7 @@ def fit(asset, ids, reference, level=None, whole=None, tolerance=0.1, directions
 
 
 def write_geometry(asset,id,positions,scale):
-    record=list(asset.geometry_lods[id]); original,_,_=asset.geometry(id)
+    record=list(asset.geometry_lods[id]); original,_,materials=asset.geometry(id)
     p=positions.astype(np.float64)
     displacement=float(np.linalg.norm(p-original[:,:3],axis=1).max())
     minimum=p.min(axis=0); maximum=p.max(axis=0); quant=(maximum-minimum)/65535
@@ -140,19 +140,21 @@ def write_geometry(asset,id,positions,scale):
     tangent=(e1*d2[:,1:2]-e2*d1[:,1:2])/np.where(np.abs(det)>1e-20,det,1)[:,None]
     tangent-=n*(tangent*n).sum(axis=1,keepdims=True)
     tangent/=np.maximum(np.linalg.norm(tangent,axis=1,keepdims=True),1e-20)
-    # Retained L2 vertices keep their smooth vertex normals; only the shoot
-    # projections need a new normal when coverage fitting stretches the plane.
-    update = np.ones(len(raw), dtype=bool)
+    # Coverage fitting deforms foliage. Keep the authored shading frame on
+    # the stationary scaffold and on the retained arrow-bamboo L2 leaves.
+    leaf_material = np.array([bool(mat[13] & 5) for mat in asset.materials])
+    update = leaf_material[materials]
     if getattr(asset, 'bamboo_chain', False):
-        update = (original[:,3] < .51) & np.array([
-            bool(asset.materials[int(m)][13]&5) for m in asset.geometry(id)[2]])
+        update &= original[:,3] < .51
     raw['oct'][update,:2]=np.repeat(oct_encode(n),3,axis=0)[update]
-    raw['oct'][:,2:]=np.repeat(oct_encode(tangent),3,axis=0)
+    raw['oct'][update,2:]=np.repeat(oct_encode(tangent),3,axis=0)[update]
     height=np.maximum(asset.header.bounds_max[2]-asset.header.trunk_origin[2],1e-5)
     raw['wind'][:,1]=np.rint(np.clip((p[:,2]-asset.header.trunk_origin[2])/height,0,1)*255).astype('u1')
     radial=np.linalg.norm(p[:,:2]-np.array(asset.header.trunk_origin[:2]),axis=1)
     radius=max(np.linalg.norm(np.array(asset.header.bounds_max[:2])-np.array(asset.header.bounds_min[:2]))/2,1e-5)
-    raw['wind'][:,0]=np.rint(np.clip(radial/radius,0,1)*127).astype('u1') | np.repeat(np.where(det<0,128,0).astype('u1'),3)
+    handedness = raw['wind'][:,0] & 128
+    handedness[update] = np.repeat(np.where(det<0,128,0).astype('u1'),3)[update]
+    raw['wind'][:,0]=np.rint(np.clip(radial/radius,0,1)*127).astype('u1') | handedness
     del raw
     center=(minimum+maximum)/2
     record[6]+=displacement+float(np.linalg.norm(quant))
