@@ -4,3 +4,10 @@
 __pycache__/
 *.pyc
 .env
+
+# Asset binaries stay out of git (USD geometry, textures); manifests, metadata and READMEs are tracked.
+/assets/**/*.usdz
+/assets/**/*.usda
+/assets/**/*.usdc
+/assets/**/*.png
+/assets/**/*.jpg
