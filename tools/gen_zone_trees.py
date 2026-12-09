@@ -379,7 +379,7 @@ def main():
     for report in reports:
         f = FORMS[report['family']]
         understory = report['family'] in ['juniper','rhododendron','arrow_bamboo']
-        header += f'\n[[assets]]\nid = "{report["id"]}"\nname = "{report["id"]}"\nsource = "../../rust-forest/{args.out.as_posix()}/{report["id"]}.usdz"\nkind = "{"groundcover" if understory else "hero"}"\nlayer = "{"understory" if understory else "tree"}"\ndensity_per_m2 = {f.density}\ncatalog_faces = {report["unique_triangles"]}\nelevation = {list(f.elevation)}\nelevation_fade_m = 125.0\nmoisture_preference = {list(f.moisture)}\n'
+        header += f'\n[[assets]]\nid = "{report["id"]}"\nname = "{report["id"]}"\nsource = "../../forust/{args.out.as_posix()}/{report["id"]}.usdz"\nkind = "{"groundcover" if understory else "hero"}"\nlayer = "{"understory" if understory else "tree"}"\ndensity_per_m2 = {f.density}\ncatalog_faces = {report["unique_triangles"]}\nelevation = {list(f.elevation)}\nelevation_fade_m = 125.0\nmoisture_preference = {list(f.moisture)}\n'
     (args.out/'selection.toml').write_text(header)
 
 

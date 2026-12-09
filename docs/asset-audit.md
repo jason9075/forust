@@ -182,7 +182,7 @@ renderer 現有 `density_per_m2` 實際作 species 權重，另有 layer target 
 散佈層、成片密度及群聚係數已寫在 STATUS。卡片幾何是微起伏貼地網格，不能當直立植物。
 
 正式 manifest 的外部 `library_root` 不變，本地卡片 source 用
-`../../rust-forest/assets/ground/cards/*.usdz`（相對於 `~/projects/game_assets/unreal-usd`）
+`../../forust/assets/ground/cards/*.usdz`（相對於 `~/projects/game_assets/unreal-usd`）
 連回本 repo；原檔和 USDZ 由 ground 資產端管理。本輪不改它的 package 腳本。
 
 ### 最終驗證／效能

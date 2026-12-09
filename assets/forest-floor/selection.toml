@@ -36,7 +36,7 @@ catalog_faces = 19617
 [[assets]]
 id = "floor_seedling"
 name = "floor_seedling"
-source = "../../rust-forest/assets/forest-floor/floor_seedling.usdz"
+source = "../../forust/assets/forest-floor/floor_seedling.usdz"
 kind = "groundcover"
 layer = "understory"
 density_per_m2 = 0.25
@@ -46,7 +46,7 @@ catalog_faces = 613
 [[assets]]
 id = "floor_feather_fern"
 name = "floor_feather_fern"
-source = "../../rust-forest/assets/forest-floor/floor_feather_fern.usdz"
+source = "../../forust/assets/forest-floor/floor_feather_fern.usdz"
 kind = "fern"
 layer = "understory"
 density_per_m2 = 0.18
@@ -56,7 +56,7 @@ catalog_faces = 221
 [[assets]]
 id = "floor_moss_rock"
 name = "floor_moss_rock"
-source = "../../rust-forest/assets/forest-floor/floor_moss_rock.usdz"
+source = "../../forust/assets/forest-floor/floor_moss_rock.usdz"
 kind = "rock"
 layer = "groundcover"
 density_per_m2 = 0.015

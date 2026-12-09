@@ -115,7 +115,7 @@ class SpeciesMaps:
                 if not APP.is_file():
                     raise RuntimeError(f"找不到 {APP.relative_to(ROOT)}；先 cargo build --release -p forest-app")
                 command = [
-                    "flock", "/tmp/rust-forest-build.lock", str(ROOT / "tools/capped"), "12", "--",
+                    "flock", "/tmp/forust-build.lock", str(ROOT / "tools/capped"), "12", "--",
                     str(APP), "--headless", "--manifest", str(self.manifests[manifest]),
                     "--base-elevation", str(base), "--species-census", str(prefix),
                 ]

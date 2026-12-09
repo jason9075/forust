@@ -4,7 +4,7 @@ library_root = "~/projects/game_assets/unreal-usd"
 [[assets]]
 id = "taiwan_hemlock_01"
 name = "taiwan_hemlock_01"
-source = "../../rust-forest/assets/zones/taiwan_hemlock_01.usdz"
+source = "../../forust/assets/zones/taiwan_hemlock_01.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 0.004
@@ -16,7 +16,7 @@ moisture_preference = [0.35, 0.95]
 [[assets]]
 id = "taiwan_spruce_01"
 name = "taiwan_spruce_01"
-source = "../../rust-forest/assets/zones/taiwan_spruce_01.usdz"
+source = "../../forust/assets/zones/taiwan_spruce_01.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 0.004
@@ -28,7 +28,7 @@ moisture_preference = [0.45, 1.0]
 [[assets]]
 id = "taiwan_fir_01"
 name = "taiwan_fir_01"
-source = "../../rust-forest/assets/zones/taiwan_fir_01.usdz"
+source = "../../forust/assets/zones/taiwan_fir_01.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 0.004
@@ -40,7 +40,7 @@ moisture_preference = [0.2, 0.85]
 [[assets]]
 id = "taiwan_red_cypress_01"
 name = "taiwan_red_cypress_01"
-source = "../../rust-forest/assets/zones/taiwan_red_cypress_01.usdz"
+source = "../../forust/assets/zones/taiwan_red_cypress_01.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 0.0008
@@ -52,7 +52,7 @@ moisture_preference = [0.55, 1.0]
 [[assets]]
 id = "taiwan_hinoki_01"
 name = "taiwan_hinoki_01"
-source = "../../rust-forest/assets/zones/taiwan_hinoki_01.usdz"
+source = "../../forust/assets/zones/taiwan_hinoki_01.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 0.0006
@@ -64,7 +64,7 @@ moisture_preference = [0.55, 1.0]
 [[assets]]
 id = "taiwan_taiwania_01"
 name = "taiwan_taiwania_01"
-source = "../../rust-forest/assets/zones/taiwan_taiwania_01.usdz"
+source = "../../forust/assets/zones/taiwan_taiwania_01.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 0.001
@@ -76,7 +76,7 @@ moisture_preference = [0.45, 1.0]
 [[assets]]
 id = "taiwan_pine_two_01"
 name = "taiwan_pine_two_01"
-source = "../../rust-forest/assets/zones/taiwan_pine_two_01.usdz"
+source = "../../forust/assets/zones/taiwan_pine_two_01.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 0.004
@@ -88,7 +88,7 @@ moisture_preference = [0.05, 0.55]
 [[assets]]
 id = "taiwan_pine_five_01"
 name = "taiwan_pine_five_01"
-source = "../../rust-forest/assets/zones/taiwan_pine_five_01.usdz"
+source = "../../forust/assets/zones/taiwan_pine_five_01.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 0.002
@@ -100,7 +100,7 @@ moisture_preference = [0.15, 0.7]
 [[assets]]
 id = "taiwan_juniper_01"
 name = "taiwan_juniper_01"
-source = "../../rust-forest/assets/zones/taiwan_juniper_01.usdz"
+source = "../../forust/assets/zones/taiwan_juniper_01.usdz"
 kind = "groundcover"
 layer = "understory"
 density_per_m2 = 0.18
@@ -112,7 +112,7 @@ moisture_preference = [0.05, 0.65]
 [[assets]]
 id = "taiwan_rhododendron_01"
 name = "taiwan_rhododendron_01"
-source = "../../rust-forest/assets/zones/taiwan_rhododendron_01.usdz"
+source = "../../forust/assets/zones/taiwan_rhododendron_01.usdz"
 kind = "groundcover"
 layer = "understory"
 density_per_m2 = 0.25
@@ -124,7 +124,7 @@ moisture_preference = [0.25, 0.85]
 [[assets]]
 id = "taiwan_banyan_01"
 name = "taiwan_banyan_01"
-source = "../../rust-forest/assets/zones/taiwan_banyan_01.usdz"
+source = "../../forust/assets/zones/taiwan_banyan_01.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 0.004
@@ -136,7 +136,7 @@ moisture_preference = [0.35, 1.0]
 [[assets]]
 id = "taiwan_trema_01"
 name = "taiwan_trema_01"
-source = "../../rust-forest/assets/zones/taiwan_trema_01.usdz"
+source = "../../forust/assets/zones/taiwan_trema_01.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 0.004
@@ -148,7 +148,7 @@ moisture_preference = [0.15, 0.8]
 [[assets]]
 id = "taiwan_arrow_bamboo_01"
 name = "taiwan_arrow_bamboo_01"
-source = "../../rust-forest/assets/zones/taiwan_arrow_bamboo_01.usdz"
+source = "../../forust/assets/zones/taiwan_arrow_bamboo_01.usdz"
 kind = "groundcover"
 layer = "understory"
 density_per_m2 = 1.2

@@ -58,7 +58,7 @@ struct App<'a> {
 impl App<'_> {
     fn init(&mut self, el: &ActiveEventLoop) -> Result<()> {
         let attrs = Window::default_attributes()
-            .with_title("rust-forest")
+            .with_title("forust")
             .with_inner_size(winit::dpi::PhysicalSize::new(
                 self.args.size.0,
                 self.args.size.1,
@@ -340,7 +340,7 @@ impl App<'_> {
             self.last_title = now;
             let t = st.renderer.timer().last();
             let mut title = format!(
-                "rust-forest | {cpu:.2} ms ({:.0} fps) | gpu {:.2} ms |",
+                "forust | {cpu:.2} ms ({:.0} fps) | gpu {:.2} ms |",
                 1000.0 / cpu.max(1e-3),
                 t.total_ms
             );

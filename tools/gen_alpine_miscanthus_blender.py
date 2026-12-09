@@ -5,7 +5,7 @@ atlas lanes ranging from living green to straw. Separate racemes carry
 masked spikelets and awns around a short, open panicle.
 
 Run from the repository root with
-    flock /tmp/rust-forest-build.lock tools/capped 12 -- blender -b --factory-startup --python-exit-code 1 -P tools/gen_alpine_miscanthus_blender.py
+    flock /tmp/forust-build.lock tools/capped 12 -- blender -b --factory-startup --python-exit-code 1 -P tools/gen_alpine_miscanthus_blender.py
 """
 
 import math

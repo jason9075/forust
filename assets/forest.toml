@@ -17,7 +17,7 @@ library_root = "~/projects/game_assets/unreal-usd"
 [[assets]]
 id = "areca_palm_01"
 name = "SM_ArecaPalm_01"
-source = "../../rust-forest/assets/close/areca_palm_01.usdz"
+source = "../../forust/assets/close/areca_palm_01.usdz"
 kind = "medium_tree"
 layer = "understory"
 density_per_m2 = 0.015
@@ -29,7 +29,7 @@ moisture_preference = [0.4, 1.0]
 [[assets]]
 id = "areca_palm_02"
 name = "SM_ArecaPalm_02"
-source = "../../rust-forest/assets/close/areca_palm_02.usdz"
+source = "../../forust/assets/close/areca_palm_02.usdz"
 kind = "medium_tree"
 layer = "understory"
 density_per_m2 = 0.01
@@ -41,7 +41,7 @@ moisture_preference = [0.4, 1.0]
 [[assets]]
 id = "fern_01"
 name = "SM_Fern_01"
-source = "../../rust-forest/assets/close/fern_01.usdz"
+source = "../../forust/assets/close/fern_01.usdz"
 kind = "fern"
 layer = "understory"
 density_per_m2 = 0.07333333333333333
@@ -54,7 +54,7 @@ moisture_preference = [0.45, 1.0]
 [[assets]]
 id = "fern_01_v2"
 name = "SM_Fern_01"
-source = "../../rust-forest/assets/close/fern_01_v2.usdz"
+source = "../../forust/assets/close/fern_01_v2.usdz"
 kind = "fern"
 layer = "understory"
 density_per_m2 = 0.07333333333333333
@@ -67,7 +67,7 @@ moisture_preference = [0.45, 1.0]
 [[assets]]
 id = "fern_01_v3"
 name = "SM_Fern_01"
-source = "../../rust-forest/assets/close/fern_01_v3.usdz"
+source = "../../forust/assets/close/fern_01_v3.usdz"
 kind = "fern"
 layer = "understory"
 density_per_m2 = 0.07333333333333333
@@ -79,7 +79,7 @@ moisture_preference = [0.45, 1.0]
 [[assets]]
 id = "fern_04"
 name = "SM_Fern_04"
-source = "../../rust-forest/assets/close/fern_04.usdz"
+source = "../../forust/assets/close/fern_04.usdz"
 kind = "fern"
 layer = "understory"
 density_per_m2 = 0.09333333333333334
@@ -92,7 +92,7 @@ moisture_preference = [0.6, 1.0]
 [[assets]]
 id = "fern_04_v2"
 name = "SM_Fern_04"
-source = "../../rust-forest/assets/close/fern_04_v2.usdz"
+source = "../../forust/assets/close/fern_04_v2.usdz"
 kind = "fern"
 layer = "understory"
 density_per_m2 = 0.09333333333333334
@@ -105,7 +105,7 @@ moisture_preference = [0.6, 1.0]
 [[assets]]
 id = "fern_04_v3"
 name = "SM_Fern_04"
-source = "../../rust-forest/assets/close/fern_04_v3.usdz"
+source = "../../forust/assets/close/fern_04_v3.usdz"
 kind = "fern"
 layer = "understory"
 density_per_m2 = 0.09333333333333334
@@ -117,7 +117,7 @@ moisture_preference = [0.6, 1.0]
 [[assets]]
 id = "fern_05"
 name = "SM_Fern_05"
-source = "../../rust-forest/assets/close/fern_05.usdz"
+source = "../../forust/assets/close/fern_05.usdz"
 kind = "fern"
 layer = "understory"
 density_per_m2 = 0.10666666666666667
@@ -130,7 +130,7 @@ moisture_preference = [0.6, 1.0]
 [[assets]]
 id = "fern_05_v2"
 name = "SM_Fern_05"
-source = "../../rust-forest/assets/close/fern_05_v2.usdz"
+source = "../../forust/assets/close/fern_05_v2.usdz"
 kind = "fern"
 layer = "understory"
 density_per_m2 = 0.10666666666666667
@@ -143,7 +143,7 @@ moisture_preference = [0.6, 1.0]
 [[assets]]
 id = "fern_05_v3"
 name = "SM_Fern_05"
-source = "../../rust-forest/assets/close/fern_05_v3.usdz"
+source = "../../forust/assets/close/fern_05_v3.usdz"
 kind = "fern"
 layer = "understory"
 density_per_m2 = 0.10666666666666667
@@ -155,7 +155,7 @@ moisture_preference = [0.6, 1.0]
 [[assets]]
 id = "fern_06"
 name = "SM_Fern_06"
-source = "../../rust-forest/assets/close/fern_06.usdz"
+source = "../../forust/assets/close/fern_06.usdz"
 kind = "fern"
 layer = "understory"
 density_per_m2 = 0.08
@@ -168,7 +168,7 @@ moisture_preference = [0.45, 1.0]
 [[assets]]
 id = "fern_06_v2"
 name = "SM_Fern_06"
-source = "../../rust-forest/assets/close/fern_06_v2.usdz"
+source = "../../forust/assets/close/fern_06_v2.usdz"
 kind = "fern"
 layer = "understory"
 density_per_m2 = 0.08
@@ -181,7 +181,7 @@ moisture_preference = [0.45, 1.0]
 [[assets]]
 id = "fern_06_v3"
 name = "SM_Fern_06"
-source = "../../rust-forest/assets/close/fern_06_v3.usdz"
+source = "../../forust/assets/close/fern_06_v3.usdz"
 kind = "fern"
 layer = "understory"
 density_per_m2 = 0.08
@@ -193,7 +193,7 @@ moisture_preference = [0.45, 1.0]
 [[assets]]
 id = "taro_05"
 name = "SM_Taro_05"
-source = "../../rust-forest/assets/close/taro_05.usdz"
+source = "../../forust/assets/close/taro_05.usdz"
 kind = "groundcover"
 layer = "understory"
 density_per_m2 = 0.18
@@ -206,7 +206,7 @@ voxel_from_leaves = true
 [[assets]]
 id = "beech_fern_05"
 name = "SM_BeechFern_05"
-source = "../../rust-forest/assets/close/beech_fern_05.usdz"
+source = "../../forust/assets/close/beech_fern_05.usdz"
 kind = "fern"
 layer = "groundcover"
 density_per_m2 = 0.06
@@ -219,7 +219,7 @@ moisture_preference = [0.6, 1.0]
 [[assets]]
 id = "beech_fern_05_v2"
 name = "SM_BeechFern_05"
-source = "../../rust-forest/assets/close/beech_fern_05_v2.usdz"
+source = "../../forust/assets/close/beech_fern_05_v2.usdz"
 kind = "fern"
 layer = "groundcover"
 density_per_m2 = 0.06
@@ -232,7 +232,7 @@ moisture_preference = [0.6, 1.0]
 [[assets]]
 id = "beech_fern_05_v3"
 name = "SM_BeechFern_05"
-source = "../../rust-forest/assets/close/beech_fern_05_v3.usdz"
+source = "../../forust/assets/close/beech_fern_05_v3.usdz"
 kind = "fern"
 layer = "groundcover"
 density_per_m2 = 0.06
@@ -244,7 +244,7 @@ moisture_preference = [0.6, 1.0]
 [[assets]]
 id = "money_04"
 name = "SM_MoneyPlant_04"
-source = "../../rust-forest/assets/close/money_04.usdz"
+source = "../../forust/assets/close/money_04.usdz"
 kind = "groundcover"
 layer = "groundcover"
 density_per_m2 = 4.0
@@ -256,7 +256,7 @@ moisture_preference = [0.35, 1.0]
 [[assets]]
 id = "money_05"
 name = "SM_MoneyPlant_05"
-source = "../../rust-forest/assets/close/money_05.usdz"
+source = "../../forust/assets/close/money_05.usdz"
 kind = "groundcover"
 layer = "groundcover"
 density_per_m2 = 4.0
@@ -268,7 +268,7 @@ moisture_preference = [0.35, 1.0]
 [[assets]]
 id = "old_branch_01"
 name = "SM_OldTreeBranch_01"
-source = "../../rust-forest/assets/close/old_branch_01.usdz"
+source = "../../forust/assets/close/old_branch_01.usdz"
 kind = "dead_wood"
 layer = "groundcover"
 density_per_m2 = 0.04
@@ -280,7 +280,7 @@ moisture_preference = [0.15, 1.0]
 [[assets]]
 id = "generated_litter_card"
 name = "Generated wet broadleaf litter"
-source = "../../rust-forest/assets/ground/cards/litter_card.usdz"
+source = "../../forust/assets/ground/cards/litter_card.usdz"
 kind = "leaf_litter"
 layer = "groundcover"
 density_per_m2 = 1.8
@@ -292,7 +292,7 @@ moisture_preference = [0.2, 0.95]
 [[assets]]
 id = "generated_herb_card"
 name = "Generated low broadleaf herb and fern patch"
-source = "../../rust-forest/assets/close/generated_herb_card.usdz"
+source = "../../forust/assets/close/generated_herb_card.usdz"
 kind = "groundcover"
 layer = "groundcover"
 density_per_m2 = 8.0
@@ -305,7 +305,7 @@ moisture_preference = [0.35, 1.0]
 [[assets]]
 id = "taiwan_bamboo_grove_a"
 name = "taiwan_bamboo_grove_a"
-source = "../../rust-forest/assets/close/taiwan_bamboo_grove_a.usdz"
+source = "../../forust/assets/close/taiwan_bamboo_grove_a.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 0.0001
@@ -317,7 +317,7 @@ moisture_preference = [0.35, 0.9]
 [[assets]]
 id = "taiwan_bamboo_grove_c"
 name = "taiwan_bamboo_grove_c"
-source = "../../rust-forest/assets/close/taiwan_bamboo_grove_c.usdz"
+source = "../../forust/assets/close/taiwan_bamboo_grove_c.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 8e-05
@@ -329,7 +329,7 @@ moisture_preference = [0.35, 0.9]
 [[assets]]
 id = "taiwan_competitive_01"
 name = "taiwan_competitive_01"
-source = "../../rust-forest/assets/close/taiwan_competitive_01.usdz"
+source = "../../forust/assets/close/taiwan_competitive_01.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 0.004
@@ -341,7 +341,7 @@ moisture_preference = [0.3, 1.0]
 [[assets]]
 id = "taiwan_competitive_02"
 name = "taiwan_competitive_02"
-source = "../../rust-forest/assets/close/taiwan_competitive_02.usdz"
+source = "../../forust/assets/close/taiwan_competitive_02.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 0.004
@@ -353,7 +353,7 @@ moisture_preference = [0.3, 1.0]
 [[assets]]
 id = "taiwan_competitive_03"
 name = "taiwan_competitive_03"
-source = "../../rust-forest/assets/close/taiwan_competitive_03.usdz"
+source = "../../forust/assets/close/taiwan_competitive_03.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 0.004
@@ -365,7 +365,7 @@ moisture_preference = [0.3, 1.0]
 [[assets]]
 id = "taiwan_dominant_01"
 name = "taiwan_dominant_01"
-source = "../../rust-forest/assets/close/taiwan_dominant_01.usdz"
+source = "../../forust/assets/close/taiwan_dominant_01.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 0.007
@@ -377,7 +377,7 @@ moisture_preference = [0.3, 1.0]
 [[assets]]
 id = "taiwan_dominant_02"
 name = "taiwan_dominant_02"
-source = "../../rust-forest/assets/close/taiwan_dominant_02.usdz"
+source = "../../forust/assets/close/taiwan_dominant_02.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 0.007
@@ -389,7 +389,7 @@ moisture_preference = [0.3, 1.0]
 [[assets]]
 id = "taiwan_dominant_03"
 name = "taiwan_dominant_03"
-source = "../../rust-forest/assets/close/taiwan_dominant_03.usdz"
+source = "../../forust/assets/close/taiwan_dominant_03.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 0.007
@@ -401,7 +401,7 @@ moisture_preference = [0.3, 1.0]
 [[assets]]
 id = "taiwan_subcanopy_01"
 name = "taiwan_subcanopy_01"
-source = "../../rust-forest/assets/close/taiwan_subcanopy_01.usdz"
+source = "../../forust/assets/close/taiwan_subcanopy_01.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 0.003
@@ -413,7 +413,7 @@ moisture_preference = [0.3, 1.0]
 [[assets]]
 id = "taiwan_subcanopy_02"
 name = "taiwan_subcanopy_02"
-source = "../../rust-forest/assets/close/taiwan_subcanopy_02.usdz"
+source = "../../forust/assets/close/taiwan_subcanopy_02.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 0.003
@@ -425,7 +425,7 @@ moisture_preference = [0.3, 1.0]
 [[assets]]
 id = "taiwan_subcanopy_03"
 name = "taiwan_subcanopy_03"
-source = "../../rust-forest/assets/close/taiwan_subcanopy_03.usdz"
+source = "../../forust/assets/close/taiwan_subcanopy_03.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 0.003
@@ -437,7 +437,7 @@ moisture_preference = [0.3, 1.0]
 [[assets]]
 id = "taiwan_suppressed_01"
 name = "taiwan_suppressed_01"
-source = "../../rust-forest/assets/close/taiwan_suppressed_01.usdz"
+source = "../../forust/assets/close/taiwan_suppressed_01.usdz"
 kind = "medium_tree"
 layer = "understory"
 density_per_m2 = 0.008
@@ -449,7 +449,7 @@ moisture_preference = [0.3, 0.95]
 [[assets]]
 id = "taiwan_suppressed_02"
 name = "taiwan_suppressed_02"
-source = "../../rust-forest/assets/close/taiwan_suppressed_02.usdz"
+source = "../../forust/assets/close/taiwan_suppressed_02.usdz"
 kind = "medium_tree"
 layer = "understory"
 density_per_m2 = 0.008
@@ -461,7 +461,7 @@ moisture_preference = [0.3, 0.95]
 [[assets]]
 id = "taiwan_suppressed_03"
 name = "taiwan_suppressed_03"
-source = "../../rust-forest/assets/close/taiwan_suppressed_03.usdz"
+source = "../../forust/assets/close/taiwan_suppressed_03.usdz"
 kind = "medium_tree"
 layer = "understory"
 density_per_m2 = 0.008
@@ -473,7 +473,7 @@ moisture_preference = [0.3, 0.95]
 [[assets]]
 id = "taiwan_shade_tree_01"
 name = "taiwan_shade_tree_01"
-source = "../../rust-forest/assets/close/taiwan_shade_tree_01.usdz"
+source = "../../forust/assets/close/taiwan_shade_tree_01.usdz"
 kind = "medium_tree"
 layer = "understory"
 density_per_m2 = 0.05
@@ -485,7 +485,7 @@ moisture_preference = [0.3, 0.95]
 [[assets]]
 id = "taiwan_shade_tree_02"
 name = "taiwan_shade_tree_02"
-source = "../../rust-forest/assets/close/taiwan_shade_tree_02.usdz"
+source = "../../forust/assets/close/taiwan_shade_tree_02.usdz"
 kind = "medium_tree"
 layer = "understory"
 density_per_m2 = 0.05
@@ -497,7 +497,7 @@ moisture_preference = [0.3, 0.95]
 [[assets]]
 id = "taiwan_shade_tree_03"
 name = "taiwan_shade_tree_03"
-source = "../../rust-forest/assets/close/taiwan_shade_tree_03.usdz"
+source = "../../forust/assets/close/taiwan_shade_tree_03.usdz"
 kind = "medium_tree"
 layer = "understory"
 density_per_m2 = 0.05
@@ -510,7 +510,7 @@ moisture_preference = [0.3, 0.95]
 id = "taiwan_sapling_01"
 voxel_from_leaves = true
 name = "taiwan_sapling_01"
-source = "../../rust-forest/assets/close/taiwan_sapling_01.usdz"
+source = "../../forust/assets/close/taiwan_sapling_01.usdz"
 kind = "medium_tree"
 layer = "understory"
 density_per_m2 = 0.035
@@ -523,7 +523,7 @@ moisture_preference = [0.3, 0.95]
 id = "taiwan_sapling_02"
 voxel_from_leaves = true
 name = "taiwan_sapling_02"
-source = "../../rust-forest/assets/close/taiwan_sapling_02.usdz"
+source = "../../forust/assets/close/taiwan_sapling_02.usdz"
 kind = "medium_tree"
 layer = "understory"
 density_per_m2 = 0.035
@@ -536,7 +536,7 @@ moisture_preference = [0.3, 0.95]
 id = "taiwan_sapling_03"
 voxel_from_leaves = true
 name = "taiwan_sapling_03"
-source = "../../rust-forest/assets/close/taiwan_sapling_03.usdz"
+source = "../../forust/assets/close/taiwan_sapling_03.usdz"
 kind = "medium_tree"
 layer = "understory"
 density_per_m2 = 0.035
@@ -548,7 +548,7 @@ moisture_preference = [0.3, 0.95]
 [[assets]]
 id = "taiwan_tree_fern_01"
 name = "taiwan_tree_fern_01"
-source = "../../rust-forest/assets/close/taiwan_tree_fern_01.usdz"
+source = "../../forust/assets/close/taiwan_tree_fern_01.usdz"
 kind = "medium_tree"
 layer = "understory"
 density_per_m2 = 0.006
@@ -560,7 +560,7 @@ moisture_preference = [0.55, 1.0]
 [[assets]]
 id = "taiwan_tree_fern_02"
 name = "taiwan_tree_fern_02"
-source = "../../rust-forest/assets/close/taiwan_tree_fern_02.usdz"
+source = "../../forust/assets/close/taiwan_tree_fern_02.usdz"
 kind = "medium_tree"
 layer = "understory"
 density_per_m2 = 0.006
@@ -576,7 +576,7 @@ moisture_preference = [0.55, 1.0]
 [[assets]]
 id = "fallen_log_01"
 name = "SM_Log_S_01"
-source = "../../rust-forest/assets/close/fallen_log_01.usdz"
+source = "../../forust/assets/close/fallen_log_01.usdz"
 kind = "dead_wood"
 layer = "groundcover"
 density_per_m2 = 0.003
@@ -590,7 +590,7 @@ moisture_preference = [0.15, 1.0]
 id = "taro_02"
 riparian = true
 name = "SM_Taro_02"
-source = "../../rust-forest/assets/close/taro_02.usdz"
+source = "../../forust/assets/close/taro_02.usdz"
 kind = "groundcover"
 layer = "understory"
 density_per_m2 = 0.18
@@ -604,7 +604,7 @@ voxel_from_leaves = true
 [[assets]]
 id = "elderberry_03"
 name = "SM_Elderberry_03"
-source = "../../rust-forest/assets/close/elderberry_03.usdz"
+source = "../../forust/assets/close/elderberry_03.usdz"
 kind = "shrub"
 layer = "understory"
 density_per_m2 = 0.12
@@ -620,7 +620,7 @@ moisture_preference = [0.35, 0.9]
 [[assets]]
 id = "floor_seedling"
 name = "floor_seedling"
-source = "../../rust-forest/assets/close/floor_seedling.usdz"
+source = "../../forust/assets/close/floor_seedling.usdz"
 kind = "groundcover"
 layer = "understory"
 density_per_m2 = 0.25
@@ -633,7 +633,7 @@ moisture_preference = [0.3, 0.95]
 [[assets]]
 id = "floor_feather_fern"
 name = "floor_feather_fern"
-source = "../../rust-forest/assets/close/floor_feather_fern.usdz"
+source = "../../forust/assets/close/floor_feather_fern.usdz"
 kind = "fern"
 layer = "understory"
 density_per_m2 = 0.09999999999999999
@@ -647,7 +647,7 @@ moisture_preference = [0.65, 1.0]
 [[assets]]
 id = "floor_feather_fern_v2"
 name = "floor_feather_fern"
-source = "../../rust-forest/assets/close/floor_feather_fern_v2.usdz"
+source = "../../forust/assets/close/floor_feather_fern_v2.usdz"
 kind = "fern"
 layer = "understory"
 density_per_m2 = 0.09999999999999999
@@ -661,7 +661,7 @@ moisture_preference = [0.65, 1.0]
 [[assets]]
 id = "floor_feather_fern_v3"
 name = "floor_feather_fern"
-source = "../../rust-forest/assets/close/floor_feather_fern_v3.usdz"
+source = "../../forust/assets/close/floor_feather_fern_v3.usdz"
 kind = "fern"
 layer = "understory"
 density_per_m2 = 0.09999999999999999
@@ -674,7 +674,7 @@ moisture_preference = [0.65, 1.0]
 [[assets]]
 id = "floor_moss_rock"
 name = "floor_moss_rock"
-source = "../../rust-forest/assets/forest-floor/floor_moss_rock.usdz"
+source = "../../forust/assets/forest-floor/floor_moss_rock.usdz"
 kind = "rock"
 layer = "groundcover"
 density_per_m2 = 0.1
@@ -687,7 +687,7 @@ moisture_preference = [0.65, 1.0]
 [[assets]]
 id = "taiwan_hemlock_01"
 name = "taiwan_hemlock_01"
-source = "../../rust-forest/assets/close/taiwan_hemlock_01.usdz"
+source = "../../forust/assets/close/taiwan_hemlock_01.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 0.024
@@ -699,7 +699,7 @@ moisture_preference = [0.35, 0.95]
 [[assets]]
 id = "taiwan_spruce_01"
 name = "taiwan_spruce_01"
-source = "../../rust-forest/assets/close/taiwan_spruce_01.usdz"
+source = "../../forust/assets/close/taiwan_spruce_01.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 0.018
@@ -711,7 +711,7 @@ moisture_preference = [0.45, 1.0]
 [[assets]]
 id = "taiwan_fir_01"
 name = "taiwan_fir_01"
-source = "../../rust-forest/assets/close/taiwan_fir_01.usdz"
+source = "../../forust/assets/close/taiwan_fir_01.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 0.025
@@ -724,7 +724,7 @@ moisture_preference = [0.2, 0.85]
 id = "taiwan_red_cypress_01"
 whole_bark_base_height_m = 1.3
 name = "taiwan_red_cypress_01"
-source = "../../rust-forest/assets/close/taiwan_red_cypress_01.usdz"
+source = "../../forust/assets/close/taiwan_red_cypress_01.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 0.00012
@@ -737,7 +737,7 @@ moisture_preference = [0.6, 1.0]
 id = "taiwan_hinoki_01"
 whole_bark_base_height_m = 1.6
 name = "taiwan_hinoki_01"
-source = "../../rust-forest/assets/close/taiwan_hinoki_01.usdz"
+source = "../../forust/assets/close/taiwan_hinoki_01.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 8e-05
@@ -750,7 +750,7 @@ moisture_preference = [0.6, 1.0]
 id = "taiwan_taiwania_01"
 whole_bark_base_height_m = 1.6
 name = "taiwan_taiwania_01"
-source = "../../rust-forest/assets/close/taiwan_taiwania_01.usdz"
+source = "../../forust/assets/close/taiwan_taiwania_01.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 0.0001
@@ -762,7 +762,7 @@ moisture_preference = [0.55, 1.0]
 [[assets]]
 id = "taiwan_pine_two_01"
 name = "taiwan_pine_two_01"
-source = "../../rust-forest/assets/close/taiwan_pine_two_01.usdz"
+source = "../../forust/assets/close/taiwan_pine_two_01.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 0.00015
@@ -774,7 +774,7 @@ moisture_preference = [0.02, 0.45]
 [[assets]]
 id = "taiwan_pine_five_01"
 name = "taiwan_pine_five_01"
-source = "../../rust-forest/assets/close/taiwan_pine_five_01.usdz"
+source = "../../forust/assets/close/taiwan_pine_five_01.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 0.007
@@ -786,7 +786,7 @@ moisture_preference = [0.15, 0.7]
 [[assets]]
 id = "taiwan_juniper_01"
 name = "taiwan_juniper_01"
-source = "../../rust-forest/assets/close/taiwan_juniper_01.usdz"
+source = "../../forust/assets/close/taiwan_juniper_01.usdz"
 kind = "groundcover"
 layer = "understory"
 density_per_m2 = 0.18
@@ -798,7 +798,7 @@ moisture_preference = [0.05, 0.65]
 [[assets]]
 id = "taiwan_rhododendron_01"
 name = "taiwan_rhododendron_01"
-source = "../../rust-forest/assets/close/taiwan_rhododendron_01.usdz"
+source = "../../forust/assets/close/taiwan_rhododendron_01.usdz"
 kind = "groundcover"
 layer = "understory"
 density_per_m2 = 0.25
@@ -811,7 +811,7 @@ moisture_preference = [0.25, 0.85]
 id = "taiwan_banyan_01"
 whole_bark_base_height_m = 0.14
 name = "taiwan_banyan_01"
-source = "../../rust-forest/assets/close/taiwan_banyan_01.usdz"
+source = "../../forust/assets/close/taiwan_banyan_01.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 0.025
@@ -824,7 +824,7 @@ moisture_preference = [0.35, 1.0]
 id = "taiwan_trema_01"
 whole_bark_base_height_m = 0.25
 name = "taiwan_trema_01"
-source = "../../rust-forest/assets/close/taiwan_trema_01.usdz"
+source = "../../forust/assets/close/taiwan_trema_01.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 0.035
@@ -836,7 +836,7 @@ moisture_preference = [0.15, 0.8]
 [[assets]]
 id = "taiwan_arrow_bamboo_01"
 name = "taiwan_arrow_bamboo_01"
-source = "../../rust-forest/assets/close/taiwan_arrow_bamboo_01.usdz"
+source = "../../forust/assets/close/taiwan_arrow_bamboo_01.usdz"
 kind = "groundcover"
 layer = "understory"
 density_per_m2 = 0.9
@@ -848,7 +848,7 @@ moisture_preference = [0.15, 0.85]
 [[assets]]
 id = "lowland_shell_ginger"
 name = "lowland_shell_ginger"
-source = "../../rust-forest/assets/close/lowland_shell_ginger.usdz"
+source = "../../forust/assets/close/lowland_shell_ginger.usdz"
 kind = "groundcover"
 layer = "understory"
 density_per_m2 = 0.18
@@ -860,7 +860,7 @@ moisture_preference = [0.45, 1.0]
 [[assets]]
 id = "lowland_climbing_vine"
 name = "lowland_climbing_vine"
-source = "../../rust-forest/assets/close/lowland_climbing_vine.usdz"
+source = "../../forust/assets/close/lowland_climbing_vine.usdz"
 kind = "groundcover"
 layer = "understory"
 density_per_m2 = 0.04
@@ -872,7 +872,7 @@ moisture_preference = [0.45, 1.0]
 [[assets]]
 id = "bird_nest_fern_01"
 name = "bird_nest_fern_01"
-source = "../../rust-forest/assets/attachments/bird_nest_fern_01.usdz"
+source = "../../forust/assets/attachments/bird_nest_fern_01.usdz"
 kind = "epiphyte"
 layer = "understory"
 density_per_m2 = 0.0
@@ -884,7 +884,7 @@ moisture_preference = [0.55, 1.0]
 [[assets]]
 id = "bird_nest_fern_02"
 name = "bird_nest_fern_02"
-source = "../../rust-forest/assets/attachments/bird_nest_fern_02.usdz"
+source = "../../forust/assets/attachments/bird_nest_fern_02.usdz"
 kind = "epiphyte"
 layer = "understory"
 density_per_m2 = 0.0
@@ -896,7 +896,7 @@ moisture_preference = [0.55, 1.0]
 [[assets]]
 id = "bird_nest_fern_03"
 name = "bird_nest_fern_03"
-source = "../../rust-forest/assets/attachments/bird_nest_fern_03.usdz"
+source = "../../forust/assets/attachments/bird_nest_fern_03.usdz"
 kind = "epiphyte"
 layer = "understory"
 density_per_m2 = 0.0
@@ -908,7 +908,7 @@ moisture_preference = [0.55, 1.0]
 [[assets]]
 id = "woody_liana_01"
 name = "woody_liana_01"
-source = "../../rust-forest/assets/attachments/woody_liana_01.usdz"
+source = "../../forust/assets/attachments/woody_liana_01.usdz"
 kind = "liana"
 layer = "understory"
 density_per_m2 = 0.0
@@ -920,7 +920,7 @@ moisture_preference = [0.55, 1.0]
 [[assets]]
 id = "woody_liana_02"
 name = "woody_liana_02"
-source = "../../rust-forest/assets/attachments/woody_liana_02.usdz"
+source = "../../forust/assets/attachments/woody_liana_02.usdz"
 kind = "liana"
 layer = "understory"
 density_per_m2 = 0.0
@@ -932,7 +932,7 @@ moisture_preference = [0.55, 1.0]
 [[assets]]
 id = "woody_liana_03"
 name = "woody_liana_03"
-source = "../../rust-forest/assets/attachments/woody_liana_03.usdz"
+source = "../../forust/assets/attachments/woody_liana_03.usdz"
 kind = "liana"
 layer = "understory"
 density_per_m2 = 0.0
@@ -944,7 +944,7 @@ moisture_preference = [0.55, 1.0]
 [[assets]]
 id = "buttress_root_01"
 name = "buttress_root_01"
-source = "../../rust-forest/assets/attachments/buttress_root_01.usdz"
+source = "../../forust/assets/attachments/buttress_root_01.usdz"
 kind = "root"
 layer = "understory"
 density_per_m2 = 0.0
@@ -956,7 +956,7 @@ moisture_preference = [0.55, 1.0]
 [[assets]]
 id = "buttress_root_02"
 name = "buttress_root_02"
-source = "../../rust-forest/assets/attachments/buttress_root_02.usdz"
+source = "../../forust/assets/attachments/buttress_root_02.usdz"
 kind = "root"
 layer = "understory"
 density_per_m2 = 0.0
@@ -968,7 +968,7 @@ moisture_preference = [0.55, 1.0]
 [[assets]]
 id = "buttress_root_03"
 name = "buttress_root_03"
-source = "../../rust-forest/assets/attachments/buttress_root_03.usdz"
+source = "../../forust/assets/attachments/buttress_root_03.usdz"
 kind = "root"
 layer = "understory"
 density_per_m2 = 0.0
@@ -983,7 +983,7 @@ moisture_preference = [0.55, 1.0]
 [[assets]]
 id = "riparian_cobbles_01"
 name = "riparian_cobbles_01"
-source = "../../rust-forest/assets/riparian/riparian_cobbles_01.usdz"
+source = "../../forust/assets/riparian/riparian_cobbles_01.usdz"
 kind = "rock"
 layer = "groundcover"
 riparian = true
@@ -996,7 +996,7 @@ moisture_preference = [0.7, 1.0]
 [[assets]]
 id = "riparian_cobbles_02"
 name = "riparian_cobbles_02"
-source = "../../rust-forest/assets/riparian/riparian_cobbles_02.usdz"
+source = "../../forust/assets/riparian/riparian_cobbles_02.usdz"
 kind = "rock"
 layer = "groundcover"
 riparian = true
@@ -1009,7 +1009,7 @@ moisture_preference = [0.7, 1.0]
 [[assets]]
 id = "riparian_cobbles_03"
 name = "riparian_cobbles_03"
-source = "../../rust-forest/assets/riparian/riparian_cobbles_03.usdz"
+source = "../../forust/assets/riparian/riparian_cobbles_03.usdz"
 kind = "rock"
 layer = "groundcover"
 riparian = true
@@ -1022,7 +1022,7 @@ moisture_preference = [0.7, 1.0]
 [[assets]]
 id = "riparian_moss_boulder_01"
 name = "riparian_moss_boulder_01"
-source = "../../rust-forest/assets/riparian/riparian_moss_boulder_01.usdz"
+source = "../../forust/assets/riparian/riparian_moss_boulder_01.usdz"
 kind = "rock"
 layer = "groundcover"
 riparian = true
@@ -1035,7 +1035,7 @@ moisture_preference = [0.7, 1.0]
 [[assets]]
 id = "riparian_moss_boulder_02"
 name = "riparian_moss_boulder_02"
-source = "../../rust-forest/assets/riparian/riparian_moss_boulder_02.usdz"
+source = "../../forust/assets/riparian/riparian_moss_boulder_02.usdz"
 kind = "rock"
 layer = "groundcover"
 riparian = true
@@ -1048,7 +1048,7 @@ moisture_preference = [0.7, 1.0]
 [[assets]]
 id = "riparian_miscanthus"
 name = "riparian_miscanthus"
-source = "../../rust-forest/assets/riparian/riparian_miscanthus.usdz"
+source = "../../forust/assets/riparian/riparian_miscanthus.usdz"
 kind = "grass"
 layer = "understory"
 riparian = true
@@ -1061,7 +1061,7 @@ moisture_preference = [0.7, 1.0]
 [[assets]]
 id = "riparian_reed"
 name = "riparian_reed"
-source = "../../rust-forest/assets/riparian/riparian_reed.usdz"
+source = "../../forust/assets/riparian/riparian_reed.usdz"
 kind = "grass"
 layer = "understory"
 riparian = true
@@ -1074,7 +1074,7 @@ moisture_preference = [0.7, 1.0]
 [[assets]]
 id = "riparian_sword_fern"
 name = "riparian_sword_fern"
-source = "../../rust-forest/assets/riparian/riparian_sword_fern.usdz"
+source = "../../forust/assets/riparian/riparian_sword_fern.usdz"
 kind = "fern"
 layer = "understory"
 riparian = true
@@ -1087,7 +1087,7 @@ moisture_preference = [0.7, 1.0]
 [[assets]]
 id = "short_grass_carpet"
 name = "Spreading trail-edge carpetgrass"
-source = "../../rust-forest/assets/close/short_grass_carpet.usdz"
+source = "../../forust/assets/close/short_grass_carpet.usdz"
 kind = "grass"
 layer = "groundcover"
 density_per_m2 = 3.0
@@ -1099,7 +1099,7 @@ moisture_preference = [0.25, 0.9]
 [[assets]]
 id = "short_grass_shade"
 name = "Arching woodland shade grass"
-source = "../../rust-forest/assets/close/short_grass_shade.usdz"
+source = "../../forust/assets/close/short_grass_shade.usdz"
 kind = "grass"
 layer = "groundcover"
 density_per_m2 = 2.0
@@ -1111,7 +1111,7 @@ moisture_preference = [0.4, 1.0]
 [[assets]]
 id = "miscanthus_bloom"
 name = "Taiwan silvergrass (bloom)"
-source = "../../rust-forest/assets/close/miscanthus_bloom.usdz"
+source = "../../forust/assets/close/miscanthus_bloom.usdz"
 kind = "grass"
 layer = "understory"
 density_per_m2 = 0.32
@@ -1123,7 +1123,7 @@ moisture_preference = [0.18, 0.63]
 [[assets]]
 id = "miscanthus_half"
 name = "Taiwan silvergrass (half)"
-source = "../../rust-forest/assets/close/miscanthus_half.usdz"
+source = "../../forust/assets/close/miscanthus_half.usdz"
 kind = "grass"
 layer = "understory"
 density_per_m2 = 0.16
@@ -1135,7 +1135,7 @@ moisture_preference = [0.18, 0.63]
 [[assets]]
 id = "miscanthus_leaf"
 name = "Taiwan silvergrass (leaf)"
-source = "../../rust-forest/assets/close/miscanthus_leaf.usdz"
+source = "../../forust/assets/close/miscanthus_leaf.usdz"
 kind = "grass"
 layer = "understory"
 density_per_m2 = 0.12
@@ -1147,7 +1147,7 @@ moisture_preference = [0.18, 0.63]
 [[assets]]
 id = "alpine_miscanthus_autumn"
 name = "Alpine silvergrass (autumn)"
-source = "../../rust-forest/assets/close/alpine_miscanthus_autumn.usdz"
+source = "../../forust/assets/close/alpine_miscanthus_autumn.usdz"
 kind = "grass"
 layer = "understory"
 density_per_m2 = 0.17

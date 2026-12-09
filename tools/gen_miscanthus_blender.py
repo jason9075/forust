@@ -7,7 +7,7 @@ curvature at distance while retaining the tapered tip. Both foliage materials
 carry a tangent-space relief map and the engine's subsurface weight.
 
 From the repository root, run:
-    flock /tmp/rust-forest-build.lock tools/capped 12 -- ~/.local/bin/blender -b \
+    flock /tmp/forust-build.lock tools/capped 12 -- ~/.local/bin/blender -b \
         --factory-startup --python-exit-code 1 -P tools/gen_miscanthus_blender.py
 """
 

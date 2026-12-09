@@ -1,4 +1,4 @@
-// rust-forest LOD 檢視器（WebGL2，無外部相依）。
+// forust LOD 檢視器（WebGL2，無外部相依）。
 // 幾何、誤差與內部實例來自 lod_export（＝執行期的 VegLibraryData）；選級邏輯在 lod.js。
 // 著色是簡化版（單一太陽 + 半球環境光），不是引擎的畫面；這裡要看的是幾何與切換距離。
 import { LAYER_TREE, assetRecord, evaluate, layerLodBudget } from './lod.js';

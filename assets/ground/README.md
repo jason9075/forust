@@ -32,7 +32,7 @@ for kind in leaves mud moss path; do
   tools/capped 12 -- python3 tools/prepare_ground_maps.py "$kind" \
     "assets/ground/$kind-generated.png" --variant "assets/ground/$kind-variant.png"
 done
-flock /tmp/rust-forest-build.lock tools/capped 12 -- target/release/forest-bake ground \
+flock /tmp/forust-build.lock tools/capped 12 -- target/release/forest-bake ground \
   --source assets/ground --out baked/ground.fground
 tools/capped 12 -- python3 tools/preview_ground.py baked/ground.fground --out out/ground-preview.jpg
 ```

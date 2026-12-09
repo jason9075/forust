@@ -2,7 +2,7 @@
 
 工作樹：`~/projects/rust-forest-fable`（分支 `fable-canopy`，從 master `c79a9de` 分出；`baked/` 是指向主工作樹的 symlink，唯讀）。你擁有該工作樹裡的 `crates/forest-render/`、`crates/forest-app/`。主工作樹同時有另一個 agent（Codex）在同兩個目錄做「遠景 voxel / proxy 預設開啟」（`--voxels` / `--proxy` 的品質、交界 crossfade、proxy 表面的樹冠凹凸）——那塊不要碰，避免衝突；你做的是它以外的畫面觀感。
 
-先讀：`AGENTS.md`、`docs/look-target.md` 並看三張參考照片、`docs/tasks/STATUS.md` 最後幾節（Codex 這幾小時的改動摘要）、`crates/forest-render/README.md`。再看現況：`~/projects/rust-forest/out/p2/checkpoint/{ground,mid,aerial,backlight}.png`。
+先讀：`AGENTS.md`、`docs/look-target.md` 並看三張參考照片、`docs/tasks/STATUS.md` 最後幾節（Codex 這幾小時的改動摘要）、`crates/forest-render/README.md`。再看現況：`~/projects/forust/out/p2/checkpoint/{ground,mid,aerial,backlight}.png`。
 
 ## 目標
 
