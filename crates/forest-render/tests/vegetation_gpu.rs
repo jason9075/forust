@@ -670,3 +670,52 @@ fn clod_renders_near_trunks_with_active_clusters() {
     );
     assert!(img.iter().any(|&b| b > 0));
 }
+
+#[test]
+fn vis_buffer_matches_direct_shading() {
+    let t = forest_terrain::generate(&forest_terrain::TerrainParams {
+        size: 128,
+        meters_per_texel: 2.0,
+        relief_m: 20.0,
+        ..Default::default()
+    });
+    let build_renderer = |use_vis: bool| -> Option<Renderer> {
+        let mut veg = veg_settings(true)?;
+        veg.voxels = true;
+        veg.vis_buffer = use_vis;
+        let gpu = Gpu::headless().ok()?;
+        let settings = RenderSettings {
+            fixed_time_step: Some(0.0),
+            tuning: forest_render::RenderTuning {
+                exposure: forest_render::tuning::ExposureTuning {
+                    auto: false,
+                    ..Default::default()
+                },
+                taa: false,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut r = Renderer::new(gpu, (W, H), &t, settings).unwrap();
+        r.add_vegetation(veg).unwrap();
+        Some(r)
+    };
+    let (Some(mut r_direct), Some(mut r_vis)) = (build_renderer(false), build_renderer(true))
+    else {
+        return;
+    };
+    let c = CameraPreset::Ground.camera(&t);
+    // Frame 0 primes Hi-Z visibility bits; Frames 1-2 execute full phase-1 VisBuffer + phase-2 direct shading.
+    let _ = render(&mut r_direct, &c);
+    let _ = render(&mut r_direct, &c);
+    let direct_img = render(&mut r_direct, &c);
+    let _ = render(&mut r_vis, &c);
+    let _ = render(&mut r_vis, &c);
+    let vis_img = render(&mut r_vis, &c);
+
+    let diff = differing_fraction(&direct_img, &vis_img);
+    assert!(
+        diff < 0.02,
+        "M7 Visibility Buffer output diverged from direct forward shading: differing_fraction={diff:.4}"
+    );
+}

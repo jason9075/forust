@@ -201,8 +201,8 @@ fn pose_resolved(
     return o;
 }
 
-fn pose(vid: u32, iid: u32, draw:u32) -> Posed {
-    let info=draw_info[dp.command_base.x+draw];
+fn pose_cmd(vid: u32, iid: u32, cmd_id: u32) -> Posed {
+    let info=draw_info[cmd_id];
     let v = vertices[vid];
     var outer=info.visible_first+iid;
     var p=vec3<f32>(v.px,v.py,v.pz);
@@ -224,6 +224,29 @@ fn pose(vid: u32, iid: u32, draw:u32) -> Posed {
     let lod=select(info.bucket-a.bucket_base,a.lod_count-1u,trunk);
     let temp=temporal.x | (select(0u,1u,info.bucket-a.bucket_base!=temporal.y)<<31u);
     return pose_resolved(v, p, n, t, instance, lod, keep_wood, temp);
+}
+
+fn pose(vid: u32, iid: u32, draw:u32) -> Posed {
+    return pose_cmd(vid, iid, dp.command_base.x + draw);
+}
+
+fn pose_clod_vert(vid: u32, pair: vec2<u32>) -> Posed {
+    let instance = pair.x & 0x3fffffffu;
+    let xfade_mode = pair.x >> 30u;
+    let v = vertices[vid];
+    let p = vec3<f32>(v.px, v.py, v.pz);
+    let n = decode_oct(v.normal);
+    let t = decode_oct(v.tangent);
+    let temporal = instance_temporal[instance];
+    let inst = instances[instance];
+    let keep_wood = select(0u, 1u, decode_oct(inst.terrain_normal).z < 0.65);
+    var temp = temporal.x;
+    if xfade_mode == 2u {
+        temp = temp | (1u << 31u);
+    } else {
+        temp = (temp & 0x403fffffu) | (255u << 22u);
+    }
+    return pose_resolved(v, p, n, t, instance, temporal.y, keep_wood, temp);
 }
 
 fn posed_to_vs_out(p: Posed) -> VsOut {
@@ -264,22 +287,7 @@ fn vs_clod(@builtin(vertex_index) local_v: u32, @builtin(instance_index) cid: u3
     let byte_idx = first_tri * 3u + local_v;
     let local_vid = (clod_triangles[byte_idx >> 2u] >> ((byte_idx & 3u) * 8u)) & 0xffu;
     let vid = clod_vertices[cl.first_vertex + local_vid];
-    let instance = pair.x & 0x3fffffffu;
-    let xfade_mode = pair.x >> 30u;
-    let v = vertices[vid];
-    let p = vec3<f32>(v.px, v.py, v.pz);
-    let n = decode_oct(v.normal);
-    let t = decode_oct(v.tangent);
-    let temporal = instance_temporal[instance];
-    let inst = instances[instance];
-    let keep_wood = select(0u, 1u, decode_oct(inst.terrain_normal).z < 0.65);
-    var temp = temporal.x;
-    if xfade_mode == 2u {
-        temp = temp | (1u << 31u);
-    } else {
-        temp = (temp & 0x403fffffu) | (255u << 22u);
-    }
-    return posed_to_vs_out(pose_resolved(v, p, n, t, instance, temporal.y, keep_wood, temp));
+    return posed_to_vs_out(pose_clod_vert(vid, pair));
 }
 
 struct ShadowOut {
@@ -476,11 +484,21 @@ fn leaf_alpha_coverage(alpha:f32,cutoff:f32,pixel:vec2<f32>,a2c:bool)->f32 {
     if alpha<threshold { discard; }
     return 1.0;
 }
-fn shade(in: VsOut, front: bool, masked: bool, a2c: bool) -> GOut {
+fn shade_core(
+    in: VsOut,
+    front: bool,
+    dx: vec2<f32>,
+    dy: vec2<f32>,
+    fw_world: vec3<f32>,
+    fw_norm: vec3<f32>,
+    masked: bool,
+    a2c: bool,
+    check_coverage: bool,
+) -> GOut {
     let mat = materials[in.material];
-    temporal_coverage(in,(mat.flags & MAT_LEAF)==0u && (in.keep_wood&1u)!=0u);
-    let dx = dpdx(in.uv);
-    let dy = dpdy(in.uv);
+    if check_coverage {
+        temporal_coverage(in,(mat.flags & MAT_LEAF)==0u && (in.keep_wood&1u)!=0u);
+    }
     var base = mat.base_color;
     // Texels per pixel: below one the texture is magnified (close-up); far above one the
     // maps are minified to a few texels per leaf. There the normal / ORM maps are their
@@ -499,14 +517,16 @@ fn shade(in: VsOut, front: bool, masked: bool, a2c: bool) -> GOut {
             base *= textureSampleLevel(textures[mat.base_tex], tex_sampler, in.uv, log2(footprint) - 0.5);
         }
     }
-    if masked && mat.base_tex != INVALID {
-        if footprint < 0.75 {
-            let cubic = sample_alpha_cubic(mat.base_tex, in.uv) * mat.base_color.a;
-            base.a = mix(cubic, base.a, smoothstep(0.4, 0.75, footprint));
-        }
-    }
     var coverage = 1.0;
-    if masked { coverage = leaf_alpha_coverage(base.a,mat.alpha_cutoff,in.pos.xy,a2c); }
+    if check_coverage {
+        if masked && mat.base_tex != INVALID {
+            if footprint < 0.75 {
+                let cubic = sample_alpha_cubic(mat.base_tex, in.uv) * mat.base_color.a;
+                base.a = mix(cubic, base.a, smoothstep(0.4, 0.75, footprint));
+            }
+        }
+        if masked { coverage = leaf_alpha_coverage(base.a,mat.alpha_cutoff,in.pos.xy,a2c); }
+    }
     let leaf = (mat.flags & MAT_LEAF) != 0u;
     let tint = vec3<f32>(f32(in.tint & 255u), f32((in.tint >> 8u) & 255u), f32((in.tint >> 16u) & 255u)) / 128.0;
     let crown_leaf = leaf && in.layer == LAYER_TREE;
@@ -532,7 +552,7 @@ fn shade(in: VsOut, front: bool, masked: bool, a2c: bool) -> GOut {
     let detail_kind = (in.tint >> 24u) & 7u;
     let riparian_stone=(in.tint & RIPARIAN_STONE)!=0u;
     // 樹幹半徑的估計：位置變化 / 法線變化（圓柱的曲率半徑），給貼在樹皮上的藤用。
-    let trunk_r = clamp(length(fwidth(in.world)) / max(length(fwidth(normalize(in.normal))), 1e-4), 0.08, 1.2);
+    let trunk_r = clamp(length(fw_world) / max(length(fw_norm), 1e-4), 0.08, 1.2);
     if trunk {
         // 樹皮的苔與地衣：苔由樹基往上漸淡（基部幾乎包滿，3–4 m 以上只剩朝上面與潮濕側的斑塊），
         // 霧林帶最厚；其餘散布灰綠的地衣斑。高度用公尺，不是樹高比例。
@@ -739,6 +759,20 @@ fn shade(in: VsOut, front: bool, masked: bool, a2c: bool) -> GOut {
     }
     o.direct.a = coverage;
     return o;
+}
+
+fn shade(in: VsOut, front: bool, masked: bool, a2c: bool) -> GOut {
+    return shade_core(
+        in,
+        front,
+        dpdx(in.uv),
+        dpdy(in.uv),
+        fwidth(in.world),
+        fwidth(normalize(in.normal)),
+        masked,
+        a2c,
+        true,
+    );
 }
 
 @fragment

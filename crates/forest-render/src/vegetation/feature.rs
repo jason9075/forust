@@ -37,6 +37,8 @@ pub struct VegetationSettings {
     /// 兩階段 Hi-Z 遮擋剔除。關掉時所有視錐內實例一次畫完。
     pub hiz: bool,
     pub voxels: bool,
+    /// M7 visibility buffer + single-pass deferred vegetation shading (ADR 0014).
+    pub vis_buffer: bool,
     /// 4× MSAA + alpha-to-coverage for the vegetation opaque passes.
     pub msaa: bool,
     pub shadow_tile_culling: bool,
@@ -102,6 +104,7 @@ impl Default for VegetationSettings {
             baked_dir: super::library::default_baked_dir(),
             hiz: true,
             voxels: false,
+            vis_buffer: true,
             msaa: false,
             shadow_tile_culling: true,
             main_tile_culling: true,
@@ -217,6 +220,9 @@ pub struct VegetationFeature {
     msaa_clod: wgpu::RenderPipeline,
     msaa_masked: wgpu::RenderPipeline,
     msaa: super::msaa::VegMsaa,
+    vis_pipelines: Option<VisPipelines>,
+    all_trees_voxelized: bool,
+    main_vis_active: bool,
     main_voxel: wgpu::RenderPipeline,
     voxel_pass: super::voxel_pass::VoxelPass,
     shadow_opaque: wgpu::RenderPipeline,
@@ -237,6 +243,52 @@ pub struct VegetationFeature {
 struct LeafAnchor {
     position: Vec3,
     normal: Vec3,
+}
+
+struct VisPipelines {
+    opaque: wgpu::RenderPipeline,
+    clod: wgpu::RenderPipeline,
+    masked: wgpu::RenderPipeline,
+    resolve: wgpu::RenderPipeline,
+    resolve_layout: wgpu::BindGroupLayout,
+    vis_view: wgpu::TextureView,
+    resolve_bg: wgpu::BindGroup,
+}
+
+impl VisPipelines {
+    fn make_targets(
+        device: &wgpu::Device,
+        size: (u32, u32),
+        layout: &wgpu::BindGroupLayout,
+        commands: &wgpu::Buffer,
+        indices: &wgpu::Buffer,
+    ) -> (wgpu::TextureView, wgpu::BindGroup) {
+        let tex = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("veg-vis-buffer"),
+            size: wgpu::Extent3d {
+                width: size.0.max(1),
+                height: size.1.max(1),
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rg32Uint,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+        let view = tex.create_view(&Default::default());
+        let bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("veg-vis-resolve"),
+            layout,
+            entries: &[
+                bge(0, wgpu::BindingResource::TextureView(&view)),
+                bge(1, commands.as_entire_binding()),
+                bge(2, indices.as_entire_binding()),
+            ],
+        });
+        (view, bg)
+    }
 }
 
 // A leaf normal alone can point back through the crown. Approach an outer
@@ -612,6 +664,10 @@ impl VegetationFeature {
         // ---- 實例 slot 配置 ----
         let tiles_per_side = (terrain.extent / TILE_SIZE).ceil() as i32;
         let (species, mut layers) = build_species(&lib.assets);
+        let all_trees_voxelized = species
+            .iter()
+            .filter(|s| s.layer == Layer::Tree.index())
+            .all(|s| voxels.available[s.asset as usize]);
         let shadow_tile_pad = species
             .iter()
             .filter(|s| s.layer == Layer::Tree.index())
@@ -727,7 +783,7 @@ impl VegetationFeature {
             device,
             "veg-indices",
             bytemuck::cast_slice(&lib.indices),
-            wgpu::BufferUsages::INDEX,
+            wgpu::BufferUsages::INDEX | wgpu::BufferUsages::STORAGE,
         );
         let material_buffer = init(
             device,
@@ -1290,6 +1346,11 @@ impl VegetationFeature {
         let voxel_pass = super::voxel_pass::VoxelPass::new(gpu, shared, targets, &hiz.full_view);
         let main_pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("veg-main"),
+            bind_group_layouts: &[Some(&shared.frame_layout), Some(&draw_layout)],
+            immediate_size: 0,
+        });
+        let voxel_pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("veg-voxel"),
             bind_group_layouts: &[
                 Some(&shared.frame_layout),
                 Some(&draw_layout),
@@ -1402,9 +1463,109 @@ impl VegetationFeature {
         let msaa_clod = main_pipe_ms("vs_clod", "fs_opaque", super::msaa::multisample(false));
         let msaa_masked = main_pipe_ms("vs_main", "fs_masked_a2c", super::msaa::multisample(true));
         let msaa = super::msaa::VegMsaa::new(gpu, shared);
+        let vis_pipelines = if gpu.features.contains(wgpu::Features::PRIMITIVE_INDEX) {
+            let vis_module = shaders::module(device, "veg-vis", &shaders::veg_vis(tex_count));
+            let vis_target = [Some(wgpu::ColorTargetState {
+                format: wgpu::TextureFormat::Rg32Uint,
+                blend: None,
+                write_mask: wgpu::ColorWrites::ALL,
+            })];
+            let vis_raster_pipe = |vs: &str, fs: &str| {
+                device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                    label: Some(fs),
+                    layout: Some(&main_pl),
+                    vertex: wgpu::VertexState {
+                        module: &vis_module,
+                        entry_point: Some(vs),
+                        compilation_options: Default::default(),
+                        buffers: &[],
+                    },
+                    primitive: wgpu::PrimitiveState {
+                        cull_mode: None,
+                        ..Default::default()
+                    },
+                    depth_stencil: Some(shared.opaque_depth_state()),
+                    multisample: Default::default(),
+                    fragment: Some(wgpu::FragmentState {
+                        module: &vis_module,
+                        entry_point: Some(fs),
+                        compilation_options: Default::default(),
+                        targets: &vis_target,
+                    }),
+                    multiview_mask: None,
+                    cache: None,
+                })
+            };
+            let resolve_layout =
+                device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                    label: Some("veg-vis-resolve"),
+                    entries: &[
+                        wgpu::BindGroupLayoutEntry {
+                            binding: 0,
+                            visibility: wgpu::ShaderStages::FRAGMENT,
+                            ty: wgpu::BindingType::Texture {
+                                sample_type: wgpu::TextureSampleType::Uint,
+                                view_dimension: wgpu::TextureViewDimension::D2,
+                                multisampled: false,
+                            },
+                            count: None,
+                        },
+                        ro(1),
+                        ro(2),
+                    ],
+                });
+            let resolve_pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("veg-vis-resolve"),
+                bind_group_layouts: &[
+                    Some(&shared.frame_layout),
+                    Some(&draw_layout),
+                    Some(&resolve_layout),
+                ],
+                immediate_size: 0,
+            });
+            let resolve = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("fs_vis_resolve"),
+                layout: Some(&resolve_pl),
+                vertex: wgpu::VertexState {
+                    module: &vis_module,
+                    entry_point: Some("vs_vis_fullscreen"),
+                    compilation_options: Default::default(),
+                    buffers: &[],
+                },
+                primitive: Default::default(),
+                depth_stencil: None,
+                multisample: Default::default(),
+                fragment: Some(wgpu::FragmentState {
+                    module: &vis_module,
+                    entry_point: Some("fs_vis_resolve"),
+                    compilation_options: Default::default(),
+                    targets: &crate::frame::OPAQUE_TARGETS,
+                }),
+                multiview_mask: None,
+                cache: None,
+            });
+            let (vis_view, resolve_bg) = VisPipelines::make_targets(
+                device,
+                targets.size,
+                &resolve_layout,
+                &commands,
+                &index_buffer,
+            );
+            Some(VisPipelines {
+                opaque: vis_raster_pipe("vs_vis_opaque", "fs_vis_opaque"),
+                clod: vis_raster_pipe("vs_vis_clod", "fs_vis_clod"),
+                masked: vis_raster_pipe("vs_vis_masked", "fs_vis_masked"),
+                resolve,
+                resolve_layout,
+                vis_view,
+                resolve_bg,
+            })
+        } else {
+            None
+        };
         let main_voxel = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("fs_voxel"),
-            layout: Some(&main_pl),
+            layout: Some(&voxel_pl),
             vertex: wgpu::VertexState {
                 module: &draw_module,
                 entry_point: Some("vs_voxel"),
@@ -1518,6 +1679,9 @@ impl VegetationFeature {
             msaa_clod,
             msaa_masked,
             msaa,
+            vis_pipelines,
+            all_trees_voxelized,
+            main_vis_active: true,
             main_voxel,
             voxel_pass,
             shadow_opaque,
@@ -1940,17 +2104,17 @@ impl VegetationFeature {
     }
 
     /// Append active 64-slot blocks for a view (main or shadow cascade) using 3D tile AABB
-    /// frustum + distance culling across all active layers. Returns `(block_offset, block_count)`.
+    /// frustum + distance culling across all active layers. Returns `((block_offset, block_count), min_dist)`.
     fn collect_view_blocks(
         &self,
         ctx: &FrameCtx,
         shadow_cascade: Option<usize>,
         layer_mask: u32,
         out: &mut Vec<u32>,
-    ) -> (u32, u32) {
+    ) -> ((u32, u32), f32) {
         let block_offset = out.len() as u32;
         if layer_mask == 0 {
-            return (block_offset, 0);
+            return ((block_offset, 0), f32::INFINITY);
         }
         let v = ctx.view;
         let (w, h) = v.size;
@@ -1965,8 +2129,9 @@ impl VegetationFeature {
         let pad_xy = self.max_sphere_pad + 1.0;
         let pad_z_hi = self.max_sphere_pad + 2.0;
         let pad_z_lo = 3.0;
+        let mut min_dist_sq = f32::INFINITY;
 
-        let tile_visible = |tx: i32, ty: i32, reach: f32| -> bool {
+        let mut tile_visible = |tx: i32, ty: i32, reach: f32| -> bool {
             let z = self.terrain.tile_z_range(tx, ty);
             let lo = Vec3::new(
                 tx as f32 * TILE_SIZE - pad_xy,
@@ -1979,10 +2144,15 @@ impl VegetationFeature {
                 z[1] + pad_z_hi,
             );
             let clamped = cam.clamp(lo, hi);
-            if cam.distance_squared(clamped) > reach * reach {
+            let d2 = cam.distance_squared(clamped);
+            if d2 > reach * reach {
                 return false;
             }
-            crate::camera::aabb_in_frustum(&planes, lo, hi)
+            if !crate::camera::aabb_in_frustum(&planes, lo, hi) {
+                return false;
+            }
+            min_dist_sq = min_dist_sq.min(d2);
+            true
         };
 
         // Layer 0: Trees
@@ -2081,7 +2251,10 @@ impl VegetationFeature {
             }
         }
 
-        (block_offset, out.len() as u32 - block_offset)
+        (
+            (block_offset, out.len() as u32 - block_offset),
+            min_dist_sq.sqrt(),
+        )
     }
 
     fn cull_view(
@@ -2218,9 +2391,6 @@ impl VegetationFeature {
     ) {
         let nb = self.command_capacity as u64;
         let stride = size_of::<DrawArgsGpu>() as u64;
-        if p < 2 {
-            pass.set_bind_group(2, &self.voxel_pass.hiz_group, &[]);
-        }
         pass.set_bind_group(1, &self.draw_bgs[p * DRAW_KINDS], &[]);
         pass.set_index_buffer(self.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
         pass.set_pipeline(opaque);
@@ -2233,6 +2403,7 @@ impl VegetationFeature {
         );
         if p < 2
             && self.has_clod
+            && self.main_vis_active
             && let Some(clod_pipe) = clod
         {
             pass.set_pipeline(clod_pipe);
@@ -2260,7 +2431,7 @@ impl VegetationFeature {
                 &self.hiz_down
             });
             pass.set_bind_group(0, bg, &[]);
-            pass.dispatch_workgroups(w.div_ceil(8), h.div_ceil(8), 1);
+            pass.dispatch_workgroups(w.div_ceil(16), h.div_ceil(16), 1);
         }
     }
 
@@ -2294,9 +2465,10 @@ impl VegetationFeature {
         }
     }
 
-    /// One main vegetation phase, single-sample or through the MSAA targets.
+    /// One main vegetation phase, via M7 Visibility Buffer, MSAA, or direct single-sample G-buffer.
     fn phase(&mut self, ctx: &mut FrameCtx, p: usize, label: &str) {
         let shared = ctx.shared;
+        let is_primary = if self.settings.hiz { p == 0 } else { p == 1 };
         if self.settings.msaa {
             self.msaa.load(ctx, &format!("{label}:msaa-load"));
             let mut pass = self.msaa.pass(ctx, label);
@@ -2310,6 +2482,73 @@ impl VegetationFeature {
             );
             drop(pass);
             self.msaa.resolve(ctx, &format!("{label}:msaa-resolve"));
+        } else if is_primary
+            && self.settings.vis_buffer
+            && self.main_vis_active
+            && let Some(vis) = &self.vis_pipelines
+        {
+            if !ctx.opaque_cleared {
+                drop(ctx.begin_opaque(label));
+            }
+            {
+                let ts = ctx.timer.render_writes(label);
+                let mut pass = ctx.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some(label),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view: &vis.vis_view,
+                        depth_slice: None,
+                        resolve_target: None,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                            store: wgpu::StoreOp::Store,
+                        },
+                    })],
+                    depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                        view: &ctx.targets.depth_view,
+                        depth_ops: Some(wgpu::Operations {
+                            load: wgpu::LoadOp::Load,
+                            store: wgpu::StoreOp::Store,
+                        }),
+                        stencil_ops: None,
+                    }),
+                    timestamp_writes: ts,
+                    occlusion_query_set: None,
+                    multiview_mask: None,
+                });
+                pass.set_bind_group(0, &shared.frame_bind_group, &[]);
+                self.draw(&mut pass, p, &vis.opaque, Some(&vis.clod), &vis.masked);
+            }
+            {
+                let ts = ctx.timer.render_writes(label);
+                let att = |view| {
+                    Some(wgpu::RenderPassColorAttachment {
+                        view,
+                        depth_slice: None,
+                        resolve_target: None,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Load,
+                            store: wgpu::StoreOp::Store,
+                        },
+                    })
+                };
+                let mut pass = ctx.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some(label),
+                    color_attachments: &[
+                        att(&ctx.targets.hdr_view),
+                        att(&ctx.targets.albedo_view),
+                        att(&ctx.targets.normal_view),
+                    ],
+                    depth_stencil_attachment: None,
+                    timestamp_writes: ts,
+                    occlusion_query_set: None,
+                    multiview_mask: None,
+                });
+                pass.set_pipeline(&vis.resolve);
+                pass.set_bind_group(0, &shared.frame_bind_group, &[]);
+                pass.set_bind_group(1, &self.draw_bgs[p * DRAW_KINDS], &[]);
+                pass.set_bind_group(2, &vis.resolve_bg, &[]);
+                pass.draw(0..3, 0..1);
+            }
         } else {
             let mut pass = ctx.begin_opaque(label);
             pass.set_bind_group(0, &shared.frame_bind_group, &[]);
@@ -2455,6 +2694,17 @@ impl RenderFeature for VegetationFeature {
         self.hiz = Self::make_hiz(&gpu.device, targets, &self.hiz_from_depth, &self.hiz_down);
         self.cull_bgs = self.make_cull_bgs(&gpu.device);
         self.voxel_pass.resize(gpu, targets, &self.hiz.full_view);
+        if let Some(vis) = &mut self.vis_pipelines {
+            let (vis_view, resolve_bg) = VisPipelines::make_targets(
+                &gpu.device,
+                targets.size,
+                &vis.resolve_layout,
+                &self.commands,
+                &self.index_buffer,
+            );
+            vis.vis_view = vis_view;
+            vis.resolve_bg = resolve_bg;
+        }
     }
 
     fn prepare(&mut self, ctx: &mut FrameCtx) {
@@ -2462,12 +2712,19 @@ impl RenderFeature for VegetationFeature {
         let req = self.tile_requests(ctx.view.camera.position);
         let q = &ctx.gpu.queue;
         self.active_blocks_cpu.clear();
+        let max_crown_dist = if self.settings.voxels && self.all_trees_voxelized {
+            crate::representations::GEOMETRY_FADE_END + self.max_sphere_pad
+        } else {
+            self.settings.tree_max_distance + self.max_sphere_pad
+        };
         let main_slice = if self.settings.main_tile_culling {
             let mut blocks = std::mem::take(&mut self.active_blocks_cpu);
-            let slice = self.collect_view_blocks(ctx, None, 0b111, &mut blocks);
+            let (slice, min_dist) = self.collect_view_blocks(ctx, None, 0b111, &mut blocks);
             self.active_blocks_cpu = blocks;
+            self.main_vis_active = slice.1 > 0 && min_dist <= max_crown_dist;
             Some(slice)
         } else {
+            self.main_vis_active = true;
             None
         };
         for p in 0..PASSES {
@@ -2487,7 +2744,7 @@ impl RenderFeature for VegetationFeature {
                     0b001
                 };
                 let mut blocks = std::mem::take(&mut self.active_blocks_cpu);
-                let s = self.collect_view_blocks(ctx, Some(c), mask, &mut blocks);
+                let (s, _) = self.collect_view_blocks(ctx, Some(c), mask, &mut blocks);
                 self.active_blocks_cpu = blocks;
                 Some(s)
             } else {

@@ -10,6 +10,14 @@ const LAYER_TREE: u32 = 0u;
 const LAYER_UNDERSTORY: u32 = 1u;
 const LAYER_GROUND: u32 = 2u;
 
+struct DrawArgs {
+    index_count: u32,
+    instance_count: u32,
+    first_index: u32,
+    base_vertex: i32,
+    first_instance: u32,
+};
+
 // 合併頂點：資產座標（Z-up、公尺）。
 struct VegVertex {
     px: f32,

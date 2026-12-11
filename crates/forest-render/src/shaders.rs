@@ -103,6 +103,23 @@ pub fn veg_draw_with_voxels(texture_count: u32, voxel_count: u32) -> String {
     .replace("VOXEL_COUNT", &voxel_count.max(1).to_string())
 }
 
+/// M7 visibility buffer rasterization + single-pass deferred vegetation shading.
+pub fn veg_vis(texture_count: u32) -> String {
+    [
+        "enable wgpu_binding_array;\nenable draw_index;\nenable primitive_index;\n",
+        &format!(
+            "const FLOOR_DETAIL_DEBUG:bool={};\n",
+            std::env::var_os("FOREST_DETAIL_DEBUG").is_some()
+        ),
+        FRAME_PRELUDE,
+        VEG_COMMON,
+        include_str!("shaders/veg_draw.wgsl"),
+        include_str!("shaders/veg_vis.wgsl"),
+    ]
+    .concat()
+    .replace("TEXTURE_COUNT", &texture_count.max(1).to_string())
+}
+
 pub fn water() -> String {
     [
         FRAME_PRELUDE,
@@ -491,6 +508,7 @@ fn audit(@builtin(local_invocation_index) i:u32) {
         validate("veg_cull", &super::veg_cull());
         validate("veg_hiz", &super::veg_hiz());
         validate("veg_draw", &super::veg_draw(58));
+        validate("veg_vis", &super::veg_vis(58));
     }
 
     /// The terrain main pass tests `Equal` against the depth prepass; every

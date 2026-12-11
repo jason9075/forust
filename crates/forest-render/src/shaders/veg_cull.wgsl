@@ -1,13 +1,5 @@
 // ---- 剔除 + LOD + indirect 命令。每個 pass：clear → classify → build（prefix + 命令）→ compact。----
 
-struct DrawArgs {
-    index_count: u32,
-    instance_count: u32,
-    first_index: u32,
-    base_vertex: i32,
-    first_instance: u32,
-};
-
 @group(0) @binding(0) var<uniform> view: CullView;
 @group(0) @binding(1) var<storage, read> instances: array<VegInstance>;
 @group(0) @binding(2) var<storage, read> assets: array<VegAsset>;
