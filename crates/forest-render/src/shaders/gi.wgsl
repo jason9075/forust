@@ -9,6 +9,8 @@ struct GiParams {
     contact: vec4<f32>,     // x 長度（m），y 厚度（m），z 啟用，w 步數
     misc: vec4<f32>,        // x 歷史重置，y 時間混合，z 天空可見度下限，w 未用
     jitter: vec4<f32>,      // xy current UV jitter, zw previous UV jitter
+    canopy_origin: vec4<f32>, // xy world min corner (m), z 1/extent_xy, w enabled (0 or 1)
+    canopy_z: vec4<f32>,      // x z_rel_min (m), y 1/extent_z, z fade_start_m, w fade_end_m
 };
 
 @group(1) @binding(0) var<uniform> gp: GiParams;
@@ -26,6 +28,8 @@ struct GiParams {
 @group(1) @binding(12) var out_rad: texture_storage_2d<rgba16float, write>;
 @group(1) @binding(13) var out_trace: texture_storage_2d<rgba16float, write>;
 @group(1) @binding(14) var out_accum: texture_storage_2d<rgba16float, write>;
+@group(1) @binding(15) var canopy_gi_vol: texture_3d<f32>;
+@group(1) @binding(16) var terrain_height_tex: texture_2d<f32>;
 
 fn view_z_from_depth(d: f32) -> f32 {
     return frame.camera_pos.w / max(d, 1e-9);
@@ -60,8 +64,26 @@ fn frame_noise(p: vec2<f32>, k: f32) -> f32 {
 }
 
 // ---- prep：全解析度 → 半解析度（取 2×2 中最近者）----
-@compute @workgroup_size(8, 8)
-fn prep(@builtin(global_invocation_id) gid: vec3<u32>) {
+var<workgroup> wg_sky_sh: array<vec3<f32>, 9>;
+
+fn sky_irradiance_wg(n: vec3<f32>) -> vec3<f32> {
+    let y = sh_basis(n);
+    var e = vec3<f32>(0.0);
+    for (var i = 0u; i < 9u; i++) {
+        e += wg_sky_sh[i] * y[i];
+    }
+    return max(e, vec3<f32>(0.0));
+}
+
+@compute @workgroup_size(16, 16)
+fn prep(
+    @builtin(global_invocation_id) gid: vec3<u32>,
+    @builtin(local_invocation_index) lid: u32,
+) {
+    if lid < 9u {
+        wg_sky_sh[lid] = sky.sh[lid].rgb;
+    }
+    workgroupBarrier();
     let hs = vec2<u32>(gp.half_size.xy);
     if any(gid.xy >= hs) {
         return;
@@ -85,7 +107,7 @@ fn prep(@builtin(global_invocation_id) gid: vec3<u32>) {
         // 光源輻射：直接光 + 約略的天空漫射（給多次彈跳一點能量）。
         let alb = textureLoad(albedo_full, best, 0);
         let n = decode_normal(nm.xy);
-        rad = vec4<f32>(textureLoad(hdr_full, best, 0).rgb + alb.rgb / PI * sky_irradiance(n) * alb.a * 0.6 * pre_exposure(), 1.0);
+        rad = vec4<f32>(textureLoad(hdr_full, best, 0).rgb + alb.rgb / PI * sky_irradiance_wg(n) * alb.a * 0.6 * pre_exposure(), 1.0);
     }
     textureStore(out_geo, vec2<i32>(gid.xy), geo);
     textureStore(out_rad, vec2<i32>(gid.xy), rad);
@@ -108,6 +130,12 @@ fn sector_bits(lo: f32, hi: f32) -> u32 {
     return (0xffffffffu >> (32u - count)) << start;
 }
 
+fn fast_acos(x_in: f32) -> f32 {
+    let x = abs(clamp(x_in, -1.0, 1.0));
+    let res = (-0.156583 * x + HALF_PI) * sqrt(1.0 - x);
+    return select(PI - res, res, x_in >= 0.0);
+}
+
 // ---- trace：每像素 2 個 slice × 2 側 × 6 步 ----
 @compute @workgroup_size(8, 8)
 fn trace(@builtin(global_invocation_id) gid: vec3<u32>) {
@@ -124,13 +152,13 @@ fn trace(@builtin(global_invocation_id) gid: vec3<u32>) {
     let vz = geo.x;
     let n = decode_normal(geo.yz);
     let uv = half_uv(px, geo);
-    let p = pos_from(uv, vz);
-    let cam = frame.camera_pos.xyz;
-    let v = normalize(cam - p);
+    let p_rel = view_ray(uv) * vz;
+    let v = normalize(-p_rel);
     let right = vec3<f32>(frame.view[0].x, frame.view[1].x, frame.view[2].x);
     let up = vec3<f32>(frame.view[0].y, frame.view[1].y, frame.view[2].y);
     let f = 1.0 / tan(0.5 * frame.camera_forward.w);
     let radius_m = gp.trace.x;
+    let max_dist_sq = (radius_m * 2.0) * (radius_m * 2.0);
     let thickness = gp.trace.y + vz * 0.004;
     let radius_px = min(radius_m * gp.half_size.y * 0.5 * f / vz, gp.half_size.y * 0.15);
     if radius_px < 1.5 {
@@ -151,7 +179,7 @@ fn trace(@builtin(global_invocation_id) gid: vec3<u32>) {
         let plen = max(length(pn), 1e-4);
         let sign_n = select(-1.0, 1.0, dot(ortho, pn) >= 0.0);
         let cos_n = clamp(dot(pn, v) / plen, -1.0, 1.0);
-        let n_ang = sign_n * acos(cos_n);
+        let n_ang = sign_n * fast_acos(cos_n);
         var bits = 0u;
         for (var side = 0u; side < 2u; side++) {
             let s = select(-1.0, 1.0, side == 1u);
@@ -168,17 +196,18 @@ fn trace(@builtin(global_invocation_id) gid: vec3<u32>) {
                     continue;
                 }
                 let suv = half_uv(sp, sg);
-                let sq = pos_from(suv, sg.x);
-                let d = sq - p;
-                let dist = length(d);
-                if dist < 1e-3 || dist > radius_m * 2.0 {
+                let d = view_ray(suv) * sg.x - p_rel;
+                let dist_sq = dot(d, d);
+                if dist_sq < 1e-6 || dist_sq > max_dist_sq {
                     continue;
                 }
-                let l = d / dist;
-                let hf = acos(clamp(dot(l, v), -1.0, 1.0));
-                let hb = acos(clamp(dot(normalize(d - v * thickness), v), -1.0, 1.0));
-                let tf = (s * hf - n_ang + HALF_PI) / PI;
-                let tb = (s * hb - n_ang + HALF_PI) / PI;
+                let inv_dist = inverseSqrt(dist_sq);
+                let l = d * inv_dist;
+                let hf = fast_acos(dot(l, v));
+                let db = d - v * thickness;
+                let hb = fast_acos(dot(db, v) * inverseSqrt(max(dot(db, db), 1e-12)));
+                let tf = (s * hf - n_ang + HALF_PI) * (1.0 / PI);
+                let tb = (s * hb - n_ang + HALF_PI) * (1.0 / PI);
                 let m = sector_bits(min(tf, tb), max(tf, tb));
                 let fresh = m & ~bits;
                 bits |= m;
@@ -186,11 +215,11 @@ fn trace(@builtin(global_invocation_id) gid: vec3<u32>) {
                     let sn = decode_normal(sg.yz);
                     let emit = clamp(dot(sn, -l) * 0.75 + 0.25, 0.0, 1.0);
                     let rad = textureLoad(rad_tex, sp, 0).rgb;
-                    light += rad * (f32(countOneBits(fresh)) / 32.0) * max(dot(n, l), 0.0) * emit;
+                    light += rad * (f32(countOneBits(fresh)) * (1.0 / 32.0)) * max(dot(n, l), 0.0) * emit;
                 }
             }
         }
-        vis += 1.0 - f32(countOneBits(bits)) / 32.0;
+        vis += 1.0 - f32(countOneBits(bits)) * (1.0 / 32.0);
     }
     vis /= f32(SLICES);
     // 均勻輻射半球的估計值 Σ frac·cos = 2/π，換成輻照度乘 π²/2；存成未曝光的單位。
@@ -378,9 +407,34 @@ fn fs_resolve(in: VsOut) -> @location(0) vec4<f32> {
     }
     let albedo = alb.rgb;
     let sky_vis = max(alb.a, gp.misc.z);
-    let cs = contact_shadow(view_ray(in.uv) * vz, n, vz, in.pos.xy);
-    let e_sky = sky_irradiance(n) * sky_vis * multi_bounce(near_ambient_visibility(ao, vz), albedo);
-    let e_ind = gi.rgb * gp.trace.z;
+    let p_rel = view_ray(in.uv) * vz;
+    let cs = contact_shadow(p_rel, n, vz, in.pos.xy);
+    let near_vis = near_ambient_visibility(ao, vz);
+    let mb = multi_bounce(near_vis, albedo);
+
+    var eff_sky_vis = sky_vis;
+    var canopy_bounce = vec3<f32>(0.0);
+    if gp.canopy_origin.w > 0.5 && vz < gp.canopy_z.w {
+        let p_world = frame.camera_pos.xyz + p_rel + n * 0.6;
+        let uv_xy = (p_world.xy - gp.canopy_origin.xy) * gp.canopy_origin.z;
+        let edge_xy = min(min(uv_xy.x, 1.0 - uv_xy.x), min(uv_xy.y, 1.0 - uv_xy.y));
+        let w_dist = 1.0 - smoothstep(gp.canopy_z.z, gp.canopy_z.w, vz);
+        let w_edge = smoothstep(0.02, 0.12, edge_xy);
+        let w_vol = w_dist * w_edge;
+        if w_vol > 0.001 {
+            let tuv = clamp((p_world.xy / frame.world.z + 0.5) / frame.world.w, vec2<f32>(0.0), vec2<f32>(1.0));
+            let ground_z = textureSampleLevel(terrain_height_tex, linear_clamp, tuv, 2.0).r;
+            let uz = clamp((p_world.z - ground_z - gp.canopy_z.x) * gp.canopy_z.y, 0.0, 1.0);
+            let cgi = textureSampleLevel(canopy_gi_vol, linear_clamp, vec3<f32>(uv_xy, uz), 0.0);
+            let t_sky = cgi.a;
+            eff_sky_vis = mix(sky_vis, sky_vis * (0.36 + 0.64 * t_sky), w_vol);
+            let dir_w = 0.45 + 0.55 * clamp(0.65 - 0.35 * n.z, 0.0, 1.0);
+            canopy_bounce = cgi.rgb * (w_vol * dir_w);
+        }
+    }
+
+    let e_sky = sky_irradiance(n) * eff_sky_vis * mb;
+    let e_ind = gi.rgb * gp.trace.z + canopy_bounce * mb;
     let ambient = albedo / PI * (e_sky + e_ind) * pre_exposure();
     return vec4<f32>(ambient, cs);
 }

@@ -719,3 +719,66 @@ fn vis_buffer_matches_direct_shading() {
         "M7 Visibility Buffer output diverged from direct forward shading: differing_fraction={diff:.4}"
     );
 }
+
+#[test]
+fn canopy_voxel_gi_updates_across_frames_and_density_changes() {
+    let t = forest_terrain::generate(&forest_terrain::TerrainParams {
+        size: 128,
+        meters_per_texel: 2.0,
+        relief_m: 20.0,
+        ..Default::default()
+    });
+    let r_root = root();
+    let full_baked = r_root.join("baked");
+    let full_manifest = r_root.join("assets/forest.toml");
+    let mut r = if full_baked.exists() && full_manifest.exists() {
+        let Ok(gpu) = Gpu::headless() else {
+            return;
+        };
+        let settings = RenderSettings {
+            fixed_time_step: Some(0.0),
+            tuning: forest_render::RenderTuning {
+                exposure: forest_render::tuning::ExposureTuning {
+                    auto: false,
+                    ..Default::default()
+                },
+                taa: false,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut r = Renderer::new(gpu, (W, H), &t, settings).unwrap();
+        r.add_vegetation(VegetationSettings {
+            manifest: full_manifest,
+            baked_dir: full_baked,
+            hiz: true,
+            voxels: true,
+            wind: [1.0, 0.0, 0.0],
+            ..Default::default()
+        })
+        .unwrap();
+        r
+    } else {
+        let Some(r) = renderer(&t, true, true) else {
+            return;
+        };
+        r
+    };
+    let c = CameraPreset::Ground.camera(&t);
+    // Warmup frames build and sample the 3D canopy voxel GI volume, then reuse the cached grid.
+    let _ = render(&mut r, &c);
+    let forested = render(&mut r, &c);
+    let forested_cached = render(&mut r, &c);
+    assert!(
+        differing_fraction(&forested, &forested_cached) < 0.005,
+        "cached stationary canopy voxel GI volume must stay temporally stable"
+    );
+
+    r.settings.tuning.vegetation.density = [0.0, 1.0, 1.0];
+    let _ = render(&mut r, &c);
+    let cleared = render(&mut r, &c);
+    assert!(
+        differing_fraction(&forested_cached, &cleared) > 0.02,
+        "clearing overhead trees must update canopy voxel GI and view"
+    );
+}

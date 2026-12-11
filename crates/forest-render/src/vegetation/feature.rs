@@ -172,6 +172,9 @@ pub struct VegetationFeature {
     _clod_vertices: wgpu::Buffer,
     _clod_triangles: wgpu::Buffer,
     has_clod: bool,
+    voxel_info: wgpu::Buffer,
+    voxel_views: Vec<wgpu::TextureView>,
+    has_voxels: bool,
     _textures: Vec<wgpu::Texture>,
     scatter_params: ScatterParamsGpu,
     relief_refreshed: Option<HashSet<(i32, i32)>>,
@@ -1282,13 +1285,15 @@ impl VegetationFeature {
                 },
             ],
         });
+        let has_voxels = settings.voxels && voxels.available.iter().any(|&v| v);
         let voxel_info = init(
             device,
             "voxel-info",
             bytemuck::cast_slice(&voxels.infos),
             wgpu::BufferUsages::STORAGE,
         );
-        let voxel_refs: Vec<_> = voxels.views.iter().collect();
+        let voxel_views = voxels.views;
+        let voxel_refs: Vec<_> = voxel_views.iter().collect();
         let hiz = Self::make_hiz(device, targets, &hiz_from_depth, &hiz_down);
         let view_refs: Vec<&wgpu::TextureView> = texture_views.iter().collect();
         let draw_pass_buffers: Vec<wgpu::Buffer> = (0..PASSES * DRAW_KINDS)
@@ -1341,7 +1346,7 @@ impl VegetationFeature {
         let draw_module = shaders::module(
             device,
             "veg-draw",
-            &shaders::veg_draw_with_voxels(tex_count, voxels.views.len() as u32),
+            &shaders::veg_draw_with_voxels(tex_count, voxel_views.len() as u32),
         );
         let voxel_pass = super::voxel_pass::VoxelPass::new(gpu, shared, targets, &hiz.full_view);
         let main_pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -1634,6 +1639,9 @@ impl VegetationFeature {
             _clod_vertices: clod_vertices_buf,
             _clod_triangles: clod_triangles_buf,
             has_clod,
+            voxel_info,
+            voxel_views,
+            has_voxels,
             _textures: textures,
             scatter_params,
             relief_refreshed: None,
@@ -1698,6 +1706,22 @@ impl VegetationFeature {
         me.stats.asset_instances_main = vec![0; lib.assets.len()];
         me.cull_bgs = me.make_cull_bgs(device);
         Ok(me)
+    }
+
+    pub(crate) fn canopy_gi_sources(&self) -> Option<crate::gi::CanopyGiSources> {
+        if !self.has_voxels {
+            return None;
+        }
+        Some(crate::gi::CanopyGiSources {
+            instances: self.cull_buffers.instances.clone(),
+            assets: self.cull_buffers.assets.clone(),
+            voxel_info: self.voxel_info.clone(),
+            voxel_views: self.voxel_views.clone(),
+            tiles_per_side: self.tiles_per_side.max(1) as u32,
+            tree_slot_base: self.layer_slot_base[0],
+            tree_capacity: self.layer_capacity[0],
+            tile_size_m: TILE_SIZE as u32,
+        })
     }
 
     fn make_hiz(

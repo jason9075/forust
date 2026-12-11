@@ -137,6 +137,17 @@ pub fn gi() -> String {
     [FRAME_PRELUDE, include_str!("shaders/gi.wgsl")].concat()
 }
 
+pub fn gi_canopy(voxel_count: u32) -> String {
+    [
+        "enable wgpu_binding_array;\n",
+        FRAME_PRELUDE,
+        VEG_COMMON,
+        include_str!("shaders/gi_canopy.wgsl"),
+    ]
+    .concat()
+    .replace("VOXEL_COUNT", &voxel_count.max(1).to_string())
+}
+
 pub fn exposure() -> String {
     include_str!("shaders/exposure.wgsl").to_owned()
 }
@@ -503,6 +514,7 @@ fn audit(@builtin(local_invocation_index) i:u32) {
         validate("taa", &super::taa());
         validate("voxel_resolve", &super::voxel_resolve());
         validate("gi", &super::gi());
+        validate("gi_canopy", &super::gi_canopy(56));
         validate("veg_scatter", &super::veg_scatter());
         validate("veg_census", &super::veg_census());
         validate("veg_cull", &super::veg_cull());
