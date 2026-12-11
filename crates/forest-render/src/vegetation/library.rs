@@ -17,7 +17,8 @@ use serde::Deserialize;
 
 #[path = "v2.rs"]
 mod v2;
-pub use v2::{InnerTransform, PartDraw};
+use super::gpu_types::ClodClusterGpu;
+pub use v2::{InnerTransform, PART_CLOD_SHADOW_ONLY, PartDraw};
 
 // Benchmark reference: use the same v2 files, terrain and shaders while keeping
 // the pre-v2 geometry decisions. Set only on the baseline subprocess.
@@ -147,6 +148,7 @@ pub struct AssetPlan {
     /// 排除原因；`None` 表示接受。
     pub rejected: Option<String>,
     pub stored_bytes: Option<u64>,
+    pub clod_bytes: u64,
 }
 
 impl AssetPlan {
@@ -159,6 +161,7 @@ impl AssetPlan {
         let lowest = *self.lod_triangles.last().unwrap_or(&0);
         self.flat_vertices * 8 / 5 * size_of::<VegVertex>() as u64
             + (self.lod_triangles.iter().sum::<u64>() + lowest * 3) * 12
+            + self.clod_bytes
     }
 }
 
@@ -211,6 +214,11 @@ pub fn plan_asset(id: &str, path: &Path) -> Result<AssetPlan> {
     } else {
         None
     };
+    let h = a.header();
+    let clod_bytes = (h.cluster_count as u64) * size_of::<ClodClusterGpu>() as u64
+        + (h.cluster_vertex_count as u64) * 4
+        + (h.cluster_triangle_byte_count as u64)
+        + 16;
     Ok(AssetPlan {
         id: id.to_owned(),
         path: path.to_owned(),
@@ -218,6 +226,7 @@ pub fn plan_asset(id: &str, path: &Path) -> Result<AssetPlan> {
         lod_triangles: tris,
         rejected,
         stored_bytes: None,
+        clod_bytes,
     })
 }
 
@@ -242,6 +251,10 @@ pub struct VegAsset {
     /// 本資產第一張貼圖的全域編號。
     pub texture_base: u32,
     pub near_lods: u32,
+    pub clod_first: u32,
+    pub clod_count: u32,
+    pub clod_bound_radius: f32,
+    pub clod_replaces_v1_opaque: bool,
 }
 
 impl VegAsset {
@@ -261,6 +274,9 @@ pub struct VegLibraryData {
     /// 被排除的資產與原因。
     pub rejected: Vec<(String, String)>,
     pub inner_transforms: Vec<InnerTransform>,
+    pub clod_clusters: Vec<ClodClusterGpu>,
+    pub clod_vertices: Vec<u32>,
+    pub clod_triangles: Vec<u8>,
 }
 
 pub fn oct_encode(n: Vec3) -> u32 {
@@ -312,6 +328,10 @@ struct Flattened {
     inner_transforms: Vec<InnerTransform>,
     parts: Vec<Vec<PartDraw>>,
     near_lods: u32,
+    clod_clusters: Vec<ClodClusterGpu>,
+    clod_vertices: Vec<u32>,
+    clod_triangles: Vec<u8>,
+    clod_replaces_v1_opaque: bool,
 }
 
 fn flatten(path: &Path, kind: &str, material_base: u32, texture_base: u32) -> Result<Flattened> {
@@ -416,6 +436,19 @@ fn flatten(path: &Path, kind: &str, material_base: u32, texture_base: u32) -> Re
     let mut out_lods: Vec<(Vec<u32>, Vec<u32>, f32)> = (0..level_count)
         .map(|_| (Vec::new(), Vec::new(), 0.0))
         .collect();
+    let v1_all_opaque_clod = v2::clod_enabled(&a)
+        && instances.is_empty()
+        && meshes.iter().any(|m| {
+            let fl = eff_flags[m.material_id as usize];
+            fl & MATERIAL_ALPHA_TEST == 0
+        })
+        && meshes.iter().all(|m| {
+            let fl = eff_flags[m.material_id as usize];
+            (fl & MATERIAL_ALPHA_TEST != 0) || v2::is_clod_eligible(m, fl)
+        });
+    let mut clod_clusters = Vec::new();
+    let mut clod_vertices = Vec::new();
+    let mut clod_triangles = Vec::new();
     for (mi, t) in &parts {
         let m = &meshes[*mi];
         let scale = t
@@ -464,6 +497,17 @@ fn flatten(path: &Path, kind: &str, material_base: u32, texture_base: u32) -> Re
             });
         }
         let masked = eff_flags[m.material_id as usize] & MATERIAL_ALPHA_TEST != 0;
+        if v1_all_opaque_clod && !masked {
+            v2::extract_mesh_clod(
+                &a,
+                m,
+                eff_flags[m.material_id as usize],
+                |src_vid| base + (src_vid - m.first_vertex),
+                &mut clod_clusters,
+                &mut clod_vertices,
+                &mut clod_triangles,
+            )?;
+        }
         let mesh_lods = &lods[m.first_lod as usize..(m.first_lod + m.lod_count) as usize];
         for (level, out) in out_lods.iter_mut().enumerate() {
             let source_id = m.first_lod + (level as u32).min(m.lod_count.saturating_sub(1));
@@ -486,6 +530,9 @@ fn flatten(path: &Path, kind: &str, material_base: u32, texture_base: u32) -> Re
     if !v2_enabled(&a) {
         append_thinned_levels(&mut out_vertices, &mut out_lods);
     }
+    if !clod_clusters.is_empty() {
+        clod_clusters.sort_by(|a, b| b.parent_error.total_cmp(&a.parent_error));
+    }
     Ok(Flattened {
         vertices: out_vertices,
         lods: out_lods,
@@ -498,6 +545,10 @@ fn flatten(path: &Path, kind: &str, material_base: u32, texture_base: u32) -> Re
         inner_transforms: Vec::new(),
         parts: Vec::new(),
         near_lods: 0,
+        clod_clusters,
+        clod_vertices,
+        clod_triangles,
+        clod_replaces_v1_opaque: v1_all_opaque_clod,
     })
 }
 
@@ -629,6 +680,9 @@ fn compact_stored_vertices(f: &mut Flattened) {
             *index = remap[*index as usize];
         }
     }
+    for index in &mut f.clod_vertices {
+        *index = remap[*index as usize];
+    }
     f.vertices = vertices;
 }
 
@@ -693,6 +747,9 @@ impl VegLibraryData {
             texture_count,
             rejected,
             inner_transforms: vec![InnerTransform::identity()],
+            clod_clusters: Vec::new(),
+            clod_vertices: Vec::new(),
+            clod_triangles: Vec::new(),
         };
         // 逐一展開（不平行，峰值記憶體 = 單一資產暫存 + 累積結果）。
         for (i, (e, plan)) in accepted.iter().enumerate() {
@@ -737,6 +794,36 @@ impl VegLibraryData {
             }
             data.materials.extend(f.materials);
             let (bmin, bmax, sphere) = f.header_bounds;
+            let clod_first = data.clod_clusters.len() as u32;
+            let clod_count = f.clod_clusters.len() as u32;
+            let mut clod_bound_radius = Vec3::from_slice(&sphere[..3]).length() + sphere[3];
+            if clod_count > 0 {
+                debug_assert_eq!(data.clod_triangles.len() % 3, 0);
+                let tri_base = (data.clod_triangles.len() / 3) as u32;
+                let cv_base = data.clod_vertices.len() as u32;
+                data.clod_vertices
+                    .extend(f.clod_vertices.into_iter().map(|v| v + first_vertex));
+                data.clod_triangles.extend(f.clod_triangles);
+                for mut c in f.clod_clusters {
+                    let pr = Vec3::from_slice(&c.parent_sphere[..3]).length() + c.parent_sphere[3];
+                    let cr = Vec3::from_slice(&c.cull_sphere[..3]).length() + c.cull_sphere[3];
+                    if pr.is_finite() {
+                        clod_bound_radius = clod_bound_radius.max(pr);
+                    }
+                    if cr.is_finite() {
+                        clod_bound_radius = clod_bound_radius.max(cr);
+                    }
+                    c.first_vertex += cv_base;
+                    let local_tri = c.tri_offset_count & 0x00ff_ffff;
+                    let tri_cnt = c.tri_offset_count >> 24;
+                    anyhow::ensure!(
+                        tri_base + local_tri <= 0x00ff_ffff,
+                        "CLOD triangle index overflow"
+                    );
+                    c.tri_offset_count = (tri_base + local_tri) | (tri_cnt << 24);
+                    data.clod_clusters.push(c);
+                }
+            }
             data.assets.push(VegAsset {
                 id: e.id.clone(),
                 kind: e.kind.clone(),
@@ -755,20 +842,33 @@ impl VegLibraryData {
                 path: plan.path.clone(),
                 texture_base: tex_base[i],
                 near_lods: f.near_lods,
+                clod_first,
+                clod_count,
+                clod_bound_radius,
+                clod_replaces_v1_opaque: f.clod_replaces_v1_opaque && clod_count > 0,
             });
+        }
+        while !data.clod_triangles.len().is_multiple_of(4) {
+            data.clod_triangles.push(0);
         }
         data.vertices.shrink_to_fit();
         data.indices.shrink_to_fit();
         data.inner_transforms.shrink_to_fit();
+        data.clod_clusters.shrink_to_fit();
+        data.clod_vertices.shrink_to_fit();
+        data.clod_triangles.shrink_to_fit();
         Ok(data)
     }
 
-    /// CPU 端實際佔用的位元組（頂點 + index + 材質）。
+    /// CPU 端實際佔用的位元組（頂點 + index + 材質 + CLOD 叢集）。
     pub fn cpu_bytes(&self) -> u64 {
         (self.vertices.len() * size_of::<VegVertex>()
             + self.indices.len() * 4
             + self.materials.len() * size_of::<VegMaterialGpu>()
             + self.inner_transforms.len() * size_of::<InnerTransform>()
+            + self.clod_clusters.len() * size_of::<ClodClusterGpu>()
+            + self.clod_vertices.len() * 4
+            + self.clod_triangles.len()
             + self
                 .assets
                 .iter()
@@ -864,6 +964,10 @@ mod tests {
             inner_transforms: vec![],
             parts: vec![vec![]],
             near_lods: 0,
+            clod_clusters: vec![],
+            clod_vertices: vec![],
+            clod_triangles: vec![],
+            clod_replaces_v1_opaque: false,
         };
         let expanded = |f: &Flattened| {
             f.lods

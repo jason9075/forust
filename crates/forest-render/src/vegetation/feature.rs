@@ -131,6 +131,8 @@ pub struct VegStats {
     /// Indirect instance submissions; adjacent LOD copies count separately.
     pub asset_instances_main: Vec<u64>,
     pub wood_triangles_main: u64,
+    pub clod_clusters_main: u64,
+    pub clod_triangles_main: u64,
 }
 
 const STAGE_IDLE: u8 = 0;
@@ -164,6 +166,9 @@ pub struct VegetationFeature {
 
     _vertex_buffer: wgpu::Buffer,
     index_buffer: wgpu::Buffer,
+    _clod_vertices: wgpu::Buffer,
+    _clod_triangles: wgpu::Buffer,
+    has_clod: bool,
     _textures: Vec<wgpu::Texture>,
     scatter_params: ScatterParamsGpu,
     relief_refreshed: Option<HashSet<(i32, i32)>>,
@@ -188,6 +193,10 @@ pub struct VegetationFeature {
     cull_classify: wgpu::ComputePipeline,
     cull_build: wgpu::ComputePipeline,
     cull_compact: wgpu::ComputePipeline,
+    cull_clod_prepare: wgpu::ComputePipeline,
+    cull_clod_cull: wgpu::ComputePipeline,
+    clod_dispatch_buf: wgpu::Buffer,
+    clod_dispatch_bg: wgpu::BindGroup,
     counts: wgpu::Buffer,
     commands: wgpu::Buffer,
     command_counts: wgpu::Buffer,
@@ -200,9 +209,12 @@ pub struct VegetationFeature {
     draw_bgs: Vec<wgpu::BindGroup>,
     draw_pass_buffers: Vec<wgpu::Buffer>,
     overdraw: wgpu::RenderPipeline,
+    overdraw_clod: wgpu::RenderPipeline,
     main_opaque: wgpu::RenderPipeline,
+    main_clod: wgpu::RenderPipeline,
     main_masked: wgpu::RenderPipeline,
     msaa_opaque: wgpu::RenderPipeline,
+    msaa_clod: wgpu::RenderPipeline,
     msaa_masked: wgpu::RenderPipeline,
     msaa: super::msaa::VegMsaa,
     main_voxel: wgpu::RenderPipeline,
@@ -263,7 +275,7 @@ fn closeup_anchors(lib: &VegLibraryData) -> Vec<Vec<LeafAnchor>> {
                 ranges = lod
                     .parts
                     .iter()
-                    .filter(|p| p.masked != 0)
+                    .filter(|p| p.masked == 1)
                     .map(|p| (p.first_index, p.index_count, p.inner_first, p.inner_count))
                     .collect();
             }
@@ -356,6 +368,10 @@ struct CullBuffers {
     parts: wgpu::Buffer,
     draw_info: wgpu::Buffer,
     active_blocks: wgpu::Buffer,
+    clod_clusters: wgpu::Buffer,
+    clod_state: wgpu::Buffer,
+    clod_work: wgpu::Buffer,
+    visible_clusters: wgpu::Buffer,
 }
 
 fn storage(
@@ -499,7 +515,9 @@ impl VegetationFeature {
                     0.0
                 },
                 crown_center: voxels.crown_center[asset_index],
-                _pad: [0.0; 3],
+                clod_first: a.clod_first,
+                clod_count: a.clod_count,
+                clod_bound_radius: a.clod_bound_radius,
             });
             for l in lods {
                 let first_part = parts.len() as u32;
@@ -512,7 +530,7 @@ impl VegetationFeature {
                     first_part,
                     part_count: l.parts.len() as u32,
                     draw_kind: 0,
-                    _pad: 0,
+                    _pad: u32::from(a.clod_replaces_v1_opaque),
                 });
                 bucket_tris.push(l.triangles() as u64);
                 bucket_assets.push(asset_index);
@@ -553,7 +571,16 @@ impl VegetationFeature {
                 let wood_count = wood.len() as u32;
                 lib.indices.extend(wood);
                 let first_part = parts.len() as u32;
-                parts.extend(l.parts.iter().filter(|p| p.masked == 0).copied());
+                parts.extend(
+                    l.parts
+                        .iter()
+                        .copied()
+                        .filter(|p| p.masked != 1)
+                        .map(|mut p| {
+                            p.masked = 0;
+                            p
+                        }),
+                );
                 let part_count = parts.len() as u32 - first_part;
                 wood_buckets.push(buckets.len());
                 buckets.push(BucketGpu {
@@ -730,6 +757,71 @@ impl VegetationFeature {
             gpu.queue
                 .write_buffer(&part_buffer, 0, bytemuck::cast_slice(&parts));
         }
+        let has_clod = !lib.clod_clusters.is_empty();
+        eprintln!(
+            "vegetation CLOD clusters: {} ({} KiB)",
+            lib.clod_clusters.len(),
+            (lib.clod_clusters.len() * size_of::<ClodClusterGpu>()
+                + lib.clod_vertices.len() * 4
+                + lib.clod_triangles.len())
+                >> 10
+        );
+        let dummy_cluster = [bytemuck::Zeroable::zeroed(); 1];
+        let dummy_cluster: &[ClodClusterGpu] = &dummy_cluster;
+        let clod_clusters_buf = init(
+            device,
+            "veg-clod-clusters",
+            if has_clod {
+                bytemuck::cast_slice(&lib.clod_clusters)
+            } else {
+                bytemuck::cast_slice(&dummy_cluster)
+            },
+            wgpu::BufferUsages::STORAGE,
+        );
+        let clod_vertices_buf = init(
+            device,
+            "veg-clod-vertices",
+            if lib.clod_vertices.is_empty() {
+                bytemuck::bytes_of(&[0u32; 4])
+            } else {
+                bytemuck::cast_slice(&lib.clod_vertices)
+            },
+            wgpu::BufferUsages::STORAGE,
+        );
+        let clod_triangles_buf = init(
+            device,
+            "veg-clod-triangles",
+            if lib.clod_triangles.is_empty() {
+                bytemuck::bytes_of(&[0u32; 4])
+            } else {
+                &lib.clod_triangles
+            },
+            wgpu::BufferUsages::STORAGE,
+        );
+        let clod_state_buf = storage(
+            device,
+            "veg-clod-state",
+            128,
+            wgpu::BufferUsages::INDIRECT | wgpu::BufferUsages::COPY_SRC,
+        );
+        let clod_dispatch_buf = storage(
+            device,
+            "veg-clod-dispatch",
+            32,
+            wgpu::BufferUsages::INDIRECT,
+        );
+        let clod_work_buf = storage(
+            device,
+            "veg-clod-work",
+            2 * MAX_CLOD_WORK_CHUNKS as u64 * size_of::<ClodWorkChunkGpu>() as u64,
+            wgpu::BufferUsages::empty(),
+        );
+        let visible_clusters_buf = storage(
+            device,
+            "veg-visible-clusters",
+            2 * MAX_VISIBLE_CLUSTERS as u64 * 8,
+            wgpu::BufferUsages::empty(),
+        );
         let inner_buffer = init(
             device,
             "veg-inner-transforms",
@@ -976,6 +1068,10 @@ impl VegetationFeature {
                 buf(12, true),
                 buf(13, false),
                 buf(14, true),
+                buf(15, true),
+                buf(16, false),
+                buf(17, false),
+                buf(18, false),
                 wgpu::BindGroupLayoutEntry {
                     binding: 11,
                     visibility: cs,
@@ -993,6 +1089,21 @@ impl VegetationFeature {
             bind_group_layouts: &[Some(&cull_layout)],
             immediate_size: 0,
         });
+        let clod_dispatch_layout =
+            device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some("veg-clod-dispatch"),
+                entries: &[buf(0, false)],
+            });
+        let clod_dispatch_bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("veg-clod-dispatch"),
+            layout: &clod_dispatch_layout,
+            entries: &[bge(0, clod_dispatch_buf.as_entire_binding())],
+        });
+        let clod_prepare_pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("veg-clod-prepare"),
+            bind_group_layouts: &[Some(&cull_layout), Some(&clod_dispatch_layout)],
+            immediate_size: 0,
+        });
         let cull_pipe = |entry: &str| {
             device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
                 label: Some(entry),
@@ -1003,6 +1114,14 @@ impl VegetationFeature {
                 cache: None,
             })
         };
+        let cull_clod_prepare = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: Some("clod_prepare"),
+            layout: Some(&clod_prepare_pl),
+            module: &cull_module,
+            entry_point: Some("clod_prepare"),
+            compilation_options: Default::default(),
+            cache: None,
+        });
         let cull_views: Vec<wgpu::Buffer> = (0..PASSES)
             .map(|_| {
                 device.create_buffer(&wgpu::BufferDescriptor {
@@ -1071,6 +1190,10 @@ impl VegetationFeature {
                 ro(9),
                 ro(10),
                 ro(12),
+                ro(15),
+                ro(16),
+                ro(17),
+                ro(18),
                 wgpu::BindGroupLayoutEntry {
                     binding: 13,
                     visibility: wgpu::ShaderStages::FRAGMENT,
@@ -1116,6 +1239,7 @@ impl VegetationFeature {
             .map(|i| {
                 let mut params = draw_pass;
                 params.command_base[0] = i as u32 * command_capacity;
+                params.command_base[1] = (i / DRAW_KINDS) as u32 * MAX_VISIBLE_CLUSTERS;
                 init(
                     device,
                     "veg-draw-pass",
@@ -1144,6 +1268,10 @@ impl VegetationFeature {
                         bge(9, inner_buffer.as_entire_binding()),
                         bge(10, voxel_info.as_entire_binding()),
                         bge(12, picks.as_entire_binding()),
+                        bge(15, clod_clusters_buf.as_entire_binding()),
+                        bge(16, clod_vertices_buf.as_entire_binding()),
+                        bge(17, clod_triangles_buf.as_entire_binding()),
+                        bge(18, visible_clusters_buf.as_entire_binding()),
                         bge(13, wgpu::BindingResource::TextureView(&terrain.height_view)),
                         bge(
                             14,
@@ -1228,44 +1356,50 @@ impl VegetationFeature {
                 cache: None,
             })
         };
-        let overdraw = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("veg-overdraw"),
-            layout: Some(&main_pl),
-            vertex: wgpu::VertexState {
-                module: &draw_module,
-                entry_point: Some("vs_main"),
-                compilation_options: Default::default(),
-                buffers: &[],
-            },
-            primitive: wgpu::PrimitiveState {
-                cull_mode: None,
-                ..Default::default()
-            },
-            depth_stencil: None,
-            multisample: Default::default(),
-            fragment: Some(wgpu::FragmentState {
-                module: &draw_module,
-                entry_point: Some("fs_overdraw"),
-                compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: crate::frame::HDR_FORMAT,
-                    blend: Some(wgpu::BlendState {
-                        color: wgpu::BlendComponent {
-                            src_factor: wgpu::BlendFactor::One,
-                            dst_factor: wgpu::BlendFactor::One,
-                            operation: wgpu::BlendOperation::Add,
-                        },
-                        alpha: wgpu::BlendComponent::REPLACE,
-                    }),
-                    write_mask: wgpu::ColorWrites::RED,
-                })],
-            }),
-            multiview_mask: None,
-            cache: None,
-        });
+        let make_overdraw = |vs: &str| {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("veg-overdraw"),
+                layout: Some(&main_pl),
+                vertex: wgpu::VertexState {
+                    module: &draw_module,
+                    entry_point: Some(vs),
+                    compilation_options: Default::default(),
+                    buffers: &[],
+                },
+                primitive: wgpu::PrimitiveState {
+                    cull_mode: None,
+                    ..Default::default()
+                },
+                depth_stencil: None,
+                multisample: Default::default(),
+                fragment: Some(wgpu::FragmentState {
+                    module: &draw_module,
+                    entry_point: Some("fs_overdraw"),
+                    compilation_options: Default::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format: crate::frame::HDR_FORMAT,
+                        blend: Some(wgpu::BlendState {
+                            color: wgpu::BlendComponent {
+                                src_factor: wgpu::BlendFactor::One,
+                                dst_factor: wgpu::BlendFactor::One,
+                                operation: wgpu::BlendOperation::Add,
+                            },
+                            alpha: wgpu::BlendComponent::REPLACE,
+                        }),
+                        write_mask: wgpu::ColorWrites::RED,
+                    })],
+                }),
+                multiview_mask: None,
+                cache: None,
+            })
+        };
+        let overdraw = make_overdraw("vs_main");
+        let overdraw_clod = make_overdraw("vs_clod");
         let main_opaque = main_pipe("vs_main", "fs_opaque");
+        let main_clod = main_pipe("vs_clod", "fs_opaque");
         let main_masked = main_pipe("vs_main", "fs_masked");
         let msaa_opaque = main_pipe_ms("vs_main", "fs_opaque", super::msaa::multisample(false));
+        let msaa_clod = main_pipe_ms("vs_clod", "fs_opaque", super::msaa::multisample(false));
         let msaa_masked = main_pipe_ms("vs_main", "fs_masked_a2c", super::msaa::multisample(true));
         let msaa = super::msaa::VegMsaa::new(gpu, shared);
         let main_voxel = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -1297,7 +1431,7 @@ impl VegetationFeature {
 
         let stats_staging = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("veg-stats"),
-            size: nb * 4 * PASSES as u64,
+            size: nb * 4 * PASSES as u64 + 128,
             usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -1313,6 +1447,10 @@ impl VegetationFeature {
             parts: part_buffer,
             draw_info,
             active_blocks,
+            clod_clusters: clod_clusters_buf,
+            clod_state: clod_state_buf,
+            clod_work: clod_work_buf,
+            visible_clusters: visible_clusters_buf,
         };
         let max_workgroups_per_dim = device.limits().max_compute_workgroups_per_dimension.max(1);
         let mut me = Self {
@@ -1332,6 +1470,9 @@ impl VegetationFeature {
             trees_pending: true,
             _vertex_buffer: vertex_buffer,
             index_buffer,
+            _clod_vertices: clod_vertices_buf,
+            _clod_triangles: clod_triangles_buf,
+            has_clod,
             _textures: textures,
             scatter_params,
             relief_refreshed: None,
@@ -1355,6 +1496,10 @@ impl VegetationFeature {
             cull_classify: cull_pipe("classify"),
             cull_build: cull_pipe("build"),
             cull_compact: cull_pipe("compact"),
+            cull_clod_prepare,
+            cull_clod_cull: cull_pipe("clod_cull"),
+            clod_dispatch_buf,
+            clod_dispatch_bg,
             counts,
             commands,
             command_counts,
@@ -1365,9 +1510,12 @@ impl VegetationFeature {
             draw_bgs,
             draw_pass_buffers,
             main_opaque,
+            main_clod,
             overdraw,
+            overdraw_clod,
             main_masked,
             msaa_opaque,
+            msaa_clod,
             msaa_masked,
             msaa,
             main_voxel,
@@ -1471,6 +1619,10 @@ impl VegetationFeature {
                         bge(12, self.cull_buffers.parts.as_entire_binding()),
                         bge(13, self.cull_buffers.draw_info.as_entire_binding()),
                         bge(14, self.cull_buffers.active_blocks.as_entire_binding()),
+                        bge(15, self.cull_buffers.clod_clusters.as_entire_binding()),
+                        bge(16, self.cull_buffers.clod_state.as_entire_binding()),
+                        bge(17, self.cull_buffers.clod_work.as_entire_binding()),
+                        bge(18, self.cull_buffers.visible_clusters.as_entire_binding()),
                         bge(11, wgpu::BindingResource::TextureView(&self.hiz.full_view)),
                     ],
                 })
@@ -2047,6 +2199,13 @@ impl VegetationFeature {
         pass.dispatch_workgroups(1, 1, 1);
         pass.set_pipeline(&self.cull_compact);
         pass.dispatch_workgroups(gx, gy, 1);
+        if self.has_clod && p < 2 {
+            pass.set_pipeline(&self.cull_clod_prepare);
+            pass.set_bind_group(1, &self.clod_dispatch_bg, &[]);
+            pass.dispatch_workgroups(1, 1, 1);
+            pass.set_pipeline(&self.cull_clod_cull);
+            pass.dispatch_workgroups_indirect(&self.clod_dispatch_buf, (p as u64) * 16);
+        }
     }
 
     fn draw(
@@ -2054,6 +2213,7 @@ impl VegetationFeature {
         pass: &mut wgpu::RenderPass<'_>,
         p: usize,
         opaque: &wgpu::RenderPipeline,
+        clod: Option<&wgpu::RenderPipeline>,
         masked: &wgpu::RenderPipeline,
     ) {
         let nb = self.command_capacity as u64;
@@ -2071,6 +2231,13 @@ impl VegetationFeature {
             (p as u64 * DRAW_KINDS as u64) * 4,
             self.command_capacity,
         );
+        if p < 2
+            && self.has_clod
+            && let Some(clod_pipe) = clod
+        {
+            pass.set_pipeline(clod_pipe);
+            pass.draw_indirect(&self.cull_buffers.clod_state, (p as u64) * 64);
+        }
         pass.set_bind_group(1, &self.draw_bgs[p * DRAW_KINDS + 1], &[]);
         pass.set_pipeline(masked);
         pass.multi_draw_indexed_indirect_count(
@@ -2134,13 +2301,25 @@ impl VegetationFeature {
             self.msaa.load(ctx, &format!("{label}:msaa-load"));
             let mut pass = self.msaa.pass(ctx, label);
             pass.set_bind_group(0, &shared.frame_bind_group, &[]);
-            self.draw(&mut pass, p, &self.msaa_opaque, &self.msaa_masked);
+            self.draw(
+                &mut pass,
+                p,
+                &self.msaa_opaque,
+                Some(&self.msaa_clod),
+                &self.msaa_masked,
+            );
             drop(pass);
             self.msaa.resolve(ctx, &format!("{label}:msaa-resolve"));
         } else {
             let mut pass = ctx.begin_opaque(label);
             pass.set_bind_group(0, &shared.frame_bind_group, &[]);
-            self.draw(&mut pass, p, &self.main_opaque, &self.main_masked);
+            self.draw(
+                &mut pass,
+                p,
+                &self.main_opaque,
+                Some(&self.main_clod),
+                &self.main_masked,
+            );
         }
     }
 
@@ -2175,8 +2354,10 @@ impl VegetationFeature {
             }
             STAGE_MAPPED => {
                 if let Ok(view) = self.stats_staging.slice(..).get_mapped_range() {
-                    let counts: &[u32] = bytemuck::cast_slice(&view);
+                    let all_words: &[u32] = bytemuck::cast_slice(&view);
                     let nb = self.bucket_count as usize;
+                    let counts = &all_words[..nb * PASSES];
+                    let clod_words = &all_words[nb * PASSES..];
                     self.stats.asset_triangles_main.fill(0);
                     self.stats.asset_instances_main.fill(0);
                     self.stats.wood_triangles_main = 0;
@@ -2202,6 +2383,15 @@ impl VegetationFeature {
                             .map(|(&x, &t)| x as u64 * t)
                             .sum();
                     }
+                    let c0_clusters = clod_words.get(1).copied().unwrap_or(0) as u64;
+                    let c1_clusters = clod_words.get(16 + 1).copied().unwrap_or(0) as u64;
+                    let c0_tris = clod_words.get(8).copied().unwrap_or(0) as u64;
+                    let c1_tris = clod_words.get(16 + 8).copied().unwrap_or(0) as u64;
+                    self.stats.clod_clusters_main = c0_clusters + c1_clusters;
+                    self.stats.clod_triangles_main = c0_tris + c1_tris;
+                    self.stats.triangles[0] += c0_tris;
+                    self.stats.triangles[1] += c1_tris;
+                    self.stats.wood_triangles_main += c0_tris + c1_tris;
                 }
                 self.stats_staging.unmap();
                 self.stats_state.store(STAGE_IDLE, Ordering::Release);
@@ -2234,6 +2424,7 @@ impl RenderFeature for VegetationFeature {
         for (i, buffer) in self.draw_pass_buffers.iter().enumerate() {
             let mut params = base;
             params.command_base[0] = i as u32 * self.command_capacity;
+            params.command_base[1] = (i / DRAW_KINDS) as u32 * MAX_VISIBLE_CLUSTERS;
             gpu.queue
                 .write_buffer(buffer, 0, bytemuck::bytes_of(&params));
         }
@@ -2346,6 +2537,7 @@ impl RenderFeature for VegetationFeature {
             &mut pass,
             2 + cascade as usize,
             &self.shadow_opaque,
+            None,
             &self.shadow_masked,
         );
     }
@@ -2370,9 +2562,21 @@ impl RenderFeature for VegetationFeature {
         });
         pass.set_bind_group(0, &ctx.shared.frame_bind_group, &[]);
         if self.settings.hiz {
-            self.draw(&mut pass, 0, &self.overdraw, &self.overdraw);
+            self.draw(
+                &mut pass,
+                0,
+                &self.overdraw,
+                Some(&self.overdraw_clod),
+                &self.overdraw,
+            );
         }
-        self.draw(&mut pass, 1, &self.overdraw, &self.overdraw);
+        self.draw(
+            &mut pass,
+            1,
+            &self.overdraw,
+            Some(&self.overdraw_clod),
+            &self.overdraw,
+        );
     }
 
     fn opaque(&mut self, ctx: &mut FrameCtx) {
@@ -2395,12 +2599,20 @@ impl RenderFeature for VegetationFeature {
             self.voxel_bands(ctx, 1);
         }
         if self.stats_state.load(Ordering::Acquire) == STAGE_IDLE {
+            let counts_bytes = self.counts.size();
             ctx.encoder.copy_buffer_to_buffer(
                 &self.counts,
                 0,
                 &self.stats_staging,
                 0,
-                self.stats_staging.size(),
+                counts_bytes,
+            );
+            ctx.encoder.copy_buffer_to_buffer(
+                &self.cull_buffers.clod_state,
+                0,
+                &self.stats_staging,
+                counts_bytes,
+                128,
             );
             self.stats_state.store(STAGE_COPIED, Ordering::Release);
         }
@@ -2413,6 +2625,11 @@ impl RenderFeature for VegetationFeature {
         out.push((
             "veg_wood_triangles_main".into(),
             s.wood_triangles_main as f64,
+        ));
+        out.push(("veg_clod_clusters_main".into(), s.clod_clusters_main as f64));
+        out.push((
+            "veg_clod_triangles_main".into(),
+            s.clod_triangles_main as f64,
         ));
         out.push((
             "veg_stream_understory_radius".into(),

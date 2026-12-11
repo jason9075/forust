@@ -28,6 +28,10 @@ struct DrawPass {
 
 @group(1) @binding(13) var stone_bed:texture_2d<f32>;
 @group(1) @binding(14) var stone_water:texture_2d<f32>;
+@group(1) @binding(15) var<storage,read> clod_clusters:array<ClodCluster>;
+@group(1) @binding(16) var<storage,read> clod_vertices:array<u32>;
+@group(1) @binding(17) var<storage,read> clod_triangles:array<u32>;
+@group(1) @binding(18) var<storage,read> visible_clusters:array<vec2<u32>>;
 
 struct VsOut {
     @builtin(position) pos: vec4<f32>,
@@ -123,21 +127,19 @@ fn grounded_pos(inst: VegInstance, metadata: vec4<u32>) -> vec3<f32> {
     return vec3<f32>(inst.px,inst.py,inst.pz+bitcast<f32>(metadata.z));
 }
 
-fn pose(vid: u32, iid: u32, draw:u32) -> Posed {
-    let info=draw_info[dp.command_base.x+draw];
-    let v = vertices[vid];
-    var outer=info.visible_first+iid;
-    var p=vec3<f32>(v.px,v.py,v.pz);
-    var n=decode_oct(v.normal);
-    var t=decode_oct(v.tangent);
-    if info.inner_first!=0u {
-        let inner=inner_transforms[info.inner_first+iid%info.inner_count];
-        outer=info.visible_first+iid/info.inner_count;
-        p=(inner.transform*vec4<f32>(p,1.0)).xyz;
-        n=normalize(mat3x3<f32>(inner.normal[0].xyz,inner.normal[1].xyz,inner.normal[2].xyz)*n);
-        t=normalize((inner.transform*vec4<f32>(t,0.0)).xyz);
-    }
-    let instance = visible[outer];
+fn pose_resolved(
+    v: VegVertex,
+    p_in: vec3<f32>,
+    n_in: vec3<f32>,
+    t_in: vec3<f32>,
+    instance: u32,
+    lod: u32,
+    keep_wood: u32,
+    temporal_word: u32,
+) -> Posed {
+    var p = p_in;
+    var n = n_in;
+    var t = t_in;
     let inst = instances[instance];
     let temporal = instance_temporal[instance];
     let a = assets[inst.asset];
@@ -155,7 +157,6 @@ fn pose(vid: u32, iid: u32, draw:u32) -> Posed {
     let hrel = clamp(p.z / h, 0.0, 1.0);
     let rrel = clamp(length(p.xy) / max(a.crown_radius, 0.05), 0.0, 1.5);
 
-    let dist = distance(frame.camera_pos.xyz, pos);
     let scale = inst.scale;
 
     let mat = materials[v.misc & 0xfffu];
@@ -181,10 +182,9 @@ fn pose(vid: u32, iid: u32, draw:u32) -> Posed {
     o.material = v.misc & 0xfffu;
     o.tint = inst.tint;
     o.layer = a.layer;
-    let trunk=a.voxel_bucket!=INVALID && info.bucket==a.voxel_bucket+4u;
-    o.keep_wood=select(0u,1u,decode_oct(inst.terrain_normal).z<0.65) | select(0u,2u,trunk);
-    o.lod=select(info.bucket-a.bucket_base,a.lod_count-1u,trunk);
-    o.temporal=temporal.x | (select(0u,1u,info.bucket-a.bucket_base!=temporal.y)<<31u);
+    o.keep_wood = keep_wood;
+    o.lod = lod;
+    o.temporal = temporal_word;
     o.uv = vec2<f32>(v.u, v.v);
     // 樹冠近似成中心在 55% 高度的橢球：法線取橢球面法線（垂直方向壓扁，頂部受光面較大）。
     o.sphere = crown_ellipsoid_dir(a, rotate_z(p, inst.yaw));
@@ -201,9 +201,32 @@ fn pose(vid: u32, iid: u32, draw:u32) -> Posed {
     return o;
 }
 
-@vertex
-fn vs_main(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32, @builtin(draw_index) draw:u32) -> VsOut {
-    let p = pose(vid, iid, draw);
+fn pose(vid: u32, iid: u32, draw:u32) -> Posed {
+    let info=draw_info[dp.command_base.x+draw];
+    let v = vertices[vid];
+    var outer=info.visible_first+iid;
+    var p=vec3<f32>(v.px,v.py,v.pz);
+    var n=decode_oct(v.normal);
+    var t=decode_oct(v.tangent);
+    if info.inner_first!=0u {
+        let inner=inner_transforms[info.inner_first+iid%info.inner_count];
+        outer=info.visible_first+iid/info.inner_count;
+        p=(inner.transform*vec4<f32>(p,1.0)).xyz;
+        n=normalize(mat3x3<f32>(inner.normal[0].xyz,inner.normal[1].xyz,inner.normal[2].xyz)*n);
+        t=normalize((inner.transform*vec4<f32>(t,0.0)).xyz);
+    }
+    let instance = visible[outer];
+    let inst = instances[instance];
+    let temporal = instance_temporal[instance];
+    let a = assets[inst.asset];
+    let trunk=a.voxel_bucket!=INVALID && info.bucket==a.voxel_bucket+4u;
+    let keep_wood=select(0u,1u,decode_oct(inst.terrain_normal).z<0.65) | select(0u,2u,trunk);
+    let lod=select(info.bucket-a.bucket_base,a.lod_count-1u,trunk);
+    let temp=temporal.x | (select(0u,1u,info.bucket-a.bucket_base!=temporal.y)<<31u);
+    return pose_resolved(v, p, n, t, instance, lod, keep_wood, temp);
+}
+
+fn posed_to_vs_out(p: Posed) -> VsOut {
     var o: VsOut;
     o.pos = frame.view_proj * vec4<f32>(p.world, 1.0);
     o.world = p.world;
@@ -215,11 +238,48 @@ fn vs_main(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32, @
     o.crown = p.crown;
     o.layer = p.layer;
     o.world_prev = p.world_prev;
-    o.temporal=p.temporal;
-    o.lod=p.lod;
-    o.keep_wood=p.keep_wood;
+    o.temporal = p.temporal;
+    o.lod = p.lod;
+    o.keep_wood = p.keep_wood;
     o.sphere = p.sphere;
     return o;
+}
+
+@vertex
+fn vs_main(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32, @builtin(draw_index) draw:u32) -> VsOut {
+    return posed_to_vs_out(pose(vid, iid, draw));
+}
+
+@vertex
+fn vs_clod(@builtin(vertex_index) local_v: u32, @builtin(instance_index) cid: u32) -> VsOut {
+    let pair = visible_clusters[dp.command_base.y + cid];
+    let cl = clod_clusters[pair.y];
+    let tri_count = cl.tri_offset_count >> 24u;
+    if local_v >= tri_count * 3u {
+        var empty: VsOut;
+        empty.pos = vec4<f32>(2.0, 2.0, 2.0, 0.0);
+        return empty;
+    }
+    let first_tri = cl.tri_offset_count & 0x00ffffffu;
+    let byte_idx = first_tri * 3u + local_v;
+    let local_vid = (clod_triangles[byte_idx >> 2u] >> ((byte_idx & 3u) * 8u)) & 0xffu;
+    let vid = clod_vertices[cl.first_vertex + local_vid];
+    let instance = pair.x & 0x3fffffffu;
+    let xfade_mode = pair.x >> 30u;
+    let v = vertices[vid];
+    let p = vec3<f32>(v.px, v.py, v.pz);
+    let n = decode_oct(v.normal);
+    let t = decode_oct(v.tangent);
+    let temporal = instance_temporal[instance];
+    let inst = instances[instance];
+    let keep_wood = select(0u, 1u, decode_oct(inst.terrain_normal).z < 0.65);
+    var temp = temporal.x;
+    if xfade_mode == 2u {
+        temp = temp | (1u << 31u);
+    } else {
+        temp = (temp & 0x403fffffu) | (255u << 22u);
+    }
+    return posed_to_vs_out(pose_resolved(v, p, n, t, instance, temporal.y, keep_wood, temp));
 }
 
 struct ShadowOut {

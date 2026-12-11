@@ -5,6 +5,33 @@ use bytemuck::{Pod, Zeroable};
 pub const INVALID: u32 = u32::MAX;
 pub const MAX_VEG_LODS: usize = 8;
 pub const DRAW_KINDS: usize = 6;
+pub const CLOD_CLUSTER_VERTS: u32 = 124 * 3;
+pub const MAX_CLOD_WORK_CHUNKS: u32 = 65_536;
+pub const MAX_VISIBLE_CLUSTERS: u32 = 262_144;
+
+/// M4 runtime CLOD meshlet record (80 bytes), pre-resolving `meshopt` group error/sphere metrics.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+pub struct ClodClusterGpu {
+    pub parent_sphere: [f32; 4],
+    pub refined_sphere: [f32; 4],
+    pub cull_sphere: [f32; 4],
+    pub normal_cone: [f32; 4],
+    pub parent_error: f32,
+    pub own_error: f32,
+    pub first_vertex: u32,
+    /// Bits 0..24: first triangle index (byte offset = first_tri * 3); bits 24..32: triangle count (1..=124).
+    pub tri_offset_count: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+pub struct ClodWorkChunkGpu {
+    pub instance_id: u32,
+    pub cluster_start: u32,
+    pub cluster_end: u32,
+    pub xfade_mode: u32,
+}
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
@@ -37,7 +64,9 @@ pub struct VegAssetGpu {
     /// voxel volume; 0 = default 0.55). Shared by the leaf and voxel crown
     /// lighting so both LODs place the crown ellipsoid alike.
     pub crown_center: f32,
-    pub _pad: [f32; 3],
+    pub clod_first: u32,
+    pub clod_count: u32,
+    pub clod_bound_radius: f32,
 }
 
 #[repr(C)]
@@ -249,6 +278,33 @@ mod tests {
                 offset_of!(VegAssetGpu, crown_radius),
                 offset_of!(VegAssetGpu, terrain_kind),
                 offset_of!(VegAssetGpu, crown_center),
+                offset_of!(VegAssetGpu, clod_first),
+                offset_of!(VegAssetGpu, clod_count),
+                offset_of!(VegAssetGpu, clod_bound_radius),
+            ],
+        );
+        check::<ClodClusterGpu>(
+            &common,
+            "ClodCluster",
+            &[
+                offset_of!(ClodClusterGpu, parent_sphere),
+                offset_of!(ClodClusterGpu, refined_sphere),
+                offset_of!(ClodClusterGpu, cull_sphere),
+                offset_of!(ClodClusterGpu, normal_cone),
+                offset_of!(ClodClusterGpu, parent_error),
+                offset_of!(ClodClusterGpu, own_error),
+                offset_of!(ClodClusterGpu, first_vertex),
+                offset_of!(ClodClusterGpu, tri_offset_count),
+            ],
+        );
+        check::<ClodWorkChunkGpu>(
+            &common,
+            "ClodWorkChunk",
+            &[
+                offset_of!(ClodWorkChunkGpu, instance_id),
+                offset_of!(ClodWorkChunkGpu, cluster_start),
+                offset_of!(ClodWorkChunkGpu, cluster_end),
+                offset_of!(ClodWorkChunkGpu, xfade_mode),
             ],
         );
         check::<BucketGpu>(&common, "Bucket", &[offset_of!(BucketGpu, masked_count)]);

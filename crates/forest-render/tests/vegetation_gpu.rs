@@ -637,3 +637,36 @@ fn live_relief_gain_and_shape_update_terrain_and_root_cache() {
         "a newly approached tile refreshes the stale shape"
     );
 }
+
+#[test]
+fn clod_renders_near_trunks_with_active_clusters() {
+    let t = forest_terrain::generate(&forest_terrain::TerrainParams {
+        size: 128,
+        meters_per_texel: 2.0,
+        relief_m: 20.0,
+        ..Default::default()
+    });
+    let Some(mut r) = renderer(&t, true, true) else {
+        return;
+    };
+    let c = CameraPreset::Ground.camera(&t);
+    let _ = render(&mut r, &c);
+    let img = render(&mut r, &c);
+    r.synchronize_statistics();
+    let stats = r.stats();
+    let clusters = stats
+        .iter()
+        .find(|(k, _)| k == "veg_clod_clusters_main")
+        .map(|(_, v)| *v)
+        .unwrap_or(0.0);
+    let tris = stats
+        .iter()
+        .find(|(k, _)| k == "veg_clod_triangles_main")
+        .map(|(_, v)| *v)
+        .unwrap_or(0.0);
+    assert!(
+        clusters > 0.0 && tris > 0.0,
+        "expected M4 CLOD clusters > 0 in ground view, got clusters={clusters}, tris={tris}"
+    );
+    assert!(img.iter().any(|&b| b > 0));
+}
