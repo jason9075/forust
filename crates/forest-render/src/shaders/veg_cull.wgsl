@@ -28,6 +28,7 @@ struct DrawArgs {
 @group(0) @binding(11) var hiz: texture_2d<f32>;
 @group(0) @binding(12) var<storage,read> parts:array<PartDraw>;
 @group(0) @binding(13) var<storage,read_write> draw_info:array<DrawInfo>;
+@group(0) @binding(14) var<storage,read> active_blocks:array<u32>;
 
 fn sphere_in_frustum(c: vec3<f32>, r: f32) -> bool {
     for (var i = 0u; i < 6u; i++) {
@@ -89,6 +90,9 @@ fn clear(@builtin(global_invocation_id) id: vec3<u32>) {
 
 fn work_slot(local:u32)->u32 {
     if view.work.w==0u { return local; }
+    if view.region.w==0u {
+        return active_blocks[view.work.z+(local>>6u)]+(local&63u);
+    }
     if local>=view.work.y { return view.work.z+local-view.work.y; }
     let tile=local/view.work.w;
     let x=view.region.x+tile%view.region.z;
@@ -102,9 +106,14 @@ fn work_slot(local:u32)->u32 {
 const SECOND_BUCKET_MASK: u32 = 0x00ffffffu;
 
 @compute @workgroup_size(256)
-fn classify(@builtin(global_invocation_id) id: vec3<u32>) {
-    if id.x>=view.work.x { return; }
-    let i=work_slot(id.x);
+fn classify(
+    @builtin(workgroup_id) wg: vec3<u32>,
+    @builtin(num_workgroups) nwg: vec3<u32>,
+    @builtin(local_invocation_index) lid: u32,
+) {
+    let flat=(wg.y*nwg.x+wg.x)*256u+lid;
+    if flat>=view.work.x { return; }
+    let i=work_slot(flat);
     picks[i] = vec4<u32>(INVALID, 0u, 0u, 0u);
     var inst = instances[i];
     if inst.asset == INVALID {
@@ -273,9 +282,14 @@ fn build(@builtin(local_invocation_index) lid: u32) {
 }
 
 @compute @workgroup_size(256)
-fn compact(@builtin(global_invocation_id) id: vec3<u32>) {
-    if id.x>=view.work.x { return; }
-    let i=work_slot(id.x);
+fn compact(
+    @builtin(workgroup_id) wg: vec3<u32>,
+    @builtin(num_workgroups) nwg: vec3<u32>,
+    @builtin(local_invocation_index) lid: u32,
+) {
+    let flat=(wg.y*nwg.x+wg.x)*256u+lid;
+    if flat>=view.work.x { return; }
+    let i=work_slot(flat);
     let p=picks[i];
     if p.x!=INVALID { visible[offsets[view.pass_index*view.bucket_count+p.x]+p.y]=i; }
     let second=p.z & SECOND_BUCKET_MASK;

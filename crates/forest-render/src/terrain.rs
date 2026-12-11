@@ -243,6 +243,9 @@ pub struct TerrainGpu {
     pub extent: f32,
     pub min_height: f32,
     pub max_height: f32,
+    /// Per-32m-tile [min_z, max_z] height bounds (with 1-texel apron) for fast 3D vegetation tile culling.
+    pub tile_grid: u32,
+    pub tile_z_bounds: Vec<[f32; 2]>,
     /// R32Float，完整 mip chain，公尺。uv = (world / m_per_texel + 0.5) / size。
     pub height: wgpu::Texture,
     banks: wgpu::Texture,
@@ -271,6 +274,14 @@ pub struct TerrainGpu {
 }
 
 impl TerrainGpu {
+    pub fn tile_z_range(&self, tx: i32, ty: i32) -> [f32; 2] {
+        if self.tile_grid == 0 || self.tile_z_bounds.is_empty() {
+            return [self.min_height, self.max_height];
+        }
+        let x = tx.clamp(0, self.tile_grid as i32 - 1) as usize;
+        let y = ty.clamp(0, self.tile_grid as i32 - 1) as usize;
+        self.tile_z_bounds[y * self.tile_grid as usize + x]
+    }
     /// Upload depth with zero flow for callers without routed velocity data.
     pub fn upload_water_depth(&self, gpu: &Gpu, depth: &[f32]) {
         self.upload_water_channels(gpu, depth, None);
@@ -457,6 +468,36 @@ impl TerrainGpu {
             .heights
             .iter()
             .fold((f32::MAX, f32::MIN), |(a, b), &h| (a.min(h), b.max(h)));
+        let extent = t.extent_m();
+        let tile_m = crate::vegetation::species::TILE_SIZE;
+        let tile_grid = (extent / tile_m).ceil().max(1.0) as u32;
+        let n = t.size as usize;
+        let inv_s = 1.0 / t.meters_per_texel.max(1e-4);
+        let mut tile_z_bounds = vec![[min_height, max_height]; (tile_grid * tile_grid) as usize];
+        if n > 0 {
+            for ty in 0..tile_grid as usize {
+                let y0 = ((ty as f32 * tile_m * inv_s).floor() as isize - 1)
+                    .clamp(0, n as isize - 1) as usize;
+                let y1 = ((((ty + 1) as f32) * tile_m * inv_s).ceil() as isize + 1)
+                    .clamp(0, n as isize - 1) as usize;
+                for tx in 0..tile_grid as usize {
+                    let x0 = ((tx as f32 * tile_m * inv_s).floor() as isize - 1)
+                        .clamp(0, n as isize - 1) as usize;
+                    let x1 = ((((tx + 1) as f32) * tile_m * inv_s).ceil() as isize + 1)
+                        .clamp(0, n as isize - 1) as usize;
+                    let mut lo = f32::MAX;
+                    let mut hi = f32::MIN;
+                    for y in y0..=y1 {
+                        let row = &t.heights[y * n + x0..=y * n + x1];
+                        for &h in row {
+                            lo = lo.min(h);
+                            hi = hi.max(h);
+                        }
+                    }
+                    tile_z_bounds[ty * tile_grid as usize + tx] = [lo, hi];
+                }
+            }
+        }
         Self {
             banks_view: banks.create_view(&Default::default()),
             water_depth_view: water_depth.create_view(&Default::default()),
@@ -469,9 +510,11 @@ impl TerrainGpu {
             base_elevation: zones.base_elevation,
             size: t.size,
             meters_per_texel: t.meters_per_texel,
-            extent: t.extent_m(),
+            extent,
             min_height,
             max_height,
+            tile_grid,
+            tile_z_bounds,
             height_view: height.create_view(&Default::default()),
             normal_view: normal.create_view(&Default::default()),
             masks_view: masks.create_view(&Default::default()),

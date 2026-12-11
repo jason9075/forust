@@ -176,7 +176,12 @@ pub struct VegetationFeature {
 
     cull_views: Vec<wgpu::Buffer>,
     cull_work_counts: [u32; PASSES],
-    shadow_tile_pad: f32,
+    max_workgroups_per_dim: u32,
+    terrain: Arc<TerrainGpu>,
+    max_sphere_pad: f32,
+    max_understory_extent: f32,
+    max_ground_extent: f32,
+    active_blocks_cpu: Vec<u32>,
     cull_layout: wgpu::BindGroupLayout,
     cull_bgs: Vec<wgpu::BindGroup>,
     cull_clear: wgpu::ComputePipeline,
@@ -350,6 +355,7 @@ struct CullBuffers {
     vis_bits: wgpu::Buffer,
     parts: wgpu::Buffer,
     draw_info: wgpu::Buffer,
+    active_blocks: wgpu::Buffer,
 }
 
 fn storage(
@@ -436,9 +442,16 @@ impl VegetationFeature {
 
         let voxels = super::voxels::Voxels::load(gpu, &lib, settings.voxels)?;
         let cube_first = lib.indices.len() as u32;
+        // 3-ring (12-vertex, 20-triangle) outward-CCW convex hull for voxel volumes:
+        // ring 0 = 0..4 (z_lo), ring 1 = 4..8 (z_mid), ring 2 = 8..12 (z_hi).
         lib.indices.extend([
-            0, 2, 1, 1, 2, 3, 4, 5, 6, 5, 7, 6, 0, 1, 4, 1, 5, 4, 2, 6, 3, 3, 6, 7, 0, 4, 2, 2, 4,
-            6, 1, 3, 5, 3, 7, 5,
+            // Bottom cap (-Z)
+            0, 2, 1, 1, 2, 3, // Lower frustum (ring 0 -> ring 1)
+            0, 1, 4, 1, 5, 4, 2, 6, 3, 3, 6, 7, 0, 4, 2, 2, 4, 6, 1, 3, 5, 3, 7, 5,
+            // Upper frustum (ring 1 -> ring 2)
+            4, 5, 8, 5, 9, 8, 6, 10, 7, 7, 10, 11, 4, 8, 6, 6, 8, 10, 5, 7, 9, 7, 11, 9,
+            // Top cap (+Z)
+            8, 9, 10, 9, 11, 10,
         ]);
         // ---- 資產 / bucket 表 ----
         let mut assets_gpu = Vec::new();
@@ -508,11 +521,11 @@ impl VegetationFeature {
                 for band in 0..4 {
                     buckets.push(BucketGpu {
                         opaque_first: cube_first,
-                        opaque_count: 36,
+                        opaque_count: 60,
                         draw_kind: 2 + band,
                         ..Default::default()
                     });
-                    bucket_tris.push(12);
+                    bucket_tris.push(20);
                     bucket_assets.push(asset_index);
                 }
                 // Reuse the coarsest authored woody geometry below a voxel
@@ -585,6 +598,33 @@ impl VegetationFeature {
                     * s.scale_max
             })
             .fold(0.0, f32::max);
+        let max_sphere_pad = species
+            .iter()
+            .map(|s| {
+                let a = &lib.assets[s.asset as usize];
+                let root_to_sphere = Vec3::from_slice(&a.sphere[..3]).length() + a.sphere[3];
+                (root_to_sphere + a.height() * 0.15 + 0.5) * s.scale_max
+            })
+            .fold(shadow_tile_pad, f32::max);
+        let max_extent_for = |layer: Layer| {
+            species
+                .iter()
+                .filter(|s| s.layer == layer.index())
+                .map(|s| {
+                    let a = &lib.assets[s.asset as usize];
+                    let width = 2.0
+                        * a.bounds_min
+                            .truncate()
+                            .abs()
+                            .max(a.bounds_max.truncate().abs())
+                            .max_element();
+                    visibility_extent(a.bounds_max.z, width).max(a.bounds_max.z.max(width))
+                        * s.scale_max
+                })
+                .fold(0.5_f32, f32::max)
+        };
+        let max_understory_extent = max_extent_for(Layer::Understory);
+        let max_ground_extent = max_extent_for(Layer::Groundcover);
         // Stream before any asset reaches its projected-pixel fade band.
         // One extra tile keeps tile recycling outside visible coverage.
         let projection = targets.size.1.max(1440) as f32 * 0.8660254;
@@ -630,12 +670,24 @@ impl VegetationFeature {
         let mut layer_slot_base = [0u32; 3];
         let mut layer_capacity = [0u32; 3];
         for l in 0..3 {
+            debug_assert_eq!(
+                layers[l].capacity % 64,
+                0,
+                "layer capacity must align to 64"
+            );
             layers[l].slot_base = base;
             layer_slot_base[l] = base;
             layer_capacity[l] = layers[l].capacity;
             base += slot_counts[l] * layers[l].capacity;
         }
         let instance_count = base;
+        let max_blocks_per_view = instance_count.div_ceil(64) as u64;
+        let active_blocks = storage(
+            device,
+            "veg-active-blocks",
+            max_blocks_per_view * (1 + SHADOW_CASCADES as u64) * 4,
+            wgpu::BufferUsages::empty(),
+        );
 
         // ---- 幾何 / 材質 / 貼圖 ----
         let vertex_buffer = init(
@@ -923,6 +975,7 @@ impl VegetationFeature {
                 buf(10, false),
                 buf(12, true),
                 buf(13, false),
+                buf(14, true),
                 wgpu::BindGroupLayoutEntry {
                     binding: 11,
                     visibility: cs,
@@ -1215,7 +1268,30 @@ impl VegetationFeature {
         let msaa_opaque = main_pipe_ms("vs_main", "fs_opaque", super::msaa::multisample(false));
         let msaa_masked = main_pipe_ms("vs_main", "fs_masked_a2c", super::msaa::multisample(true));
         let msaa = super::msaa::VegMsaa::new(gpu, shared);
-        let main_voxel = main_pipe("vs_voxel", "fs_voxel");
+        let main_voxel = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("fs_voxel"),
+            layout: Some(&main_pl),
+            vertex: wgpu::VertexState {
+                module: &draw_module,
+                entry_point: Some("vs_voxel"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            primitive: wgpu::PrimitiveState {
+                cull_mode: Some(wgpu::Face::Back),
+                ..Default::default()
+            },
+            depth_stencil: Some(shared.opaque_depth_state()),
+            multisample: Default::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &draw_module,
+                entry_point: Some("fs_voxel"),
+                compilation_options: Default::default(),
+                targets: &crate::frame::OPAQUE_TARGETS,
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
         let shadow_opaque = shadow_pipe(None);
         let shadow_masked = shadow_pipe(Some("fs_shadow_masked"));
 
@@ -1236,7 +1312,9 @@ impl VegetationFeature {
             vis_bits,
             parts: part_buffer,
             draw_info,
+            active_blocks,
         };
+        let max_workgroups_per_dim = device.limits().max_compute_workgroups_per_dimension.max(1);
         let mut me = Self {
             settings,
             bucket_count,
@@ -1265,7 +1343,12 @@ impl VegetationFeature {
             census,
             cull_views,
             cull_work_counts: [instance_count; PASSES],
-            shadow_tile_pad,
+            max_workgroups_per_dim,
+            terrain: terrain.clone(),
+            max_sphere_pad,
+            max_understory_extent,
+            max_ground_extent,
+            active_blocks_cpu: Vec::new(),
             cull_layout,
             cull_bgs: Vec::new(),
             cull_clear: cull_pipe("clear"),
@@ -1387,6 +1470,7 @@ impl VegetationFeature {
                         bge(10, b.vis_bits.as_entire_binding()),
                         bge(12, self.cull_buffers.parts.as_entire_binding()),
                         bge(13, self.cull_buffers.draw_info.as_entire_binding()),
+                        bge(14, self.cull_buffers.active_blocks.as_entire_binding()),
                         bge(11, wgpu::BindingResource::TextureView(&self.hiz.full_view)),
                     ],
                 })
@@ -1703,9 +1787,159 @@ impl VegetationFeature {
         req
     }
 
-    fn cull_view(&self, ctx: &FrameCtx, pass: usize) -> CullViewGpu {
+    /// Append active 64-slot blocks for a view (main or shadow cascade) using 3D tile AABB
+    /// frustum + distance culling across all active layers. Returns `(block_offset, block_count)`.
+    fn collect_view_blocks(
+        &self,
+        ctx: &FrameCtx,
+        shadow_cascade: Option<usize>,
+        layer_mask: u32,
+        out: &mut Vec<u32>,
+    ) -> (u32, u32) {
+        let block_offset = out.len() as u32;
+        if layer_mask == 0 {
+            return (block_offset, 0);
+        }
         let v = ctx.view;
         let (w, h) = v.size;
+        let proj_factor = h as f32 / (2.0 * (v.camera.fov_y * 0.5).tan());
+        let s = &self.settings;
+        let cam = v.camera.position;
+        let planes = if let Some(c) = shadow_cascade {
+            v.cascades[c].planes
+        } else {
+            v.frustum
+        };
+        let pad_xy = self.max_sphere_pad + 1.0;
+        let pad_z_hi = self.max_sphere_pad + 2.0;
+        let pad_z_lo = 3.0;
+
+        let tile_visible = |tx: i32, ty: i32, reach: f32| -> bool {
+            let z = self.terrain.tile_z_range(tx, ty);
+            let lo = Vec3::new(
+                tx as f32 * TILE_SIZE - pad_xy,
+                ty as f32 * TILE_SIZE - pad_xy,
+                z[0] - pad_z_lo,
+            );
+            let hi = Vec3::new(
+                (tx + 1) as f32 * TILE_SIZE + pad_xy,
+                (ty + 1) as f32 * TILE_SIZE + pad_xy,
+                z[1] + pad_z_hi,
+            );
+            let clamped = cam.clamp(lo, hi);
+            if cam.distance_squared(clamped) > reach * reach {
+                return false;
+            }
+            crate::camera::aabb_in_frustum(&planes, lo, hi)
+        };
+
+        // Layer 0: Trees
+        if layer_mask & 1 != 0 && self.density[0] > 0.0 {
+            let tree_reach = if shadow_cascade.is_some() {
+                TREE_SHADOW_DISTANCE + self.max_sphere_pad
+            } else {
+                s.tree_max_distance + self.max_sphere_pad
+            };
+            let (low, high) = if shadow_cascade.is_some() {
+                (
+                    cam.truncate() - glam::Vec2::splat(tree_reach),
+                    cam.truncate() + glam::Vec2::splat(tree_reach),
+                )
+            } else {
+                let padding = self.max_sphere_pad + s.tree_max_distance / proj_factor * 1.5 + 0.5;
+                let ty = (v.camera.fov_y * 0.5).tan();
+                let tx = ty * w as f32 / h as f32;
+                let forward = v.camera.forward();
+                let right = v.camera.right();
+                let up = right.cross(forward);
+                let mut low = glam::Vec2::splat(f32::INFINITY);
+                let mut high = glam::Vec2::splat(f32::NEG_INFINITY);
+                for z in [v.camera.near - padding, s.tree_max_distance + padding] {
+                    let x = z * tx + padding * (1.0 + tx * tx).sqrt();
+                    let y = z * ty + padding * (1.0 + ty * ty).sqrt();
+                    for sx in [-1.0, 1.0] {
+                        for sy in [-1.0, 1.0] {
+                            let p = (cam + forward * z + right * x * sx + up * y * sy).truncate();
+                            low = low.min(p);
+                            high = high.max(p);
+                        }
+                    }
+                }
+                (low, high)
+            };
+            let limit = self.tiles_per_side;
+            let min_x = (low.x / TILE_SIZE).floor().clamp(0.0, limit as f32) as i32;
+            let min_y = (low.y / TILE_SIZE).floor().clamp(0.0, limit as f32) as i32;
+            let max_x = ((high.x / TILE_SIZE).floor() + 1.0).clamp(0.0, limit as f32) as i32;
+            let max_y = ((high.y / TILE_SIZE).floor() + 1.0).clamp(0.0, limit as f32) as i32;
+            let blocks_per_tile = self.layer_capacity[0] / 64;
+            for ty in min_y..max_y {
+                for tx in min_x..max_x {
+                    if tile_visible(tx, ty, tree_reach) {
+                        let base = self.layer_slot_base[0]
+                            + (ty * limit + tx) as u32 * self.layer_capacity[0];
+                        for b in 0..blocks_per_tile {
+                            out.push(base + b * 64);
+                        }
+                    }
+                }
+            }
+        }
+
+        // Layer 1: Understory
+        if layer_mask & 2 != 0 && self.density[1] > 0.0 {
+            let u_reach = if shadow_cascade.is_some() {
+                s.understory_shadow_distance + self.max_sphere_pad
+            } else {
+                let min_px = s.understory_pixels.0.min(s.ground_pixels.0).max(1.0)
+                    * crate::representations::UNDERSTORY_VOXEL_PX_SCALE;
+                let window_cap = (self.understory.radius + 1) as f32 * TILE_SIZE;
+                (self.max_understory_extent * proj_factor / min_px)
+                    .min(window_cap)
+                    .max(self.open_site_reach())
+                    + self.max_sphere_pad
+            };
+            let blocks_per_tile = self.layer_capacity[1] / 64;
+            for ((tx, ty), slot) in self.understory.active_tiles() {
+                if tile_visible(tx, ty, u_reach) {
+                    let base = self.layer_slot_base[1] + slot * self.layer_capacity[1];
+                    for b in 0..blocks_per_tile {
+                        out.push(base + b * 64);
+                    }
+                }
+            }
+        }
+
+        // Layer 2: Groundcover (main view only)
+        if shadow_cascade.is_none() && (layer_mask & 4 != 0) && self.density[2] > 0.0 {
+            let min_px = s.ground_pixels.0.min(s.understory_pixels.0).max(1.0);
+            let window_cap = (self.ground.radius + 1) as f32 * TILE_SIZE;
+            let g_reach = (self.max_ground_extent * proj_factor / min_px)
+                .min(window_cap)
+                .max(32.0)
+                + self.max_sphere_pad;
+            let blocks_per_tile = self.layer_capacity[2] / 64;
+            for ((tx, ty), slot) in self.ground.active_tiles() {
+                if tile_visible(tx, ty, g_reach) {
+                    let base = self.layer_slot_base[2] + slot * self.layer_capacity[2];
+                    for b in 0..blocks_per_tile {
+                        out.push(base + b * 64);
+                    }
+                }
+            }
+        }
+
+        (block_offset, out.len() as u32 - block_offset)
+    }
+
+    fn cull_view(
+        &self,
+        ctx: &FrameCtx,
+        pass: usize,
+        active_slice: Option<(u32, u32)>,
+    ) -> CullViewGpu {
+        let v = ctx.view;
+        let (_w, h) = v.size;
         let proj_factor = h as f32 / (2.0 * (v.camera.fov_y * 0.5).tan());
         let shadow = pass >= 2;
         let (view_proj, planes) = if shadow {
@@ -1735,64 +1969,10 @@ impl VegetationFeature {
         if pass == 0 && !s.hiz {
             layer_mask = 0;
         }
-        let _ = w;
         let mut work = [self.instance_count, 0, 0, 0];
-        let mut region = [0; 4];
-        if (shadow && s.shadow_tile_culling) || (!shadow && s.main_tile_culling) {
-            let (low, high) = if shadow {
-                let radius = TREE_SHADOW_DISTANCE + self.shadow_tile_pad;
-                (
-                    v.camera.position.truncate() - glam::Vec2::splat(radius),
-                    v.camera.position.truncate() + glam::Vec2::splat(radius),
-                )
-            } else {
-                // AABB of the perspective frustum expanded by the maximum
-                // root-to-sphere distance, clipped by the tree range. Include
-                // jitter and all six sphere-plane false positives conservatively.
-                let padding = self.shadow_tile_pad + s.tree_max_distance / proj_factor * 1.5 + 0.1;
-                let ty = (v.camera.fov_y * 0.5).tan();
-                let tx = ty * w as f32 / h as f32;
-                let forward = v.camera.forward();
-                let right = v.camera.right();
-                let up = right.cross(forward);
-                let mut low = glam::Vec2::splat(f32::INFINITY);
-                let mut high = glam::Vec2::splat(f32::NEG_INFINITY);
-                for z in [v.camera.near - padding, s.tree_max_distance + padding] {
-                    let x = z * tx + padding * (1.0 + tx * tx).sqrt();
-                    let y = z * ty + padding * (1.0 + ty * ty).sqrt();
-                    for sx in [-1.0, 1.0] {
-                        for sy in [-1.0, 1.0] {
-                            let p =
-                                (v.camera.position + forward * z + right * x * sx + up * y * sy)
-                                    .truncate();
-                            low = low.min(p);
-                            high = high.max(p);
-                        }
-                    }
-                }
-                (low, high)
-            };
-            let limit = self.tiles_per_side as f32;
-            let min_x = (low.x / TILE_SIZE).floor().clamp(0.0, limit) as u32;
-            let min_y = (low.y / TILE_SIZE).floor().clamp(0.0, limit) as u32;
-            let max_x = ((high.x / TILE_SIZE).floor() + 1.0).clamp(0.0, limit) as u32;
-            let max_y = ((high.y / TILE_SIZE).floor() + 1.0).clamp(0.0, limit) as u32;
-            let width = max_x - min_x;
-            let tree_slots = width * (max_y - min_y) * self.layer_capacity[0];
-            let local_slots = if !shadow {
-                self.instance_count - self.layer_slot_base[1]
-            } else if layer_mask & 2 != 0 {
-                self.layer_slot_base[2] - self.layer_slot_base[1]
-            } else {
-                0
-            };
-            work = [
-                tree_slots + local_slots,
-                tree_slots,
-                self.layer_slot_base[1],
-                self.layer_capacity[0],
-            ];
-            region = [min_x, min_y, width, self.tiles_per_side as u32];
+        let region = [0; 4];
+        if let Some((block_offset, block_count)) = active_slice {
+            work = [block_count * 64, block_count, block_offset, 1];
         }
         let voxel_origin = (v.camera.position.z - self.scatter_params.height_max - 32.0).max(0.0);
         CullViewGpu {
@@ -1858,12 +2038,15 @@ impl VegetationFeature {
             // of slots for a view whose layer mask is identically zero.
             return;
         }
+        let max_wg = self.max_workgroups_per_dim;
+        let gx = groups.min(max_wg);
+        let gy = groups.div_ceil(max_wg).max(1);
         pass.set_pipeline(&self.cull_classify);
-        pass.dispatch_workgroups(groups, 1, 1);
+        pass.dispatch_workgroups(gx, gy, 1);
         pass.set_pipeline(&self.cull_build);
         pass.dispatch_workgroups(1, 1, 1);
         pass.set_pipeline(&self.cull_compact);
-        pass.dispatch_workgroups(groups, 1, 1);
+        pass.dispatch_workgroups(gx, gy, 1);
     }
 
     fn draw(
@@ -1915,14 +2098,28 @@ impl VegetationFeature {
     }
 
     fn voxel_bands(&self, ctx: &mut FrameCtx, p: usize) {
-        let shared = &ctx.shared.frame_bind_group;
-        let mut pass = self.voxel_pass.begin(ctx, &format!("veg:voxel{}", p + 1));
-        pass.set_bind_group(0, shared, &[]);
-        pass.set_bind_group(2, &self.voxel_pass.hiz_group, &[]);
-        for band in 0..4 {
-            self.draw_voxels(&mut pass, p, band);
+        let label = format!("veg:voxel{}", p + 1);
+        if p == 0 {
+            self.voxel_pass.clear_occ_depth(ctx.encoder);
+            for band in 0..4 {
+                if band > 0 {
+                    self.voxel_pass.snapshot_occ_depth(ctx.encoder);
+                }
+                let shared = &ctx.shared.frame_bind_group;
+                let mut pass = self.voxel_pass.begin_band(ctx, &label, band == 0);
+                pass.set_bind_group(0, shared, &[]);
+                pass.set_bind_group(2, &self.voxel_pass.hiz_group, &[]);
+                self.draw_voxels(&mut pass, p, band);
+            }
+        } else {
+            let shared = &ctx.shared.frame_bind_group;
+            let mut pass = self.voxel_pass.begin_band(ctx, &label, true);
+            pass.set_bind_group(0, shared, &[]);
+            pass.set_bind_group(2, &self.voxel_pass.hiz_group, &[]);
+            for band in 0..4 {
+                self.draw_voxels(&mut pass, p, band);
+            }
         }
-        drop(pass);
         self.voxel_pass
             .resolve(ctx, &format!("veg:voxel-resolve{}", p + 1));
         if p == 0 {
@@ -2073,10 +2270,48 @@ impl RenderFeature for VegetationFeature {
         self.poll_stats();
         let req = self.tile_requests(ctx.view.camera.position);
         let q = &ctx.gpu.queue;
+        self.active_blocks_cpu.clear();
+        let main_slice = if self.settings.main_tile_culling {
+            let mut blocks = std::mem::take(&mut self.active_blocks_cpu);
+            let slice = self.collect_view_blocks(ctx, None, 0b111, &mut blocks);
+            self.active_blocks_cpu = blocks;
+            Some(slice)
+        } else {
+            None
+        };
         for p in 0..PASSES {
-            let view = self.cull_view(ctx, p);
+            let slice = if p < 2 {
+                if p == 0 && !self.settings.hiz {
+                    Some((0, 0))
+                } else {
+                    main_slice
+                }
+            } else if self.settings.shadow_tile_culling {
+                let c = p - 2;
+                let mask = if (c as u32) >= self.settings.shadow_cascades {
+                    0
+                } else if c == 0 {
+                    0b011
+                } else {
+                    0b001
+                };
+                let mut blocks = std::mem::take(&mut self.active_blocks_cpu);
+                let s = self.collect_view_blocks(ctx, Some(c), mask, &mut blocks);
+                self.active_blocks_cpu = blocks;
+                Some(s)
+            } else {
+                None
+            };
+            let view = self.cull_view(ctx, p, slice);
             self.cull_work_counts[p] = view.work[0];
             q.write_buffer(&self.cull_views[p], 0, bytemuck::bytes_of(&view));
+        }
+        if !self.active_blocks_cpu.is_empty() {
+            q.write_buffer(
+                &self.cull_buffers.active_blocks,
+                0,
+                bytemuck::cast_slice(&self.active_blocks_cpu),
+            );
         }
         if !req.is_empty() {
             assert!(req.len() as u32 <= self.request_capacity);
