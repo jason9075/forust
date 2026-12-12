@@ -109,6 +109,7 @@ impl Gi {
         tex.create_view(&Default::default())
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn build_resolve_groups(
         d: &wgpu::Device,
         layout: &wgpu::BindGroupLayout,
@@ -614,11 +615,14 @@ impl Gi {
             let sun_diff = (sun_arr[0] - c.last_sun[0]).abs()
                 + (sun_arr[1] - c.last_sun[1]).abs()
                 + (sun_arr[2] - c.last_sun[2]).abs();
+            let density_diff = (tree_density - c.last_density).abs();
             if c.warmup_builds > 0
                 || ox != c.last_origin[0]
                 || oy != c.last_origin[1]
-                || !(sun_diff < 0.004)
-                || !((tree_density - c.last_density).abs() < 0.005)
+                || !sun_diff.is_finite()
+                || sun_diff >= 0.004
+                || !density_diff.is_finite()
+                || density_diff >= 0.005
             {
                 rebuild_canopy = true;
                 c.last_origin = [ox, oy];

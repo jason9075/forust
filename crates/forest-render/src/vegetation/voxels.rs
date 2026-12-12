@@ -191,7 +191,7 @@ fn crown_centre(cells: &[u8], n: [u32; 3], lo: [f32; 3], hi: [f32; 3]) -> f32 {
 /// bits 0..6 = z_lo (/63), bits 6..12 = z_mid (/63), bits 12..18 = z_hi (/63),
 /// bits 18..25 = s_bot (/127), bits 25..32 = s_top (/127).
 fn pack_convex_hull(cells: &[u8], n: [u32; 3], lo: [f32; 3], hi: [f32; 3]) -> u32 {
-    let default_full = 0u32 | (31u32 << 6) | (63u32 << 12) | (127u32 << 18) | (127u32 << 25);
+    let default_full = (31u32 << 6) | (63u32 << 12) | (127u32 << 18) | (127u32 << 25);
     if n[0] == 0 || n[1] == 0 || n[2] == 0 {
         return default_full;
     }

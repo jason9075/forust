@@ -833,7 +833,7 @@ impl VegetationFeature {
             if has_clod {
                 bytemuck::cast_slice(&lib.clod_clusters)
             } else {
-                bytemuck::cast_slice(&dummy_cluster)
+                bytemuck::cast_slice(dummy_cluster)
             },
             wgpu::BufferUsages::STORAGE,
         );
