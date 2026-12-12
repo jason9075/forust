@@ -630,3 +630,38 @@ fmt／workspace clippy all-targets -D warnings／138 tests（含9項實際GPU資
 - T47-E 蕨 whole LOD [12000,4000,1500,700]：ground 16.05→15.06/14.98 ms，veg:phase1 7.37→6.40，主 pass 三角形 6.32M→5.44M。
 - T47-F mid_layer 林內 1.0／步道邊 0.18；成熟枝下高 0.38/0.42/0.38。地面樹冠／林下 2.48→2.08；1440p ground 14.92、mid 14.95、aerial 10.02 ms。
 - T47 終版：temporal suite 全過（fern 0.54/1.25、handoff 3.12/5.61）；1440p ground 15.10/15.03、mid 14.92/14.86、aerial 10.01/9.96 ms。
+
+## M4 / M7 / M8 與台灣山林遠中景重整（`dev-agy`，2026-12-12）
+
+完成 `AGENTS.md` 四大架構支柱中剩餘的 **M4 執行期 Cluster LOD**、**M7 Visibility Buffer / Deferred Vegetation Shading**、**M8 遠距 Voxel 樹冠 GI**，並一併修復 compute >65535 dispatch 上限、實作三層 3D tile-block 剔除與 M5 voxel 三環凸殼＋跨頻帶深度遮擋加速，以及針對 `docs/look-target.md` 台灣亞熱帶山林參考照校準中遠景視覺。
+
+- **架構決策紀錄**：
+  - `docs/adr/0013-runtime-clod.md`（M4 連續不透明網格執行期 meshopt 群組誤差無裂縫叢集選擇＋法線錐／Hi-Z 叢集剔除，共 86,297 clusters／27,628 KiB）。
+  - `docs/adr/0014-visibility-buffer.md`（M7 `Rg32Uint` 64-bit Visibility Buffer + `PRIMITIVE_INDEX` + 齊次 2D 裁剪空間透視正確重心座標與解析螢幕導數延遲著色）。
+  - `docs/adr/0015-far-field-voxel-gi.md`（M8 複用 M5 56 個 `.fvox` 3D 體積與 GPU 實例緩衝區，於 512×512×48 m `128×128×32` 地形相對 3D 網格注入並傳播陽光／天空／葉片多次散射黃綠環境光，與近場 SSIL／contact shadow 混合）。
+- **視覺校準（`docs/look-target.md`）**：
+  - 消除 1.5–4 km 地形樹冠殼雙重平方調變造成的 Worley 豹紋圓點，改為無分支重疊花椰菜冠肩與林分起伏。
+  - 校準台灣芒草稜線（`G >= R` 翠綠至淡金花穗光澤＋散生深綠灌叢團塊），消除鳥瞰稜線的褐土裸路感。
+  - 收窄步道喬木排除帶（2.8–5.2 m）並在 >48 m 與上游細溪谷加入闊葉冠層懸挑覆蓋，抑制林帶內小乾溝的灰岩條紋；積雲邊緣銳化並加入精確 mip-3 空域跳躍。
+- **量測（RTX 3080 Ti、Vulkan、2560×1440、300 幀／30 暖機，`tools/bench.py compare dev-agy-base dev-agy-final` 81 項指標 0 退步）**：
+
+| 視角 / 關鍵 pass（GPU ms） | `dev-agy-base` (`9d89f8b`) | `dev-agy-final` (`3c8e985`) | 變化 |
+|---|---:|---:|---:|
+| **ground 總幀時間** | **18.5238 ms（53.98 FPS）** | **11.8468 ms（84.41 FPS）** | **−36.05%** |
+| ground `veg:phase1`（M7 VisBuffer + M4 CLOD） | 8.6234 | 4.0697 | −52.81% |
+| ground `veg:voxel1` | 1.5091 | 0.7700 | −48.98% |
+| ground `veg:cull` + `veg:cull2` | 1.1314 | 0.5407 | −52.21% |
+| ground `veg:hiz` | 0.1145 | 0.0798 | −30.31% |
+| ground `gi:trace` + `gi:resolve`（含 M8 Canopy GI） | 0.5692 | 0.5265 | −7.50% |
+| **mid 總幀時間** | **15.9910 ms（62.54 FPS）** | **10.8115 ms（92.49 FPS）** | **−32.39%** |
+| mid `veg:voxel1` | 5.3707 | 2.6678 | −50.33% |
+| mid `veg:phase1` | 1.6866 | 0.8272 | −50.95% |
+| mid `veg:cull` + `veg:cull2` | 1.2355 | 0.5594 | −54.72% |
+| mid `sky+atmosphere` | 1.6180 | 1.4633 | −9.56% |
+| **aerial 總幀時間** | **10.6924 ms（93.52 FPS）** | **8.0763 ms（123.82 FPS）** | **−24.47%** |
+| aerial `veg:voxel1` | 2.1930 | 0.9154 | −58.26% |
+| aerial `veg:cull` + `veg:cull2` | 1.1581 | 0.1839 | −84.12% |
+| aerial `air` | 0.0255 | 0.0136 | −46.67% |
+
+- **截圖與基準輸出**：`out/bench/dev-agy-base/{ground,mid,aerial}.png`、`out/bench/dev-agy-final/{ground,mid,aerial}.png`、`out/step6-travel10.png`；逐 pass JSON 位於 `out/bench/dev-agy-base.json` 與 `out/bench/dev-agy-final.json`。
+- **驗證**：`cargo fmt --all --check`、`cargo clippy --workspace --all-targets -- -D warnings`、全 workspace **176 項測試**（含 CLOD 群組切割／GPU 渲染、VisBuffer A/B 像素等價、56-volume Canopy Voxel GI 動態更新測試）全數通過。

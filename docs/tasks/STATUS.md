@@ -1,7 +1,21 @@
-# 現況交接（2026-12-04 T57 F2 快速旅行、草坡去除樹木）
+# 現況交接（2026-12-12 `dev-agy`：M4 CLOD、M7 Visibility Buffer、M8 遠距 Voxel GI、台灣山林視覺與效能升級）
 
-所有工作都在 `master`，沒有其他分支或工作樹。逐輪的歷史紀錄見 `docs/milestones.md` 與 git log；本檔只寫現況。
+本分支 `dev-agy` 完成 `AGENTS.md` 全部里程碑（M0–M8），逐輪歷史與數據見 `docs/milestones.md` 與 git log。
 
+## `dev-agy` 全支柱升級（2026-12-12）
+
+- **M4 執行期 Cluster LOD（ADR 0013，`bf33154`）**：為連續不透明網格（`prototype_id < 0`：樹幹、大枝、倒木、苔石，共 86,297 clusters／27,628 KiB）在 compute shader 執行無裂縫 `meshopt` 群組球螢幕誤差切割（`parent_px > budget && budget >= own_px`）、視錐＋法線錐背面＋Hi-Z 遮擋剔除，以 `draw_indirect` 繪製；新增 `clod_extracts_continuous_opaque_trunk_and_resolves_group_cut` 與 `clod_renders_near_trunks_with_active_clusters`。
+- **M7 Visibility Buffer & 延遲植被著色（ADR 0014，`bbdd66b`）**：新增 `Rg32Uint` 64-bit visibility buffer（`vis_id + 1` 與 `primitive_index`）及全螢幕 resolve pass（`shaders/veg_vis.wgsl`），於裁剪空間齊次座標反解透視正確重心座標與解析螢幕像素導數後呼叫共用 `shade_core()`，完全消除葉片／枝幹 overdraw 的重複材質著色；`ground` `veg:phase1` 由 **8.6234 → 4.0697 ms（−52.81%）**、`mid` `veg:phase1` 由 **1.6866 → 0.8272 ms（−50.95%）**。新增 3 幀 A/B 等價測試 `vis_buffer_matches_direct_shading`。
+- **M8 遠距樹冠 Voxel GI（ADR 0015，`18b4266`）**：新增 `shaders/gi_canopy.wgsl`，直接複用 `VegetationFeature` 的 GPU 實例／資產與 56 個 `.fvox` 3D 體積紋理，在世界對齊（32 m tile snap）、地形相對高度 `[-3 m, +45 m]` 的 `128×128×32`（512×512×48 m）體積中注入並傳播陽光、L2 天空與葉片透射／多次散射黃綠環境光，於 `gi:resolve` 與近場 SSIL／contact shadow 混合；同時優化 `gi:prep`、`gi:trace`、`gi:resolve`（整體 GI 時間較基準下降 7.5%）。新增 `canopy_voxel_gi_updates_across_frames_and_density_changes`。
+- **GPU Culling 與 M5 Voxel 加速（`04f782a`）**：修復 >65535 compute workgroups 1D 上限（改 2D dispatch，解決 T53 記錄的潛在崩潰）、三層（喬木／林下／地被＋陰影 cascade）共用 3D active-tile block 剔除（`veg:cull`+`cull2` 降 52–84%）、`.fvox` 三環凸殼代理網格＋跨頻帶深度遮擋快照＋pre-voxel Hi-Z mip0 fast-path（`veg:voxel1` 降 49–58%、`veg:hiz` 降 30–32%）。
+- **台灣山林視覺重整與 Shader Fast-Paths（`71e7c8a`）**：消除 1.5–4 km 樹冠殼雙重調變的 Worley 圓點豹紋、校準芒草稜線翠綠至淡金花穗與散生灌叢（`009.jpg`）、收窄步道喬木排除帶並加入遠中景步道／上游細溪谷冠層懸挑覆蓋、銳化積雲團塊並加入 mip-3 空域跳躍與鳥瞰 `air` 早退（`aerial` `air` −46.7%）。
+- **1440p 基準對照（RTX 3080 Ti，300 幀，`bench.py compare dev-agy-base dev-agy-final` 0 退步）**：
+  - `ground`：**18.5238 → 11.8468 ms（53.98 → 84.41 FPS，−36.05%）**
+  - `mid`：**15.9910 → 10.8115 ms（62.54 → 92.49 FPS，−32.39%）**
+  - `aerial`：**10.6924 → 8.0763 ms（93.52 → 123.82 FPS，−24.47%）**
+- **全套驗證**：`cargo fmt --all --check`、`cargo clippy --workspace --all-targets -- -D warnings`、176 項測試全過。
+
+---
 
 ## T60 高大喬木 L5/L6 消失、整株 LOD 樹基（Claude＋codex-jason，2026-12-05）
 
