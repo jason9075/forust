@@ -2396,7 +2396,7 @@ impl VegetationFeature {
         pass.dispatch_workgroups(1, 1, 1);
         pass.set_pipeline(&self.cull_compact);
         pass.dispatch_workgroups(gx, gy, 1);
-        if self.has_clod && p < 2 {
+        if self.has_clod && p < 2 && self.main_vis_active {
             pass.set_pipeline(&self.cull_clod_prepare);
             pass.set_bind_group(1, &self.clod_dispatch_bg, &[]);
             pass.dispatch_workgroups(1, 1, 1);
@@ -2444,9 +2444,14 @@ impl VegetationFeature {
         );
     }
 
-    fn build_hiz(&self, ctx: &mut FrameCtx) {
+    fn build_hiz(&self, ctx: &mut FrameCtx, mip0_only: bool) {
         let mut pass = ctx.begin_compute("veg:hiz");
-        for (m, bg) in self.hiz.bind_groups.iter().enumerate() {
+        let count = if mip0_only {
+            1
+        } else {
+            self.hiz.bind_groups.len()
+        };
+        for (m, bg) in self.hiz.bind_groups.iter().take(count).enumerate() {
             let w = (self.hiz.size.0 >> m).max(1);
             let h = (self.hiz.size.1 >> m).max(1);
             pass.set_pipeline(if m == 0 {
@@ -2485,7 +2490,7 @@ impl VegetationFeature {
         self.voxel_pass
             .resolve(ctx, &format!("veg:voxel-resolve{}", p + 1));
         if p == 0 {
-            self.build_hiz(ctx);
+            self.build_hiz(ctx, false);
         }
     }
 
@@ -2572,6 +2577,12 @@ impl VegetationFeature {
                 pass.set_bind_group(1, &self.draw_bgs[p * DRAW_KINDS], &[]);
                 pass.set_bind_group(2, &vis.resolve_bg, &[]);
                 pass.draw(0..3, 0..1);
+            }
+        } else if !self.main_vis_active {
+            if !ctx.opaque_cleared {
+                drop(ctx.begin_opaque(label));
+            } else {
+                drop(ctx.begin_compute(label));
             }
         } else {
             let mut pass = ctx.begin_opaque(label);
@@ -2741,11 +2752,12 @@ impl RenderFeature for VegetationFeature {
         } else {
             self.settings.tree_max_distance + self.max_sphere_pad
         };
+        let max_geom_dist = max_crown_dist.max(self.open_site_reach() + self.max_sphere_pad);
         let main_slice = if self.settings.main_tile_culling {
             let mut blocks = std::mem::take(&mut self.active_blocks_cpu);
             let (slice, min_dist) = self.collect_view_blocks(ctx, None, 0b111, &mut blocks);
             self.active_blocks_cpu = blocks;
-            self.main_vis_active = slice.1 > 0 && min_dist <= max_crown_dist;
+            self.main_vis_active = slice.1 > 0 && min_dist <= max_geom_dist;
             Some(slice)
         } else {
             self.main_vis_active = true;
@@ -2863,7 +2875,7 @@ impl RenderFeature for VegetationFeature {
     fn opaque(&mut self, ctx: &mut FrameCtx) {
         if self.settings.hiz {
             self.phase(ctx, 0, "veg:phase1");
-            self.build_hiz(ctx);
+            self.build_hiz(ctx, self.settings.voxels);
             if self.settings.voxels {
                 self.voxel_bands(ctx, 0);
             }
@@ -2875,7 +2887,7 @@ impl RenderFeature for VegetationFeature {
         self.phase(ctx, 1, "veg:phase2");
         if self.settings.voxels {
             if !self.settings.hiz {
-                self.build_hiz(ctx);
+                self.build_hiz(ctx, false);
             }
             self.voxel_bands(ctx, 1);
         }

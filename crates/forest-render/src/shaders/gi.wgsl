@@ -323,26 +323,28 @@ fn contact_shadow(p: vec3<f32>, n: vec3<f32>, vz: f32, px: vec2<f32>) -> f32 {
     let right = vec3<f32>(frame.view[0].x, frame.view[1].x, frame.view[2].x);
     let up = vec3<f32>(frame.view[0].y, frame.view[1].y, frame.view[2].y);
     let thick = span.y;
+    let start_cam = vec3<f32>(dot(start, right) * frame.proj[0].x, dot(start, up) * frame.proj[1].y, dot(start, fwd));
+    let dir_cam = vec3<f32>(dot(l, right) * frame.proj[0].x, dot(l, up) * frame.proj[1].y, dot(l, fwd));
+    let uv_scale = vec2<f32>(0.5, -0.5) * full;
+    let uv_bias = (vec2<f32>(0.5) - frame.proj[2].xy * vec2<f32>(0.5, -0.5)) * full;
+    let inv_steps = 1.0 / f32(steps);
     for (var i = 0u; i < steps; i++) {
-        let t = (f32(i) + j) / f32(steps);
-        let q = start + l * (t * t * len + 0.02);
-        let ray_z = dot(q, fwd);
-        if ray_z <= 0.0 {
+        let t = (f32(i) + j) * inv_steps;
+        let q_cam = start_cam + dir_cam * (t * t * len + 0.02);
+        if q_cam.z <= 0.0 {
             break;
         }
-        let ndc = vec2<f32>(dot(q, right) * frame.proj[0].x, dot(q, up) * frame.proj[1].y) / ray_z
-            - frame.proj[2].xy;
-        let suv = ndc * vec2<f32>(0.5, -0.5) + 0.5;
-        if any(suv <= vec2<f32>(0.0)) || any(suv >= vec2<f32>(1.0)) {
+        let pix = (q_cam.xy / q_cam.z) * uv_scale + uv_bias;
+        if any(pix <= vec2<f32>(0.0)) || any(pix >= full) {
             break;
         }
-        let sd = textureLoad(depth_full, vec2<i32>(suv * full), 0);
+        let sd = textureLoad(depth_full, vec2<i32>(pix), 0);
         if sd <= 0.0 {
             continue;
         }
         let scene_z = view_z_from_depth(sd);
-        let diff = ray_z - scene_z;
-        if diff > CONTACT_DEPTH_BIAS * ray_z && diff < thick {
+        let diff = q_cam.z - scene_z;
+        if diff > CONTACT_DEPTH_BIAS * q_cam.z && diff < thick {
             return span.z;
         }
     }
@@ -383,17 +385,20 @@ fn fs_resolve(in: VsOut) -> @location(0) vec4<f32> {
     let base = vec2<i32>(floor(hp));
     let fr = hp - floor(hp);
     let hs = vec2<i32>(gp.half_size.xy);
+    let inv_dz = 50.0 / vz;
     var gi = vec4<f32>(0.0);
     var wsum = 0.0;
     for (var i = 0; i < 4; i++) {
         let o = vec2<i32>(i & 1, i >> 1);
         let q = clamp(base + o, vec2<i32>(0), hs - 1);
-        let bw = select(1.0 - fr.x, fr.x, o.x == 1) * select(1.0 - fr.y, fr.y, o.y == 1);
         let g = textureLoad(geo_tex, q, 0);
-        let nq = decode_normal(g.yz);
-        let w = (bw + 1e-3) * select(0.0, exp(-abs(g.x - vz) / (0.02 * vz)), g.x > 0.0) * (0.2 + 0.8 * max(dot(nq, n), 0.0));
-        gi += textureLoad(accum_tex, q, 0) * w;
-        wsum += w;
+        if g.x > 0.0 {
+            let bw = select(1.0 - fr.x, fr.x, o.x == 1) * select(1.0 - fr.y, fr.y, o.y == 1);
+            let nq = decode_normal(g.yz);
+            let w = (bw + 1e-3) * exp(-abs(g.x - vz) * inv_dz) * (0.2 + 0.8 * max(dot(nq, n), 0.0));
+            gi += textureLoad(accum_tex, q, 0) * w;
+            wsum += w;
+        }
     }
     if wsum > 1e-5 {
         gi /= wsum;

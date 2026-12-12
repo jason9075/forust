@@ -59,9 +59,9 @@ fn cloud_density_at(xy: vec2<f32>, z: f32, lod: f32, fine: bool) -> f32 {
     if fine {
         detail=mix(detail,textureSampleLevel(cloud_field,linear_repeat,duv+o+vec2<f32>(0.37,0.61),lod+3.1).gb,f*f*(3.0-2.0*f));
     }
-    let edge=min((top-local_z)/280.0,1.0);
-    let soft=smoothstep(0.0,0.85,edge-((1.0-detail.x)*0.40+(1.0-detail.y)*0.20)*frame.cloud_shape.z);
-    let base=smoothstep(0.0,frame.cloud_profile.y*(0.35+0.65*detail.y),local_z);
+    let edge=min((top-local_z)/235.0,1.0);
+    let soft=smoothstep(0.05,0.62,edge-((1.0-detail.x)*0.44+(1.0-detail.y)*0.22)*frame.cloud_shape.z);
+    let base=smoothstep(0.0,frame.cloud_profile.y*(0.32+0.68*detail.y),local_z);
     return soft*base*weather.a;
 }
 
@@ -104,6 +104,13 @@ fn cloud_march(dir: vec3<f32>, noise: f32) -> vec4<f32> {
         var t = t0 + (f32(i) + noise) * dt;
         var seg = dt;
         var p = cam + dir * t;
+        // Exact empty-space mip skip: mip 3 (250 m/texel, 500 m bilinear footprint > 160 m max warp)
+        // is 0 only when all 64 underlying weather texels are strictly empty.
+        let coarse_r = textureSampleLevel(cloud_field, linear_repeat, cloud_uv(p.xy), max(lod + 2.0, 3.0)).r;
+        if coarse_r <= 0.001 {
+            was_empty = true;
+            continue;
+        }
         var dens = cloud_density(p.xy, p.z - base, lod);
         if dens <= 0.002 {
             was_empty = true;
@@ -135,15 +142,16 @@ fn cloud_march(dir: vec3<f32>, noise: f32) -> vec4<f32> {
         let s2 = p + l * 480.0;
         let d1 = cloud_density_at(s1.xy, s1.z - base, lod + 1.0, false);
         let d2 = cloud_density_at(s2.xy, s2.z - base, lod + 2.0, false);
-        let depth = dens * 80.0 + d1 * 240.0 + d2 * 160.0;
-        // Beer + powder：迎光面亮、深處暗，但不會全黑（多重散射）。
-        let sun_t = exp(-depth * 0.006) * 0.65 + exp(-depth * 0.0012) * 0.35;
+        let depth = dens * 72.0 + d1 * 235.0 + d2 * 160.0;
+        // Beer + multi-scattering powder: crisp white sunlit cumulus cauliflower tops, cool shaded bases.
+        let powder = 1.0 - 0.32 * exp(-dens * 5.5);
+        let sun_t = (exp(-depth * 0.0056) * 0.68 + exp(-depth * 0.00105) * 0.36) * mix(1.0, powder, smoothstep(0.15, 0.85, clamp(z / frame.clouds.z, 0.0, 1.0)));
         let hrel = clamp(z / frame.clouds.z, 0.0, 1.0);
         // 雲底與團塊之間的凹處收不到天空光：底部是藍灰色的暗面，體積感來自這個明暗差。
-        let amb = sky_up * mix(0.30, 1.0, hrel * hrel) + ground * (1.0 - hrel);
-        let silver = 1.0 + 0.35 * (1.0-dens) * pow(max(cos_t,0.0),8.0);
+        let amb = sky_up * vec3<f32>(0.94, 0.98, 1.06) * mix(0.26, 1.04, hrel * hrel) + ground * (1.0 - hrel);
+        let silver = 1.0 + 0.42 * (1.0-dens) * pow(max(cos_t,0.0),7.0);
         // Sunlight reaching the flat base has crossed the whole column: grey underside.
-        let lum = e_sun * phase * sun_t * silver * mix(0.55, 1.0, smoothstep(0.0, 0.32, hrel)) + amb * 1.05;
+        let lum = e_sun * phase * sun_t * silver * mix(0.50, 1.06, smoothstep(0.0, 0.34, hrel)) + amb * 1.06;
         let alpha = 1.0 - exp(-dens * frame.clouds.w * seg * (1.0 - cloud_air_weight()));
         radiance += trans * alpha * lum;
         trans *= 1.0 - alpha;

@@ -204,15 +204,24 @@ fn eval_site(layer: u32, tx: u32, ty: u32, origin: vec2<f32>, c: u32) -> Site {
     let water_sample = textureSampleLevel(water_depth_tex, lin, uv, 0.0).rg;
     let water_depth = water_sample.r;
     let stone_sorting = near_stone_sorting(water_sample.g,banks.a);
-    if layer == LAYER_TREE && (m.x < 0.001 || water_depth > 0.0) { return site; }
+    let trail_raw = trail_distance(p, params.trail, trail_distance_tex, lin);
+    let open_core = clearing_core(aux.z);
+    // Narrow mountain trail bench: keep tree roots clear of the foreground ~2.8 m tread vista,
+    // while letting trees stand on supported side-slopes from ~2.8-5.2 m so broadleaf crowns
+    // arch over the trail instead of leaving a 14 m wide road-cut scar in mid/aerial views.
+    var eff_tree_mask = m.x;
+    if trail_raw > 2.8 && trail_raw < 9.5 && water_depth <= 0.0 && banks.b < 0.05 && open_core < 0.25 {
+        let trail_surround = textureSampleLevel(mask_tex, lin, uv, 2.5).x;
+        eff_tree_mask = max(eff_tree_mask, trail_surround * smoothstep(2.8, 5.2, trail_raw));
+    }
+    if layer == LAYER_TREE && (eff_tree_mask < 0.001 || water_depth > 0.0) { return site; }
     // 植物帶：等效海拔決定物種，森林界線以上與箭竹草原沒有喬木。
     let zone = textureSampleLevel(zone_tex, lin, uv, 0.0).rg;
     let elev = params.zone.x + height + zone.x;
-    let open_core = clearing_core(aux.z);
     let open_wide = textureSampleLevel(aux_tex, lin, uv, 3.5).z;
-    let edge_cover = forest_edge_cover(m.x, open_wide, p);
-    let trail_d = trail_distance(p, params.trail, trail_distance_tex, lin) + (value_noise(p / 1.7, 4231u) - 0.5) * 0.7;
-    let grass = zone_grassland(elev, zone.y, zone.x, trail_distance(p, params.trail, trail_distance_tex, lin), p);
+    let edge_cover = forest_edge_cover(eff_tree_mask, open_wide, p);
+    let trail_d = trail_raw + (value_noise(p / 1.7, 4231u) - 0.5) * 0.7;
+    let grass = zone_grassland(elev, zone.y, zone.x, trail_raw, p);
     let zone_trees = zone_tree_cover_with(elev, zone.y, grass);
     var canopy = edge_cover * zone_trees;
     if layer != LAYER_TREE {
