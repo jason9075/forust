@@ -171,8 +171,11 @@ fn camera(t: &Terrain, target: Vec3, flow: Vec2, min_distance: f32) -> Camera {
     }
 }
 
+// Source area 0.08 km²: mountain streams, not every rainfall rill.
+const STREAM_AREA: f32 = 80_000.0;
+
 fn river_radius(area: f32, cell: f32) -> f32 {
-    (6.0 + (area / 80_000.0).sqrt() * 0.65)
+    (6.0 + (area / STREAM_AREA).sqrt() * 0.65)
         .min(11.0)
         .max(cell * 0.72)
 }
@@ -188,12 +191,12 @@ fn profile(
 ) {
     for (i, z) in filled.iter_mut().enumerate() {
         *z = original[i] - 0.15;
-        if area[i] < 80_000.0 {
+        if area[i] < STREAM_AREA {
             continue;
         }
         // Catchment admission uses the original narrow routing stencil.
         // Widening the rendered valley must not reject an existing catchment.
-        let radius = (2.5 + (area[i] / 80_000.0).sqrt() * 0.95)
+        let radius = (2.5 + (area[i] / STREAM_AREA).sqrt() * 0.95)
             .min(11.0)
             .max(cell * 0.72);
         let r = (radius / cell).ceil() as isize;
@@ -211,7 +214,7 @@ fn profile(
     }
     for &i in order {
         let j = next[i] as usize;
-        if area[i] >= 80_000.0 && i != j {
+        if area[i] >= STREAM_AREA && i != j {
             filled[j] = filled[j].min(filled[i] - 0.002);
         }
     }
@@ -226,7 +229,7 @@ const MAX_BANK_GRADE: f32 = 1.3; // 52.4 degrees, measured across the valley.
 fn smooth_profile(z: &mut [f32], next: &[u32], area: &[f32], order: &[usize], n: usize, cell: f32) {
     for &i in order.iter().rev() {
         let j = next[i] as usize;
-        if i == j || area[i] < 80_000.0 {
+        if i == j || area[i] < STREAM_AREA {
             continue;
         }
         let distance = Vec2::new(
@@ -243,14 +246,14 @@ fn smooth_profile(z: &mut [f32], next: &[u32], area: &[f32], order: &[usize], n:
         for &i in order {
             let j = next[i] as usize;
             let k = next[j] as usize;
-            if area[i] >= 80_000.0 && i != j && j != k {
+            if area[i] >= STREAM_AREA && i != j && j != k {
                 z[i] = z[i].min((z[i] + 2.0 * z[j] + z[k]) * 0.25);
             }
         }
     }
     for &i in order {
         let j = next[i] as usize;
-        if area[i] >= 80_000.0 && i != j {
+        if area[i] >= STREAM_AREA && i != j {
             z[j] = z[j].min(z[i] - 0.002);
         }
     }
@@ -258,7 +261,7 @@ fn smooth_profile(z: &mut [f32], next: &[u32], area: &[f32], order: &[usize], n:
     // after it, not just before it.
     for &i in order.iter().rev() {
         let j = next[i] as usize;
-        if i == j || area[i] < 80_000.0 {
+        if i == j || area[i] < STREAM_AREA {
             continue;
         }
         let distance = Vec2::new(
@@ -565,6 +568,142 @@ fn surface_current(w: &Water, i: usize, n: usize, cell: f32) -> (Vec2, u8) {
     (flow, (smooth(0.12, 0.45, grade) * 255.0) as u8)
 }
 
+fn accumulate(area: &mut [f32], open: &[bool], next: &[u32], order: &[usize], cell: f32) {
+    for (i, a) in area.iter_mut().enumerate() {
+        *a = if open[i] { cell * cell } else { 0.0 };
+    }
+    for &i in order {
+        let j = next[i] as usize;
+        if i != j {
+            area[j] += area[i];
+        }
+    }
+}
+
+// D8 can route two catchments down parallel diagonals on the same hillside.
+// At a new headwater, look for an established stream just uphill that can
+// drain into it directly. Only join long parallel runs, never cross a ridge
+// or reverse a priority-flood edge (the order is reused for accumulation).
+fn join_parallel_heads(
+    h: &[f32],
+    next: &mut [u32],
+    area: &[f32],
+    order: &[usize],
+    n: usize,
+    cell: f32,
+) -> bool {
+    let mut rank = vec![0u32; h.len()];
+    let mut incoming = vec![false; h.len()];
+    for (k, &i) in order.iter().enumerate() {
+        rank[i] = k as u32;
+        if area[i] >= STREAM_AREA {
+            incoming[next[i] as usize] = true;
+        }
+    }
+    let pos = |i: usize| Vec2::new((i % n) as f32, (i / n) as f32) * cell;
+    let mut changed = false;
+    for &i in order {
+        if area[i] < STREAM_AREA || incoming[i] {
+            continue;
+        }
+        for (dx, dy, inv) in NEIGHBORS {
+            let mut j = i;
+            for _ in 0..(60.0 * inv / cell) as usize {
+                let x = (j % n).wrapping_add_signed(dx);
+                let y = (j / n).wrapping_add_signed(dy);
+                if x >= n || y >= n {
+                    break;
+                }
+                let k = y * n + x;
+                if h[k] <= h[j] || rank[k] >= rank[j] {
+                    break;
+                }
+                j = k;
+                if area[j] < STREAM_AREA {
+                    continue;
+                }
+                let separation = pos(j) - pos(i);
+                let mut a = i;
+                let mut b = j;
+                for _ in 0..(100.0 / cell).ceil() as usize {
+                    a = next[a] as usize;
+                    b = next[b] as usize;
+                }
+                let run = pos(a) - pos(i);
+                if a == b
+                    || run.length() < 80.0
+                    || separation.length() < 14.0
+                    || run.normalize().dot(separation.normalize()).abs() > 0.8
+                    || (pos(b) - pos(a) - separation).length() > 18.0
+                {
+                    break;
+                }
+                while j != i {
+                    let k = j.wrapping_add_signed(-dy * n as isize - dx);
+                    next[j] = k as u32;
+                    j = k;
+                }
+                changed = true;
+                break;
+            }
+        }
+    }
+    changed
+}
+
+// D8 alternates diagonal and axial steps on oblique slopes. Average
+// symmetric pairs of centreline points over a short reach before
+// sweeping the banks. Stop at forks and leave all outlets in place.
+fn channel_offset(
+    k: usize,
+    next: &[u32],
+    area: &[f32],
+    joined: &[bool],
+    n: usize,
+    cell: f32,
+) -> Vec2 {
+    let pos = |j: usize| Vec2::new((j % n) as f32, (j / n) as f32) * cell;
+    let xy = pos(k);
+    let mut up = k;
+    let mut down = k;
+    let mut shift = Vec2::ZERO;
+    let mut weight = 1.0;
+    for _ in 0..(18.0 / cell).min(10.0) as usize {
+        if next[down] as usize == down {
+            break;
+        }
+        let mut incoming = NEIGHBORS.iter().filter_map(|&(dx, dy, _)| {
+            let x = (up % n).wrapping_add_signed(dx);
+            let y = (up / n).wrapping_add_signed(dy);
+            if x >= n || y >= n {
+                return None;
+            }
+            let j = y * n + x;
+            (area[j] >= STREAM_AREA && next[j] as usize == up).then_some(j)
+        });
+        let Some(j) = incoming.next() else {
+            break;
+        };
+        if incoming.next().is_some() {
+            break;
+        }
+        up = j;
+        down = next[down] as usize;
+        shift += pos(up) + pos(down) - 2.0 * xy;
+        weight += 2.0;
+    }
+    shift /= weight;
+    if joined[k] {
+        shift += 7.0
+            * Vec2::new(
+                crate::noise(xy.x / 62.0, xy.y / 62.0, 731) - 0.5,
+                crate::noise(xy.x / 62.0, xy.y / 62.0, 732) - 0.5,
+            );
+    }
+    // Keep even the narrowest channel over its routed centreline.
+    shift.clamp_length_max(3.5)
+}
+
 fn carve(t: &mut Terrain) -> Water {
     let n = t.size as usize;
     let cell = t.meters_per_texel;
@@ -584,7 +723,7 @@ fn carve(t: &mut Terrain) -> Water {
         return w;
     }
     let original = t.heights.clone();
-    let (mut filled, next, mut area, order) = routes(&original, n, cell);
+    let (mut filled, mut next, mut area, order) = routes(&original, n, cell);
     // Breach the outlet sill, rather than drawing elevated water across the
     // artificial flood fill. Confluences take the lowest incoming profile.
     // The routing fill is scratch storage, reused for actual water elevations.
@@ -598,43 +737,50 @@ fn carve(t: &mut Terrain) -> Water {
         let j = next[i] as usize;
         open[i] = (i == j || open[j]) && original[i] - filled[i] <= 8.0;
     }
-    for (i, a) in area.iter_mut().enumerate() {
-        *a = if open[i] { cell * cell } else { 0.0 };
-    }
-    for &i in &order {
-        let j = next[i] as usize;
-        if i != j {
-            area[j] += area[i];
+    accumulate(&mut area, &open, &next, &order, cell);
+    // Reuse the profile scratch for the new accumulation. Only widen
+    // reaches that gained runoff, ending at the old confluence.
+    let mut joined = open;
+    if join_parallel_heads(&original, &mut next, &area, &order, n, cell) {
+        accumulate(&mut filled, &joined, &next, &order, cell);
+        for (i, gained) in joined.iter_mut().enumerate() {
+            *gained = filled[i] > area[i];
         }
+        std::mem::swap(&mut filled, &mut area);
+    } else {
+        joined.fill(false);
     }
-    drop(open);
     profile(&original, &mut filled, &next, &area, &order, n, cell);
     smooth_profile(&mut filled, &next, &area, &order, n, cell);
     let mut closest = vec![f32::INFINITY; len];
     let mut owner = vec![u32::MAX; len];
-    // Source area 0.08 km²: mountain streams, not every rainfall rill.
-    let threshold = 80_000.0;
     let mut river_target = None;
     let mut pool_candidate = None;
     let mut pool_score = f32::INFINITY;
     for &i in &order {
-        if area[i] < threshold {
+        if area[i] < STREAM_AREA {
             continue;
         }
         let j = next[i] as usize;
         let p = Vec2::new((i % n) as f32, (i / n) as f32) * cell;
         let q = Vec2::new((j % n) as f32, (j / n) as f32) * cell;
-        let v = (q - p).normalize_or_zero();
-        let slope = ((filled[i] - filled[j]) / p.distance(q).max(cell)).max(0.0);
-        let radius = river_radius(area[i], cell);
-        let depth = (0.25 + 0.12 * (area[i] / threshold).sqrt()).min(1.8);
+        let shift = channel_offset(i, &next, &area, &joined, n, cell);
+        let span = q - p + channel_offset(j, &next, &area, &joined, n, cell) - shift;
+        let length = span.length();
+        let v = span.normalize_or_zero();
+        let slope = ((filled[i] - filled[j]) / length.max(1e-5)).max(0.0);
+        let mut radius = river_radius(area[i], cell);
+        if joined[i] {
+            radius = (radius + 3.0 * (crate::noise(p.x / 25.0, p.y / 25.0, 733) - 0.5)).max(6.0);
+        }
+        let depth = (0.25 + 0.12 * (area[i] / STREAM_AREA).sqrt()).min(1.8);
         // Keep the routed profile continuous. A fixed-height disk at each D8
         // vertex makes even a gently sloping stream into a flight of stairs.
         let centre_z = filled[i];
         let bend = 0.5 + 0.5 * (p.x * 0.031 + (p.y * 0.047).sin() * 1.7).sin();
         let beach =
-            (4.0 + 2.0 * (area[i] / threshold).sqrt()).clamp(6.0, 20.0) * (0.8 + 0.5 * bend);
-        let r = ((radius + beach + 12.0) / cell).ceil() as isize;
+            (4.0 + 2.0 * (area[i] / STREAM_AREA).sqrt()).clamp(6.0, 20.0) * (0.8 + 0.5 * bend);
+        let r = ((radius + beach + 12.0 + shift.length()) / cell).ceil() as isize;
         for dy in -r..=r {
             for dx in -r..=r {
                 let (x, y) = ((i % n) as isize + dx, (i / n) as isize + dy);
@@ -642,8 +788,8 @@ fn carve(t: &mut Terrain) -> Water {
                     continue;
                 }
                 let k = y as usize * n + x as usize;
-                let delta = Vec2::new(dx as f32, dy as f32) * cell;
-                let along = delta.dot(v).clamp(0.0, p.distance(q));
+                let delta = Vec2::new(dx as f32, dy as f32) * cell - shift;
+                let along = delta.dot(v).clamp(0.0, length);
                 let dist = (delta - v * along).length();
                 let z = centre_z - slope * along;
                 let bank = (1.0 - smooth(radius, radius + beach + 12.0, dist))
@@ -681,7 +827,7 @@ fn carve(t: &mut Terrain) -> Water {
         }
         let margin = 80.0_f32.max(cell * 3.0);
         let interior = p.min_element() > margin && p.max_element() < (n - 1) as f32 * cell - margin;
-        if interior && area[i] > threshold * 8.0 {
+        if interior && area[i] > STREAM_AREA * 8.0 {
             if river_target.is_none() && slope > 0.04 && slope < 0.3 {
                 river_target = Some((i, v));
             }
@@ -702,7 +848,7 @@ fn carve(t: &mut Terrain) -> Water {
             }
         }
     }
-    drop(closest);
+    drop((closest, joined));
     // A channel-widening lake is intentional: avoids treating priority-flood
     // routing fill as a physically horizontal reservoir across entire valleys.
     if let Some(i) = pool_candidate {
@@ -714,13 +860,13 @@ fn carve(t: &mut Terrain) -> Water {
     // generating centreline segment, not a persistent instance/asset format.
     let before_lake = filled.clone();
     for &i in &order {
-        if w.lake_id[i] > 0 && area[i] >= threshold {
+        if w.lake_id[i] > 0 && area[i] >= STREAM_AREA {
             filled[i] = filled[i].min(w.surface_m[i]);
         }
     }
     for &i in order.iter().rev() {
         let j = next[i] as usize;
-        if i == j || area[i] < threshold {
+        if i == j || area[i] < STREAM_AREA {
             continue;
         }
         let distance = Vec2::new(
@@ -733,7 +879,7 @@ fn carve(t: &mut Terrain) -> Water {
     }
     for &i in &order {
         let j = next[i] as usize;
-        if i != j && area[i] >= threshold {
+        if i != j && area[i] >= STREAM_AREA {
             filled[j] = filled[j].min(filled[i] - 0.002);
         }
     }
@@ -1115,7 +1261,7 @@ mod tests {
             .map(|i| (i / n) as f32 * 0.4 + if i / n > 30 { 12.0 } else { 0.0 })
             .collect();
         let next: Vec<_> = (0..n * n).map(|i| i.saturating_sub(n) as u32).collect();
-        let area = vec![80_000.0; n * n];
+        let area = vec![STREAM_AREA; n * n];
         let order: Vec<_> = (0..n * n).rev().collect();
         smooth_profile(&mut z, &next, &area, &order, n, 2.0);
         for i in n..n * n {
@@ -1132,7 +1278,7 @@ mod tests {
 
     #[test]
     fn channel_cross_section_resolves_at_least_six_cells() {
-        assert!(river_radius(80_000.0, 2.0) * 2.0 >= 12.0);
+        assert!(river_radius(STREAM_AREA, 2.0) * 2.0 >= 12.0);
         let p = TerrainParams {
             size: 32,
             meters_per_texel: 2.0,
@@ -1276,6 +1422,16 @@ mod tests {
     fn mountain_corridors_have_no_cliffs_or_water_stairs() {
         let (t, _, _, w) = generate_with_water(&TerrainParams::default());
         let n = t.size as usize;
+        // Lake's NE inlet used to have two ruler-straight parallel channels
+        // in the same valley for over 400 m (default 2 m terrain).
+        for y in (2540..2850).step_by(2) {
+            let start = y / 2 * n + (y + 1780) / 2;
+            let sections = w.depth_m[start..start + 55]
+                .windows(2)
+                .filter(|pair| pair[0] == 0.0 && pair[1] > 0.0)
+                .count();
+            assert_eq!(sections, 1, "lake inlet at y={y}");
+        }
         let mut corridor_edges = 0;
         let mut outer_cliffs = 0;
         let mut wet_edges = 0;
@@ -1417,6 +1573,57 @@ mod tests {
             checked > 100,
             "fixture must exercise a real accumulating stream"
         );
+    }
+
+    #[test]
+    fn oblique_stream_smooths_the_grid_steps_but_keeps_its_endpoints() {
+        let n = 40;
+        let reach: Vec<_> = (0..32).map(|x| (x / 2 + 2) * n + x).collect();
+        let mut next: Vec<_> = (0..(n * n) as u32).collect();
+        let mut area = vec![0.0; n * n];
+        for pair in reach.windows(2) {
+            next[pair[0]] = pair[1] as u32;
+            area[pair[0]] = STREAM_AREA;
+        }
+        let joined = vec![false; n * n];
+        let offset = |i| channel_offset(i, &next, &area, &joined, n, 2.0);
+        assert_eq!(offset(reach[0]), Vec2::ZERO);
+        assert_eq!(offset(reach[31]), Vec2::ZERO);
+        for x in 10..20 {
+            let step = offset(reach[x + 1]).y - offset(reach[x]).y + 2.0 * (x % 2) as f32;
+            assert!((step - 1.0).abs() < 0.1);
+        }
+    }
+
+    #[test]
+    fn parallel_streams_only_join_along_a_downhill_path() {
+        let n = 64;
+        let cell = 4.0;
+        let head = 4 * n + 10;
+        let upper = head + 9;
+        let mut area = vec![0.0; n * n];
+        let mut next: Vec<_> = (0..(n * n) as u32).collect();
+        let mut h: Vec<_> = (0..n * n)
+            .map(|i| (i % n) as f32 - (i / n) as f32)
+            .collect();
+        for i in [head, upper] {
+            for k in (i..n * n).step_by(n) {
+                area[k] = STREAM_AREA;
+                if k + n < n * n {
+                    next[k] = (k + n) as u32;
+                }
+            }
+        }
+        let mut order: Vec<_> = (0..n * n).collect();
+        order.sort_by(|&a, &b| h[b].total_cmp(&h[a]));
+        h[head + 4] += 10.0;
+        assert!(!join_parallel_heads(&h, &mut next, &area, &order, n, cell));
+        h[head + 4] -= 10.0;
+        assert!(join_parallel_heads(&h, &mut next, &area, &order, n, cell));
+        for (k, &downstream) in (head..upper).zip(&next[head + 1..=upper]) {
+            assert_eq!(downstream as usize, k);
+        }
+        assert_eq!(next[head] as usize, head + n);
     }
 
     #[test]
