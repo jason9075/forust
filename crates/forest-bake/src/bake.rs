@@ -88,6 +88,8 @@ struct SourceMesh {
     prototype_id: i32,
     #[serde(default)]
     leaf_cards: Vec<SourceLeafCard>,
+    #[serde(default)]
+    projected_tiers: Option<[Vec<SourceLeafCard>; 4]>,
     vertex_offset: u64,
     vertex_count: usize,
     index_offset: u64,
@@ -1699,6 +1701,7 @@ mod tests {
                 name: "faceted".into(),
                 material: 0,
                 prototype_id: -1,
+                projected_tiers: None,
                 leaf_cards: Vec::new(),
                 vertex_offset: 0,
                 vertex_count: vertices.len(),
@@ -1788,6 +1791,7 @@ mod tests {
             name: "opaque-leaves".into(),
             material: 0,
             prototype_id: -1,
+            projected_tiers: None,
             leaf_cards: Vec::new(),
             vertex_offset: 0,
             vertex_count: leaves.len(),

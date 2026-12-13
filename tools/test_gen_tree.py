@@ -1,14 +1,33 @@
 """End-to-end authoring contracts; run with tools/capped."""
 from pathlib import Path
+import random
 import tempfile
 import unittest
 import zipfile
 
 from pxr import Gf, Usd, UsdGeom
 import gen_tree
+import tree_forms
+import numpy as np
 
 
 class TreeContracts(unittest.TestCase):
+    def test_spruce_keeps_leader_and_lateral_tips_within_budget(self):
+        for seed in (10084, 10085, 10086):
+            body = gen_tree.Geometry()
+            height, sprays, candidates = tree_forms.build(
+                'spruce', random.Random(seed), body, 32., 4.4, .75, 660)
+            self.assertEqual(len(sprays), candidates)
+            self.assertLessEqual(len(body.indices)//3 + 660*len(sprays), 1_300_000)
+            points = np.array([p for p, _, _ in sprays])
+            z = points[:, 2]
+            self.assertAlmostEqual(z.max(), height)
+            self.assertGreaterEqual(np.sum(z > height-1.1), 9)
+            # Preserve a narrow spire above the wide, low skirt.
+            radius = np.linalg.norm(points[:, :2], axis=1)
+            self.assertGreater(radius[z < 12].max(), 2*radius[z > 28].max())
+            self.assertLess(z.min(), height*.20)
+
     def test_juvenile_fronds_grow_upward_at_every_azimuth(self):
         for azimuth in [0,45,90,135,180,225,270,315]:
             rotation=gen_tree.frond_rotation(azimuth,60)

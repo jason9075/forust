@@ -33,7 +33,13 @@ def repair(asset, ids, scale):
             # The upper-left atlas quadrant is the whole-shoot projection.
             # Keep retained L2 triangles and all culm attachment points fixed.
             leaf &= vertices[:,3].reshape(-1,3).max(axis=1) < .51
-        if getattr(asset, 'paired_cards', False):
+        fern = getattr(asset, 'fern_ribbons', False) and id > 0
+        if fern:
+            # Opaque rachis ribbons occupy the last atlas cell. Keep seams welded.
+            uv = vertices[:,3:5].reshape(-1,3,2)
+            leaf &= ~((uv[:,:,0] > .93) & (uv[:,:,1] < .07)).all(axis=1)
+        paired = fern or getattr(asset, 'paired_cards', False)
+        if paired:
             ids = np.flatnonzero(leaf)
             if len(ids)%2 or not np.array_equal(ids[1::2], ids[::2]+1):
                 raise ValueError('authored card triangles must remain consecutive pairs')
@@ -44,8 +50,17 @@ def repair(asset, ids, scale):
             centers[first,0] = center
             centers[second,0] = center
         grown=p.copy(); grown[leaf]=centers[leaf]+(p[leaf]-centers[leaf])*scale
+        if paired and getattr(asset, 'preserve_twig_length', False):
+            # In crossed sprays, V follows the shoot. Widen along the local
+            # U edge instead of moving the base behind its attachment point.
+            # Use a scalar in the card frame so the authored length survives
+            # even for tilted shoots. The normal area search fits the width.
+            half_width = (p[first, 1] - p[first, 0]) * .5
+            offset = half_width * (np.prod(scale)**(2/3) - 1)
+            grown[first] = p[first] + offset[:, None, :] * np.array([-1, 1, 1])[None, :, None]
+            grown[second] = p[second] + offset[:, None, :] * np.array([-1, 1, -1])[None, :, None]
         maximum = getattr(asset, 'max_leaf_edge', None)
-        if maximum is not None:
+        if maximum is not None and not fern:
             tri = grown[leaf]
             edge = np.linalg.norm(tri[:,[1,2,0]]-tri,axis=2).max(axis=1)
             shrink = np.minimum(1,maximum/np.maximum(edge,1e-12))
@@ -87,6 +102,8 @@ def fit(asset, ids, reference, level=None, whole=None, tolerance=0.1, directions
         if score[3].mean()<1: low=mid
         else: high=mid
     for step in [0.3,0.18,0.1,0.05,0.025]:
+        if getattr(asset, "fern_ribbons", False) and whole and best_loss < tolerance:
+            break
         for _ in range(4):
             improved=False
             for axis in range(3):
@@ -173,16 +190,21 @@ def main():
     scene = json.loads(args.source_scene.read_text()) if args.source_scene else {}
     beech = scene.get('source') == 'SK_European_Beech_Saplings_01_A.usdz'
     asset.beech_projections = beech
-    asset.paired_cards = beech or any(mesh.get('leaf_cards') for mesh in scene.get('meshes', []))
+    asset.fern_ribbons = scene.get('fern_ribbons', False)
+    asset.paired_cards = scene.get('shrub_shoots', False) or beech or any(mesh.get('leaf_cards') for mesh in scene.get('meshes', []))
     # Legacy triangle reservoirs must not recover coverage by inventing metre-
     # scale bare leaf triangles. Intact authored twig cards use their complete
     # alpha silhouette; this cap is for the legacy fragment representation.
     asset.max_leaf_edge = 1.0 if asset.whole_count and not asset.paired_cards else None
     asset.bamboo_chain = scene.get('source') == 'taiwan_arrow_bamboo_01.usdz' and any(
         m['prototype_id'] < 0 and m.get('leaf_cards') for m in scene.get('meshes', []))
+    asset.preserve_twig_length = (asset.paired_cards and asset.whole_count > 0 and
+                                  scene.get('source', '').startswith('taiwan_bamboo_grove_'))
     reference_level = max(m[9] for m in asset.meshes)-1 if asset.bamboo_chain else 0
     sapling = beech or scene.get('source', '').startswith('taiwan_sapling_')
     directions = DIRECTIONS + [(1,0,0), (0,1,0), (1,1,0)] if sapling else DIRECTIONS
+    if scene.get('shrub_shoots'):
+        directions = [*directions, (1, 0, 0), (0, 1, 0), (1e-7, 0, 1)]
     if beech:
         directions = [*directions, (1e-7,0,1)]
     near_limit = .05 if sapling else .15
@@ -192,6 +214,8 @@ def main():
         _,mask,_=asset.draw(reference_level,direction=direction,corrected=False)
         reference.append(mask)
     report={'reference_prototype_level':reference_level,'paired_cards':asset.paired_cards,'legacy_leaf_edge_max_m':asset.max_leaf_edge,'size':asset.size,'directions':directions,'reference_pixels':[int(m.sum()) for m in reference],'levels':[]}
+    if asset.preserve_twig_length:
+        report['preserve_twig_length'] = True
     print(f'coverage prototype {reference_level} {report["reference_pixels"]}',flush=True)
     repaired={}
     # Near prototype levels replaced by spray cards are compensated too, also

@@ -231,21 +231,61 @@ def hemlock(crown, H, R, dbh):
 
 
 def spruce(crown, H, R, dbh):
+    """A tapered leader above overlapping, swept boughs with hanging skirts."""
     rng = crown.rng
-    path = trunk_path(H, rng, sinuous=.002)
-    bole(crown, path, dbh, top_radius=.015, power=.95)
-    dead_stubs(crown, path, 1.5, H*.24, 22, 1.6, droop=-.6)
+    path = trunk_path(H, rng, lean=(.007, -.004), sinuous=.004)
+    bole(crown, path, dbh, top_radius=.012, power=.95)
+    dead_stubs(crown, path, 2., H*.25, 16, 1.1, droop=-.54)
 
-    def shoot(prim, L, t):
-        # Pendulous second-order branchlets hang as curtains below each limb.
-        crown.shoots(prim, L, t0=.12, count=int(5+L*3.5), frac=.55, spread=1.2, sag=-1.15,
-                     normal=outward, spacing=.26, scale=1.15, radius=.008, dangle=-.35, tilt=.3, roll=.6)
-    whorls(crown, path, z0=H*.24, z1=H*.985, tiers=30, arms=lambda t: 5 if t < .8 else 4,
-           length=lambda t: R*(1-t)**.92*(1+.12*math.sin(t*math.pi))+.25,
-           elevation=lambda t, u: math.radians(-22+18*t+(-14+40*u*u)*(1-t)*.9 + 10*t*u),
-           radius=lambda t: max(.02, dbh*.07*(1-t)), shoot=shoot)
-    crown.spray(path[-1], UP, [1, 0, 0], 1.1)
-    crown.spray(path[-1]-[0, 0, .4], gt.unit([.2, .1, 1]), [1, 0, 0], .9)
+    # Work within the spray budget per limb. Randomly subsampling the finished
+    # crown leaves bare twigs and can even remove the terminal leader.
+    tiers = 27
+    for tier in range(tiers):
+        t = tier/(tiers-1)
+        z = H*(.208+.766*t) + rng.uniform(-.30, .30)
+        arms = 5 if tier < 16 else 4
+        phase = tier*2.39996 + rng.uniform(-.32, .32)
+        reach = R*(1-t)**.84*(.81+.19*math.sin(math.pi*t)) + .22
+        for arm in range(arms):
+            az = phase + math.tau*arm/arms + rng.uniform(-.23, .23)
+            origin = along(path, z + rng.uniform(-.29, .29))
+            length = reach*rng.uniform(.76, 1.17)
+            # Old limbs bow under their own weight, then turn towards light.
+            pitch = -.51 + .85*t**2 + rng.uniform(-.19, .19)
+            limb = curve(origin, az, length, lambda u: pitch+.77*u**3,
+                         steps=7, rng=rng, wobble=.065)
+            crown.limb(limb, .012+.046*(1-t), .005, sides=6)
+            across = direction(az+math.pi/2, 0)
+            scale = (2.35-.94*t**3)*rng.uniform(.89, 1.11)
+            sites = 2+round(2.23*length)
+            for k in range(sites):
+                u = .11+.82*(k+rng.uniform(.15, .85))/sites
+                p, axis = at(limb, u)
+                side = 1 if k%2 else -1
+                radial = gt.unit(axis + across*side*rng.uniform(.75, 1.45))
+                span = length*(.31-.19*u)*rng.uniform(.70, 1.15)
+                sag = (1.38-.76*t)*rng.uniform(.70, 1.18)
+                tip = p + radial*span - UP*(span*.42*sag)
+                mid = p + radial*(span*.52) - UP*(span*.07*sag)
+                crown.limb([p, mid, tip], .009, .003, sides=4)
+                # A pendant fan below each lateral, flowing in the same
+                # direction as its supporting wood.
+                down = gt.unit(radial - UP*sag)
+                crown.spray(tip, down, rotate(flat(down, side), down, side*.9),
+                            scale*rng.uniform(.84, 1.13))
+                if k%2 == 0 and span > .30:
+                    curtain = gt.unit(axis*.55 + across*side*.28 - UP*(.93-.55*t))
+                    crown.spray(mid, curtain, outward(curtain, side), scale*.96)
+            tip, axis = at(limb, 1.)
+            crown.spray(tip, axis, flat(axis, 1), scale*.81)
+            for side in (-1, 1):
+                p, axis = at(limb, .83)
+                fan = gt.unit(axis + across*side*.98 - UP*.21)
+                crown.spray(p, fan, flat(fan, side), scale*.78)
+
+    for i in range(9):
+        tip = direction(i*2.39996, 1.31-.07*i)
+        crown.spray(along(path, H-.13*i), tip, flat(tip, 1), .88+.04*i)
     return H
 
 
