@@ -48,3 +48,7 @@ The user judged the grass slope's core mixed with small trees. Two sources, both
 - `grassland_preference`: woody understorey (`medium_tree` — saplings, shade/suppressed trees, tree ferns, palms — `shrub`, liana/root/epiphyte attachments, juniper, rhododendron) is 0 in the core (was 0.12, shrubs 0.45, juniper/rhododendron 1.0). The forest-edge thicket boost multiplied those back up to ×7. Arrow bamboo, other grasses and rocks stay at 1.
 
 1440p: benchmark views within noise; grass-slope views ±0.15 ms. Comparison `out/t57/grass-compare.jpg`.
+
+### 2026-12-13 箭竹與芒草交界
+
+箭竹在等效海拔 2,225 m 起淡入，與芒草坡上緣重疊。原本林下規則後段把喜光和 26 m 群落覆寫成喜陰、8 m 小叢，密林平均比同帶無樹地更密。保留喜光與 26 m 群落，密度倍率由 3.5 降至 2，步道旁仍矮化。僅調降密度會同時削弱高山草原，因此也沿用既有草坡適性插值，在芒草坡核心給箭竹 ×0.12，讓兩種草在邊緣混生。高山箭竹草原的草坡遮罩為零，沒有這層抑制。普查與測時見 M2 紀錄。
