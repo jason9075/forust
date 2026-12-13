@@ -722,13 +722,13 @@ moisture_preference = [0.2, 0.85]
 
 [[assets]]
 id = "taiwan_red_cypress_01"
-whole_bark_base_height_m = 1.3
+whole_bark_base_height_m = 1.32
 name = "taiwan_red_cypress_01"
 source = "../../forust/assets/close/taiwan_red_cypress_01.usdz"
 kind = "hero"
 layer = "tree"
 density_per_m2 = 0.00012
-catalog_faces = 8816
+catalog_faces = 16896
 elevation = [1500, 2450]
 elevation_fade_m = 150.0
 moisture_preference = [0.6, 1.0]

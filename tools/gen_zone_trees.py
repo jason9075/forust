@@ -99,13 +99,13 @@ def generate(family, out, variant=1, close=False):
             atlas=family+'_leaf';cell=0
         else:
             atlas='needles';cell={'hemlock':0,'spruce':1,'fir':1,'pine_two':2,'pine_five':3}[family]
-        if family == 'hinoki':
-            proto = cf.hinoki_fan()
+        if family in ['hinoki', 'red_cypress']:
+            proto = cf.cypress_fan(atlas)
         elif family in ['hemlock','spruce','fir','juniper']:
             proto = cf.needle_cluster(cell, width=.30 if family=='juniper' else .52, atlas=atlas)
         else:
-            widths = {'red_cypress': 1., 'taiwania': 1., 'pine_two': 1., 'pine_five': 1., 'arrow_bamboo': .35}
-            sprays = {'taiwania': 20, 'red_cypress': 60, 'pine_two': 80, 'pine_five': 80}
+            widths = {'taiwania': 1., 'pine_two': 1., 'pine_five': 1., 'arrow_bamboo': .35}
+            sprays = {'taiwania': 20, 'pine_two': 80, 'pine_five': 80}
             proto = cf.branchlet(cell, width=widths.get(family, .52), atlas=atlas,
                                  whole_blades=family=='arrow_bamboo', conifer=form.atlas not in ['broad','blade'],
                                  sprays=sprays.get(family))

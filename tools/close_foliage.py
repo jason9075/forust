@@ -165,9 +165,8 @@ def compact_needles(width,atlas):
     return g
 
 
-def hinoki_fan():
+def cypress_fan(atlas):
     """One flattened, forked scale-leaf spray, with drooping fingertip shoots."""
-    atlas = 'hinoki_leaf'
     box, _ = unit_bounds(atlas, 0)
     aspect = (box[2]-box[0])/(box[3]-box[1])
     uv = opaque_uv(atlas, 0)

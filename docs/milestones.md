@@ -4,6 +4,27 @@
 
 M6 最新定案為地形樹冠殼（ADR 0005、T32，見下方 M6 段落）。早期 T5／T6 的 `--proxy` 與 `forest.fproxy` 數據僅保留為歷史，該獨立路徑已移除。
 
+## 2026-12-13 M4 台灣紅檜樹冠與根部重製
+
+`taiwan_red_cypress_01` 保留 38 m 高、3.1 m 名義胸徑、原紅檜樹皮與鱗葉貼圖。十支主枝向外伸展再上揚，各自形成高低不同的次冠。2,136 束扇形枝片沿側枝交錯下垂，取代懸空的矩形葉束。主幹以不規則縱溝接到根脊，固定樹皮的環向 UV。樹基保護高度 1.30 → 1.32 m，涵蓋量化後的胸高環。L1 與 L2 有不同的簡化拓撲，L2 的 124 面保護區到 L3–L6 全數保留，頂點差 ≤0.37 mm。
+
+獨立三角形 8,816 → 16,896，USD 展開 1,299,656 → 1,054,506。Viewer L0–L6 繪製面數由 1,295,554 / 649,824 / 5,834 / 5,834 / 5,834 / 4,000 / 2,000 變為 1,041,372 / 7,548 / 6,012 / 6,012 / 6,012 / 3,996 / 2,000。960² 正交側視每 45° 取樣，整株平均投影 120.79 → 220.33 m²，W3 對原型平均 IoU 0.689 → 0.762，W1 則由 0.926 降至 0.841，簡化時枝片內部空隙仍有差異。烘焙三向各級覆蓋偏差最大 1.47%。
+
+重建順序為 `tools/capped -- python3 tools/gen_t11_assets.py --only taiwan_red_cypress_01`、`tools/capped -- python3 tools/spray_cards.py taiwan_red_cypress_01`，以產生的單株 JSON 更新 generation.json 同名條目，再用 forest-bake 依 manifest 重烘 .fasset 和 .fvox。對照與數據在 `out/redesign-cypress/` 的 `cypress.png`、`crown-comparison.jpg`、`lod-comparison.jpg`、`base-comparison.jpg`、`base.json` 與 `metrics.log`。
+
+RTX 3080 Ti、Vulkan、2560×1440，基準海拔 1,900 m。初測中景與鳥瞰遇其他 GPU 工作，以下以固定執行檔、同場景快取交替重測。各組均扣除前 30 幀暖機，GPU timestamp 單位 ms，逐 pass JSON 與截圖在 `out/redesign-cypress/{old,new}/`。前三個固定相機各跑 300 幀，ground 未提交紅檜，中景與鳥瞰僅見 voxel。另選散佈位置 (4564.48, 3755.22) 的紅檜，以兩個冠層近景 portrait、detail 各跑 180 幀，再以 portrait 複測 600 幀。引擎對照圖為 `forest.jpg` 與 `forest-detail.jpg`。
+
+| 相機 | GPU 幀 | veg:phase1 | shadow:veg | veg:voxel1 | pass 合計 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| ground | 13.3575 → 13.3627 | 4.2084 → 4.2071 | 1.5825 → 1.5511 | 0.8007 → 0.8032 | 12.0895 → 12.0612 |
+| mid | 12.2412 → 12.2140 | 0.8383 → 0.8391 | 0.4864 → 0.4918 | 2.7035 → 2.7027 | 10.6130 → 10.6263 |
+| aerial | 8.8916 → 8.8822 | 0.0001 → 0.0001 | 0.0042 → 0.0040 | 0.9275 → 0.9223 | 7.7825 → 7.7772 |
+| portrait | 14.0926 → 14.7687 | 4.0958 → 4.1763 | 1.3053 → 1.3185 | 1.9836 → 1.9754 | 12.8600 → 13.0992 |
+| detail | 12.9846 → 12.9093 | 3.8415 → 3.7737 | 1.3694 → 1.3803 | 0.8469 → 0.8195 | 11.5913 → 11.4659 |
+| portrait600 | 14.4056 → 14.6620 | 4.2375 → 4.1668 | 1.3141 → 1.3145 | 1.9977 → 1.9846 | 12.9959 → 13.0860 |
+
+三個固定視角整幀差距皆小於 0.03 ms。portrait 複測整幀仍多 0.26 ms，逐 pass 加總多 0.09 ms，其中植被主繪製少 0.07 ms。detail 整幀少 0.08 ms。forest-asset、forest-bake 的 fmt、Clippy、27 項 Rust 測試及 tools 的 30 項 Python 測試通過。新增測試逐束檢查枝片起點與枝軸距離、胸徑、樹冠高度分布與面數。
+
 ## 2026-12-13 M1 溪流排水與流向（ADR 0006）
 
 `forest-terrain` 在整平水面後修正局部低點，再由實際水面重算流向、速度、碎浪。無逐幀 CPU 迴圈或新增渲染 pass。診斷命令為 `tools/capped -- cargo run --release -p forest-terrain --example water_diagnostics -- out/hydro/verify-4096 4096`，流速以 XY 交錯、公尺每秒寫入 `velocity-xy.f32`。
