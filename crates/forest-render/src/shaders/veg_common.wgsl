@@ -10,6 +10,14 @@ const LAYER_TREE: u32 = 0u;
 const LAYER_UNDERSTORY: u32 = 1u;
 const LAYER_GROUND: u32 = 2u;
 
+struct DrawArgs {
+    index_count: u32,
+    instance_count: u32,
+    first_index: u32,
+    base_vertex: i32,
+    first_instance: u32,
+};
+
 // 合併頂點：資產座標（Z-up、公尺）。
 struct VegVertex {
     px: f32,
@@ -59,9 +67,27 @@ struct VegAsset {
     voxel_bucket: u32,
     terrain_kind: f32, // 0 upright, 1 terrain-aligned plant, 2 rigid detail, 3 wide root plate
     crown_center: f32, // T47 crown centre / height (0 = default 0.55)
-    _pad0: f32,
-    _pad1: f32,
-    _pad2: f32,
+    clod_first: u32,
+    clod_count: u32,
+    clod_bound_radius: f32,
+};
+
+struct ClodCluster {
+    parent_sphere: vec4<f32>,
+    refined_sphere: vec4<f32>,
+    cull_sphere: vec4<f32>,
+    normal_cone: vec4<f32>,
+    parent_error: f32,
+    own_error: f32,
+    first_vertex: u32,
+    tri_offset_count: u32,
+};
+
+struct ClodWorkChunk {
+    instance_id: u32,
+    cluster_start: u32,
+    cluster_end: u32,
+    xfade_mode: u32,
 };
 // T47: crown ellipsoid direction shared by leaf and voxel crown lighting.
 // Centre at the leaf-mass height, vertical semi-axis the crown half-depth.

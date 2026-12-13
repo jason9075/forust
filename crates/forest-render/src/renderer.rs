@@ -123,7 +123,7 @@ impl Renderer {
         let atmosphere = Atmosphere::new(&gpu, &shared, &targets, luts, air.view());
         let tonemap = Tonemap::new(&gpu, &targets);
         let taa = crate::taa::Taa::new(&gpu, &targets);
-        let gi = crate::gi::Gi::new(&gpu, &shared, &targets);
+        let gi = crate::gi::Gi::new(&gpu, &shared, &targets, &terrain_gpu);
         let auto_exposure = crate::exposure::AutoExposure::new(&gpu, &targets);
         let terrain_feature = TerrainFeature::new(
             &gpu,
@@ -224,6 +224,15 @@ impl Renderer {
         )?;
         self.terrain_feature
             .set_open_site_reach(&self.gpu, veg.open_site_reach());
+        if let Some(sources) = veg.canopy_gi_sources() {
+            self.gi.set_canopy_sources(
+                &self.gpu,
+                &self.shared,
+                &self.targets,
+                &self.terrain_gpu,
+                sources,
+            );
+        }
         for (id, why) in &veg.rejected {
             eprintln!("植被：排除 {id}（{why}）");
         }
@@ -297,7 +306,8 @@ impl Renderer {
         self.atmosphere
             .resize(&self.gpu, &self.targets, self.air.view());
         self.taa = crate::taa::Taa::new(&self.gpu, &self.targets);
-        self.gi = crate::gi::Gi::new(&self.gpu, &self.shared, &self.targets);
+        self.gi
+            .resize(&self.gpu, &self.shared, &self.targets, &self.terrain_gpu);
         self.last_view = None;
         self.tonemap.resize(&self.gpu, &self.targets);
         self.auto_exposure.resize(&self.gpu, &self.targets);
@@ -572,7 +582,9 @@ impl Renderer {
             if !ctx.opaque_cleared {
                 drop(ctx.begin_opaque("opaque:clear"));
             }
-            self.gi.record(&mut ctx, &tuning.gi, cut, jitter);
+            let tree_density = tuning.vegetation.density[0].clamp(0.0, 1.0);
+            self.gi
+                .record(&mut ctx, &tuning.gi, tree_density, cut, jitter);
             if let Some(w) = &self.water {
                 w.record(&mut ctx, &tuning.water);
             }

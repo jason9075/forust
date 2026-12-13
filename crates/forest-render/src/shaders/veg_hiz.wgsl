@@ -37,24 +37,48 @@ fn src_range(id: vec2<i32>, dst: vec2<i32>, src: vec2<i32>) -> array<vec2<i32>, 
     return array<vec2<i32>, 2>(lo, min(hi, src - 1));
 }
 
-@compute @workgroup_size(8, 8)
+@compute @workgroup_size(16, 16)
 fn hiz_from_depth(@builtin(global_invocation_id) gid: vec3<u32>) {
     let dst = vec2<i32>(textureDimensions(hiz_dst));
     let id = vec2<i32>(gid.xy);
     if any(id >= dst) {
         return;
     }
-    let r = src_range(id, dst, vec2<i32>(textureDimensions(hiz_src_depth)));
-    textureStore(hiz_dst, id, vec4<f32>(min_depth(r[0], r[1])));
+    let src = vec2<i32>(textureDimensions(hiz_src_depth));
+    var m: f32;
+    if id.x < dst.x - 1 && id.y < dst.y - 1 {
+        let lo = id * 2;
+        let d00 = textureLoad(hiz_src_depth, lo, 0);
+        let d10 = textureLoad(hiz_src_depth, lo + vec2<i32>(1, 0), 0);
+        let d01 = textureLoad(hiz_src_depth, lo + vec2<i32>(0, 1), 0);
+        let d11 = textureLoad(hiz_src_depth, lo + vec2<i32>(1, 1), 0);
+        m = min(min(d00, d10), min(d01, d11));
+    } else {
+        let r = src_range(id, dst, src);
+        m = min_depth(r[0], r[1]);
+    }
+    textureStore(hiz_dst, id, vec4<f32>(m));
 }
 
-@compute @workgroup_size(8, 8)
+@compute @workgroup_size(16, 16)
 fn hiz_downsample(@builtin(global_invocation_id) gid: vec3<u32>) {
     let dst = vec2<i32>(textureDimensions(hiz_dst));
     let id = vec2<i32>(gid.xy);
     if any(id >= dst) {
         return;
     }
-    let r = src_range(id, dst, vec2<i32>(textureDimensions(hiz_src)));
-    textureStore(hiz_dst, id, vec4<f32>(min_hiz(r[0], r[1])));
+    let src = vec2<i32>(textureDimensions(hiz_src));
+    var m: f32;
+    if id.x < dst.x - 1 && id.y < dst.y - 1 {
+        let lo = id * 2;
+        let d00 = textureLoad(hiz_src, lo, 0).r;
+        let d10 = textureLoad(hiz_src, lo + vec2<i32>(1, 0), 0).r;
+        let d01 = textureLoad(hiz_src, lo + vec2<i32>(0, 1), 0).r;
+        let d11 = textureLoad(hiz_src, lo + vec2<i32>(1, 1), 0).r;
+        m = min(min(d00, d10), min(d01, d11));
+    } else {
+        let r = src_range(id, dst, src);
+        m = min_hiz(r[0], r[1]);
+    }
+    textureStore(hiz_dst, id, vec4<f32>(m));
 }

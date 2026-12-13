@@ -67,6 +67,10 @@ impl TileWindow {
         self.slots.get(&tile).copied()
     }
 
+    pub(super) fn active_tiles(&self) -> impl Iterator<Item = ((i32, i32), u32)> + '_ {
+        self.slots.iter().map(|(&t, &s)| (t, s))
+    }
+
     /// 已配置的 slot 中，沒有對應 tile 的（需要清空）。
     pub fn free_slots(&self) -> &[u32] {
         &self.free

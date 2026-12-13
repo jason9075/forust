@@ -37,7 +37,7 @@ def leaf_groups(vertices, triangles):
             yield [triangles[np.isin(blades, group)] for group in groups]
 
 
-def project(vertices, indices, texture, cutoff, atlas, slot):
+def project(vertices, indices, texture, cutoff, atlas, slot, grid=GRID):
     faces = vertices[indices]
     pos = faces[:, :, :3].astype(float)
     center = pos.reshape(-1, 3).mean(axis=0)
@@ -79,11 +79,11 @@ def project(vertices, indices, texture, cutoff, atlas, slot):
     # Transparent gutters inherit the nearest leaf's RGB for filtered mipmaps.
     iy, ix = distance_transform_edt(rgb[:, :, 3] == 0, return_indices=True)[1]
     rgb[:, :, :3] = rgb[iy, ix, :3]
-    col, row = slot % GRID, slot // GRID
+    col, row = slot % grid, slot // grid
     atlas.paste(Image.fromarray(rgb), (col*TILE, row*TILE))
     corners = np.array([[0, 0], [1, 0], [1, 1], [0, 1]])
     return dict(points=(center + (low + corners*(high-low)) @ axes).tolist(),
-                uvs=((corners + [col, GRID-1-row])/GRID).tolist())
+                uvs=((corners + [col, grid-1-row])/grid).tolist())
 
 
 def prepare(scene, directory):

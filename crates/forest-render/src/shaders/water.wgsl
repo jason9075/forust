@@ -147,16 +147,14 @@ fn river_ripple(q:vec2<f32>,qa:vec2<f32>,qb:vec2<f32>,blend:f32,time:f32,
     let g=standing+moving;
     return g-direction*(dot(g,direction)*0.55);
 }
-// Foam texture integrated along the local flow line: continuous streaks a few
-// metres long, well below the 2 m routing grid in width.
-fn foam_streak(q:vec2<f32>,direction:vec2<f32>)->f32 {
-    var sum=0.0;
-    for(var i=0;i<5;i++) {
-        let s=(f32(i)-2.0)*0.55;
-        sum+=edge_noise((q+direction*s)*1.9+vec2<f32>(5.2,1.3))
-            +0.5*edge_noise((q+direction*s*0.5)*4.6+vec2<f32>(2.7,9.1));
-    }
-    return sum/7.5;
+// Short, overlapping samples along the current make wisps rather than
+// disconnected copies of the same spot. Rotate the fine scale off the grid.
+fn foam_streak(q:vec2<f32>,direction:vec2<f32>,foot:f32)->f32 {
+    let p=q*2.7;
+    let d=direction*0.62;
+    let body=0.5*edge_noise(p)+0.25*(edge_noise(p-d)+edge_noise(p+d));
+    let fine=edge_noise(vec2<f32>(q.x+q.y,q.x-q.y)*5.1);
+    return body+0.55*(fine-0.5)*(1.0-smoothstep(0.035,0.13,foot));
 }
 struct WaterOut { @location(0) direct:vec4<f32>, @location(1) albedo:vec4<f32>, @location(2) normal:vec4<f32> };
 @fragment fn fs_main(in:WaterVertex)->WaterOut {
@@ -169,15 +167,18 @@ struct WaterOut { @location(0) direct:vec4<f32>, @location(1) albedo:vec4<f32>, 
     let direction=in.flow/max(speed,0.001);
     // Two bounded advection phases: flow gradients cannot grow with the
     // minutes spent in the window. A phase has zero weight at its reset.
-    // Short cycles and a capped drift: the offset is flow x elapsed time, so
-    // where speed changes across the channel a long cycle shears the chop
-    // into bright arcs. Fast water still reads as fast through the foam.
+    // Centre each drift on zero so neighbouring velocities shear by at
+    // most half a cycle. Smooth weights keep both resets continuous.
     let drift=in.flow*min(1.0,2.5/max(speed,0.001));
-    let phase=fract(time/2.5);
-    let qa=in.world.xy-drift*(phase*2.5);
-    let qb=in.world.xy-drift*(fract(phase+0.5)*2.5);
-    let phase_blend=abs(phase*2.0-1.0);
-    let q=in.world.xy; // Stable, world-locked foam coverage.
+    let cycles=vec2<f32>(time/1.6)+vec2<f32>(0.0,0.5);
+    let phase=fract(cycles.x);
+    let q=in.world.xy;
+    // Change the noise origin only while its weight is zero, so the
+    // same crest does not reappear in place every half-cycle.
+    let seed=fract(floor(cycles)*vec2<f32>(0.618034,0.414214)+vec2<f32>(0.0,0.37));
+    let qa=q+seed.x*vec2<f32>(27.4,12.9)-drift*((phase-0.5)*1.6);
+    let qb=q+seed.y*vec2<f32>(-15.6,23.1)-drift*((fract(cycles.y)-0.5)*1.6);
+    let phase_blend=smoothstep(0.0,1.0,abs(phase*2.0-1.0));
     let lake=clamp(in.kind,0.0,1.0);
     let calm=mix(1.0,0.06,lake);
     // Broad, low-amplitude lake ripples keep the opposite shore legible in SSR.
@@ -320,37 +321,33 @@ struct WaterOut { @location(0) direct:vec4<f32>, @location(1) albedo:vec4<f32>, 
         let sunlight=sun_illuminance()*cloud_transmittance(in.world)
             * sun_shadow(in.world,vec3<f32>(0.0,0.0,1.0));
         color+=sunlight*pre_exposure()*glint*0.16*(1.0-rapid*0.95);
-        // World-space, warped multi-scale patches, never a sinusoidal grid.
-        // Routing supplies changes in longitudinal slope, not slope itself:
-        // a uniform incline is reflective water, not an evenly spaced rapid.
-        let foam_q=q*0.22+vec2<f32>(sin(q.y*0.071),cos(q.x*0.093))*1.8;
-        let pattern=edge_noise(foam_q)+0.35*edge_noise(q*0.71+vec2<f32>(8.3,2.1));
-        // Metre-scale cells alone read as white slabs. While the pixel still
-        // resolves them, break each patch into flow-aligned streaks and
-        // sub-metre flecks; farther away keep the same mean cover.
-        let foam_foot=max(length(world_dx.xy),length(world_dy.xy));
-        let fine_w=clamp(0.45/max(foam_foot,1e-3)-0.5,0.0,1.0);
-        var streak=0.5;
-        if in.foam>0.0 && fine_w>0.0 {
-            streak=mix(foam_streak(qa,direction),foam_streak(qb,direction),phase_blend);
-            // Restore the contrast two blended phases lose mid-cycle.
-            streak=0.5+(streak-0.5)/sqrt(phase_blend*phase_blend+(1.0-phase_blend)*(1.0-phase_blend));
+        // A steep reach supplies turbulence, not solid white coverage.
+        // The bed anchors the turbulent zones. Only the bubbles advect.
+        let turbulence=in.foam*(1.0-lake)*water.optical.z;
+        if turbulence>0.0 {
+            let foot=ripple_foot;
+            let resolved_foam=1.0-smoothstep(0.10,0.55,foot);
+            let churn=edge_noise(q*0.51+vec2<f32>(8.3,2.1));
+            var bubbles=0.16;
+            if resolved_foam>0.0 {
+                let a=foam_streak(qa,direction,foot);
+                let b=foam_streak(qb,direction,foot);
+                let contrast=inverseSqrt(1.0-2.0*phase_blend*(1.0-phase_blend));
+                let crest=(mix(a,b,phase_blend)-0.5)*contrast;
+                bubbles=mix(bubbles,smoothstep(0.06,0.42,crest),resolved_foam);
+            }
+            let cover=turbulence*(0.12+0.70*churn)*bubbles;
+            let whitewater=(sky+sunlight*max(sun_direction().z,0.0)/PI)*pre_exposure()*0.72;
+            color=mix(color,whitewater,min(cover,0.65));
         }
-        // Resolved, the patch outline itself is frayed by the streaks; a
-        // smooth metre-scale blob edge is what read as a white slab.
-        let foam_cover=smoothstep(0.48,0.92,pattern+(streak-0.5)*1.1*fine_w);
-        let fine=smoothstep(0.36,0.66,streak);
-        // Applied after the saturating clamp below: strong rapids otherwise
-        // stay a solid slab whatever the fine pattern does.
-        let foam_break=mix(0.72,0.18+1.02*fine,fine_w);
-        let foam=water.optical.z*in.foam*foam_cover*(1.0-lake);
-        let whitewater=(sky+sunlight*max(sun_direction().z,0.0)/PI)*pre_exposure()*0.8;
-        color=mix(color,whitewater,clamp(foam,0.0,0.85)*foam_break);
         // A metre-wide wet wedge can be smaller than one distant pixel.
         // Integrate its coverage over the depth footprint before mixing a
         // high-contrast sky reflection with the opaque bank beneath it.
         let shore_width=max(max(water.optical.w,0.01),depth_footprint*2.0);
-        let shore=smoothstep(0.0,shore_width,depth);
+        // Bound the fade by the continuous wet apron as well. A cubic
+        // bed overshoot must not paint water out to a square mesh edge.
+        let apron=textureSampleLevel(water_depth,linear_clamp,grid_uv,0.0).r;
+        let shore=smoothstep(0.0,shore_width,min(depth,apron));
         color=mix(textureSampleLevel(scene_color,linear_clamp,uv,0.0).rgb,color,shore);
         // Regression captures measure water coverage independently of stone
         // albedo, absorption and foam. No extra pass or attachment is needed.

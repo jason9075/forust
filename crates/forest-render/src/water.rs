@@ -124,42 +124,18 @@ fn mesh(
             }
             // Dry bed elevations never enter the surface interpolation. Lake IDs are integer loads.
             let level = wet.iter().map(|&i| routed[i]).sum::<f32>() / wet.len() as f32;
-            // Extend wet elevations to a dry grid vertex using its own stencil,
-            // never the current quad. Adjacent patches must share the same z.
-            let shore_level = |i: usize| {
-                let (vx, vy) = (i % n, i / n);
-                let mut sum = 0.0;
-                let mut weight = 0.0;
-                for yy in vy.saturating_sub(1)..=(vy + 1).min(n - 1) {
-                    for xx in vx.saturating_sub(1)..=(vx + 1).min(n - 1) {
-                        let j = yy * n + xx;
-                        if w.depth_m[j] > 0.0 {
-                            let d =
-                                (xx as f32 - vx as f32).powi(2) + (yy as f32 - vy as f32).powi(2);
-                            let k = 1.0 / d.max(1.0);
-                            sum += routed[j] * k;
-                            weight += k;
-                        }
-                    }
-                }
-                sum / weight.max(1e-6)
-            };
+            // Both LODs use the shared halo. A per-quad dry height splits
+            // the far shoreline even when the near vertices coincide.
             let corners = ids.map(|i| {
                 let id = w.lake_id[i];
                 let z = if id > 0 {
                     w.lakes[id as usize - 1].surface_m
-                } else if w.depth_m[i] > 0.0 {
-                    routed[i]
                 } else {
-                    shore_level(i)
+                    surface[i]
                 };
                 Vertex {
                     position: [(i % n) as f32 * cell, (i / n) as f32 * cell, z + 0.015],
-                    parent_height: if id > 0 || w.depth_m[i] > 0.0 {
-                        z + 0.015
-                    } else {
-                        level + 0.015
-                    },
+                    parent_height: z + 0.015,
                     flow: w.velocity_mps[i],
                     foam: w.banks[i][3] as f32 / 255.0,
                     kind: f32::from(id > 0),
@@ -784,10 +760,14 @@ mod tests {
             river_camera: None,
             lake_camera: None,
         };
-        let mut heights = std::collections::HashMap::<[u32; 2], f32>::new();
+        let mut heights = std::collections::HashMap::new();
         for v in mesh(&t, &w, &[]) {
             let xy = [v.position[0].to_bits(), v.position[1].to_bits()];
-            if let Some(z) = heights.insert(xy, v.position[2]) {
+            if let Some((z, far)) = heights.insert(xy, (v.position[2], v.parent_height)) {
+                assert!(
+                    (far - v.parent_height).abs() < 1e-5,
+                    "distant shore crack at {xy:?}"
+                );
                 assert!(
                     (z - v.position[2]).abs() < 1e-5,
                     "shared shore vertex {:?} has heights {z} and {}",

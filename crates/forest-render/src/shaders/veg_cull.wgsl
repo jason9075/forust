@@ -1,13 +1,5 @@
 // ---- 剔除 + LOD + indirect 命令。每個 pass：clear → classify → build（prefix + 命令）→ compact。----
 
-struct DrawArgs {
-    index_count: u32,
-    instance_count: u32,
-    first_index: u32,
-    base_vertex: i32,
-    first_instance: u32,
-};
-
 @group(0) @binding(0) var<uniform> view: CullView;
 @group(0) @binding(1) var<storage, read> instances: array<VegInstance>;
 @group(0) @binding(2) var<storage, read> assets: array<VegAsset>;
@@ -28,6 +20,20 @@ struct DrawArgs {
 @group(0) @binding(11) var hiz: texture_2d<f32>;
 @group(0) @binding(12) var<storage,read> parts:array<PartDraw>;
 @group(0) @binding(13) var<storage,read_write> draw_info:array<DrawInfo>;
+@group(0) @binding(14) var<storage,read> active_blocks:array<u32>;
+@group(0) @binding(15) var<storage,read> clod_clusters:array<ClodCluster>;
+@group(0) @binding(16) var<storage,read_write> clod_state:array<atomic<u32>>;
+@group(0) @binding(17) var<storage,read_write> clod_work:array<ClodWorkChunk>;
+@group(0) @binding(18) var<storage,read_write> visible_clusters:array<vec2<u32>>;
+
+const CLOD_CLUSTER_VERTS: u32 = 372u;
+const MAX_CLOD_WORK_CHUNKS: u32 = 65536u;
+const MAX_VISIBLE_CLUSTERS: u32 = 262144u;
+const PART_CLOD_SHADOW_ONLY: u32 = 2u;
+
+fn clod_budget_px(a: VegAsset, budget_far: f32, dist: f32) -> f32 {
+    return max(near_lod_budget(a, budget_far, dist) * (1.0 / 24.0), 1.5);
+}
 
 fn sphere_in_frustum(c: vec3<f32>, r: f32) -> bool {
     for (var i = 0u; i < 6u; i++) {
@@ -85,10 +91,19 @@ fn clear(@builtin(global_invocation_id) id: vec3<u32>) {
     if id.x < DRAW_KINDS {
         atomicStore(&command_counts[view.pass_index * DRAW_KINDS + id.x], 0u);
     }
+    if view.pass_index < 2u && id.x < 16u {
+        let sbase = view.pass_index * 16u;
+        var val = select(0u, CLOD_CLUSTER_VERTS, id.x == 0u);
+        val = select(val, 1u, id.x == 6u);
+        atomicStore(&clod_state[sbase + id.x], val);
+    }
 }
 
 fn work_slot(local:u32)->u32 {
     if view.work.w==0u { return local; }
+    if view.region.w==0u {
+        return active_blocks[view.work.z+(local>>6u)]+(local&63u);
+    }
     if local>=view.work.y { return view.work.z+local-view.work.y; }
     let tile=local/view.work.w;
     let x=view.region.x+tile%view.region.z;
@@ -102,9 +117,14 @@ fn work_slot(local:u32)->u32 {
 const SECOND_BUCKET_MASK: u32 = 0x00ffffffu;
 
 @compute @workgroup_size(256)
-fn classify(@builtin(global_invocation_id) id: vec3<u32>) {
-    if id.x>=view.work.x { return; }
-    let i=work_slot(id.x);
+fn classify(
+    @builtin(workgroup_id) wg: vec3<u32>,
+    @builtin(num_workgroups) nwg: vec3<u32>,
+    @builtin(local_invocation_index) lid: u32,
+) {
+    let flat=(wg.y*nwg.x+wg.x)*256u+lid;
+    if flat>=view.work.x { return; }
+    let i=work_slot(flat);
     picks[i] = vec4<u32>(INVALID, 0u, 0u, 0u);
     var inst = instances[i];
     if inst.asset == INVALID {
@@ -204,7 +224,9 @@ fn classify(@builtin(global_invocation_id) id: vec3<u32>) {
         else if tree_volume { second=volume; }
     }
     if view.mode!=0u && second==INVALID && b<a.bucket_base+a.lod_count && lod>0u && lod_state.y<1.0 {
-        second=a.bucket_base+u32(lod_state.z);
+        if !(a.clod_count > 0u && a.flags == 0u && buckets[b]._pad != 0u) {
+            second=a.bucket_base+u32(lod_state.z);
+        }
     }
     let slot=atomicAdd(&counts[view.pass_index*view.bucket_count+b],1u);
     var pick=vec4<u32>(b,slot,relief_bits,0u);
@@ -245,8 +267,12 @@ fn build(@builtin(local_invocation_index) lid: u32) {
         if bk.part_count>0u {
             for (var part=0u;part<bk.part_count;part++) {
                 let p=parts[bk.first_part+part];
-                let k=atomicAdd(&command_counts[view.pass_index*DRAW_KINDS+p.masked],1u);
-                let dst=cmd_base+p.masked*view.command_capacity+k;
+                if p.masked==PART_CLOD_SHADOW_ONLY && view.mode!=0u {
+                    continue;
+                }
+                let kind=select(p.masked,0u,p.masked==PART_CLOD_SHADOW_ONLY);
+                let k=atomicAdd(&command_counts[view.pass_index*DRAW_KINDS+kind],1u);
+                let dst=cmd_base+kind*view.command_capacity+k;
                 commands[dst]=DrawArgs(p.index_count,n*p.inner_count,p.first_index,0,0u);
                 draw_info[dst]=DrawInfo(first,p.inner_first,p.inner_count,b);
             }
@@ -259,7 +285,7 @@ fn build(@builtin(local_invocation_index) lid: u32) {
             draw_info[dst]=DrawInfo(first,0u,1u,b);
             continue;
         }
-        if bk.opaque_count > 0u {
+        if bk.opaque_count > 0u && (view.mode == 0u || bk._pad == 0u) {
             let k = atomicAdd(&command_counts[view.pass_index * DRAW_KINDS], 1u);
             commands[cmd_base + k] = DrawArgs(bk.opaque_count, n, bk.opaque_first, 0, 0u);
             draw_info[cmd_base+k]=DrawInfo(first,0u,1u,b);
@@ -273,9 +299,14 @@ fn build(@builtin(local_invocation_index) lid: u32) {
 }
 
 @compute @workgroup_size(256)
-fn compact(@builtin(global_invocation_id) id: vec3<u32>) {
-    if id.x>=view.work.x { return; }
-    let i=work_slot(id.x);
+fn compact(
+    @builtin(workgroup_id) wg: vec3<u32>,
+    @builtin(num_workgroups) nwg: vec3<u32>,
+    @builtin(local_invocation_index) lid: u32,
+) {
+    let flat=(wg.y*nwg.x+wg.x)*256u+lid;
+    if flat>=view.work.x { return; }
+    let i=work_slot(flat);
     let p=picks[i];
     if p.x!=INVALID { visible[offsets[view.pass_index*view.bucket_count+p.x]+p.y]=i; }
     let second=p.z & SECOND_BUCKET_MASK;
@@ -300,8 +331,144 @@ fn compact(@builtin(global_invocation_id) id: vec3<u32>) {
         }
         let packed=u32(round(coverage*63.0)) | (u32(round(geometry*255.0))<<6u) | (u32(round(coarse*255.0))<<22u) | (select(0u,1u,a.voxel_bucket!=INVALID)<<30u);
         picks[i]=vec4<u32>(packed,lod,bitcast<u32>(offset),0u);
+
+        if view.mode != 0u && view.pass_index < 2u && a.clod_count > 0u {
+            var emit_clod = false;
+            var xfade_mode = 0u;
+            if a.flags == 0u {
+                if p.x < a.bucket_base + a.lod_count && buckets[p.x]._pad != 0u {
+                    emit_clod = true;
+                }
+            } else if p.x < a.bucket_base + a.flags {
+                emit_clod = true;
+            } else if second != 0u && (second - 1u) >= a.bucket_base && (second - 1u) < a.bucket_base + a.flags {
+                emit_clod = true;
+                xfade_mode = 2u;
+            }
+            if emit_clod {
+                let clod_b = clod_budget_px(a, budget, dist);
+                let min_d = max(root_distance - a.clod_bound_radius * max(inst.scale, 0.01), 0.1);
+                let min_parent_err = clod_b * min_d / max(inst.scale * view.camera.w, 1e-4);
+                var lo = 0u;
+                var hi = a.clod_count;
+                for (var iter = 0u; iter < 15u; iter++) {
+                    if lo >= hi { break; }
+                    let mid = (lo + hi) >> 1u;
+                    if clod_clusters[a.clod_first + mid].parent_error > min_parent_err {
+                        lo = mid + 1u;
+                    } else {
+                        hi = mid;
+                    }
+                }
+                let prefix = lo;
+                if prefix > 0u {
+                    let n_chunks = (prefix + 63u) >> 6u;
+                    let sbase = view.pass_index * 16u;
+                    let chunk_base = atomicAdd(&clod_state[sbase + 7u], n_chunks);
+                    atomicAdd(&clod_state[sbase + 9u], 1u);
+                    let work_pass_base = view.pass_index * MAX_CLOD_WORK_CHUNKS;
+                    let end_cluster = a.clod_first + prefix;
+                    for (var ck = 0u; ck < n_chunks; ck++) {
+                        let dst_ck = chunk_base + ck;
+                        if dst_ck >= MAX_CLOD_WORK_CHUNKS { break; }
+                        let c0 = a.clod_first + ck * 64u;
+                        let c1 = min(c0 + 64u, end_cluster);
+                        clod_work[work_pass_base + dst_ck] = ClodWorkChunk(i, c0, c1, xfade_mode);
+                    }
+                }
+            }
+        }
     } else if offset != 0.0 {
         // A previous shadow pass may still read this slot after main culling.
         picks[i].z=bitcast<u32>(offset);
+    }
+}
+
+@group(1) @binding(0) var<storage, read_write> clod_dispatch: array<u32>;
+
+@compute @workgroup_size(1)
+fn clod_prepare() {
+    if view.pass_index >= 2u { return; }
+    let sbase = view.pass_index * 16u;
+    let dbase = view.pass_index * 4u;
+    let chunks = min(atomicLoad(&clod_state[sbase + 7u]), MAX_CLOD_WORK_CHUNKS);
+    let groups = (chunks + 3u) >> 2u;
+    let gx = min(groups, 65535u);
+    let gy = select(0u, (groups + 65534u) / 65535u, groups > 0u);
+    clod_dispatch[dbase + 0u] = gx;
+    clod_dispatch[dbase + 1u] = max(gy, select(0u, 1u, gx > 0u));
+    clod_dispatch[dbase + 2u] = 1u;
+}
+
+@compute @workgroup_size(256)
+fn clod_cull(
+    @builtin(workgroup_id) wg: vec3<u32>,
+    @builtin(num_workgroups) nwg: vec3<u32>,
+    @builtin(local_invocation_index) lid: u32,
+) {
+    if view.pass_index >= 2u { return; }
+    let wg_idx = wg.y * nwg.x + wg.x;
+    let sbase = view.pass_index * 16u;
+    let total_chunks = min(atomicLoad(&clod_state[sbase + 7u]), MAX_CLOD_WORK_CHUNKS);
+    let chunk_idx = wg_idx * 4u + (lid >> 6u);
+    if chunk_idx >= total_chunks { return; }
+    let chunk = clod_work[view.pass_index * MAX_CLOD_WORK_CHUNKS + chunk_idx];
+    let cid = chunk.cluster_start + (lid & 63u);
+    if cid >= chunk.cluster_end { return; }
+
+    let inst = instances[chunk.instance_id];
+    let a = assets[inst.asset];
+    let pmeta = picks[chunk.instance_id];
+    let pos = vec3<f32>(inst.px, inst.py, inst.pz + bitcast<f32>(pmeta.z));
+    let scale = inst.scale;
+    let cl = clod_clusters[cid];
+
+    // 1. Crack-free group-sphere projected pixel-error cut.
+    let center_inst = pos + terrain_orient(rotate_z(a.sphere.xyz, inst.yaw), inst, a) * scale;
+    let inst_dist = max(distance(view.camera.xyz, center_inst) - a.sphere.w * scale, 0.1);
+    let budget = clod_budget_px(a, layer_lod_budget(a, view.lod.x), inst_dist);
+
+    var parent_px = 1e30;
+    if cl.parent_error < 1e20 {
+        let pw = pos + terrain_orient(rotate_z(cl.parent_sphere.xyz, inst.yaw), inst, a) * scale;
+        let pd = max(distance(view.camera.xyz, pw) - cl.parent_sphere.w * scale, 0.1);
+        parent_px = cl.parent_error * scale * view.camera.w / pd;
+    }
+    if !(parent_px > budget) { return; }
+
+    var own_px = -1.0;
+    if cl.own_error >= 0.0 {
+        let rw = pos + terrain_orient(rotate_z(cl.refined_sphere.xyz, inst.yaw), inst, a) * scale;
+        let rd = max(distance(view.camera.xyz, rw) - cl.refined_sphere.w * scale, 0.1);
+        own_px = cl.own_error * scale * view.camera.w / rd;
+    }
+    if !(budget >= own_px) { return; }
+
+    // 2. Per-cluster frustum cull (padded for rigid wind sway).
+    let cw = pos + terrain_orient(rotate_z(cl.cull_sphere.xyz, inst.yaw), inst, a) * scale;
+    let cr = (cl.cull_sphere.w + a.height * 0.025) * scale;
+    if !sphere_in_frustum(cw, cr) { return; }
+
+    // 3. Per-cluster normal-cone backface cull (disabled when normal_cone.w >= 1.0).
+    if cl.normal_cone.w < 1.0 {
+        let cone_axis = terrain_orient(rotate_z(cl.normal_cone.xyz, inst.yaw), inst, a);
+        let to_cluster = cw - view.camera.xyz;
+        let d_cl = length(to_cluster);
+        if dot(to_cluster, cone_axis) >= (cl.normal_cone.w + 0.08) * d_cl + cr {
+            return;
+        }
+    }
+
+    // 4. Per-cluster Hi-Z occlusion cull in phase 2.
+    if view.mode == 2u && !hiz_visible(cw, cr) { return; }
+
+    let tris = cl.tri_offset_count >> 24u;
+    let slot = atomicAdd(&clod_state[sbase + 1u], 1u);
+    if slot < MAX_VISIBLE_CLUSTERS {
+        visible_clusters[view.pass_index * MAX_VISIBLE_CLUSTERS + slot] =
+            vec2<u32>(chunk.instance_id | (chunk.xfade_mode << 30u), cid);
+        atomicAdd(&clod_state[sbase + 8u], tris);
+    } else {
+        atomicMin(&clod_state[sbase + 1u], MAX_VISIBLE_CLUSTERS);
     }
 }

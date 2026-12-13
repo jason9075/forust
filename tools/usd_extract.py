@@ -431,6 +431,37 @@ def resolve_root(stage):
     return children[0]
 
 
+def thicken_needle_sprays(scene, directory):
+    """Recover subpixel needles inside the two T37 spray tiles only."""
+    import numpy as np
+    from PIL import Image
+    from scipy.ndimage import maximum_filter
+
+    mesh, = [m for m in scene['meshes'] if m['leaf_cards']]
+    textures = scene['materials'][mesh['material']]['textures']
+    source = textures['base_color']['file']
+    if source != textures['opacity']['file']:
+        raise ValueError('needle sprays require packed opacity')
+    with Image.open(directory/source) as image:
+        atlas = np.array(image.convert('RGBA'))
+    height, width = atlas.shape[:2]
+    for card in mesh['leaf_cards']:
+        uv = np.array(card['uvs'])
+        x, y = np.rint(uv * [width, height]).astype(int).T
+        if x.min() < width//2 or x.max() > width or y.min() < 0 or y.max() > height:
+            raise ValueError('needle projection overlaps the original needle atlas')
+        # Two single-texel steps into the prefilled RGB gutter. Do not
+        # expand the original leaf region used by the fine prototype.
+        alpha = atlas[height-y.max():height-y.min(), x.min():x.max(), 3]
+        cross = [[0,1,0], [1,1,1], [0,1,0]]
+        for _ in range(2):
+            alpha[:] = maximum_filter(alpha, footprint=cross)
+    target = 'textures/needle-sprays.png'
+    Image.fromarray(atlas).save(directory/target)
+    for role in ('base_color', 'opacity'):
+        textures[role]['file'] = target
+
+
 def extract(usdz: Path, out_dir: Path):
     out_dir.mkdir(parents=True, exist_ok=True)
     archive = zipfile.ZipFile(usdz)
@@ -522,6 +553,22 @@ def extract(usdz: Path, out_dir: Path):
     if usdz.name == "SK_European_Beech_Saplings_01_A.usdz":
         from beech_lod import prepare
         prepare(scene, out_dir)
+    elif (form := root.GetAttribute("forest:frondForm").Get()) in ("narrow", "triangular", "feather"):
+        from fern_lod import prepare
+        prepare(scene, out_dir, form)
+    elif (root.GetCustomDataByKey("form") in ("pine_five", "pine_two", "spruce")
+          and root.GetAttribute("forest:sprayCards").Get() == "T37 Blender spray cards"):
+        if root.GetCustomDataByKey("form") == "spruce":
+            # T37 stores the full fan first and a narrow profile second.
+            # The new drooping boughs already expose fans in all directions.
+            # Sampling the profile alone in W3 leaves isolated bare sticks.
+            for mesh in meshes:
+                mesh["leaf_cards"] = mesh["leaf_cards"][:1]
+        thicken_needle_sprays(scene, out_dir)
+    elif ((form := root.GetCustomDataByKey("form")) in ("juniper", "rhododendron")
+          and any(m["leaf_cards"] for m in meshes)):
+        from shrub_lod import prepare
+        prepare(scene, out_dir, form)
     (out_dir / "scene.json").write_text(json.dumps(scene, separators=(",", ":")), encoding="utf-8")
     archive.close()
     return source_triangles

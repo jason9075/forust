@@ -98,18 +98,23 @@ fn march(@builtin(global_invocation_id) gid: vec3<u32>) {
     let sigma0 = air.fog.x * mix(air.fog.w, 1.0, belt);
     let full = vec2<i32>(textureDimensions(depth_full));
     let q = min(px * 2, full - 1);
-    let d = textureLoad(depth_full, q, 0);
     let ray = air_view_ray((vec2<f32>(q) + 0.5) * frame.resolution.zw);
     let ray_len = length(ray);
     let dir = ray / ray_len;
+    // 相機離地很高時，視線在 reach 內到不了霧層（6 個高度尺度以上的密度 < 0.3%）。
+    // 先檢查 reach 上界可跳過鳥瞰與天空像素的全解析度 depth_full 讀取。
+    let cam_h = cam.z - air_ground(cam.xy);
+    let clear = cam_h - 6.0 * scale_h;
+    if !volumes && (sigma0 <= 0.0 || (clear > 0.0 && (dir.z >= 0.0 || clear > -dir.z * reach))) {
+        textureStore(out_air, px, vec4<f32>(0.0, 0.0, 0.0, 1.0));
+        return;
+    }
+    let d = textureLoad(depth_full, q, 0);
     var t_end = reach;
     if d > 0.0 {
         t_end = min(reach, frame.camera_pos.w / d * ray_len);
     }
-    // 相機離地很高時，視線在 reach 內到不了霧層（6 個高度尺度以上的密度 < 0.3%）。
-    let cam_h = cam.z - air_ground(cam.xy);
-    let clear = cam_h - 6.0 * scale_h;
-    if !volumes && (sigma0 <= 0.0 || (clear > 0.0 && (dir.z >= 0.0 || clear / -dir.z > t_end))) {
+    if !volumes && clear > 0.0 && clear > -dir.z * t_end {
         textureStore(out_air, px, vec4<f32>(0.0, 0.0, 0.0, 1.0));
         return;
     }

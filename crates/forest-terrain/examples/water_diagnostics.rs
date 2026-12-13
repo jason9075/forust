@@ -1,4 +1,4 @@
-//! Capped release diagnostic/benchmark; output directory and size are optional.
+//! Capped release diagnostic/benchmark; optional arguments: output directory, grid size, seed.
 use forest_terrain::{TerrainParams, water::generate_with_water};
 use std::{
     fs::File,
@@ -24,7 +24,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     std::fs::create_dir_all(out)?;
     let n: usize = args.get(2).map(|v| v.parse()).transpose()?.unwrap_or(4096);
+    let seed = args
+        .get(3)
+        .map(|v| v.parse())
+        .transpose()?
+        .unwrap_or_else(|| TerrainParams::default().seed);
     let params = TerrainParams {
+        seed,
         size: n as u32,
         meters_per_texel: 8192.0 / n as f32,
         ..Default::default()
@@ -62,7 +68,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .map(|p| glam::Vec2::new(p[1][0] - p[0][0], p[1][1] - p[0][1]).length())
         .sum();
     let stats = format!(
-        "size={n}\ncell_m={}\ngeneration_s={seconds:0.4}\n{memory}\nheight_min_m={lo}\nheight_max_m={hi}\nmean_slope_deg={}\ntrail_length_m={length}\n",
+        "size={n}\nseed={seed}\ncell_m={}\ngeneration_s={seconds:0.4}\n{memory}\nheight_min_m={lo}\nheight_max_m={hi}\nmean_slope_deg={}\ntrail_length_m={length}\n",
         params.meters_per_texel,
         slope_sum / (n * n) as f64
     );
@@ -74,6 +80,51 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         water.river_camera,
         water.lake_camera,
         water.crossings
+    );
+    // Compare the nearest compass step to the final wet footprint and level.
+    let mut uphill = 0;
+    let mut dry = 0;
+    let mut moving = 0;
+    let mut still = 0;
+    // Strict descent throughout the interior rules out both cycles and
+    // stalled pools. Lakes and the outer boundary are valid terminals.
+    let mut blocked = 0;
+    let mut flow = BufWriter::new(File::create(out.join("velocity-xy.f32"))?);
+    for (i, &[vx, vy]) in water.velocity_mps.iter().enumerate() {
+        flow.write_all(&vx.to_le_bytes())?;
+        flow.write_all(&vy.to_le_bytes())?;
+        if water.depth_m[i] <= 0.0 || water.lake_id[i] != 0 {
+            continue;
+        }
+        let interior = i % n > 0 && i % n + 1 < n && i / n > 0 && i / n + 1 < n;
+        let dir = glam::Vec2::new(vx, vy).normalize_or_zero();
+        if dir == glam::Vec2::ZERO {
+            still += 1;
+            blocked += usize::from(interior);
+            continue;
+        }
+        moving += 1;
+        // Each D8 sector extends 22.5 degrees either side of its axis.
+        let delta = (dir / (2.0 * std::f32::consts::FRAC_PI_8.sin()))
+            .round()
+            .as_ivec2();
+        let x = (i % n) as i32 + delta.x;
+        let y = (i / n) as i32 + delta.y;
+        if x < 0 || y < 0 || x >= n as i32 || y >= n as i32 {
+            continue;
+        }
+        let j = y as usize * n + x as usize;
+        if interior && (water.depth_m[j] <= 0.0 || water.surface_m[j] >= water.surface_m[i]) {
+            blocked += 1;
+        }
+        if water.depth_m[j] <= 0.0 {
+            dry += 1;
+        } else if water.surface_m[j] > water.surface_m[i] + 0.001 {
+            uphill += 1;
+        }
+    }
+    let stats = format!(
+        "{stats}moving={moving}\nstill={still}\nflow_to_dry={dry}\nflow_uphill={uphill}\nblocked_interior={blocked}\n"
     );
     print!("{stats}");
     std::fs::write(out.join("metrics.txt"), stats)?;

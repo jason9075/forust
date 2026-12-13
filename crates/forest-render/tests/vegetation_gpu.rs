@@ -637,3 +637,148 @@ fn live_relief_gain_and_shape_update_terrain_and_root_cache() {
         "a newly approached tile refreshes the stale shape"
     );
 }
+
+#[test]
+fn clod_renders_near_trunks_with_active_clusters() {
+    let t = forest_terrain::generate(&forest_terrain::TerrainParams {
+        size: 128,
+        meters_per_texel: 2.0,
+        relief_m: 20.0,
+        ..Default::default()
+    });
+    let Some(mut r) = renderer(&t, true, true) else {
+        return;
+    };
+    let c = CameraPreset::Ground.camera(&t);
+    let _ = render(&mut r, &c);
+    let img = render(&mut r, &c);
+    r.synchronize_statistics();
+    let stats = r.stats();
+    let clusters = stats
+        .iter()
+        .find(|(k, _)| k == "veg_clod_clusters_main")
+        .map(|(_, v)| *v)
+        .unwrap_or(0.0);
+    let tris = stats
+        .iter()
+        .find(|(k, _)| k == "veg_clod_triangles_main")
+        .map(|(_, v)| *v)
+        .unwrap_or(0.0);
+    assert!(
+        clusters > 0.0 && tris > 0.0,
+        "expected M4 CLOD clusters > 0 in ground view, got clusters={clusters}, tris={tris}"
+    );
+    assert!(img.iter().any(|&b| b > 0));
+}
+
+#[test]
+fn vis_buffer_matches_direct_shading() {
+    let t = forest_terrain::generate(&forest_terrain::TerrainParams {
+        size: 128,
+        meters_per_texel: 2.0,
+        relief_m: 20.0,
+        ..Default::default()
+    });
+    let build_renderer = |use_vis: bool| -> Option<Renderer> {
+        let mut veg = veg_settings(true)?;
+        veg.voxels = true;
+        veg.vis_buffer = use_vis;
+        let gpu = Gpu::headless().ok()?;
+        let settings = RenderSettings {
+            fixed_time_step: Some(0.0),
+            tuning: forest_render::RenderTuning {
+                exposure: forest_render::tuning::ExposureTuning {
+                    auto: false,
+                    ..Default::default()
+                },
+                taa: false,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut r = Renderer::new(gpu, (W, H), &t, settings).unwrap();
+        r.add_vegetation(veg).unwrap();
+        Some(r)
+    };
+    let (Some(mut r_direct), Some(mut r_vis)) = (build_renderer(false), build_renderer(true))
+    else {
+        return;
+    };
+    let c = CameraPreset::Ground.camera(&t);
+    // Frame 0 primes Hi-Z visibility bits; Frames 1-2 execute full phase-1 VisBuffer + phase-2 direct shading.
+    let _ = render(&mut r_direct, &c);
+    let _ = render(&mut r_direct, &c);
+    let direct_img = render(&mut r_direct, &c);
+    let _ = render(&mut r_vis, &c);
+    let _ = render(&mut r_vis, &c);
+    let vis_img = render(&mut r_vis, &c);
+
+    let diff = differing_fraction(&direct_img, &vis_img);
+    assert!(
+        diff < 0.02,
+        "M7 Visibility Buffer output diverged from direct forward shading: differing_fraction={diff:.4}"
+    );
+}
+
+#[test]
+fn canopy_voxel_gi_updates_across_frames_and_density_changes() {
+    let t = forest_terrain::generate(&forest_terrain::TerrainParams {
+        size: 128,
+        meters_per_texel: 2.0,
+        relief_m: 20.0,
+        ..Default::default()
+    });
+    let r_root = root();
+    let full_baked = r_root.join("baked");
+    let full_manifest = r_root.join("assets/forest.toml");
+    let mut r = if full_baked.exists() && full_manifest.exists() {
+        let Ok(gpu) = Gpu::headless() else {
+            return;
+        };
+        let settings = RenderSettings {
+            fixed_time_step: Some(0.0),
+            tuning: forest_render::RenderTuning {
+                exposure: forest_render::tuning::ExposureTuning {
+                    auto: false,
+                    ..Default::default()
+                },
+                taa: false,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut r = Renderer::new(gpu, (W, H), &t, settings).unwrap();
+        r.add_vegetation(VegetationSettings {
+            manifest: full_manifest,
+            baked_dir: full_baked,
+            hiz: true,
+            voxels: true,
+            wind: [1.0, 0.0, 0.0],
+            ..Default::default()
+        })
+        .unwrap();
+        r
+    } else {
+        let Some(r) = renderer(&t, true, true) else {
+            return;
+        };
+        r
+    };
+    let c = CameraPreset::Ground.camera(&t);
+    // Warmup frames build and sample the 3D canopy voxel GI volume, then reuse the cached grid.
+    let _ = render(&mut r, &c);
+    let forested = render(&mut r, &c);
+    let forested_cached = render(&mut r, &c);
+    assert!(
+        differing_fraction(&forested, &forested_cached) < 0.005,
+        "cached stationary canopy voxel GI volume must stay temporally stable"
+    );
+
+    r.settings.tuning.vegetation.density = [0.0, 1.0, 1.0];
+    let _ = render(&mut r, &c);
+    let cleared = render(&mut r, &c);
+    assert!(
+        differing_fraction(&forested_cached, &cleared) > 0.02,
+        "clearing overhead trees must update canopy voxel GI and view"
+    );
+}

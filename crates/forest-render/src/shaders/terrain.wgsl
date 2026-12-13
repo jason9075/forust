@@ -167,7 +167,7 @@ fn far_crown_weight(world: vec3<f32>) -> f32 {
 // 該處的冠頂高度（相對地面，已乘覆蓋率與距離權重）。
 fn far_crown_height(xy: vec2<f32>, ground: f32, w: f32) -> f32 {
     let uv = terrain_uv(xy);
-    let mask = textureSampleLevel(mask_tex, material_sampler, uv, 3.0).x;
+    let mask = textureSampleLevel(mask_tex, material_sampler, uv, 3.4).x;
     let zone = textureSampleLevel(zone_tex, material_sampler, uv, 0.0).rg;
     let elev = frame.zone.x + ground + zone.x;
     let n = textureSampleLevel(normal_tex, material_sampler, uv, 3.0).xyz;
@@ -339,22 +339,32 @@ fn stone_tone(id: f32) -> vec3<f32> {
 // changes continuously where the shell begins, not along a distance ring.
 fn far_crown_cells(p: vec2<f32>, t: f32) -> vec3<f32> {
     if t <= 0.0 { return crown_cells(p); }
+    // Broad overlapping cauliflower crown shoulders: keep the 3x3 search 100% branchless
+    // so all 9 cells unroll into predicated FMAs without warp divergence, then apply the
+    // cauliflower shoulder curve once outside the loop.
     let g = vec2<i32>(floor(p));
     var best = vec3<f32>(0.0);
+    var second = 0.0;
     for (var y = -1; y <= 1; y++) {
         for (var x = -1; x <= 1; x++) {
             let c = g + vec2<i32>(x, y);
             let h = pcg2d(bitcast<vec2<u32>>(c));
-            let center = vec2<f32>(c) + vec2<f32>(h) / 4294967296.0;
-            // 0.8944272² = 0.8 is the crown_cells dome (1 - 1.25 d²).
-            let radius = mix(0.8944272, mix(0.60, 0.97, f32(h.y & 65535u) / 65535.0), t);
-            let peak = mix(1.0, mix(0.65, 1.0, f32(h.x & 65535u) / 65535.0), t);
+            let center = vec2<f32>(c) + vec2<f32>(h) * (1.0 / 4294967296.0);
+            let radius = mix(0.8944272, mix(0.72, 1.04, f32(h.y & 65535u) * (1.0 / 65535.0)), t);
+            let peak = mix(1.0, mix(0.74, 1.03, f32(h.x & 65535u) * (1.0 / 65535.0)), t);
             let delta = center - p;
             let inv = 1.0 / (radius * radius);
             let dome = max(1.0 - dot(delta, delta) * inv, 0.0) * peak;
-            if dome > best.x { best = vec3<f32>(dome, delta * mix(1.0, peak * inv, t)); }
+            if dome > best.x {
+                second = best.x;
+                best = vec3<f32>(dome, delta * mix(1.0, peak * inv * 0.85, t));
+            } else if dome > second {
+                second = dome;
+            }
         }
     }
+    let merged = min(max(best.x, (best.x + second) * 0.56 * t), 1.0);
+    best.x = mix(merged, sqrt(merged), t * 0.65);
     return best;
 }
 // 0 at the start of the shell band, 1 once the shell is a quarter grown.
@@ -521,14 +531,6 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     let aux = textureSample(aux_tex, material_sampler, uv);
     let banks = textureSampleLevel(banks_tex, linear_clamp, uv, 0.0);
     let water_depth = textureSampleLevel(water_depth_tex, linear_clamp, uv, 0.0).r;
-    // A small world-space footprint softens the exposure edge before noise
-    // breaks it up; the CPU mask still supplies the actual cliff/talus sites.
-    let ex_step = vec2<f32>(8.0 / (frame.world.z * frame.world.w), 0.0);
-    let exposure_raw = textureSampleLevel(exposure_tex, material_sampler, uv, 0.0).rg * 0.5
-        + (textureSampleLevel(exposure_tex, material_sampler, uv+ex_step, 0.0).rg
-        + textureSampleLevel(exposure_tex, material_sampler, uv-ex_step, 0.0).rg
-        + textureSampleLevel(exposure_tex, material_sampler, uv+ex_step.yx, 0.0).rg
-        + textureSampleLevel(exposure_tex, material_sampler, uv-ex_step.yx, 0.0).rg) * 0.125;
     let cam = frame.camera_pos.xyz;
     let v = normalize(cam - in.world);
     let footprint = max(length(fwidth(in.world)), 1e-3);
@@ -537,6 +539,20 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     let world_dy = dpdy(in.world);
     let wdx = world_dx.xy;
     let wdy = world_dy.xy;
+    // A small world-space footprint softens the exposure edge before noise
+    // breaks it up; once a screen pixel already spans >= 8 m (mip 2), hardware
+    // mip filtering provides the exact 8 m kernel in a single cached sample.
+    var exposure_raw: vec2<f32>;
+    if footprint >= 8.0 {
+        exposure_raw = textureSampleLevel(exposure_tex, material_sampler, uv, 2.0).rg;
+    } else {
+        let ex_step = vec2<f32>(8.0 / (frame.world.z * frame.world.w), 0.0);
+        exposure_raw = textureSampleLevel(exposure_tex, material_sampler, uv, 0.0).rg * 0.5
+            + (textureSampleLevel(exposure_tex, material_sampler, uv+ex_step, 0.0).rg
+            + textureSampleLevel(exposure_tex, material_sampler, uv-ex_step, 0.0).rg
+            + textureSampleLevel(exposure_tex, material_sampler, uv+ex_step.yx, 0.0).rg
+            + textureSampleLevel(exposure_tex, material_sampler, uv-ex_step.yx, 0.0).rg) * 0.125;
+    }
     // A smoothed heightfield normal can average opposing sides of a narrow
     // gorge into an upward-facing receiver. Near vertical faces must receive
     // light and triplanar materials in their actual surface frame.
@@ -561,9 +577,18 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
 
     // 多尺度噪聲：macro（~90 m）、patches（~7 m 斑塊）、detail（~2.5 m）、fine（~0.6 m）。
     let macro_n = fbm(in.world.xy, 1.0 / 90.0, 3, footprint);
-    let patches = fbm(in.world.xy + vec2<f32>(91.7, 13.3), 1.0 / 7.0, 3, footprint);
-    let detail = fbm(in.world.xy, 1.0 / 2.5, 4, footprint);
-    let fine = fbm(in.world.xy + vec2<f32>(5.1, 77.9), 1.0 / 0.5, 4, footprint);
+    var patches = vec3<f32>(0.0);
+    var detail = vec3<f32>(0.0);
+    var fine = vec3<f32>(0.0);
+    if footprint < 3.5 {
+        patches = fbm(in.world.xy + vec2<f32>(91.7, 13.3), 1.0 / 7.0, 3, footprint);
+        if footprint < 1.25 {
+            detail = fbm(in.world.xy, 1.0 / 2.5, 4, footprint);
+            if footprint < 0.25 {
+                fine = fbm(in.world.xy + vec2<f32>(5.1, 77.9), 1.0 / 0.5, 4, footprint);
+            }
+        }
+    }
     // The material classifier must follow the same continuous surface as
     // lighting. Using a per-triangle slope here prints tessellation into
     // cobble/rock/floor weights even with perfectly smooth vertex normals.
@@ -598,14 +623,14 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     let bank_rock = max(bank_cliff, (1.0-submerged_bank) * bank_near
         * smoothstep(0.28,0.46,slope + patches.x*0.16 + detail.x*0.08));
     let bed_w = banks.b * (1.0-bank_rock);
-    let dry_channel = smoothstep(0.25,0.80,aux.y) * (1.0-banks.r) * smoothstep(0.5,0.66,slope);
     // 空地（草生地 / 高草灌叢）：0 林內 … 1 空地中央；fringe 是林緣過渡帶。
     let clearing = clearing_core(aux.z);
     let fringe = 4.0 * clearing * (1.0 - clearing);
     let bare = masks.w * (1.0 - smoothstep(0.05, 0.3, aux.y));
     // 林下的陡坡（含步道上切邊坡）是土、苔與腐植質，不是裸岩：林內要到 ~68° 以上才露岩。
-    // 森林界線以上相反，緩坡也是岩屑。
+    // 森林界線以上相反，緩坡也是岩屑。林帶內的非水體小集水溝同樣被闊葉冠層覆蓋，不拉出灰白岩條。
     let wooded = smoothstep(0.06, 0.3, max(masks.x, masks.y)) * (1.0 - alpine);
+    let dry_channel = smoothstep(0.25,0.80,aux.y) * (1.0-banks.r) * smoothstep(0.5,0.66,slope) * (1.0 - wooded * 0.88);
     let rock_w = (1.0 - bed_w) * max(max(max(exposure.r,dry_channel),banks.b*bank_rock), smoothstep(mix(0.30, 0.62, wooded), mix(0.45, 0.80, wooded),
         slope + macro_n.x * 0.08 + detail.x * 0.04 + bare * 0.25));
     // 空地的坡面長滿高草，不露土（只留零星的裸土斑）。
@@ -628,57 +653,65 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     // 草地裡一叢叢的灌木與小樹（幾公尺寬的圓團，越靠林緣越多）：遠看是深綠的立體小球，不是色塊。
     var shrub = vec3<f32>(0.0);
     var shrub_w = 0.0;
-    if clearing > 0.0 {
-        shrub = crown_cells(in.world.xy / 3.0 + vec2<f32>(3.7, 9.1) + patches.yz * 0.9);
-        let fade = clamp(3.0 / (footprint * 2.2) - 0.35, 0.0, 1.0);
-        // Clearing shrub cover is dense (T45 measured ~half the meadow from
-        // 100-250 m); the stand-in matches it so the hand-off keeps the tone.
-        let present = smoothstep(0.36, 0.52, edge_noise(in.world.xy / 4.5 + 31.0) * 0.5 + edge_noise(in.world.xy / 26.0 + 3.0) * 0.5 + fringe * 0.14);
-        // T44: these painted clumps stand in for the clearing's real shrub
-        // instances, so they take over as those fade out by projected size
-        // (understory_pixels 32 -> 84 px for a ~2 m shrub) rather than
-        // doubling them near the camera, and they share their dark, self-
-        // shaded tone: lit like the meadow they read as grass hummocks.
-        // T45: open-clearing shrub instances stay drawn to the understorey
-        // stream edge (floor_params.controls.w), fading out per plant between
-        // 0.65 and 0.95 of it; the painted clumps take over over that band.
+    let open_grass_site = max(clearing, grassland);
+    let grass_fringe = max(fringe, 4.0 * grassland * (1.0 - grassland));
+    if open_grass_site > 0.0 {
+        shrub = crown_cells(in.world.xy / 3.2 + vec2<f32>(3.7, 9.1) + patches.yz * 0.9);
+        let fade = clamp(3.2 / (footprint * 2.2) - 0.35, 0.0, 1.0);
+        // Clearing shrub cover is dense (~half the meadow); open Miscanthus ridges have
+        // sparser dark-green shrub/fern clumps (~20%, denser near the forest fringe, 009.jpg).
+        let thresh_lo = mix(0.36, 0.56, grassland * (1.0 - clearing));
+        let thresh_hi = mix(0.52, 0.72, grassland * (1.0 - clearing));
+        let present = smoothstep(thresh_lo, thresh_hi, edge_noise(in.world.xy / 4.5 + 31.0) * 0.5 + edge_noise(in.world.xy / 26.0 + 3.0) * 0.5 + grass_fringe * 0.16);
         let reach = floor_params.controls.w;
         let forest_clearing = reach > 0.0 && clearing > 0.3 && zone_trees > 0.5;
         let stand_in = select(1.0 - smoothstep(32.0, 84.0, 2.0 / footprint),
             smoothstep(reach * 0.65, reach * 0.95, distance(cam, in.world)), forest_clearing);
-        shrub_w = present * smoothstep(0.05, 0.35, shrub.x) * fade * clearing * stand_in;
+        shrub_w = present * smoothstep(0.05, 0.35, shrub.x) * fade * open_grass_site * stand_in;
         // 太遠看不出單叢時，以平均覆蓋率壓暗。
-        meadow = mix(meadow, vec3<f32>(0.022, 0.046, 0.012), present * 0.7 * (1.0 - fade) * stand_in);
+        meadow = mix(meadow, vec3<f32>(0.022, 0.046, 0.012), present * 0.65 * (1.0 - fade) * stand_in);
         meadow = mix(meadow, vec3<f32>(0.018, 0.040, 0.011) * mix(0.45, 1.15, shrub.x), shrub_w);
     }
     var grass = mix(meadow, mix(bamboo_col * mix(0.9, 0.56, tuft * 0.6), meadow, shrub_w), bamboo_belt);
-    // T52 芒草坡（ADR 0011）：橄欖綠葉叢底、向陽處與遠處是淡金的花穗與枯葉。
-    // Linear albedo; the reference hillside (out/miscanthus/reference.jpg) is tan, R > G.
-    // That tan stands in for the plumes at a distance; near the camera, where the
-    // tussock instances stand, the ground between them is dark thatch and soil.
-    let silver_far = mix(vec3<f32>(0.080, 0.090, 0.036), vec3<f32>(0.250, 0.205, 0.120),
-        clamp(0.62 + macro_n.x * 0.6 + patches.x * 0.35 - tuft * 0.25, 0.0, 1.0));
-    let thatch = mix(vec3<f32>(0.040, 0.048, 0.020), vec3<f32>(0.075, 0.062, 0.035), clamp(0.5 + patches.x + fine.x * 0.5, 0.0, 1.0));
-    let silvergrass = mix(thatch, silver_far, smoothstep(25.0, 80.0, distance(cam, in.world)));
-    grass = mix(grass, silvergrass, grassland);
-    // T44: beyond a few tens of metres the procedural sward reads as smooth
-    // colour blobs; the generated meadow / bamboo-grass photographs take over.
-    // Near the camera the ground textures, cards and grass instances remain.
-    // Under the far canopy surrogate the ground shows through by at most 8%:
-    // there the photographs are not worth their samples.
-    let outside = in.world.x < 0.0 || in.world.y < 0.0 || in.world.x > frame.world.x || in.world.y > frame.world.x;
-    // Actual Water root clearances are already zero in masks.x. Legacy
-    // drainage must not cut a second, much wider hole through a wooded valley.
-    let open_wide = textureSampleLevel(aux_tex, material_sampler, uv, 3.5).z;
-    // The forest-edge reconstruction must not regrow a crown over a cleared bank.
-    let bank_open = smoothstep(0.1,0.7,banks.b + banks.r*(1.0-smoothstep(0.05,0.4,masks.x)));
-    // Forest survives 60-degree slopes; the terrain surrogate ends at 70 degrees.
-    // Both the heightfield and rasterized face must support the surrogate.
-    // Steep forest uses surface projections below to avoid vertical curtains.
-    let crown_slope = smoothstep(0.34202015, 0.5, min(n_geo.z, face_up));
-    let canopy_cover = forest_edge_cover(masks.x, open_wide, in.world.xy) * zone_trees * (1.0-bank_open) * crown_slope;
+    // T52 芒草坡（ADR 0011 + Taiwan 009.jpg calibration）：亞熱帶翠綠至黃綠芒草葉海為底，
+    // 迎風波峰泛出淡金黃花穗光澤（維持 G >= R 的生機草坡，避免遠看退化成灰褐裸土塊）。
     let dist = distance(cam, in.world);
-    let far_canopy = canopy_cover * select(0.92 * smoothstep(70.0, 260.0, dist), 1.0, outside);
+    var silvergrass = grass;
+    if grassland > 0.001 {
+        let wind_wave = noised(vec2<f32>(dot(in.world.xy, vec2<f32>(0.80, -0.60)) / 6.5, dot(in.world.xy, vec2<f32>(0.60, 0.80)) / 19.0) + patches.xy * 0.6).x;
+        let plume_wave = clamp(0.48 + macro_n.x * 0.55 + patches.x * 0.32 + wind_wave * 0.28 - tuft * 0.25, 0.0, 1.0);
+        var silver_far = mix(vec3<f32>(0.046, 0.094, 0.019), vec3<f32>(0.112, 0.136, 0.040), plume_wave);
+        silver_far = mix(silver_far, vec3<f32>(0.150, 0.148, 0.058), smoothstep(0.68, 0.96, plume_wave) * 0.65);
+        silver_far = mix(silver_far, vec3<f32>(0.020, 0.046, 0.012) * mix(0.5, 1.1, shrub.x), shrub_w * 0.85);
+        let thatch = mix(vec3<f32>(0.036, 0.056, 0.019), vec3<f32>(0.068, 0.082, 0.028), clamp(0.5 + patches.x + fine.x * 0.5, 0.0, 1.0));
+        silvergrass = mix(thatch, silver_far, smoothstep(25.0, 80.0, dist));
+        grass = mix(grass, silvergrass, grassland);
+    }
+    let outside = in.world.x < 0.0 || in.world.y < 0.0 || in.world.x > frame.world.x || in.world.y > frame.world.x;
+    let open_wide = textureSampleLevel(aux_tex, material_sampler, uv, 3.5).z;
+    // Overhanging broadleaf crowns bridge narrow hiking trails beyond ~48 m and narrow
+    // headwater creeks beyond ~200 m (leaving wide rivers, lakes, cliffs, and near banks open).
+    var eff_tree_mask = masks.x;
+    var trail_overhang = 0.0;
+    var valley_overhang = 0.0;
+    if dist > 45.0 && clearing < 0.95 {
+        trail_overhang = smoothstep(45.0, 95.0, dist) * (1.0 - smoothstep(3.0, 10.5, trail_raw))
+            * (1.0 - clearing) * (1.0 - smoothstep(0.0, 0.05, water_depth));
+        valley_overhang = smoothstep(180.0, 420.0, dist) * (1.0 - smoothstep(0.20, 0.65, water_depth))
+            * (1.0 - rock_w * 0.85) * (1.0 - clearing);
+        let overhang = max(trail_overhang, valley_overhang * 0.90);
+        if masks.x < 0.92 && overhang > 0.01 {
+            let surround_trees = textureSampleLevel(mask_tex, material_sampler, uv, 3.2).x;
+            eff_tree_mask = max(masks.x, surround_trees * overhang);
+        }
+    }
+    let bank_open = smoothstep(0.1,0.7,banks.b + banks.r*(1.0-smoothstep(0.05,0.4,eff_tree_mask)))
+        * (1.0 - valley_overhang * 0.88);
+    let eff_slope_nz = mix(min(n_geo.z, face_up), max(min(n_geo.z, face_up), 0.62), trail_overhang);
+    let crown_slope = smoothstep(0.34202015, 0.5, eff_slope_nz);
+    let canopy_cover = forest_edge_cover(eff_tree_mask, open_wide, in.world.xy) * zone_trees * (1.0-bank_open) * crown_slope;
+    let base_far_canopy = select(0.95 * smoothstep(50.0, 185.0, dist), 1.0, outside);
+    let far_canopy = canopy_cover * max(base_far_canopy, trail_overhang * smoothstep(55.0, 125.0, dist) * 0.92);
     let far_w = select(0.0, smoothstep(25.0, 90.0, dist) * smoothstep(0.08, 0.2, 1.0 - far_canopy),
         floor_params.controls.z > 0.0);
     // Each far layer is sampled at most once per pixel and shared below.
@@ -871,15 +904,12 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     // 針葉林沒有闊葉新葉的黃綠色塊：林相色調往冷色收。
     let stand = mix(stand_tint(textureSample(character_tex, material_sampler, uv).r + macro_n.x * 0.25),
         vec3<f32>(0.90, 0.94, 0.98), conifer * 0.75) * zone_canopy_tint(elev);
-    var mood = vec3<f32>(1.0);
-    if far_canopy > 0.0 {
-        let mood_n = normalize(textureSampleLevel(normal_tex, material_sampler, uv, 3.5).xyz);
-        let hollow = clamp((height_at(in.world.xy, 6.0) - height_at(in.world.xy, 0.0)) / 25.0, 0.0, 1.0);
-        mood = canopy_mood(in.world.xy, mood_n, hollow);
-    }
     // 外圈沒有真實樹冠的自遮蔽，用較暗、變化較大的顏色接近遠處實際樹冠的平均亮度。
     // Forest-floor pixels near the camera have no far canopy: skip its lookups.
     if far_canopy > 0.0 {
+        let mood_n = normalize(textureSampleLevel(normal_tex, material_sampler, uv, 3.5).xyz);
+        let hollow = clamp((height_at(in.world.xy, 6.0) - ground_z) / 25.0, 0.0, 1.0);
+        let mood = canopy_mood(in.world.xy, mood_n, hollow);
         let canopy_col = canopy_reflectance(CANOPY_ALBEDO * stand * mood) * (0.8 + 0.3 * clamp(0.5+macro_n.x*1.5,0.0,1.0));
         albedo = mix(albedo, canopy_col * (0.82 + 0.36 * clamp(0.5 + macro_n.x + patches.x * 0.6 + detail.x * 0.3, 0.0, 1.0)), far_canopy);
     }
@@ -911,13 +941,13 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     }
     albedo *= 0.8 + 0.4 * clamp(0.5 + detail.x * 0.5 + fine.x * 0.35, 0.0, 1.0);
     // 林下：隔一段距離看，樹冠縫隙裡是林下層的暗綠，不是土色地面（近處才看得到落葉與泥土）。
-    // 蕨類 / 地被隨距離變稀時由這裡接手：遠處地面顏色 = 地被的平均色（小徑保留到更遠）。
+    // Inter-tree gaps seen from 40-180 m are deeply self-shaded subcanopy foliage crevices,
+    // not bright sunlit meadow turf: keep deep canopy-crevice emerald so mid-range crowns merge.
     let trail_far = 1.0 - smoothstep(0.7, 1.4, trail_raw);
     let under = canopy_cover * (1.0 - far_canopy)
-        * smoothstep(16.0, 70.0, dist + patches.x * 8.0) * (1.0 - trail_far * (1.0 - smoothstep(60.0, 140.0, dist)));
-    // 鐵杉、冷杉林下是箭竹海，不是蕨。
-    let under_col = mix(vec3<f32>(0.050, 0.100, 0.022) * mix(vec3<f32>(1.0), stand, 0.5), bamboo_col * 0.8, bamboo_belt * 0.7);
-    albedo = mix(albedo, under_col * (0.85 + 0.3 * clamp(0.5 + patches.x, 0.0, 1.0)), under);
+        * smoothstep(16.0, 58.0, dist + patches.x * 8.0) * (1.0 - trail_far * (1.0 - smoothstep(42.0, 88.0, dist)));
+    let under_col = mix(vec3<f32>(0.026, 0.056, 0.013) * mix(vec3<f32>(1.0), stand, 0.5), bamboo_col * 0.58, bamboo_belt * 0.65);
+    albedo = mix(albedo, under_col * (0.78 + 0.36 * clamp(0.5 + patches.x, 0.0, 1.0)), under);
 
     // ---- 林床（近處）：四層材質依遮罩決定權重，再依各層高度圖做 height blend。----
     // 步道與林床的交界不是一條線：邊界被幾公尺、幾十公分兩種尺度的噪聲推進推出，
@@ -1096,12 +1126,12 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
 
     // 細節法線：高度場 bump（岩石最強），加上細尺度的凹凸。
     let bump = mix(0.22, 0.4, max(rock_w, scree_w)) + dirt_w * 0.08;
-    let open_meadow = clearing * (1.0 - canopy_cover) * veg_w;
+    let open_meadow = open_grass_site * (1.0 - canopy_cover) * veg_w;
     var grad = (detail.yz * bump + fine.yz * 0.05) * (1.0 - 0.75 * floor_cover);
-    // 草叢的起伏（遠看有明暗，不是平面）；溪床改用石塊本身的凹凸。
-    grad += (detail.yz * 0.30 + patches.yz * 0.45) * open_meadow * (1.0 - shrub_w) * (1.0 - far_w) + shrub.yz * 1.5 * shrub_w * open_meadow;
+    // 草叢與芒草坡的起伏（遠看有風吹草浪與灌叢立體明暗，不是光滑色板）；溪床改用石塊本身的凹凸。
+    grad += (detail.yz * 0.34 + patches.yz * 0.52) * open_meadow * (1.0 - shrub_w) * (1.0 - 0.45 * far_w) + shrub.yz * 1.5 * shrub_w * open_meadow;
     if far_w > 0.0 && open_meadow > 0.0 {
-        grad -= far_plane_normal(select(FAR_MEADOW, FAR_BAMBOO, bamboo_belt > 0.5), in.world.xy, wdx, wdy) * 0.6 * open_meadow * far_w;
+        grad -= far_plane_normal(select(FAR_MEADOW, FAR_BAMBOO, bamboo_belt > 0.5), in.world.xy, wdx, wdy) * 0.72 * open_meadow * far_w;
     }
     grad = mix(grad, (pebble.to_center * pebble_w * (1.0 - pebble_h) * 1.1 + cobble.to_center * cobble_w * (1.0 - cobble_h) * 1.6
         + boulder.to_center * boulder_w * (1.0 - boulder_h) * 2.4) * (1.0 - bank_soil * 0.6) + fine.yz * 0.06 + detail.yz * 0.05, bed_w);
@@ -1111,41 +1141,33 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     // there, and it is the only decimetre relief such a face has.
     grad = mix(grad*(1.0-exposed), (detail.yz*0.34+fine.yz*0.13)*exposed+grad*(1.0-exposed), low_bank);
     // 樹冠球：球頂朝天、側面朝外，縫隙暗。像素涵蓋範圍接近樹冠大小時淡出成平均值。
-    let crown_fade = far_canopy * clamp(CROWN_CELL / (footprint * 2.2) - 0.35, 0.0, 1.0);
+    let crown_fade = clamp(far_canopy + under * 0.55, 0.0, 1.0) * clamp(CROWN_CELL / (footprint * 2.2) - 0.35, 0.0, 1.0);
     var crown = vec3<f32>(1.0, 0.0, 0.0);
     var crown_grad = vec3<f32>(0.0);
     if crown_fade > 0.0 {
         let crown_t = far_crown_blend(in.world);
-        let c = far_crown_cells(in.world.xy / CROWN_CELL + patches.yz * 0.02, crown_t);
+        let warp_xy = patches.yz * (0.03 + 0.16 * crown_t);
+        let c = far_crown_cells(in.world.xy / CROWN_CELL + warp_xy, crown_t);
         crown = c;
-        crown_grad = vec3<f32>(c.yz,0.0);
+        crown_grad = vec3<f32>(c.yz, 0.0);
         if n_geo.z < 0.7071068 {
-            // Metre-sized crown cells on the hillside, not long XY stripes.
-            // True cliffs remain bare through crown_slope; this only extends
-            // the existing distant forest surrogate over forestable slopes.
-            let wx = far_crown_cells(in.world.yz / CROWN_CELL, crown_t);
-            let wy = far_crown_cells(in.world.zx / CROWN_CELL, crown_t);
-            let w0 = pow(abs(n_geo),vec3<f32>(4.0));
-            let w = w0 / dot(w0,vec3<f32>(1.0));
-            crown = wx*w.x + wy*w.y + c*w.z;
-            crown_grad = vec3<f32>(0.0,wx.y,wx.z)*w.x
-                + vec3<f32>(wy.z,0.0,wy.y)*w.y + vec3<f32>(c.yz,0.0)*w.z;
+            let wx = far_crown_cells(in.world.yz / CROWN_CELL + warp_xy, crown_t);
+            let wy = far_crown_cells(in.world.zx / CROWN_CELL + warp_xy, crown_t);
+            let w0 = pow(abs(n_geo), vec3<f32>(4.0));
+            let w = w0 / dot(w0, vec3<f32>(1.0));
+            crown = wx * w.x + wy * w.y + c * w.z;
+            crown_grad = vec3<f32>(0.0, wx.y, wx.z) * w.x
+                + vec3<f32>(wy.z, 0.0, wy.y) * w.y + vec3<f32>(c.yz, 0.0) * w.z;
         }
-        // Projection follows the hillside, but foliage represents upright
-        // crown tops, not downward-facing rock facets.
-        crown_grad = vec3<f32>(crown_grad.xy,0.0) * 1.7 * crown_fade;
+        let billow = clamp(0.5 + patches.x * 0.75 + macro_n.x * 0.45, 0.0, 1.0);
+        crown.x = clamp(mix(crown.x, crown.x * (0.86 + 0.26 * billow), crown_t), 0.0, 1.0);
+        crown_grad = vec3<f32>(crown_grad.xy, 0.0) * 1.45 * crown_fade;
     }
-    albedo *= mix(1.0, mix(0.52, 1.16, crown.x), crown_fade);
-    if in.lift > 0.0 {
-        // Reuse the footprint-filtered material crown instead of hashing a
-        // second, unfiltered neighbourhood in fs_main. Fades in with the
-        // shell: no threshold on the interpolated lift.
-        let shell = in.world + vec3<f32>(0.0, 0.0, in.lift);
-        albedo *= mix(1.0, crown_top_tint(crown.x), far_crown_weight(shell) * min(in.lift, 1.0));
-    }
+    // Single unified cauliflower-crown crevice modulation (no duplicate shell multiplication,
+    // which previously squared the cell border into 4.4x polka-dot leopard rings).
+    albedo *= mix(1.0, mix(0.64, 1.15, crown.x), crown_fade);
     // 樹冠與林下層蓋住的地面：遠看到的是樹冠頂面，不跟著底下 5 m 的步道切坡或小溝起伏。
-    // 光照改用 ~16 m 平滑過的法線、陰影查詢抬到樹冠高度，切坡才不會在林冠上變成一道黑溝。
-    let canopy_like = clamp(far_canopy + under, 0.0, 1.0);
+    let canopy_like = clamp(far_canopy + under * 0.65, 0.0, 1.0);
     var n_light = n_geo;
     if canopy_like > 0.0 {
         let broad_n = normalize(textureSampleLevel(normal_tex, material_sampler, uv, 3.5).xyz);
@@ -1161,7 +1183,7 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     let face_n = select(-face_n0,face_n0,dot(face_n0,n_geo)>=0.0);
     n_light = normalize(mix(n_light,face_n,rock_w*(1.0-canopy_like)*0.6*face_weight*(1.0-reconstruction_weight)));
     let rock_grad = rock_relief - n_light*dot(rock_relief,n_light);
-    let base_n = normalize(n_light - mix(vec3<f32>(grad,0.0),crown_grad,far_canopy)
+    let base_n = normalize(n_light - mix(vec3<f32>(grad,0.0),crown_grad,clamp(far_canopy + under * 0.55, 0.0, 1.0))
         - rock_grad * exposed * (1.0-canopy_like) * rock_relief_scale);
     let tangent = normalize(vec3<f32>(1.0, 0.0, 0.0) - base_n * base_n.x);
     let bitangent = cross(base_n, tangent);
@@ -1174,11 +1196,12 @@ fn shade_terrain(in: VsOut, ground_z: f32) -> GOut {
     let geo_nl = dot(n_light, l);
     var vis = 0.0;
     if geo_nl > 0.0 {
-        // Crown material is evaluated at ground geometry; query visibility at
-        // the belt's representative crown height, like the far proxy. A fixed
-        // 12 m query remains underneath the 20–40 m mountain canopy.
+        // Within TREE_SHADOW_DISTANCE (~140 m), real tree CSM casters shadow the subcanopy
+        // crevices between trees; only lift the receiver to crown top beyond 130..215 m!
         let crown_height = zone_height(elev) * 0.6;
-        vis = sun_shadow(in.world + vec3<f32>(0.0,0.0,crown_height*far_canopy+12.0*under), n_light);
+        let shadow_lift = crown_height * far_canopy * smoothstep(125.0, 215.0, dist);
+        vis = sun_shadow(in.world + vec3<f32>(0.0, 0.0, shadow_lift), n_light)
+            * mix(1.0, 0.62, under * (1.0 - far_canopy));
     }
     var talus = mix(vec3<f32>(0.095,0.10,0.096),rock*0.88,0.45+0.35*stone)
         * (0.65+0.65*stone+0.15*detail.x);

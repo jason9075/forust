@@ -5,6 +5,8 @@ use crate::{
 };
 pub(super) struct VoxelPass {
     targets: Targets,
+    occ_depth: wgpu::Texture,
+    occ_depth_view: wgpu::TextureView,
     pipeline: wgpu::RenderPipeline,
     group: wgpu::BindGroup,
     frame_buffer: wgpu::Buffer,
@@ -12,11 +14,34 @@ pub(super) struct VoxelPass {
     pub hiz_group: wgpu::BindGroup,
 }
 impl VoxelPass {
+    fn make_occ_depth(
+        device: &wgpu::Device,
+        size: (u32, u32),
+    ) -> (wgpu::Texture, wgpu::TextureView) {
+        let tex = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("voxel-occ-depth"),
+            size: wgpu::Extent3d {
+                width: size.0.max(1),
+                height: size.1.max(1),
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: crate::frame::DEPTH_FORMAT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        let view = tex.create_view(&Default::default());
+        (tex, view)
+    }
+
     pub fn new(gpu: &Gpu, shared: &Shared, targets: &Targets, hiz: &wgpu::TextureView) -> Self {
-        let half = Targets::new(
-            &gpu.device,
-            (targets.size.0.div_ceil(2), targets.size.1.div_ceil(2)),
-        );
+        let half_size = (targets.size.0.div_ceil(2), targets.size.1.div_ceil(2));
+        let half = Targets::new(&gpu.device, half_size);
+        let (occ_depth, occ_depth_view) = Self::make_occ_depth(&gpu.device, half_size);
         let module = crate::shaders::module(
             &gpu.device,
             "voxel-resolve",
@@ -50,20 +75,34 @@ impl VoxelPass {
             .device
             .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
                 label: Some("voxel-hiz"),
-                entries: &[wgpu::BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Texture {
-                        sample_type: wgpu::TextureSampleType::Float { filterable: false },
-                        view_dimension: wgpu::TextureViewDimension::D2,
-                        multisampled: false,
+                entries: &[
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 0,
+                        visibility: wgpu::ShaderStages::FRAGMENT,
+                        ty: wgpu::BindingType::Texture {
+                            sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                            view_dimension: wgpu::TextureViewDimension::D2,
+                            multisampled: false,
+                        },
+                        count: None,
                     },
-                    count: None,
-                }],
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 1,
+                        visibility: wgpu::ShaderStages::FRAGMENT,
+                        ty: wgpu::BindingType::Texture {
+                            sample_type: wgpu::TextureSampleType::Depth,
+                            view_dimension: wgpu::TextureViewDimension::D2,
+                            multisampled: false,
+                        },
+                        count: None,
+                    },
+                ],
             });
-        let hiz_group = Self::hiz_group(&gpu.device, &hiz_layout, hiz);
+        let hiz_group = Self::hiz_group(&gpu.device, &hiz_layout, hiz, &occ_depth_view);
         Self {
             targets: half,
+            occ_depth,
+            occ_depth_view,
             pipeline,
             group,
             frame_buffer: shared.frame_buffer.clone(),
@@ -100,30 +139,71 @@ impl VoxelPass {
         d: &wgpu::Device,
         layout: &wgpu::BindGroupLayout,
         view: &wgpu::TextureView,
+        occ_depth: &wgpu::TextureView,
     ) -> wgpu::BindGroup {
         d.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("voxel-hiz"),
             layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: wgpu::BindingResource::TextureView(view),
-            }],
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(occ_depth),
+                },
+            ],
         })
     }
     pub fn resize(&mut self, gpu: &Gpu, targets: &Targets, hiz: &wgpu::TextureView) {
-        self.targets = Targets::new(
-            &gpu.device,
-            (targets.size.0.div_ceil(2), targets.size.1.div_ceil(2)),
-        );
+        let half_size = (targets.size.0.div_ceil(2), targets.size.1.div_ceil(2));
+        self.targets = Targets::new(&gpu.device, half_size);
+        let (occ_depth, occ_depth_view) = Self::make_occ_depth(&gpu.device, half_size);
+        self.occ_depth = occ_depth;
+        self.occ_depth_view = occ_depth_view;
         self.group = Self::group(
             &gpu.device,
             &self.pipeline,
             &self.targets,
             &self.frame_buffer,
         );
-        self.hiz_group = Self::hiz_group(&gpu.device, &self.hiz_layout, hiz);
+        self.hiz_group = Self::hiz_group(&gpu.device, &self.hiz_layout, hiz, &self.occ_depth_view);
     }
-    pub fn begin<'a>(&'a self, ctx: &'a mut FrameCtx, label: &str) -> wgpu::RenderPass<'a> {
+    pub fn clear_occ_depth(&self, encoder: &mut wgpu::CommandEncoder) {
+        let _pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("voxel-occ-clear"),
+            color_attachments: &[],
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                view: &self.occ_depth_view,
+                depth_ops: Some(wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(0.0),
+                    store: wgpu::StoreOp::Store,
+                }),
+                stencil_ops: None,
+            }),
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+    }
+    pub fn snapshot_occ_depth(&self, encoder: &mut wgpu::CommandEncoder) {
+        encoder.copy_texture_to_texture(
+            self.targets.depth.as_image_copy(),
+            self.occ_depth.as_image_copy(),
+            wgpu::Extent3d {
+                width: self.targets.size.0.max(1),
+                height: self.targets.size.1.max(1),
+                depth_or_array_layers: 1,
+            },
+        );
+    }
+    pub fn begin_band<'a>(
+        &'a self,
+        ctx: &'a mut FrameCtx,
+        label: &str,
+        clear: bool,
+    ) -> wgpu::RenderPass<'a> {
         let ts = ctx.timer.render_writes(label);
         let attachment = |view| {
             Some(wgpu::RenderPassColorAttachment {
@@ -131,7 +211,11 @@ impl VoxelPass {
                 depth_slice: None,
                 resolve_target: None,
                 ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                    load: if clear {
+                        wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT)
+                    } else {
+                        wgpu::LoadOp::Load
+                    },
                     store: wgpu::StoreOp::Store,
                 },
             })
@@ -146,7 +230,11 @@ impl VoxelPass {
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                 view: &self.targets.depth_view,
                 depth_ops: Some(wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(0.0),
+                    load: if clear {
+                        wgpu::LoadOp::Clear(0.0)
+                    } else {
+                        wgpu::LoadOp::Load
+                    },
                     store: wgpu::StoreOp::Store,
                 }),
                 stencil_ops: None,

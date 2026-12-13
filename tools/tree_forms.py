@@ -231,21 +231,61 @@ def hemlock(crown, H, R, dbh):
 
 
 def spruce(crown, H, R, dbh):
+    """A tapered leader above overlapping, swept boughs with hanging skirts."""
     rng = crown.rng
-    path = trunk_path(H, rng, sinuous=.002)
-    bole(crown, path, dbh, top_radius=.015, power=.95)
-    dead_stubs(crown, path, 1.5, H*.24, 22, 1.6, droop=-.6)
+    path = trunk_path(H, rng, lean=(.007, -.004), sinuous=.004)
+    bole(crown, path, dbh, top_radius=.012, power=.95)
+    dead_stubs(crown, path, 2., H*.25, 16, 1.1, droop=-.54)
 
-    def shoot(prim, L, t):
-        # Pendulous second-order branchlets hang as curtains below each limb.
-        crown.shoots(prim, L, t0=.12, count=int(5+L*3.5), frac=.55, spread=1.2, sag=-1.15,
-                     normal=outward, spacing=.26, scale=1.15, radius=.008, dangle=-.35, tilt=.3, roll=.6)
-    whorls(crown, path, z0=H*.24, z1=H*.985, tiers=30, arms=lambda t: 5 if t < .8 else 4,
-           length=lambda t: R*(1-t)**.92*(1+.12*math.sin(t*math.pi))+.25,
-           elevation=lambda t, u: math.radians(-22+18*t+(-14+40*u*u)*(1-t)*.9 + 10*t*u),
-           radius=lambda t: max(.02, dbh*.07*(1-t)), shoot=shoot)
-    crown.spray(path[-1], UP, [1, 0, 0], 1.1)
-    crown.spray(path[-1]-[0, 0, .4], gt.unit([.2, .1, 1]), [1, 0, 0], .9)
+    # Work within the spray budget per limb. Randomly subsampling the finished
+    # crown leaves bare twigs and can even remove the terminal leader.
+    tiers = 27
+    for tier in range(tiers):
+        t = tier/(tiers-1)
+        z = H*(.208+.766*t) + rng.uniform(-.30, .30)
+        arms = 5 if tier < 16 else 4
+        phase = tier*2.39996 + rng.uniform(-.32, .32)
+        reach = R*(1-t)**.84*(.81+.19*math.sin(math.pi*t)) + .22
+        for arm in range(arms):
+            az = phase + math.tau*arm/arms + rng.uniform(-.23, .23)
+            origin = along(path, z + rng.uniform(-.29, .29))
+            length = reach*rng.uniform(.76, 1.17)
+            # Old limbs bow under their own weight, then turn towards light.
+            pitch = -.51 + .85*t**2 + rng.uniform(-.19, .19)
+            limb = curve(origin, az, length, lambda u: pitch+.77*u**3,
+                         steps=7, rng=rng, wobble=.065)
+            crown.limb(limb, .012+.046*(1-t), .005, sides=6)
+            across = direction(az+math.pi/2, 0)
+            scale = (2.35-.94*t**3)*rng.uniform(.89, 1.11)
+            sites = 2+round(2.23*length)
+            for k in range(sites):
+                u = .11+.82*(k+rng.uniform(.15, .85))/sites
+                p, axis = at(limb, u)
+                side = 1 if k%2 else -1
+                radial = gt.unit(axis + across*side*rng.uniform(.75, 1.45))
+                span = length*(.31-.19*u)*rng.uniform(.70, 1.15)
+                sag = (1.38-.76*t)*rng.uniform(.70, 1.18)
+                tip = p + radial*span - UP*(span*.42*sag)
+                mid = p + radial*(span*.52) - UP*(span*.07*sag)
+                crown.limb([p, mid, tip], .009, .003, sides=4)
+                # A pendant fan below each lateral, flowing in the same
+                # direction as its supporting wood.
+                down = gt.unit(radial - UP*sag)
+                crown.spray(tip, down, rotate(flat(down, side), down, side*.9),
+                            scale*rng.uniform(.84, 1.13))
+                if k%2 == 0 and span > .30:
+                    curtain = gt.unit(axis*.55 + across*side*.28 - UP*(.93-.55*t))
+                    crown.spray(mid, curtain, outward(curtain, side), scale*.96)
+            tip, axis = at(limb, 1.)
+            crown.spray(tip, axis, flat(axis, 1), scale*.81)
+            for side in (-1, 1):
+                p, axis = at(limb, .83)
+                fan = gt.unit(axis + across*side*.98 - UP*.21)
+                crown.spray(p, fan, flat(fan, side), scale*.78)
+
+    for i in range(9):
+        tip = direction(i*2.39996, 1.31-.07*i)
+        crown.spray(along(path, H-.13*i), tip, flat(tip, 1), .88+.04*i)
     return H
 
 
@@ -276,47 +316,112 @@ def fir(crown, H, R, dbh):
     return H
 
 
+def red_cypress_bole(body, path, dbh):
+    # Closely spaced rings carry the flutes into the roots. Keep the bark
+    # seam fixed up the trunk so vertical grain doesn't spiral as it tapers.
+    sides = 32
+    z = path[:, 2, None]
+    theta = np.linspace(0, math.tau, sides+1)
+    phase = theta + .14*np.sin(z*.38+theta)
+    ribs = (.5+.5*np.cos(5*phase+.65*np.sin(3*theta)))**2
+    radius = dbh*.5*((path[-1, 2]-z)/(path[-1, 2]-1.3))**.77
+    radius = np.maximum(radius, .25)*(1+.028*np.sin(7*phase)+.037*np.cos(3*phase))
+    radius += dbh*(.14+.44*ribs*(1+.28*np.sin(2*theta+.4)))*np.maximum(1-z/1.3, 0)**2
+    radius += .25*(ribs-.42)*np.exp(-z/5)
+    start = len(body.points)
+    rings = np.empty((len(path), sides+1, 3))
+    rings[:, :, :2] = path[:, None, :2]+radius[:, :, None]*np.stack([np.cos(theta), np.sin(theta)], axis=1)
+    rings[:, :, 2] = z
+    surface = rings[:, :-1]
+    across = np.roll(surface, -1, axis=1)-np.roll(surface, 1, axis=1)
+    normals = np.cross(across, np.gradient(surface, path[:, 2], axis=0))
+    normals /= np.linalg.norm(normals, axis=2, keepdims=True)
+    normals = np.concatenate([normals, normals[:, :1]], axis=1)
+    body.points.extend(map(tuple, rings.reshape(-1, 3)))
+    body.normals.extend(map(tuple, normals.reshape(-1, 3)))
+    body.uvs.extend((j*7/sides, h/2.8) for h in path[:, 2] for j in range(sides+1))
+    for i in range(len(path)-1):
+        for j in range(sides):
+            a = start+i*(sides+1)+j
+            b = a+sides+1
+            body.indices.extend([a, a+1, b+1, a, b+1, b])
+    # A fan from the centre stays inside the concave root outline.
+    for i in (0, len(path)-1):
+        centre = len(body.points)
+        body.points.append(tuple(path[i]))
+        body.normals.append((0, 0, 1 if i else -1))
+        body.uvs.append((.5, path[i, 2]/2.8))
+        for j in range(sides):
+            a = start+i*(sides+1)+j
+            body.indices.extend([centre, a, a+1] if i else [centre, a+1, a])
+
+
 def red_cypress(crown, H, R, dbh):
     rng = crown.rng
-    path = trunk_path(H*.86, rng, lean=(.012, .02), sinuous=.012)
-    bole(crown, path, dbh, top_radius=.3, power=.85, buttress=True)
-    # Broken, bleached top above the living crown.
-    top = path[-1]
-    snag = curve(top, .7, H*.12, lambda u: math.radians(82-12*u), steps=4)
-    crown.limb(snag, .25, .06, sides=10)
-    for k in range(2):
-        s = curve(top-[0, 0, 1.5], k*2.6, 2.5, lambda u: math.radians(40), steps=3)
-        crown.limb(s, .07, .02)
-    # A few massive, sinuous reiterated limbs end in irregular cloud pads.
-    pads = []
+    path = trunk_path(H*.90, rng, lean=(.014, .022), sinuous=.019)
+    path = np.vstack(([0, 0, 0], [0, 0, .50], [0, 0, 1.3], path[2:]))
+    red_cypress_bole(crown.body, path, dbh)
+    # The old central stem ends in a short fork above the living leaders.
+    snag = path[-1]+np.array([[0, 0, 0], [.21, .12, 1.1], [.13, .19, 2.2],
+                              [.49, .27, 3.37], [.48, .36, H*.10]])
+    crown.limb(snag, .24, .063, sides=9)
+    crown.limb(curve(snag[1], 3.1, 1.6, lambda t: .65+.45*t, steps=3), .095, .02)
+    for k in range(6):
+        p = along(path, H*(.30+.026*k))
+        stub = curve(p, k*2.4, rng.uniform(1.45, 2.65), lambda t: .4-.51*t, steps=3, rng=rng, wobble=.22)
+        crown.limb(stub, rng.uniform(.12, .24), .048, sides=7)
+
+    def bough(origin, az, length, pitch):
+        # Sweeping boughs carry banks of paired fans. Every fan starts on
+        # wood, including those at the outer tips of the crown.
+        sag = rng.uniform(.54, 1.06)
+        branch = curve(origin, az, length, lambda t: pitch-sag*t, steps=5, rng=rng, wobble=.18)
+        crown.limb(branch, .036+.025*length, .013, sides=6)
+        vigor = rng.uniform(.88, 1.20)
+        count = round(length*1.65)
+        for i in range(count):
+            t = .21+.75*(i+rng.random())/count
+            p, d = at(branch, t)
+            side = 1 if i%2 else -1
+            a = math.atan2(d[1], d[0])+side*rng.uniform(.57, 1.36)
+            reach = .42+length*(1-t)*rng.uniform(.43, .84)
+            rise = rng.uniform(.04, .56)+d[2]*.48
+            curl = rng.uniform(.48, .94)
+            fork = curve(p, a, reach, lambda u: rise-curl*u, steps=3)
+            crown.limb(fork, .018+.012*reach, .005, sides=4)
+            bank = rng.uniform(-.65, .65)
+            fans = round(3+reach*2.8)
+            for j in range(fans):
+                u = (j+rng.uniform(.4, 1))/fans
+                q, tangent = at(fork, u)
+                yaw = a+(-1 if j%2 else 1)*rng.uniform(.36, 1.04)*(1-.55*u)
+                axis = direction(yaw, math.asin(tangent[2])+rng.uniform(-.21, .24))
+                normal = rotate(flat(axis, side), axis, bank+rng.uniform(-.32, .32))
+                crown.spray(q, axis, normal, vigor*rng.uniform(.94, 1.56))
+        tip, axis = at(branch, 1.)
+        crown.spray(tip, axis, flat(axis, 1), vigor)
+
+    # Limbs turn up into independent crowns at different heights. The
+    # lowest, older ones spread wide, leaving gaps below the denser top.
+    for k in range(10):
+        t = k/9
+        a = k*2.39996+rng.uniform(-.38, .38)
+        p = along(path, H*(.428+.36*t+rng.uniform(-.018, .018)))
+        reach = R*rng.uniform(.39, .74)*(1-.42*t)
+        lift = H*rng.uniform(.102, .171)
+        leader = np.array([p+direction(a+.14*math.sin(5*u), 0)*reach*(1-(1-u)**2.2)
+                           +UP*lift*u for u in np.linspace(0, 1, 8)])
+        crown.limb(leader, dbh*(.14-.056*t), .062, sides=9)
+        for j in range(5):
+            u = .32+.17*j
+            q, _ = at(leader, u)
+            angle = a
+            if j < 4:
+                angle += (-1 if j%2 else 1)*rng.uniform(.62, 1.55)
+            bough(q, angle, rng.uniform(2.35, 4.75)*(1-.18*t), rng.uniform(.27, .75)+.36*u)
     for k in range(9):
-        a = k*2.39996+rng.uniform(-.35, .35)
-        z = H*(.50+.30*k/8)*rng.uniform(.97, 1.03)
-        p = along(path, z)
-        L = R*rng.uniform(.55, 1.05)*(1.1-.35*k/8)
-        prim = curve(p, a, L, lambda u: math.radians(38-34*u), steps=8, rng=rng, wobble=.25)
-        crown.limb(prim, dbh*rng.uniform(.10, .15), .06, sides=10)
-        pads.append((prim, L))
-        # Secondary forks lifting their own pads.
-        for f in range(2):
-            q, d = at(prim, rng.uniform(.45, .8))
-            fa = math.atan2(d[1], d[0])+rng.choice([-1, 1])*rng.uniform(.6, 1.1)
-            sub = curve(q, fa, L*.45, lambda u: math.radians(30-30*u), steps=5, rng=rng, wobble=.2)
-            crown.limb(sub, dbh*.04, .03, sides=7)
-            pads.append((sub, L*.45))
-    for prim, L in pads:
-        end = prim[-1]
-        r = min(4.0, 1.5+L*.42)
-        # Flattened ellipsoidal pad: fan sprays droop at their tips.
-        for j in range(int(40+r*45)):
-            o = np.array([rng.gauss(0, .5) for _ in range(3)])
-            o /= max(1., np.linalg.norm(o))
-            q = end+o*[r, r, r*.42]+[0, 0, r*.15]
-            out = gt.unit(q-end+[0, 0, .05])
-            az = math.atan2(out[1], out[0])
-            axis = direction(az+rng.uniform(-.5, .5), math.radians(rng.uniform(-35, 5)))
-            crown.spray(q, axis, flat(axis, 1)+np.array([rng.uniform(-.25, .25) for _ in range(3)]), rng.uniform(.95, 1.25))
-        crown.shoots(prim, L, t0=.55, count=4, frac=.4, spread=1.0, sag=-.3, normal=flat, spacing=.45, scale=1.1, radius=.03, tip=False)
+        p = along(path, H*(.77+.016*k))
+        bough(p, k*2.4, rng.uniform(2.55, 4.05), rng.uniform(.85, 1.33))
     return H
 
 

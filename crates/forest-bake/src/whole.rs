@@ -206,6 +206,11 @@ pub(super) fn build(
         if total > 4_000_000 {
             bail!("whole-tree seed exceeds four million faces; choose a coarser prototype LOD");
         }
+        // Empty tiers (fern W0) keep the detailed seed. The extractor appends
+        // one atlas for the single instanced foliage prototype.
+        let projected = sources
+            .iter()
+            .find_map(|s| s.projected_tiers.as_ref().map(|tiers| (s, tiers)));
         let mut previous_error = 0.0f32;
         for (level, target) in targets
             .into_iter()
@@ -223,6 +228,30 @@ pub(super) fn build(
                     continue;
                 };
                 let group = bytemuck::cast_slice::<u8, Triangle>(mapping);
+                if let Some((source, tiers)) = projected
+                    && !tiers[level].is_empty()
+                    && material == source.material as usize
+                {
+                    let cards = &tiers[level];
+                    let copies = data
+                        .instances
+                        .iter()
+                        .filter(|i| i.prototype_id == source.prototype_id as u32);
+                    let count = copies.clone().count() * cards.len() * 2;
+                    if count == 0 || count > remaining {
+                        bail!("invalid projected tier {level}: {count} faces, budget {remaining}");
+                    }
+                    let start = selected.len();
+                    for instance in copies {
+                        for card in cards {
+                            for tri in card_triangles(card, (data.materials.len() - 1) as u32) {
+                                selected.push(tri.map(|v| transformed(v, instance.transform)));
+                            }
+                        }
+                    }
+                    error = error.max(source_error + nearest_error(group, &selected[start..]));
+                    continue;
+                }
                 let budget = (remaining * group.len() / total).max(1).min(group.len());
                 let (reduced, e) = if data.materials[material].flags
                     & (MATERIAL_ALPHA_TEST | MATERIAL_LEAF)
@@ -1145,6 +1174,7 @@ mod tests {
                 name: "authored-card-test".into(),
                 material: mesh.material_id,
                 prototype_id: mesh.prototype_id,
+                projected_tiers: None,
                 leaf_cards: Vec::new(),
                 vertex_offset: 0,
                 vertex_count: 0,
@@ -1251,6 +1281,7 @@ mod tests {
             name: "spray".into(),
             material: 0,
             prototype_id: 0,
+            projected_tiers: None,
             leaf_cards: cards,
             vertex_offset: 0,
             vertex_count: 0,

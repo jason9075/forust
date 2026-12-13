@@ -30,6 +30,7 @@ pub fn optional_features() -> wgpu::Features {
         | wgpu::Features::TEXTURE_BINDING_ARRAY
         | wgpu::Features::SAMPLED_TEXTURE_AND_STORAGE_BUFFER_ARRAY_NON_UNIFORM_INDEXING
         | wgpu::Features::SHADER_DRAW_INDEX
+        | wgpu::Features::PRIMITIVE_INDEX
 }
 
 /// GPU 裝置與佇列。所有 pass 共用。

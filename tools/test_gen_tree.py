@@ -1,14 +1,64 @@
 """End-to-end authoring contracts; run with tools/capped."""
 from pathlib import Path
+import random
 import tempfile
 import unittest
 import zipfile
 
 from pxr import Gf, Usd, UsdGeom
+import close_foliage
 import gen_tree
+import tree_forms
+import numpy as np
 
 
 class TreeContracts(unittest.TestCase):
+    def test_red_cypress_fans_grow_on_wood_within_budget(self):
+        segments = []
+
+        class Scaffold(gen_tree.Geometry):
+            def tube(self, path, *args, **kwargs):
+                segments.extend(zip(path[:-1], path[1:]))
+                super().tube(path, *args, **kwargs)
+
+        body = Scaffold()
+        faces = len(close_foliage.cypress_fan('red_cypress_leaf').indices)//3
+        height, sprays, candidates = tree_forms.build(
+            'red_cypress', random.Random(10230), body, 38., 8., 3.1, faces)
+        self.assertEqual(len(sprays), candidates)
+        self.assertLessEqual(len(body.indices)//3 + faces*len(sprays), 1_300_000)
+        points = np.array([p for p, _, _ in sprays])
+        self.assertGreater(points[:, 2].max(), .94*height)
+        self.assertGreater(np.ptp(points[:, 2]), .42*height)
+        # An ellipsoid of detached sprays can pass silhouette checks. Check
+        # the distance to the actual finite branch segments, in metres.
+        a, b = np.asarray(segments).transpose(1, 0, 2)
+        d = b-a
+        length2 = (d*d).sum(axis=1)
+        for p in points:
+            t = np.clip(((p-a)*d).sum(axis=1)/length2, 0, 1)
+            self.assertLess(np.linalg.norm(p-a-d*t[:, None], axis=1).min(), 1e-6)
+        trunk = np.asarray(body.points)
+        chest = trunk[trunk[:, 2] == 1.3, :2]
+        np.testing.assert_allclose(np.ptp(chest, axis=0), 3.1, rtol=.05)
+        self.assertAlmostEqual(trunk[:, 2].min(), 0.)
+
+    def test_spruce_keeps_leader_and_lateral_tips_within_budget(self):
+        for seed in (10084, 10085, 10086):
+            body = gen_tree.Geometry()
+            height, sprays, candidates = tree_forms.build(
+                'spruce', random.Random(seed), body, 32., 4.4, .75, 660)
+            self.assertEqual(len(sprays), candidates)
+            self.assertLessEqual(len(body.indices)//3 + 660*len(sprays), 1_300_000)
+            points = np.array([p for p, _, _ in sprays])
+            z = points[:, 2]
+            self.assertAlmostEqual(z.max(), height)
+            self.assertGreaterEqual(np.sum(z > height-1.1), 9)
+            # Preserve a narrow spire above the wide, low skirt.
+            radius = np.linalg.norm(points[:, :2], axis=1)
+            self.assertGreater(radius[z < 12].max(), 2*radius[z > 28].max())
+            self.assertLess(z.min(), height*.20)
+
     def test_juvenile_fronds_grow_upward_at_every_azimuth(self):
         for azimuth in [0,45,90,135,180,225,270,315]:
             rotation=gen_tree.frond_rotation(azimuth,60)

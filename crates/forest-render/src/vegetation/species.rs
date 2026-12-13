@@ -77,7 +77,7 @@ pub fn layer_config(layer: Layer) -> LayerConfig {
 }
 
 /// T52 (ADR 0011): suitability multiplier at the centre of an open grass slope.
-/// Silvergrass forms the sward; other grasses, rocks and arrow bamboo stay;
+/// Silvergrass forms the sward; other grasses and rocks stay;
 /// forest-floor plants (ferns, litter, dead wood, shade herbs) mostly disappear.
 /// T57: woody understorey (small trees, palms, shrubs, juniper, rhododendron)
 /// is absent from the core: at 0.12-0.45, then multiplied by the forest-edge
@@ -94,7 +94,12 @@ fn grassland_weight(layer: Layer, kind: &str, id: &str, riparian: bool) -> f32 {
     if kind == "grass" && id.contains("miscanthus") {
         return GRASSLAND_SILVERGRASS;
     }
-    if matches!(kind, "grass" | "rock") || id.contains("arrow_bamboo") {
+    // The lower silvergrass belt overlaps the bamboo fade. Leave scattered
+    // bamboo here, without attenuating the separate high meadow (grass = 0).
+    if id.contains("arrow_bamboo") {
+        return 0.12;
+    }
+    if matches!(kind, "grass" | "rock") {
         return 1.0;
     }
     // Woody plants of the understorey layer, including tree-hosted attachments.
@@ -297,10 +302,10 @@ fn rule(a: &VegAsset) -> SpeciesGpu {
         s.scale_max = 1.25;
     }
     if a.id.contains("arrow_bamboo") {
-        s.weight *= 3.5;
+        // Keep the open-site weight near 1.2 per m² for a 0.9 stand,
+        // but let ferns dominate in shade. Retain the broad clumps above.
+        s.weight *= 2.0;
         s.mid_layer = -1.0; // tall herbaceous bamboo, kept low along the trail
-        s.shade = 0.35;
-        s.clump_scale = 8.0;
     }
     if a.id.contains("bamboo_grove") {
         s.weight *= 12.0;
@@ -486,13 +491,49 @@ mod tests {
     }
 
     #[test]
+    fn arrow_bamboo_prefers_open_meadows_to_closed_forest() {
+        let bamboo = rule(&VegAsset {
+            id: "taiwan_arrow_bamboo_01".into(),
+            kind: "groundcover".into(),
+            layer: Layer::Understory,
+            density_per_m2: 0.9,
+            riparian: false,
+            elevation: Some([2400.0, 3800.0]),
+            elevation_fade_m: Some(175.0),
+            moisture_preference: Some([0.15, 0.85]),
+            bounds_min: Default::default(),
+            bounds_max: glam::Vec3::Z * 2.0,
+            sphere: [0.0; 4],
+            lods: vec![],
+            first_vertex: 0,
+            vertex_count: 0,
+            path: Default::default(),
+            texture_base: 0,
+            near_lods: 0,
+            clod_first: 0,
+            clod_count: 0,
+            clod_bound_radius: 0.0,
+            clod_replaces_v1_opaque: false,
+        });
+        // Endpoints of the shade factor in veg_scatter::suitability.
+        let shaded = 0.5 * (bamboo.shade + 1.0);
+        let weight = |light| bamboo.weight * (0.97 * light + 0.03);
+        let meadow = weight(1.0 - shaded);
+        assert!((1.0..1.5).contains(&meadow));
+        assert!(weight(shaded) < 0.6 * meadow);
+        assert!(bamboo.grassland * meadow < weight(shaded));
+        assert!(bamboo.clump_scale > 16.0);
+        assert!(bamboo.mid_layer < 0.0);
+    }
+
+    #[test]
     fn grass_slope_species_roles() {
         let wgsl = crate::shaders::veg_scatter();
         assert!(wgsl.contains("suit *= mix(1.0, sp.grassland, grass)"));
         let u = Layer::Understory;
         let w = |kind, id| grassland_weight(u, kind, id, false);
         assert_eq!(w("grass", "miscanthus_bloom"), GRASSLAND_SILVERGRASS);
-        assert_eq!(w("groundcover", "taiwan_arrow_bamboo_01"), 1.0);
+        assert_eq!(w("groundcover", "taiwan_arrow_bamboo_01"), 0.12);
         assert_eq!(w("rock", "floor_moss_rock"), 1.0);
         // T57: no woody understorey in the core of a grass slope.
         for (kind, id) in [
