@@ -424,6 +424,29 @@ fn continuous_water(t: &mut Terrain, w: &mut Water) {
             }
         }
     }
+    // Grading bends and tributaries can leave small enclosed pits even
+    // though the original centreline drains. Priority-flood only the wet
+    // footprint from open boundaries and fixed lake levels. One float step
+    // breaks spill flats without imposing visible stairs. Each discovered
+    // cell has a strictly lower predecessor, so any downhill choice drains.
+    let mut seen = vec![false; n * n];
+    for &i in &wet {
+        let (x, y) = (i % n, i / n);
+        if w.lake_id[i] != 0 || x == 0 || y == 0 || x + 1 == n || y + 1 == n {
+            seen[i] = true;
+            heap.push(Reverse((crate::elevation_key(levels[i]), i, 0)));
+        }
+    }
+    while let Some(Reverse((_, i, _))) = heap.pop() {
+        for (j, _) in neighbours(i) {
+            if !seen[j] && w.depth_m[j] > 0.0 {
+                seen[j] = true;
+                levels[j] = levels[j].max(levels[i].next_up());
+                heap.push(Reverse((crate::elevation_key(levels[j]), j, 0)));
+            }
+        }
+    }
+    drop(seen);
     // The nearest-segment cross section leaves half-metre depths at its
     // outermost wet vertex. Resolve a shallow stream apron, too: an abrupt
     // deep wet/dry wedge makes subpixel all-sky SSR at distant outlets.
@@ -496,6 +519,52 @@ fn continuous_water(t: &mut Terrain, w: &mut Water) {
     }
 }
 
+// Fit a local current after lake excavation and surface grading. The original
+// centreline guides nearly flat reaches, but cannot push water up a bank.
+// Blend only adjacent compass directions so interpolation cannot cut across
+// a dry or uphill direction separating two arms of a confluence.
+fn surface_current(w: &Water, i: usize, n: usize, cell: f32) -> (Vec2, u8) {
+    let route = Vec2::from_array(w.velocity_mps[i]);
+    let mut steps = [(Vec2::ZERO, 0.0, 0.0); 8];
+    let mut best = 0;
+    for (k, (dx, dy, inv)) in NEIGHBORS.into_iter().enumerate() {
+        let x = (i % n).wrapping_add_signed(dx);
+        let y = (i / n).wrapping_add_signed(dy);
+        if x >= n || y >= n {
+            continue;
+        }
+        let j = y * n + x;
+        let drop = w.surface_m[i] - w.surface_m[j];
+        if w.depth_m[j] <= 0.0 || drop <= 0.0 {
+            continue;
+        }
+        let dir = Vec2::new(dx as f32, dy as f32) * inv;
+        let grade = drop * inv / cell;
+        // A 3% grade has the same influence as full route alignment.
+        let alignment = dir.dot(route).max(0.0);
+        let score = grade + 0.03 * alignment.powi(2);
+        steps[k] = (dir, grade, score);
+        if score > steps[best].2 {
+            best = k;
+        }
+    }
+    let (dir, grade, score) = steps[best];
+    if score == 0.0 {
+        return (Vec2::ZERO, 0);
+    }
+    // Both flanks contribute symmetrically on a straight reach. Restrict
+    // the blend to the best direction and its two 45° neighbours.
+    let mut heading = Vec2::ZERO;
+    for (axis, _, weight) in steps {
+        if axis.dot(dir) > 0.7 {
+            heading += axis * (weight / score).powi(2);
+        }
+    }
+    let speed = (0.35 + 4.0 * grade.sqrt()).min(5.0);
+    let flow = heading.normalize_or_zero() * speed;
+    (flow, (smooth(0.12, 0.45, grade) * 255.0) as u8)
+}
+
 fn carve(t: &mut Terrain) -> Water {
     let n = t.size as usize;
     let cell = t.meters_per_texel;
@@ -562,17 +631,6 @@ fn carve(t: &mut Terrain) -> Water {
         // Keep the routed profile continuous. A fixed-height disk at each D8
         // vertex makes even a gently sloping stream into a flight of stairs.
         let centre_z = filled[i];
-        let jj = next[j] as usize;
-        let next_distance = Vec2::new(
-            (j % n) as f32 - (jj % n) as f32,
-            (j / n) as f32 - (jj / n) as f32,
-        )
-        .length()
-            * cell;
-        let next_slope = ((filled[j] - filled[jj]) / next_distance.max(cell)).max(0.0);
-        let fall = smooth(0.12, 0.45, slope)
-            .max(smooth(0.14, 0.5, (slope - next_slope).abs()) * smooth(0.16, 0.6, slope));
-        let speed = (0.35 + 4.0 * slope.sqrt()).min(5.0);
         let bend = 0.5 + 0.5 * (p.x * 0.031 + (p.y * 0.047).sin() * 1.7).sin();
         let beach =
             (4.0 + 2.0 * (area[i] / threshold).sqrt()).clamp(6.0, 20.0) * (0.8 + 0.5 * bend);
@@ -603,8 +661,8 @@ fn carve(t: &mut Terrain) -> Water {
                             owner[k] = i as u32;
                             t.heights[k] = original[k].min(bed);
                             w.surface_m[k] = z;
-                            w.velocity_mps[k] = (v * speed).to_array();
-                            w.banks[k][3] = (fall * 255.0) as u8;
+                            // Until the final grading pass this holds the route only.
+                            w.velocity_mps[k] = v.to_array();
                         }
                         w.depth_m[k] = (w.surface_m[k] - t.heights[k]).max(0.0);
                     } else if w.depth_m[k] == 0.0 {
@@ -694,6 +752,11 @@ fn carve(t: &mut Terrain) -> Water {
     for i in 0..len {
         if w.depth_m[i] > 0.0 {
             w.depth_m[i] = (w.surface_m[i] - t.heights[i]).max(0.0);
+            if w.lake_id[i] == 0 {
+                let (flow, cascade) = surface_current(&w, i, n, cell);
+                w.velocity_mps[i] = flow.to_array();
+                w.banks[i][3] = cascade;
+            }
             w.banks[i][0] = 255;
             t.scatter_masks[i] = [0, 0, 0, 255];
             t.channels[i] = 1.0;
@@ -978,6 +1041,73 @@ fn adapt_trail(t: &Terrain, w: &Water, trail: &mut Trail, tread: &mut [f32]) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn current_tracks_the_graded_surface_and_avoids_dry_banks() {
+        let mut t = crate::generate(&TerrainParams {
+            size: 32,
+            meters_per_texel: 2.0,
+            relief_m: 0.0,
+            ..Default::default()
+        });
+        t.heights.fill(20.0);
+        let mut w = carve(&mut t);
+        let i = 16 * 32 + 16;
+        w.velocity_mps[i] = Vec2::X.to_array();
+        w.depth_m[i] = 0.5;
+        w.depth_m[i + 1] = 0.5;
+        w.surface_m[i + 1] = 20.2; // original route now points uphill
+        w.surface_m[i - 1] = 10.0; // low but dry
+        assert_eq!(surface_current(&w, i, 32, 2.0), (Vec2::ZERO, 0));
+        w.depth_m[i + 32] = 0.5;
+        w.surface_m[i + 32] = 19.0;
+        let (steep, foam) = surface_current(&w, i, 32, 2.0);
+        assert!(steep.y > 0.0 && steep.x == 0.0);
+        assert_eq!(foam, 255);
+        w.surface_m[i + 32] = 19.98;
+        let (gentle, foam) = surface_current(&w, i, 32, 2.0);
+        assert!(gentle.y > 0.0 && gentle.y < steep.y);
+        assert_eq!(foam, 0);
+        w.velocity_mps[i] = Vec2::Y.to_array();
+        for j in [i + 31, i + 33] {
+            w.depth_m[j] = 0.5;
+            w.surface_m[j] = 19.98;
+        }
+        let (straight, _) = surface_current(&w, i, 32, 2.0);
+        assert!(straight.x.abs() < 1e-6 && straight.y > 0.0);
+    }
+
+    #[test]
+    fn every_interior_stream_current_has_a_strictly_lower_wet_successor() {
+        let n = 512;
+        let (_, _, _, w) = generate_with_water(&TerrainParams {
+            size: n as u32,
+            meters_per_texel: 16.0,
+            ..Default::default()
+        });
+        let mut checked = 0;
+        for i in 0..n * n {
+            let (x, y) = (i % n, i / n);
+            let flow = Vec2::from_array(w.velocity_mps[i]);
+            if w.depth_m[i] <= 0.0 || w.lake_id[i] != 0 {
+                assert_eq!(flow, Vec2::ZERO);
+                assert_eq!(w.banks[i][3], 0);
+            } else if x > 0 && y > 0 && x + 1 < n && y + 1 < n {
+                assert!(flow.length() > 0.0, "stalled at {i}");
+                let (dx, dy, _) = NEIGHBORS
+                    .into_iter()
+                    .max_by_key(|&(dx, dy, inv)| {
+                        crate::elevation_key(flow.dot(Vec2::new(dx as f32, dy as f32)) * inv)
+                    })
+                    .unwrap();
+                let j = y.wrapping_add_signed(dy) * n + x.wrapping_add_signed(dx);
+                assert!(w.depth_m[j] > 0.0, "dry successor at {i}");
+                assert!(w.surface_m[j] < w.surface_m[i], "pool or cycle at {i}");
+                checked += 1;
+            }
+        }
+        assert!(checked > 1000);
+    }
+
     #[test]
     fn routed_profile_is_monotone_and_has_bounded_grade() {
         let n = 64usize;
