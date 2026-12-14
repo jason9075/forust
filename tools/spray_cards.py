@@ -96,6 +96,21 @@ def card_frame(points):
     return c, right, up, np.cross(right, up)
 
 
+def frond_panels(p, uv, nrm):
+    # A single face projection flattens the arch into a straight spoke.
+    # Both panels meet at the highest point of the rachis. Assign whole
+    # triangles to one side so the bend doesn't double the leaf density.
+    from close_foliage import tree_fern_rachis
+    path = tree_fern_rachis()
+    hinge = path[path[:, 2].argmax()]
+    distal = np.repeat(p[:, 1].reshape(-1, 3).mean(axis=1) >= hinge[1], 3)
+    right = np.array([1., 0., 0.])
+    for mask, axis, suffix in [(~distal, hinge-path[0], ''), (distal, path[-1]-hinge, '_tip')]:
+        up = gt.unit([0., axis[1], axis[2]])
+        yield (p[mask], uv[mask], nrm[mask] if len(nrm) else nrm,
+               hinge, right, up, np.cross(right, up), suffix)
+
+
 def layout(count):
     cols = count if count <= 2 else math.ceil(math.sqrt(count))
     rows = math.ceil(count / cols)
@@ -110,19 +125,39 @@ def dilate(rgb, alpha):
     return rgb[iy, ix]
 
 
+def pad_needles(rgba, *, spruce):
+    """Keep subpixel needles visible when filtering the shared spray atlas."""
+    alpha = rgba[..., 3]
+    rgba[..., :3] = dilate(rgba[..., :3], alpha)
+    # Spruce has wider gaps between needles than fir in its 1024px tile.
+    # Stay below the 128 cutoff to preserve the original close silhouette.
+    radius, opacity = (52, 124) if spruce else (8, 96)
+    fringe = ndimage.maximum_filter(alpha, size=2*radius+1)
+    np.maximum(alpha, np.minimum(fringe, opacity), out=alpha)
+
+
 def process(asset, blender, work, samples, crossed=False):
     usda = CLOSE / f'{asset}.usda'
     stage = Usd.Stage.Open(str(usda))
     root = stage.GetDefaultPrim()
     if root.GetAttribute('forest:sprayCards').Get():
         raise SystemExit(f'{asset}: spray cards already applied; regenerate the source first')
+    arch = asset.startswith('taiwan_tree_fern_')
+    spruce = asset.startswith('taiwan_spruce_')
+    needle_fans = spruce or asset.startswith(('taiwan_fir_', 'taiwan_hemlock_'))
+    if asset.startswith('taiwan_bamboo_grove_'):
+        crossed = True
+    if needle_fans:
+        # Keep both projections in the USD. Extraction uses only the broad
+        # face for spruce, whose pendant sprays already rotate around the limb.
+        crossed = True
     if asset.startswith('taiwan_sapling_'):
         # The low crown is seen at eye level. Keep both the face and the
         # profile of the same shoot on its original twig transform.
         crossed = True
         targets = root.GetAttribute('forest:wholeLodTriangleTargets')
         budgets = list(targets.Get())
-        budgets[-1] = 1500  # reserve 840 triangles for 210 crossed sprays
+        budgets[-1] = 1500  # allow for both projections at the final handoff
         targets.Set(budgets)
     groups = {}
     for prim in stage.Traverse():
@@ -152,7 +187,7 @@ def process(asset, blender, work, samples, crossed=False):
         with Image.open(files['base']) as im:
             w0, h0 = im.size
         left = round(ATLAS_H * w0 / h0)
-        views = 2 if crossed else 1
+        views = 2 if crossed or arch else 1
         cols, rows = layout(len(meshes) * views)
         right = ATLAS_H * cols // 2 if len(meshes) * views <= 2 else ATLAS_H
         width = left + right
@@ -161,6 +196,9 @@ def process(asset, blender, work, samples, crossed=False):
         jobs = []
         for mesh in meshes:
             p, uv, nrm = triangles(UsdGeom.Mesh(mesh))
+            if arch:
+                jobs.extend((mesh, *panel) for panel in frond_panels(p, uv, nrm))
+                continue
             c, r, u, n = card_frame(p)
             jobs.append((mesh, p, uv, nrm, c, r, u, n, ''))
             if crossed:
@@ -214,6 +252,8 @@ def process(asset, blender, work, samples, crossed=False):
                 src = np.array(im.convert('RGBA').resize((plan['left'], ATLAS_H), Image.LANCZOS))
             atlas = np.zeros((ATLAS_H, plan['width'], 4), np.uint8)
             atlas[:, :plan['left']] = src
+            if pass_name == 'base' and needle_fans:
+                pad_needles(atlas[:, :plan['left']], spruce=spruce)
             for cell in plan['cells']:
                 px = np.load(job_dir / f"{cell['name']}-{pass_name}.npy")
                 x, y, w, h = cell['box']

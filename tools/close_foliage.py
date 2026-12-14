@@ -117,6 +117,9 @@ def needle_cluster(cell,width=.52,atlas='micro'):
     Needles attach directly to their twig; they have no broadleaf petiole.
     Single quads have the correct thin alpha silhouette and mapped groove.
     """
+    if atlas=='hemlock_twig':return hemlock_spray(width)
+    if atlas=='fir_twig':return fir_spray(width)
+    if atlas=='spruce_twig':return spruce_spray(width)
     if atlas.endswith('_twig'):return compact_needles(width,atlas)
     g=gt.Geometry();uv=opaque_uv(atlas,cell)
     with (ROOT/'quality.json').open() as file:quality=json.load(file)
@@ -139,6 +142,85 @@ def needle_cluster(cell,width=.52,atlas='micro'):
     return g
 
 
+def needle_pair(g, atlas, p, yaw, spread, roll, length, scale=1.):
+    for rank in (-1, 1):
+        c, s = math.cos(roll), rank*math.sin(roll)
+        rot = np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]])
+        unit = single(0, length, 1.17, atlas=atlas, sessile=True)
+        unit.points = np.asarray(unit.points) @ rot.T
+        unit.normals = np.asarray(unit.normals) @ rot.T
+        append(g, unit, p, yaw+rank*spread, scale)
+
+
+def hemlock_spray(width):
+    """A flattened, asymmetric comb with delicate, downturned tips."""
+    g = gt.Geometry()
+    atlas = 'hemlock_twig'
+    wood, green = opaque_uv(atlas, 0), opaque_uv(atlas, 0, needle=True)
+    spine = width*np.array([[.046*math.sin(4*t), .94*t, .16*t-.36*t**3]
+                            for t in np.linspace(0, 1, 6)])
+    stem(g, spine, .0024, wood)
+    for i in range(11):
+        t = i/10
+        a = spine[i//2] if i%2 == 0 else (spine[i//2]+spine[i//2+1])*.5
+        yaw = (-1)**i*(1.21-.57*t) if i < 10 else -.12
+        reach = width*(.36+.105*math.sin(t*math.pi)-.17*t*t)
+        end = a+reach*np.array([-math.sin(yaw), math.cos(yaw), -.08-.41*t*t])
+        stem(g, [a, end], .0011, green, sides=3)
+        for j in range(5):
+            u = (j+.62)/5
+            needle_pair(g, atlas, a+(end-a)*u, yaw, 1.04-.63*u,
+                        .31+.17*math.sin(i*2.4+j), .059-.013*t*t)
+    return g
+
+
+def spruce_spray(width):
+    """Arching twig with staggered, radial needle ranks and a short leader."""
+    g = gt.Geometry()
+    atlas = 'spruce_twig'
+    wood, green = opaque_uv(atlas, 0), opaque_uv(atlas, 0, needle=True)
+    spine = width*np.array([[.032*math.sin(4*t), .94*t, t*(.17-.31*t)]
+                            for t in np.linspace(0, 1, 6)])
+    stem(g, spine, .0023, wood)
+    for i in range(11):
+        t = i/10
+        a = spine[i//2] if i%2 == 0 else (spine[i//2]+spine[i//2+1])*.5
+        yaw = (-1 if i%2 else 1)*(1.26-.63*t) if i < 10 else .08
+        reach = width*(.32+.08*math.sin(t*math.pi)-.16*t*t)
+        end = a+reach*np.array([-math.sin(yaw), math.cos(yaw), -.14-.25*t])
+        stem(g, [a, end], .0012, green, sides=3)
+        for j in range(5):
+            u = (j+.7)/5
+            roll = .78+.32*math.sin(i+j*2.4)
+            needle_pair(g, atlas, a+(end-a)*u, yaw, 1.17-.73*u, roll, .061-.012*t*t)
+    return g
+
+
+def fir_spray(width):
+    """A flattened comb of short side shoots curving up to a terminal bud."""
+    g = gt.Geometry()
+    atlas = 'fir_twig'
+    wood, green = opaque_uv(atlas, 0), opaque_uv(atlas, 0, needle=True)
+    spine = np.array([[.011*math.sin(4*t), width*.88*t, width*t*(.27*t-.15)]
+                      for t in np.linspace(0, 1, 7)])
+    stem(g, spine, .0021, wood)
+    for i in range(13):
+        side = 1 if i%2 else -1
+        t = (i+1)/13
+        a = spine[i//2] if i%2==0 else (spine[i//2]+spine[i//2+1])*.5
+        reach = width*(.27+.09*math.sin(t*math.pi)-.21*t**3)
+        yaw = -side*(1.22-.75*t) if i<12 else 0.
+        end = a+reach*np.array([-math.sin(yaw), math.cos(yaw), .18*t])
+        stem(g, [a, end], .001, green, sides=3)
+        pairs = 5 if i<12 else 4
+        for j in range(pairs):
+            u = (j+.6)/pairs
+            p = a+(end-a)*u
+            needle_pair(g, atlas, p, yaw, 1.10-.70*u, .24+.21*t+.12*math.cos(i+j),
+                        .049, 1.03-.18*t**3)
+    return g
+
+
 def compact_needles(width,atlas):
     """Eight needles per native macro tile; two attached twig planes per site.
 
@@ -157,7 +239,7 @@ def compact_needles(width,atlas):
             for plane in [-1,1]:
                 height=.028 if atlas=='juniper_twig' else .04
                 unit=single(0,height,.0468/height,atlas=atlas,sessile=True)
-                angle=math.radians(plane*(20 if atlas=='hemlock_twig' else 50))
+                angle=math.radians(plane*50)
                 rot=np.array([[math.cos(angle),0,math.sin(angle)],[0,1,0],[-math.sin(angle),0,math.cos(angle)]])
                 unit.points=[tuple(rot@np.array(p)) for p in unit.points]
                 unit.normals=[tuple(rot@np.array(n)) for n in unit.normals]
@@ -304,6 +386,93 @@ def frond(length=2.,pairs=14,author_cards=False,style='feather',variant=0):
     return g
 
 
+def tree_fern_rachis():
+    """Centreline shared by the pinnules and the two coarse frond panels."""
+    # Uniform arc length keeps the last pinnae on the downturned tip.
+    steps = 42
+    angle = np.linspace(1.18, -1.37, steps)
+    return np.vstack([[0., 0., 0.], np.cumsum(np.column_stack([
+        .047*np.sin(angle*3), np.cos(angle), np.sin(angle)])*(2.65/steps), axis=0)])
+
+
+def tree_fern_frond():
+    """A curved twice-divided frond. Local +Y points away from the crown."""
+    g = gt.Geometry()
+    uv = opaque_uv('micro', 0)
+    rachis = tree_fern_rachis()
+
+    def stalk(points, base, tip, sides):
+        start = len(g.points)
+        g.tube(points, np.linspace(base, tip, len(points)), sides)
+        g.uvs[start:] = [uv]*(len(g.points)-start)
+
+    stalk(rachis, .016, .0016, 4)
+    for row in range(18):
+        # Pinnae sweep forward and fold over the curved spine. Set each
+        # pinnule in that local frame, including on the hanging final third.
+        index = 7+2*row
+        t = (row+.5)/18
+        tangent = gt.unit(rachis[index+1]-rachis[index-1])
+        normal = gt.unit(np.cross([1, 0, 0], tangent))
+        for side in (-1, 1):
+            phase = row*2.4+side
+            start = rachis[index]
+            span = .47*(math.sin(math.pi*t)**.82)*(1.31-.64*t)
+            axis = gt.unit([side, 0, 0]+tangent*(.34+.55*t+.09*math.sin(phase)))
+            path = [start+span*(axis*u+normal*(.19*u-.51*u*u))
+                    for u in np.linspace(0, 1, 4)]
+            stalk(path, .003, .0008, 3)
+            count = max(3, round(span/.054))
+            for j in range(count):
+                u = (j+.42)/count
+                k = min(int(3*u), 2)
+                d = path[k+1]-path[k]
+                p = path[k]+d*(3*u-k)
+                across = gt.unit(np.cross(normal, axis))
+                for hand in (-1, 1):
+                    forward = gt.unit(hand*across+gt.unit(d)*(.37+.6*u)-normal*.13)
+                    right = gt.unit(np.cross(forward, normal))
+                    frame = np.column_stack([right, forward, np.cross(right, forward)])
+                    length = (.082+.03*math.sin(t*math.pi))*(1-.53*u*u)*min(1., 2.5*(1-t)**.55)
+                    leaflet = single(0, length, .56, atlas='micro', sessile=True)
+                    leaflet.points = np.asarray(leaflet.points) @ frame.T
+                    leaflet.normals = np.asarray(leaflet.normals) @ frame.T
+                    append(g, leaflet, p)
+    return g
+
+
+def forked_spray(tile, width=.5, **kwargs):
+    """Forked broadleaf shoot. Both scans have a petiole at local -Y."""
+    g = gt.Geometry()
+    cell = round(tile[0]*2)
+    uv = opaque_uv('broad', cell)
+    sign = 1 if cell else -1
+    length = width*(.70 if cell else .76)
+    main = np.array([[sign*.035*math.sin(3*t), length*t, length*t*(.29-.37*t)]
+                     for t in np.linspace(0, 1, 9)])
+    fork = np.array([main[2]+[sign*length*.36*t, length*.58*t, length*t*(.12-.24*t)]
+                     for t in np.linspace(0, 1, 5)])
+    for path, yaw in [(main, 0.), (fork, -sign*.56)]:
+        stem(g, path, .0019 if path is main else .0013, uv)
+        for i, origin in enumerate(path[1:], 1):
+            t = i/(len(path)-1)
+            side = 1 if i%2 else -1
+            phase = i*2.4+cell
+            # Blades fan out at the base, then close around the growing tip.
+            angle = yaw+side*(1.53-1.02*t+.19*math.sin(phase)) if t<1 else yaw
+            blade = (.145+.016*math.sin(phase))*(1-.24*t**3)
+            leaf = single(cell, blade, aspect=.59 if cell else .45, bend=.08)
+            pitch = -.43+.61*t+.21*math.cos(phase)
+            roll = side*(.19+.24*math.sin(phase))
+            c, s = math.cos(pitch), math.sin(pitch)
+            a, b = math.cos(roll), math.sin(roll)
+            rot = np.array([[a, 0, b], [s*b, c, -s*a], [-c*b, s, c*a]])
+            leaf.points = np.asarray(leaf.points) @ rot.T
+            leaf.normals = np.asarray(leaf.normals) @ rot.T
+            append(g, leaf, origin, angle)
+    return g
+
+
 def broad_builder(tile,width=.5,fern=False,**kwargs):
     return frond(author_cards=True) if fern else branchlet(int(round(tile[0]*2))+2*int(round(tile[1]*2)),width)
 
@@ -311,4 +480,5 @@ def broad_builder(tile,width=.5,fern=False,**kwargs):
 def config(out):
     return {'whole_targets':[36000,12000,4000,2000], 'bark':[maps('broad_bark_'+str(i),out) for i in range(1,4)],'fern_bark':maps('wet_log',out),
             'leaves':[maps('broad',out)],'tiles':[tile(0),tile(1)],
-            'fern':maps('micro',out),'geometry_builder':broad_builder}
+            'fern':maps('micro',out),'geometry_builder':broad_builder,
+            'forked_builder':forked_spray, 'tree_fern_builder':tree_fern_frond}

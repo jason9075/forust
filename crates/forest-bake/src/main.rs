@@ -519,6 +519,8 @@ fn understory_voxel_candidate(asset: &ManifestAsset) -> bool {
             asset.kind.as_str(),
             "fern" | "shrub" | "grass" | "groundcover"
         )
+        // Arrow bamboo shares a dense stand between several variants.
+        && !asset.id.starts_with("taiwan_arrow_bamboo_")
         && asset.density_per_m2 <= UNDERSTORY_VOXEL_MAX_DENSITY
 }
 

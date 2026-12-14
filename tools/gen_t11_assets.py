@@ -134,33 +134,30 @@ def plant(name):
     elif vine:
         atlas='understory';cell=2;proto=cf.single(2,.14,.8,atlas='understory');count=25
     elif bamboo:
-        atlas='broad';cell=3;proto=cf.branchlet(3,.55);count=0
+        import arrow_bamboo
+        import bamboo_grove
+        import bamboo_lod
+        habit = bamboo_grove.GROVES[name[-1]]
+        proto = arrow_bamboo.branchlet(rng, habit)
     else:
         atlas='understory' if 'money' in name else 'broad';cell=2 if atlas=='understory' else (1 if 'elderberry' in name else 0)
         proto=cf.branchlet(cell,.30 if 'seedling' in name else .48,atlas);count=16 if 'elderberry' in name else 10
-    leaf=gt.material(stage,'Foliage',cf.maps(atlas,OUT),(1,1,1),.7,leaf=True)
+    maps = bamboo_lod.grove_maps(OUT, name) if bamboo else cf.maps(atlas, OUT)
+    leaf=gt.material(stage,'Foliage',maps,(1,1,1),.7,leaf=True)
     # Explicit bark classification prevents the baker's generic opaque-leaf
     # heuristic from mistaking many disconnected small stems for foliage.
     bark=gt.material(stage,'StemBark',cf.maps('wet_log',OUT),(1,1,1),.9)
-    if ginger or taro or 'elderberry' in name:
+    if bamboo or ginger or taro or 'elderberry' in name:
         # T46: ginger pseudostems and taro petioles are green and succulent;
         # wet-log bark made them read as pale bare sticks among the ferns.
         bark=gt.material(stage,'StemBark',cf.maps('bamboo_culm',OUT),(1,1,1),.55)
     def add(p,yaw,scale=1,pitch=0):
         pos.append(Gf.Vec3f(*map(float,p)));rot.append(gt.frond_rotation(yaw,pitch));scales.append(Gf.Vec3f(scale))
     if bamboo:
-        for k in range(5):
-            a=k*2.39996;base=np.array([math.cos(a)*.9,math.sin(a)*.9,0.]);H=rng.uniform(13.5,17.5)
-            def center(t):return base+np.array([math.cos(a)*t*t*1.3,math.sin(a)*t*t*1.3,H*t])
-            body.tube([center(t) for t in np.linspace(0,1,35)],np.linspace(.075,.008,35),10)
-            for j in range(10,29):
-                t=j/30;p=center(t);theta=a+j*2.39996
-                for side in [-1,1]:
-                    end=p+[math.cos(theta)*side*rng.uniform(.45,1.1),math.sin(theta)*side*rng.uniform(.45,1.1),.25]
-                    gt.branch(body,p,end,.011,rng,sides=5)
-                    for q in range(4):
-                        tip=end+[rng.uniform(-.25,.25),rng.uniform(-.25,.25),rng.uniform(-.2,.3)]
-                        body.tube([end,tip],[.003,.001],4);add(tip,math.degrees(theta)+q*80)
+        for point, orientation, scale in bamboo_grove.build(rng, body, habit):
+            pos.append(Gf.Vec3f(*map(float, point)))
+            rot.append(orientation)
+            scales.append(Gf.Vec3f(float(scale)))
     elif fern:
         # T46: fronds rise from a rhizome at ground level. The former 14 cm,
         # 3.6 cm-wide bark stub read as a fern standing on a little trunk.

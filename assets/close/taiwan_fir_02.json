@@ -1,0 +1,12 @@
+{
+  "id": "taiwan_fir_02",
+  "family": "fir",
+  "seed": 10158,
+  "height_m": 24.0,
+  "dbh_m": 0.65,
+  "expanded_triangles": 1256148,
+  "unique_triangles": 46104,
+  "instances": 2938,
+  "sha256": "aaebf11767f3d3b5dd7c2ca7d9d90187e1053220653db1d0733c06a9a6ae82df",
+  "spray_cards": "T37 Blender spray cards"
+}

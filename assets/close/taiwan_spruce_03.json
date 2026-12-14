@@ -1,0 +1,12 @@
+{
+  "id": "taiwan_spruce_03",
+  "family": "spruce",
+  "seed": 10086,
+  "height_m": 25.92,
+  "dbh_m": 0.75,
+  "expanded_triangles": 908348,
+  "unique_triangles": 38908,
+  "instances": 2471,
+  "sha256": "c0c1b82944eeca82704ab5e6740613a30d088ef55f43ce9dcb57f2436e546b7c",
+  "spray_cards": "T37 Blender spray cards"
+}

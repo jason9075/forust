@@ -623,6 +623,18 @@ const typing = (e) => /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.ta
 addEventListener('keydown', (e) => {
   if (typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
   if (MOVE_KEYS.has(e.code)) { state.keys.add(e.code); e.preventDefault(); return; }
+  if (e.code === 'ArrowUp' || e.code === 'ArrowDown') {
+    e.preventDefault();
+    const buttons = [...document.querySelectorAll('#asset-list button')];
+    if (!buttons.length) return;
+    const cur = buttons.findIndex((b) => b.classList.contains('active'));
+    const step = e.code === 'ArrowDown' ? 1 : -1;
+    const next = cur < 0 ? (step > 0 ? 0 : buttons.length - 1)
+      : (cur + step + buttons.length) % buttons.length;
+    buttons[next].click();
+    buttons[next].scrollIntoView({ block: 'nearest' });
+    return;
+  }
   if (!state.asset || e.repeat) return;
   const toggle = { KeyL: controls.tint, KeyX: controls.wire, KeyT: controls.textures, KeyG: controls.light }[e.code];
   if (toggle) { toggle.checked = !toggle.checked; syncOutputs(); }

@@ -13,6 +13,8 @@ import numpy as np
 from PIL import Image
 from scipy.spatial import cKDTree
 from pxr import Usd,UsdGeom
+from prepare_species_textures import BARK
+from prepare_tree_bark import linear, srgb
 from preview_lods import AssetPreview,read_table
 from validate_forest_floor import source_report
 
@@ -70,14 +72,50 @@ def attachments(stage):
     return worst
 
 
+def check_grove_culms(asset, name):
+    """A matching leaf silhouette can hide disconnected stems in whole LODs."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    from bamboo_grove import GROVES
+
+    habit = GROVES[name.rsplit('_', 1)[1]]
+    assert asset.whole_count == 4, (name, asset.whole_count)
+    for level in range(asset.whole_count):
+        vertices, indices, materials = asset.geometry(level)
+        triangles = indices.reshape(-1, 3)
+        wood = [not (asset.materials[m][13] & 4) for m in materials[triangles[:, 0]]]
+        # Weld the UV seams using the decoded positions before walking edges.
+        points, ids = np.unique(vertices[triangles[wood], :3].reshape(-1, 3),
+                                axis=0, return_inverse=True)
+        a, b, c = ids.reshape(-1, 3).T
+        edges = coo_matrix((np.ones(2*len(a)), (np.r_[a, b], np.r_[b, c])),
+                           shape=(len(points), len(points)))
+        _, labels = connected_components(edges, directed=False)
+        roots = np.unique(labels[points[:, 2] < .05])
+        assert len(roots) == habit.stems, (name, level, 'culm count', len(roots))
+        for root in roots:
+            top = points[labels == root, 2].max()
+            assert top > habit.height*.5, (name, level, 'broken culm', top)
+
+
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--baked',type=Path,default=Path('baked'));p.add_argument('--out',type=Path,default=Path('out/t11-a/validation.json'));a=p.parse_args()
-    data=tomllib.loads(Path('assets/forest.toml').read_text());library=Path(data['library_root']).expanduser()
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--manifest', type=Path, default=Path('assets/forest.toml'))
+    p.add_argument('--baked', type=Path, default=Path('baked'))
+    p.add_argument('--out', type=Path, default=Path('out/t11-a/validation.json'))
+    a = p.parse_args()
+    data=tomllib.loads(a.manifest.read_text());library=Path(data['library_root']).expanduser()
     quality=json.loads(Path('assets/foliage/quality.json').read_text())
     assert all(u['native_long_edge_texels']>=256 for units in quality['units'].values() for u in units)
     for name,value in quality['bark'].items():
         if name.startswith('broad_bark'):
             assert .08<=np.dot(value['mean_linear_rgb'],[.2126,.7152,.0722])<=.2
+        elif name in BARK:
+            # T42 species bark (including fir) is clamped before the sRGB8
+            # round trip. quality.json records the decoded channel extrema.
+            lo, hi = linear(np.rint(255*srgb(np.array([.025, .30])))/255)
+            low, high = value['linear_channel_range']
+            assert lo-1e-7 <= low <= high <= hi+1e-7, name
         else:assert .0499<=value['linear_channel_range'][0]<=value['linear_channel_range'][1]<=.2001
     report=[]
     for e in data['assets']:
@@ -115,7 +153,12 @@ def main():
             near.append(count)
         whole=[r[5]//3 for r in asset.geometry_lods[:asset.whole_count]]
         assert near[0]==s['expanded_triangles'],(e['id'],'stale bake',near[0],s['expanded_triangles'])
-        if e['id']=='taiwan_arrow_bamboo_01':assert whole[-1]<=512
+        if e['id'].startswith('taiwan_bamboo_grove_'):
+            check_grove_culms(asset, e['id'])
+        if e['id'].startswith('taiwan_arrow_bamboo_'):
+            targets = stage.GetDefaultPrim().GetAttribute('forest:wholeLodTriangleTargets').Get()
+            assert len(whole) == len(targets) == 4 and whole[-1] <= 512, (e['id'], whole)
+            assert all(n <= cap for n, cap in zip(whole, targets)), (e['id'], whole, targets)
         report.append({'id':e['id'],'source':s,'near_lod_triangles':near,'whole_lod_triangles':whole,'sampled_attachment_gap_m':gap,'alpha_mips':alpha_reports,'bounds_min_m':list(asset.header.bounds_min),'bounds_max_m':list(asset.header.bounds_max)})
         asset.close();print(e['id'],near,whole,'attachment',gap,flush=True)
     a.out.parent.mkdir(parents=True,exist_ok=True);a.out.write_text(json.dumps(report,indent=2)+'\n')

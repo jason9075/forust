@@ -548,10 +548,12 @@ pub(super) fn beech_chain(
 pub(super) fn bamboo_chain(
     data: &AssetWriteData,
     sources: &[SourceMesh],
+    targets: [usize; 4],
 ) -> Result<GeometryWriteData> {
     let mut levels: [Vec<Triangle>; 4] = Default::default();
     let mut reference = Vec::new();
     let mut source_error = 0.0f32;
+    let mut shoot = None;
     for (mesh, source) in data.meshes.iter().zip(sources) {
         let lod = &data.lods[(mesh.first_lod + mesh.lod_count - 1) as usize];
         source_error = source_error.max(lod.geometric_error);
@@ -569,31 +571,36 @@ pub(super) fn bamboo_chain(
             let [card] = source.leaf_cards.as_slice() else {
                 bail!("expected one bamboo shoot projection");
             };
-            let faces = card_triangles(card, mesh.material_id);
-            for (i, instance) in data
-                .instances
-                .iter()
-                .filter(|i| i.prototype_id == mesh.prototype_id as u32)
-                .enumerate()
-            {
-                let place = |tri: Triangle| tri.map(|v| transformed(v, instance.transform));
-                let twig: Vec<_> = local.iter().copied().map(place).collect();
-                reference.extend_from_slice(&twig);
-                // Seven shoots per culm. The odd stride spreads each nested
-                // prefix over culms and heights instead of stripping one side.
-                let rank = (i * 73) % data.instances.len();
-                for (level, limit) in levels.iter_mut().zip([
-                    3 * data.instances.len() / 4,
-                    data.instances.len() / 8,
-                    data.instances.len() / 32,
-                    0,
-                ]) {
-                    if rank < limit {
-                        level.extend_from_slice(&twig);
-                    } else {
-                        level.extend(faces.map(place));
-                    }
-                }
+            if shoot.is_some() {
+                bail!("expected one bamboo shoot prototype");
+            }
+            shoot = Some((local, card_triangles(card, mesh.material_id)));
+        }
+    }
+    let (twig, faces) = shoot.context("missing bamboo shoot")?;
+    // Reserve the culms and one projection per shoot first. Spend the
+    // remaining budget on complete L2 shoots regardless of clump size.
+    let count = data.instances.len();
+    let mut limits = [0; 4];
+    for i in 0..3 {
+        let base = levels[i].len() + faces.len() * count;
+        limits[i] = targets[i].saturating_sub(base) / twig.len().saturating_sub(faces.len()).max(1);
+        if i > 0 {
+            limits[i] = limits[i].min(limits[i - 1]);
+        }
+    }
+    for (i, instance) in data.instances.iter().enumerate() {
+        let place = |tri: Triangle| tri.map(|v| transformed(v, instance.transform));
+        let detailed: Vec<_> = twig.iter().copied().map(place).collect();
+        reference.extend_from_slice(&detailed);
+        // Coprime to each clump's shoot count, distributing the retained
+        // prefix across culms and heights.
+        let rank = (i * 73) % count;
+        for (level, limit) in levels.iter_mut().zip(limits) {
+            if rank < limit {
+                level.extend_from_slice(&detailed);
+            } else {
+                level.extend(faces.map(place));
             }
         }
     }

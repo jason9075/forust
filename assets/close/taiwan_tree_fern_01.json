@@ -10,13 +10,13 @@
   "crown_radius_m": 2.7,
   "leaf_instances": 31,
   "prototypes": 1,
-  "unique_triangles": 6288,
-  "expanded_triangles": 43008,
+  "unique_triangles": 11620,
+  "expanded_triangles": 69580,
   "epiphytic_fronds": 0,
-  "lean_m": 0.0,
+  "lean_m": 0.17523840765597912,
   "crown_depth_m": null,
   "card_width_m": null,
   "placeholder": false,
-  "sha256": "677b7be24e6141aad34957c2b8516c9dbc08b6c8d4745133bae64a66ac22c21a",
+  "sha256": "2633ea53abd17f2b22613d288828256d740a7da6e38185c067f894fb967caa52",
   "spray_cards": "T37 Blender spray cards"
 }

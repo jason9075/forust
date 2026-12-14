@@ -332,13 +332,13 @@ pub(super) fn build_asset(
     validate_whole_targets(scene.whole_lod_targets)?;
     let geometry = if scene.source == "SK_European_Beech_Saplings_01_A.usdz" {
         whole::beech_chain(&write_data, &scene.beech_projections)?
-    } else if scene.source == "taiwan_arrow_bamboo_01.usdz"
+    } else if scene.source.starts_with("taiwan_arrow_bamboo_")
         && scene
             .meshes
             .iter()
             .any(|m| m.prototype_id < 0 && !m.leaf_cards.is_empty())
     {
-        whole::bamboo_chain(&write_data, &scene.meshes)?
+        whole::bamboo_chain(&write_data, &scene.meshes, scene.whole_lod_targets)?
     } else {
         whole::build(
             &write_data,

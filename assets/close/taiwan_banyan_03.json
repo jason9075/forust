@@ -1,0 +1,12 @@
+{
+  "id": "taiwan_banyan_03",
+  "family": "banyan",
+  "seed": 10743,
+  "height_m": 18.6,
+  "dbh_m": 1.05,
+  "expanded_triangles": 1284572,
+  "unique_triangles": 41668,
+  "instances": 4200,
+  "sha256": "af1121cace9367d93d84e9008dadfabc5899847fac210329f8add07d29a7f54d",
+  "spray_cards": "T37 Blender spray cards"
+}

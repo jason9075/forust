@@ -3,24 +3,127 @@ from pathlib import Path
 import random
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 
 from pxr import Gf, Usd, UsdGeom
 import close_foliage
 import gen_tree
+import lowland_trees
+import spray_cards
 import tree_forms
 import numpy as np
 
 
+class Scaffold(gen_tree.Geometry):
+    def __init__(self):
+        super().__init__()
+        self.segments = []
+
+    def tube(self, path, *args, **kwargs):
+        self.segments.extend(zip(path[:-1], path[1:]))
+        super().tube(path, *args, **kwargs)
+
+
 class TreeContracts(unittest.TestCase):
+    def assert_attached(self, body, points):
+        # An ellipsoid of detached sprays can pass silhouette checks. Check
+        # the distance to the actual finite branch segments, in metres.
+        a, b = np.asarray(body.segments).transpose(1, 0, 2)
+        d = b-a
+        length2 = (d*d).sum(axis=1)
+        for p in points:
+            t = np.clip(((p-a)*d).sum(axis=1)/length2, 0, 1)
+            self.assertLess(np.linalg.norm(p-a-d*t[:, None], axis=1).min(), 1e-6)
+
+    def test_sprays_follow_branches_through_the_live_crown(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            config = close_foliage.config(root)
+            for family, seed, budget in [('shade_tree', 8628, 295000), ('suppressed', 8528, 94000),
+                                         ('sapling', 8728, 64000), ('competitive', 8128, 960000),
+                                         ('dominant', 8228, 1340000), ('subcanopy', 8328, 900000)]:
+                for variant in (1, 2, 3):
+                    with self.subTest(family=family, variant=variant):
+                        # Record the actual trunk mesh, excluding the
+                        # separate tubes inside the leaf prototypes.
+                        bodies = {}
+
+                        class RecordedGeometry(Scaffold):
+                            def mesh(self, stage, path, material):
+                                bodies[path] = self
+                                return super().mesh(stage, path, material)
+
+                        with patch.object(gen_tree, 'Geometry', RecordedGeometry):
+                            report = gen_tree.generate(family, variant, seed+variant, root, config)
+                        stage = Usd.Stage.Open(str(root/(report['id']+'.usdz')))
+                        leaves = UsdGeom.PointInstancer.Get(stage, '/Tree/Leaves')
+                        points = np.asarray(leaves.GetPositionsAttr().Get())
+                        self.assert_attached(bodies['/Tree/trunk_branch_mesh'], points)
+                        # Epiphytes grow below the host's first live branch.
+                        if report['epiphytic_fronds']:
+                            points = points[np.asarray(leaves.GetProtoIndicesAttr().Get()) < 2]
+                        height, clear = report['height_m'], report['clear_bole_m']
+                        self.assertGreater(points[:, 2].max(), .91*height)
+                        self.assertGreater(np.ptp(points[:, 2]), .70*(height-clear))
+                        self.assertTrue(np.all(points[:, 2] > clear-.2))
+                        self.assertLess(report['expanded_triangles'], budget)
+                        # The baker needs a step below 20% so the last
+                        # two prototype levels can both use spray cards.
+                        self.assertLess(1800/report['unique_triangles'], .20)
+
+    def test_lowland_crowns_have_attached_sprays_and_distinct_profiles(self):
+        for family, seed, cell in [('banyan', 10740, 0), ('trema', 10813, 1)]:
+            twig = close_foliage.forked_spray(close_foliage.tile(cell))
+            profiles = []
+            for variant in (1, 2, 3):
+                with self.subTest(family=family, variant=variant):
+                    body = Scaffold()
+                    sprays = lowland_trees.build(family, variant, random.Random(seed+variant), body)
+                    points = np.array([p for p, _, _ in sprays])
+                    self.assert_attached(body, points)
+                    triangles = (len(body.indices)+len(sprays)*len(twig.indices))//3
+                    self.assertLessEqual(triangles, 1_440_000)
+                    self.assertGreater(np.min(np.asarray(body.points)[:, 2]), -.04)
+                    profiles.append(points[:, 2].max()/np.ptp(points[:, 0]))
+                    # Only mature figs have prop roots away from the trunk.
+                    props = [b for a, b in body.segments
+                             if b[2] < .001 and a[2] > .1 and np.linalg.norm(b[:2]) > 1.]
+                    self.assertEqual(bool(props), family == 'banyan')
+            self.assertLess(profiles[1], profiles[0])
+            self.assertLess(profiles[0], profiles[2])
+
+    def test_tree_fern_has_attached_fronds_above_and_below_the_rosette(self):
+        faces = len(close_foliage.tree_fern_frond().indices)//3
+        for variant in (1, 2):
+            body = Scaffold()
+            stem = np.array([[0., 0., 0.], [.2, .1, 3.5]])
+            fronds = list(tree_forms.tree_fern(variant, random.Random(8428+variant),
+                                               body, gen_tree.Geometry(), stem, .23))
+            self.assertEqual(len(fronds), 31)
+            self.assert_attached(body, [p for p, _, _ in fronds])
+            rises = [Gf.Matrix4d().SetRotate(Gf.Quatd(q)).TransformDir(Gf.Vec3d(0, 1, 0))[2]
+                     for _, q, _ in fronds]
+            self.assertGreater(max(rises), .5)
+            self.assertLess(min(rises), -.4)
+            self.assertLess(len(body.indices)//3 + faces*len(fronds), 72000)
+
+    def test_tree_fern_lod_preserves_the_arch_without_duplicating_triangles(self):
+        frond = close_foliage.tree_fern_frond()
+        p, uv, n = (np.asarray(attr)[frond.indices] for attr in
+                    (frond.points, frond.uvs, frond.normals))
+        base, tip = spray_cards.frond_panels(p, uv, n)
+        self.assertEqual(len(base[0])+len(tip[0]), len(p))
+        np.testing.assert_allclose(base[3], tip[3])
+        self.assertGreater(base[5][2], .4)
+        self.assertLess(tip[5][2], -.4)
+        for vertices, coords, normals, hinge, right, up, normal, _ in (base, tip):
+            self.assertGreater(len(vertices), 0)
+            self.assertEqual(len(vertices), len(coords))
+            self.assertEqual(len(vertices), len(normals))
+            self.assertLess(np.abs((vertices-hinge) @ normal).max(), .35)
+
     def test_red_cypress_fans_grow_on_wood_within_budget(self):
-        segments = []
-
-        class Scaffold(gen_tree.Geometry):
-            def tube(self, path, *args, **kwargs):
-                segments.extend(zip(path[:-1], path[1:]))
-                super().tube(path, *args, **kwargs)
-
         body = Scaffold()
         faces = len(close_foliage.cypress_fan('red_cypress_leaf').indices)//3
         height, sprays, candidates = tree_forms.build(
@@ -30,34 +133,94 @@ class TreeContracts(unittest.TestCase):
         points = np.array([p for p, _, _ in sprays])
         self.assertGreater(points[:, 2].max(), .94*height)
         self.assertGreater(np.ptp(points[:, 2]), .42*height)
-        # An ellipsoid of detached sprays can pass silhouette checks. Check
-        # the distance to the actual finite branch segments, in metres.
-        a, b = np.asarray(segments).transpose(1, 0, 2)
-        d = b-a
-        length2 = (d*d).sum(axis=1)
-        for p in points:
-            t = np.clip(((p-a)*d).sum(axis=1)/length2, 0, 1)
-            self.assertLess(np.linalg.norm(p-a-d*t[:, None], axis=1).min(), 1e-6)
+        self.assert_attached(body, points)
         trunk = np.asarray(body.points)
         chest = trunk[trunk[:, 2] == 1.3, :2]
         np.testing.assert_allclose(np.ptp(chest, axis=0), 3.1, rtol=.05)
         self.assertAlmostEqual(trunk[:, 2].min(), 0.)
 
-    def test_spruce_keeps_leader_and_lateral_tips_within_budget(self):
-        for seed in (10084, 10085, 10086):
-            body = gen_tree.Geometry()
-            height, sprays, candidates = tree_forms.build(
-                'spruce', random.Random(seed), body, 32., 4.4, .75, 660)
-            self.assertEqual(len(sprays), candidates)
-            self.assertLessEqual(len(body.indices)//3 + 660*len(sprays), 1_300_000)
+    def test_hemlock_has_a_continuous_leader_and_deep_crown(self):
+        body = Scaffold()
+        faces = len(close_foliage.hemlock_spray(.52).indices)//3
+        height, sprays, count = tree_forms.build(
+            'hemlock', random.Random(10011), body, 24., 8.4, .85, faces)
+        self.assertEqual(len(sprays), count)
+        self.assertLessEqual(len(body.indices)//3 + faces*count, 1_300_000)
+        points = np.array([p for p, _, _ in sprays])
+        self.assert_attached(body, points)
+        self.assertAlmostEqual(points[:, 2].max(), height)
+        self.assertGreater(np.ptp(points[:, 2]), height*.60)
+        self.assertGreater(np.ptp(points[:, 0]), height*.48)
+        self.assertGreater(np.sum(points[:, 2] > .85*height), 200)
+
+    def test_groves_have_attached_fans_and_different_culm_profiles(self):
+        import arrow_bamboo
+        import bamboo_grove
+        profiles = {}
+        for variant, habit in bamboo_grove.GROVES.items():
+            name = 'taiwan_bamboo_grove_'+variant
+            rng = random.Random(sum(ord(c)*(i+1) for i,c in enumerate(name)))
+            body = Scaffold()
+            twig = arrow_bamboo.branchlet(rng, habit)
+            sprays = bamboo_grove.build(rng, body, habit)
             points = np.array([p for p, _, _ in sprays])
+            self.assert_attached(body, points)
+            self.assertLessEqual((len(body.indices)+len(twig.indices)*len(sprays))//3, 550000)
+            self.assertEqual(sum(a[2] == 0 for a, _ in body.segments), habit.stems)
+            self.assertLess(np.min(points[:, 2]), .5*habit.height)
+            self.assertGreater(len(sprays), 1800)
+            profiles[variant] = points[:, 2].max(), np.ptp(points[:, :2], axis=0).mean()
+        self.assertGreater(profiles['a'][0], profiles['c'][0])
+        self.assertLess(profiles['a'][1], profiles['c'][1])
+
+    def test_fir_variants_keep_complete_fans_and_distinct_profiles(self):
+        self.check_conifer('fir', 10156, 24., 3.9, .65)
+
+    def test_spruce_keeps_leader_and_lateral_tips_within_budget(self):
+        self.check_conifer('spruce', 10083, 32., 4.4, .75)
+
+    def check_conifer(self, family, seed, h, r, dbh):
+        faces = len(close_foliage.needle_cluster(0, atlas=family+'_twig').indices)//3
+        profiles = []
+        for variant in (1, 2, 3):
+            body = Scaffold()
+            height, sprays, candidates = tree_forms.build(
+                family, random.Random(seed+variant), body, h, r, dbh, faces, variant=variant)
+            self.assertEqual(len(sprays), candidates)
+            self.assertLessEqual(len(body.indices)//3 + faces*len(sprays), 1_300_000)
+            points = np.array([p for p, _, _ in sprays])
+            self.assert_attached(body, points)
             z = points[:, 2]
             self.assertAlmostEqual(z.max(), height)
-            self.assertGreaterEqual(np.sum(z > height-1.1), 9)
-            # Preserve a narrow spire above the wide, low skirt.
-            radius = np.linalg.norm(points[:, :2], axis=1)
-            self.assertGreater(radius[z < 12].max(), 2*radius[z > 28].max())
-            self.assertLess(z.min(), height*.20)
+            if family == 'spruce':
+                self.assertGreaterEqual(np.sum(z > height-1.1), 9)
+                # The sheltered spire has a longer clear bole.
+                if variant == 2:
+                    self.assertTrue(.20 < z.min()/height < .25)
+                else:
+                    self.assertLess(z.min(), height*.20)
+            lower = points[z < height*.40, :2]
+            upper = points[z > height*.85, :2]
+            width = np.ptp(lower, axis=0).mean()
+            self.assertGreater(width, 2*np.ptp(upper, axis=0).mean())
+            profiles.append((height, width, np.linalg.norm(upper.mean(axis=0))))
+        full, spire, ridge = profiles
+        self.assertGreater(spire[0], full[0])
+        self.assertLess(spire[1], full[1])
+        self.assertLess(ridge[0], full[0])
+        self.assertGreater(ridge[2], max(full[2], spire[2])+.5)
+
+    def test_needle_fringe_preserves_the_close_cutout(self):
+        from PIL import Image
+        for family in ('fir', 'spruce', 'hemlock'):
+            with Image.open(close_foliage.ROOT/(family+'_twig-base.png')) as source:
+                rgba = np.array(source.convert('RGBA').resize((1024, 1024), Image.LANCZOS))
+            original = rgba.copy()
+            spray_cards.pad_needles(rgba, spruce=family == 'spruce')
+            visible = original[..., 3] >= 128
+            np.testing.assert_array_equal(rgba[..., 3] >= 128, visible)
+            np.testing.assert_array_equal(rgba[visible], original[visible])
+            self.assertGreater(rgba[..., 3].mean(), original[..., 3].mean())
 
     def test_juvenile_fronds_grow_upward_at_every_azimuth(self):
         for azimuth in [0,45,90,135,180,225,270,315]:

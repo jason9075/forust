@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Deterministic Z-up metre-scale subtropical broadleaf trees and tree ferns.
 
-Run through tools/capped. Recursive scaffolds end inside overlapping ellipsoid
-lobes; a small set of bent crossed leaf clusters is instanced, never expanded.
+Run through tools/capped. Leaf sprays grow from the branching scaffold and
+stay instanced through export.
 Textures are configured by the separately authored textures/atlas.json. Until
 that file exists --placeholder builds an explicitly temporary flat-colour atlas.
 """
@@ -28,45 +28,26 @@ from pxr import Gf, Sdf, Usd, UsdGeom, UsdShade, Vt
 @dataclass(frozen=True)
 class Form:
     height: float
-    dbh: float
     clear: float
     radius: float
-    depth: float
-    lobes: int
-    sites: int
-    clusters: int = 8
-    card_width: float = .5
+    card_width: float
+    tip_length: float  # metres of terminal growth above the woody leader
 
 
 FORMS = {
-    'competitive': Form(19.5, .19, .42, 3.6, 6.6, 7, 62, 8, .58),
-    'dominant': Form(19.5, .32, .38, 5.0, 7.8, 9, 64, 8, .6),
-    'subcanopy': Form(13.0, .17, .38, 3.8, 5.2, 7, 56, 8, .55),
-    # T46: crown from half height, wider and deeper (was clear .65, r 1.5,
-    # depth 3.5): a small tuft on a 7 m bare pole read as a lollipop.
-    'suppressed': Form(10.5, .13, .50, 1.8, 4.8, 4, 26, 3, .5),
-    'shade_tree': Form(4.7, .065, .21, 2.0, 3.7, 7, 30, 5, .5),
-    'sapling': Form(2.2, .023, .16, .85, 1.85, 5, 14, 3, .4),
+    'competitive': Form(19.5, .42, 3.6, .58, 1.31),
+    'dominant': Form(19.5, .38, 5.0, .6, 1.58),
+    'subcanopy': Form(13.0, .38, 3.8, .55, 1.30),
+    'suppressed': Form(10.5, .50, 1.8, .5, .68),
+    'shade_tree': Form(4.7, .21, 2.0, .5, .54),
+    'sapling': Form(2.2, .16, .85, .4, .31),
 }
 
-# Purposeful variants, not almost identical random draws. Mature stems span
-# 8–40 cm and differ in lean/bend, while small regeneration stays truly small.
+# Diameter at breast height in metres for the three ages of each broadleaf.
 DBH = {'competitive': (.16,.24,.37), 'dominant': (.30,.42,.52),
        'subcanopy': (.15,.21,.33), 'suppressed': (.10,.13,.16),
        'shade_tree': (.04,.065,.095), 'sapling': (.014,.023,.035)}
 MATURE = {'competitive', 'dominant', 'subcanopy'}
-# Co-dominant leaders per variant (age index), fork height as a fraction of the
-# clear bole, and leader top spread as a fraction of the crown radius.
-FORK_LEADERS = {'dominant': (2, 3, 3), 'competitive': (2, 2, 3), 'subcanopy': (2, 3, 2),
-                'suppressed': (2, 1, 2)}
-FORK_HEIGHT = .88
-# Branchlet spray scale: closes the crown gaps a near camera sees through
-# (side-view crown fill ~0.70 at 1.0), so near crowns match the far canopy mass.
-SPRAY_SCALE = {'dominant': 1.3, 'competitive': 1.3, 'subcanopy': 1.3, 'suppressed': 1.3}
-FORM_SPREAD = .42
-# T46: mature broadleaf crowns are broad open domes (about as wide as the tree
-# is tall at the canopy edge); the narrow ball read as a lollipop from below.
-CROWN_WIDEN = 1.0
 UNDERSTORY = {'tree_fern', 'suppressed', 'shade_tree', 'sapling'}
 DENSITY = {'competitive': .004, 'dominant': .007, 'subcanopy': .003,
            'tree_fern': .006, 'suppressed': .008, 'shade_tree': .05, 'sapling': .035}
@@ -167,29 +148,6 @@ def branch(geometry, start, end, radius, rng, sides=7, jitter=None, end_radius=N
     radii = [tip+(radius-tip)*(1-t)**.8 for t in ts]
     geometry.tube(points, radii, sides=sides)
     return np.asarray(points)
-
-
-@dataclass
-class BranchNode:
-    start: np.ndarray
-    end: np.ndarray
-    radius: float
-    sides: int
-    jitter: tuple
-    children: list
-
-
-def branch_node(start, end, radius, rng, sides=7):
-    return BranchNode(start,end,radius,sides,(rng.uniform(-.1,.1),rng.uniform(-.1,.1)),[])
-
-
-def emit_scaffold(geometry, node):
-    # Pipe cross-section r² is divided among daughters. A collar tapers to
-    # their combined area; terminal twigs taper to a small closed tip.
-    tip = math.sqrt(sum(child.radius**2 for child in node.children)) if node.children else node.radius*.14
-    branch(geometry,node.start,node.end,node.radius,None,sides=node.sides,jitter=node.jitter,end_radius=min(node.radius,tip))
-    for child in node.children:
-        emit_scaffold(geometry,child)
 
 
 def texture(stage, base, name, file, space='sRGB'):
@@ -299,17 +257,9 @@ def frond_rotation(azimuth, pitch):
     return Gf.Quath((Gf.Rotation(Gf.Vec3d(1,0,0),pitch)*Gf.Rotation(Gf.Vec3d(0,0,1),azimuth)).GetQuat())
 
 
-def orientation(rng, fern=False, azimuth=None, outward=None):
-    if fern:
-        return frond_rotation(float(azimuth),rng.uniform(-16,24))
-    # Uniform yaw, variable pitch and roll: foliage presents from below, side
-    # and overhead; no camera-facing impostors and no orientation bias to +Z.
+def orientation(rng):
+    # Uniform yaw and variable pitch for the ellipsoid crowns.
     yaw,pitch = rng.uniform(0,360),rng.uniform(-60,60)
-    if outward is not None and math.hypot(outward[0], outward[1]) > 1e-6:
-        # T46 understorey: twigs point away from their lobe (±50°), so small
-        # crowns read as branches rather than a tangle. Pitch stays uniform,
-        # keeping side coverage for the whole-LOD cards.
-        yaw = math.degrees(math.atan2(outward[1], outward[0]))-90+(yaw-180)*50/180
     q = Gf.Rotation(Gf.Vec3d(1,0,0),pitch)*Gf.Rotation(Gf.Vec3d(0,0,1),yaw)
     return Gf.Quath(q.GetQuat())
 
@@ -395,6 +345,7 @@ def generate(family, variant, seed, out, config):
     growth = Geometry()
     positions, rotations, scales, proto_ids = [], [], [], []
     fern = family == 'tree_fern'
+    understory_tree = family in {'shade_tree', 'suppressed', 'sapling'}
     prototypes = []
     prototype_faces = []
     if fern:
@@ -411,6 +362,9 @@ def generate(family, variant, seed, out, config):
         clear = (1.0 if family=='shade_tree' else height * form.clear)
         leaf_mats = [material(stage, 'Foliage'+str(i), m, (1, 1, 1), .43, leaf=True) for i, m in enumerate(config['leaves'])]
         tiles = config['tiles']
+    builder = config.get('geometry_builder', leaf_geometry)
+    if not fern:
+        builder = config.get('forked_builder', builder)
     for index, tile in enumerate(tiles):
         for colour, mat in enumerate(leaf_mats):
             proto = f'/Tree/Leaves/Prototypes/Cluster_{index}_{colour}'
@@ -418,165 +372,86 @@ def generate(family, variant, seed, out, config):
             maps = config['fern'] if fern else config['leaves'][colour]
             with Image.open(out / maps['base_color']) as image:
                 alpha = np.array(image.getchannel('A'))
-            leaf = config.get('geometry_builder', leaf_geometry)(tile, width=.5 if fern else form.card_width, fern=fern, alpha=alpha)
+            if fern and config.get('tree_fern_builder'):
+                leaf = config['tree_fern_builder']()
+            else:
+                leaf = builder(tile, width=.5 if fern else form.card_width, fern=fern, alpha=alpha)
             leaf.mesh(stage, proto + '/leaf_mesh', mat)
             prototype_faces.append(len(leaf.indices)//3)
             prototypes.append(Sdf.Path(proto))
-    # Rooted lean and a mild S curve. The younger/thinner variants are not
-    # copies of the same straight pole; DBH remains the radius at chest height.
-    theta = rng.uniform(0,2*math.pi)
-    # T46: mature broadleaf stems lean and wander more (reference:
-    # out/t46/ref/broadleaf_trail.png); straight evenly spaced poles read as
-    # a plantation from the trail.
-    sway = 1.7 if family in MATURE else 1.0
-    bend = np.array([math.cos(theta),math.sin(theta)]) * (0 if fern else height*(.018,.055,.085)[(variant-1)%3]*sway)
-    curl = np.array([-math.sin(theta),math.cos(theta)]) * (0 if fern else height*.018*sway)
+    theta = rng.uniform(0, 2*math.pi)
+    curl = np.array([-math.sin(theta),math.cos(theta)]) * (height*.018)
+    if understory_tree:
+        # A displaced crown grows back upright after leaning into a gap.
+        bend = height * np.array([(-.036, .03), (.129, .054), (-.066, .065)][age])
+        curl *= 1.7
+    elif fern:
+        bend = height*np.array([(.045, -.028), (-.105, -.042)][(variant-1)%2])
+        curl = height*np.array([.034, -.012])
+    else:
+        lean = {
+            'competitive': ((.025, .021), (.075, -.044), (-.057, .066)),
+            'dominant': ((.014, -.009), (.084, .032), (-.086, .059)),
+            'subcanopy': ((.032, .016), (.118, .056), (-.075, .086)),
+        }
+        bend = height*np.array(lean[family][age])
+        curl *= 1.7
+        curl *= .91 if family=='competitive' else 1.08
+
     def trunk(z):
         t = z/height
-        return np.array([*(bend*t + curl*math.sin(t*math.pi*1.7)*t), z])
-    def trunk_radius_at(z):
-        return dbh/2 * (1.8 if z < .05 else max(.12, ((height-z)/(height-1.3))**.82))
-    # T37: lowland secondary-forest stems (field photos) fork just below the
-    # crown into 2-3 ascending, slightly bowed co-dominant leaders instead of
-    # one pole running through a ball crown. Crown size stays (closed canopy).
-    leaders = FORK_LEADERS.get(family, (1, 1, 1))[(variant-1) % 3] if not fern else 1
-    fork_z = (1.0 if family=='shade_tree' else height*form.clear)*FORK_HEIGHT if leaders > 1 else None
-    top = height*(1 if fern else .94)
-    zs = sorted(set([0, .12, .35, .7, 1.3, *np.linspace(1.8, top if fork_z is None else fork_z+.35, 30)]))
-    radii = [trunk_radius_at(z) for z in zs]
-    if fern:
-        radii = [dbh*.5*(1.04-.1*z/height+.025*math.sin(z*28)) for z in zs]
-    geometry.tube([trunk(z) for z in zs], radii, 18 if not fern else 14, buttress=not fern)
-    leader_paths = []
-    if fork_z is not None:
-        base = trunk(fork_z)
-        base_radius = trunk_radius_at(fork_z)/math.sqrt(leaders)*1.08
-        spread = FORM_SPREAD*FORMS[family].radius
-        phase = rng.uniform(0, 2*math.pi)
-        for i in range(leaders):
-            phi = phase + i*2*math.pi/leaders + rng.uniform(-.35, .35)
-            outward = np.array([math.cos(phi), math.sin(phi), 0.])
-            tip = base + outward*spread*rng.uniform(.8, 1.15)
-            tip[2] = height*rng.uniform(.90, .98)
-            ts = np.linspace(0, 1, 14)
-            bow = .42 if family in MATURE else .28
-            leader = np.array([base*(1-t) + tip*t + outward*spread*bow*math.sin(math.pi*t) for t in ts])
-            leader_paths.append(leader)
-            geometry.tube(leader, [base_radius*max(.12, (1-t)**.9) for t in ts], 10)
-    if fern:
-        for i in range(22):
-            angle = i*137.507764+rng.uniform(-14,14)
-            positions.append(tuple(trunk(height)+[rng.uniform(-.05,.05),rng.uniform(-.05,.05),rng.uniform(-.16,.12)]))
-            rotations.append(orientation(rng,fern=True,azimuth=angle))
-            scales.append((rng.uniform(.7,1.12),rng.uniform(.78,1.42),rng.uniform(.8,1.15)))
-            proto_ids.append(0)
-        for i in range(9):
-            positions.append(tuple(trunk(height)+[rng.uniform(-.035,.035),rng.uniform(-.035,.035),rng.uniform(.03,.14)]))
-            rotations.append(frond_rotation(i*137.507764+17,rng.uniform(45,76)))
-            scales.append((rng.uniform(.34,.6),rng.uniform(.26,.48),rng.uniform(.4,.65)))
-            proto_ids.append(0)
-        # Persistent leaf-base scars break the smooth stem silhouette.
-        for i in range(int(height*22)):
-            z = .1+(height-.2)*(i+.5)/int(height*22)
-            theta = i*2.39996323
-            radial = np.array([math.cos(theta),math.sin(theta),0])
-            start = trunk(z)+radial*dbh*.47
-            branch(geometry,start,start+radial*rng.uniform(.025,.045)+[0,0,.015],.009,rng,sides=4)
-        # A few emerging fiddleheads supply a non-empty biological crown heart.
-        for i in range(5):
-            theta = i*2.39996323
-            center = trunk(height)+[.045*math.cos(theta),.045*math.sin(theta),0]
-            curl_path = [center+[.035*t*math.cos(theta),.035*t*math.sin(theta),.45*t] for t in np.linspace(0,1,7)]
-            for phi in np.linspace(0,math.pi*1.6,10):
-                curl_path.append(curl_path[6]+[.055*(1-math.cos(phi))*math.cos(theta),.055*(1-math.cos(phi))*math.sin(theta),.055*math.sin(phi)])
-            growth.tube(curl_path,np.linspace(.011,.004,len(curl_path)),sides=6)
-        crown_radius = 2.7
-        lobes = []
-    else:
-        # Recursive primary/secondary scaffolds connect to overlapping rounded
-        # ellipsoid lobes. Dense terminal whorls form lobes, not conical tiers.
-        radius_variants = (.89,1.0,1.075) if family=='dominant' else (.89,1.0,1.10)
-        crown_radius = form.radius * radius_variants[(variant-1)%3] * rng.uniform(.98,1.02)
-        depth = height * (.40 if family=='dominant' else form.depth/form.height)
+        lean = bend*t*t*(3-2*t) + curl*math.sin(2.4*math.pi*t)*t
+        lean += curl*.23*math.sin(5.5*math.pi*t)*math.sin(t*math.pi)
         if family in MATURE:
-            crown_radius *= CROWN_WIDEN
-            depth = height - clear
-        crown_z = height-depth*.5
-        crown_offset = trunk(crown_z)[:2]
-        lobes = []
-        for lobe in range(form.lobes):
-            angle = lobe*2.39996323+rng.uniform(-.18, .18)
-            radius = crown_radius*((.42 if family=='dominant' else .46) if lobe else .06)
-            center = np.array([crown_offset[0]+math.cos(angle)*radius, crown_offset[1]+math.sin(angle)*radius,
-                               crown_z+rng.uniform(-.42, .42)])
-            axes = np.array([crown_radius*(.65 if family=='dominant' else .59)*rng.uniform(.94, 1.08), crown_radius*(.64 if family=='dominant' else .57),
-                             depth*.47*rng.uniform(.9, 1.05)])
-            if family in MATURE:
-                # T47: a cauliflower head. Florets sit on the surface of one
-                # dome ellipsoid (one at the crown, the rest 35-75° from the
-                # vertical) and overlap enough that the crown outline stays a
-                # single rounded ball with floret relief, from the side and from
-                # above. T46's stepped clumps on spreading limbs read as a
-                # lumpy, tiered mass in the mid view.
-                f = (lobe/max(1, form.lobes-1))
-                polar = 0. if lobe == 0 else math.radians(35+50*f)
-                shell = np.array([crown_radius*.60, crown_radius*.60, depth*.45])
-                centre_z = height-depth*.52
-                axes = np.array([crown_radius*.48, crown_radius*.46, depth*.32])*rng.uniform(.92, 1.08)
-                center = np.array([crown_offset[0]+math.sin(polar)*math.cos(angle)*shell[0],
-                                   crown_offset[1]+math.sin(polar)*math.sin(angle)*shell[1],
-                                   centre_z+math.cos(polar)*shell[2]+rng.uniform(-.15, .15)])
-            center[2] = min(center[2], height-axes[2])
-            center[2] = max(center[2], clear+axes[2]*.85)
-            axes[2] = min(axes[2], height-center[2])
-            lobes.append((center, axes))
-            attach = trunk(clear + (height-clear)*(.02+.58*lobe/max(1, form.lobes-1)))
-            if leader_paths:
-                # Scaffolds grow from the leaders; lobe centres are unchanged so
-                # the crown keeps its rounded, closed mass from above.
-                leader = leader_paths[lobe % len(leader_paths)]
-                attach = leader[int(round((.35+.45*((lobe*.618034) % 1))*(len(leader)-1)))]
-            fork = attach*.34+center*.66
-            # Area-conserving radius hierarchy: branch r² divides at forks.
-            trunk_radius = dbh*.5*max(.12,((height-attach[2])/(height-1.3))**.82)
-            primary_radius = trunk_radius*.85/math.sqrt(form.lobes)
-            scaffold = branch_node(attach,fork,primary_radius,rng,sides=10)
-            for twig in range(form.sites):
-                z = 1-2*(twig+.5)/form.sites
-                phi = angle+twig*2.39996323
-                direction = np.array([math.sqrt(1-z*z)*math.cos(phi), math.sqrt(1-z*z)*math.sin(phi), z])
-                distance = (.08+.92*((twig*.754877666+lobe*.56984029) % 1))**(1/3)
-                endpoint = center + direction*axes*distance
-                secondary = fork*.55+endpoint*.45
-                # Every terminal twig is connected through a secondary scaffold.
-                secondary_node = branch_node(fork,secondary,primary_radius/math.sqrt(form.sites),rng)
-                terminal_radius = secondary_node.radius*rng.uniform(.65,.85)
-                secondary_node.children.append(branch_node(secondary,endpoint,terminal_radius,rng,sides=5))
-                scaffold.children.append(secondary_node)
-                for cluster in range(form.clusters):
-                    # Leaf sprays line the outer third of the twig (sky gaps
-                    # between sprays) rather than one dense ball at its tip.
-                    on = secondary + (endpoint-secondary)*rng.uniform(.70, 1.0) if leader_paths else endpoint
-                    # T46: scatter scales with the crown. ±28 cm suits a 5 m
-                    # canopy crown; on a 0.85 m sapling it detached sprays from
-                    # their twigs and filled the bush with long crossing tubes.
-                    jitter = .28*min(1., form.radius/3.6)
-                    point = on + np.array([rng.uniform(-jitter, jitter) for _ in range(3)])
-                    if config.get('geometry_builder'):
-                        # The prototype starts at its twig base, rather than a
-                        # floating crossed-card centre. Connect every base.
-                        geometry.tube([on,point],[.0025,.0018],4)
-                    positions.append(tuple(point))
-                    rotations.append(orientation(rng, outward=point-center if family in UNDERSTORY else None))
-                    scale = rng.uniform(.88, 1.12)*SPRAY_SCALE.get(family, 1.0)
-                    scales.append((scale, scale, scale))
-                    colour = int(rng.random() < .13)
-                    proto_ids.append((rng.randrange(len(tiles))*len(leaf_mats))+min(colour, len(leaf_mats)-1))
-            emit_scaffold(geometry,scaffold)
+            lean += bend*.29*math.sin(2*math.pi*t)*math.sin(math.pi*t)
+        return np.array([*lean, z])
+
+    def trunk_radius_at(z):
+        if family == 'sapling':
+            return dbh*.5*(1+.35*math.exp(-z/.13))*((height-z)/(height-1.3))**.65
+        return dbh/2 * (1.8 if z < .05 else max(.12, ((height-z)/(height-1.3))**.82))
+    # Leave the last part of the crown to the leader's terminal shoots.
+    top = height if fern else height-form.tip_length
+    if family == 'sapling':
+        zs = [0., .12, .35, .7, 1.3, *np.linspace(1.34, top, 12)]
+    else:
+        zs = [0., .12, .35, .7, 1.3, *np.linspace(1.8, top, 30)]
+    stem = np.array([trunk(z) for z in zs])
+    if fern:
+        radii = [dbh*.5*(1.04-.15*z/height+.55*math.exp(-z/.29)+.22*(z/height)**12) for z in zs]
+    else:
+        radii = [trunk_radius_at(z) for z in zs]
+    geometry.tube(stem, radii, 18 if not fern else 14, buttress=not fern)
+    if fern:
+        from tree_forms import tree_fern
+        for point, rotation, scale in tree_fern(variant, rng, geometry, growth, stem, dbh):
+            positions.append(tuple(point))
+            rotations.append(rotation)
+            scales.append(scale)
+            proto_ids.append(0)
+        crown_radius = 2.7
+    else:
+        from tree_forms import competitive_crown, sapling_crown, spreading_crown, understory_crown
+        crown_radius = form.radius * (.89, 1., 1.10)[age]
+        depth = height-clear
+        args = age, rng, geometry, stem, clear, height, crown_radius, dbh
+        if family == 'competitive':
+            sprays = competitive_crown(*args)
+        elif family in ('dominant', 'subcanopy'):
+            sprays = spreading_crown(family, *args)
+        elif family == 'sapling':
+            sprays = sapling_crown(*args)
+        else:
+            sprays = understory_crown(family, *args)
+        for point, rotation, scale in sprays:
+            positions.append(tuple(point))
+            rotations.append(rotation)
+            scales.append((scale, scale, scale))
+            proto_ids.append(rng.randrange(len(prototypes)))
     # Occasional attached ferns and a thin winding climber, using one shared
     # frond prototype rather than adding a copy of detailed frond geometry.
     epiphyte_count = 0
-    if not fern and family in MATURE and variant != 1:
+    if family in MATURE and variant != 1:
         with Image.open(out / config['fern']['base_color']) as image:
             alpha = np.array(image.getchannel('A'))
         mat = material(stage,'EpiphyticFernFoliage',config['fern'],(1,1,1),.62,leaf=True)
@@ -588,20 +463,28 @@ def generate(family, variant, seed, out, config):
         prototypes.append(Sdf.Path(proto));prototype_faces.append(len(leaf.indices)//3)
         for whorl in range(2):
             z = min(clear*.68,2.8+whorl*2.0)
+            z += rng.uniform(-.65, .65)
             for i in range(4):
-                azimuth = i*90+theta*180/math.pi
+                # A single clump on one side of the host at each height.
+                azimuth = theta*180/math.pi+whorl*137+i*32+rng.uniform(-9, 9)
                 radial = np.array([-math.sin(math.radians(azimuth)),math.cos(math.radians(azimuth)),0])
-                positions.append(tuple(trunk(z)+radial*dbh*.53))
-                rotations.append(frond_rotation(azimuth,12))
-                scales.append((.4,.52,.45));proto_ids.append(fern_id);epiphyte_count+=1
+                z += rng.uniform(-.042, .042)
+                reach = trunk_radius_at(z)*1.05
+                pitch = rng.uniform(-17., 29.)
+                size = rng.uniform(.32, .52)
+                positions.append(tuple(trunk(z)+radial*reach))
+                rotations.append(frond_rotation(azimuth, pitch))
+                scales.append((size, 1.3*size, 1.125*size))
+                proto_ids.append(fern_id)
+                epiphyte_count += 1
                 if config.get('geometry_builder'):
                     geometry.tube([trunk(z),positions[-1]],[.009,.005],5)
         vine_z = np.linspace(.2,clear*.8,80)
-        vine_path = [trunk(z)+[dbh*.56*math.cos(z*3.2),dbh*.56*math.sin(z*3.2),0] for z in vine_z]
+        vine_path = []
+        for z in vine_z:
+            reach = trunk_radius_at(z)
+            vine_path.append(trunk(z)+[reach*math.cos(z*3.2), reach*math.sin(z*3.2), 0])
         growth.tube(vine_path,np.full(len(vine_z),.006),sides=5)
-    if fern and config.get('geometry_builder'):
-        for point in positions:
-            geometry.tube([trunk(height),point],[.012,.006],5)
     geometry.mesh(stage, '/Tree/trunk_branch_mesh', bark)
     if growth.indices:
         mat = material(stage,'NewGrowthBark',{},(.055,.17,.025),.75)

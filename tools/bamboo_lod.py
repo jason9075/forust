@@ -5,11 +5,37 @@ from PIL import Image
 import close_foliage as cf
 
 
-def author_branchlet(proto, out):
+def leaf_atlas(path, role):
+    # Keep the native blade at lower right. The two age classes share
+    # veins, alpha and normals. Project both from the same UVs as L0.
+    pixels = np.array(Image.open(path).convert('RGBA'))
+    half = pixels.shape[0]//2
+    blade = pixels[half:, half:].copy()
+    pixels[:, :half] = 0
+    for row, tint in enumerate(((2.35, 1.99, 1.85), (1.49, 1.55, 1.49))):
+        patch = pixels[row*half:(row+1)*half, half:]
+        patch[:] = blade
+        if role == 'base_color':
+            patch[:, :, :3] = np.minimum(255, blade[:, :, :3]*tint)
+    return pixels
+
+
+def grove_maps(out, name):
+    """Use the same fresh and mature blades as the smaller arrow bamboo."""
+    maps = cf.maps('broad', out)
+    for role, source in maps.items():
+        path = out/'textures'/f'{name}-{role}.png'
+        path.parent.mkdir(exist_ok=True)
+        Image.fromarray(leaf_atlas(out/source, role)).save(path)
+        maps[role] = path.relative_to(out).as_posix()
+    return maps
+
+
+def author_branchlet(proto, out, name):
     # Rasterize the actual triangles and source UVs into the shoot's local XY
     # plane. Store a source-texel lookup once, shared by every material map.
     maps = cf.maps('broad', out)
-    base = np.asarray(Image.open(out / maps['base_color']).convert('RGBA'))
+    base = leaf_atlas(out/maps['base_color'], 'base_color')
     tile = base.shape[0] // 2
     p = np.asarray(proto.points)
     uv = np.asarray(proto.uvs)
@@ -37,15 +63,15 @@ def author_branchlet(proto, out):
         lookup[row[keep],col[keep]] = np.column_stack((ty[keep], tx[keep]))
     visible = np.isfinite(depth)
     sy, sx = lookup[visible].T
-    for role, source in maps.items():
-        atlas = Image.open(out/source).convert('RGBA')
+    for role in maps:
+        atlas = base if role == 'base_color' else leaf_atlas(out/maps[role], role)
         patch = np.zeros((tile,tile,4), dtype=np.uint8)
-        patch[visible] = np.asarray(atlas)[sy,sx]
+        patch[visible] = atlas[sy,sx]
         patch[:,:,3] = visible.astype(np.uint8)*255
-        atlas.paste(Image.fromarray(patch),(0,0))
-        path = out/'textures'/f'arrow-bamboo-{role}.png'
+        atlas[:tile, :tile] = patch
+        path = out/'textures'/f'{name}-{role}.png'
         path.parent.mkdir(exist_ok=True)
-        atlas.save(path)
+        Image.fromarray(atlas).save(path)
         maps[role] = path.relative_to(out).as_posix()
     # Positions corresponding to the padded quadrant's four corners.
     margin = (hi-lo)[:2]*2/(tile-4)

@@ -1,0 +1,32 @@
+{
+  "id": "taiwan_fir_02",
+  "revision": "T37 Blender spray cards",
+  "materials": [
+    {
+      "material": "/Tree/Materials/Foliage",
+      "atlas_px": [
+        2048,
+        1024
+      ],
+      "sprays": [
+        {
+          "prototype": "Prototypes_Branchlet",
+          "size_m": [
+            0.38835455763432236,
+            0.5966846684345175
+          ],
+          "flatness_m": 0.03858750099146441
+        },
+        {
+          "prototype": "Prototypes_Branchlet_x",
+          "size_m": [
+            0.07342488312515909,
+            0.5966846684345175
+          ],
+          "flatness_m": 0.19752044098135826
+        }
+      ]
+    }
+  ],
+  "sha256": "aaebf11767f3d3b5dd7c2ca7d9d90187e1053220653db1d0733c06a9a6ae82df"
+}

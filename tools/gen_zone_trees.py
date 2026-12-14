@@ -4,7 +4,7 @@
 Near geometry is branch scaffolds plus PointInstancer foliage prototypes.
 No impostors, no flattening of instances and no changes to the renderer ABI.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import argparse
 import hashlib
 import json
@@ -60,6 +60,17 @@ def path_at(points,t):
 
 def generate(family, out, variant=1, close=False):
     form = FORMS[family]
+    lowland = close and family in ('banyan', 'trema')
+    if lowland:
+        import lowland_trees
+        habit = lowland_trees.HABITS[family][variant-1]
+        form = replace(form, height=habit.height, radius=habit.radius, dbh=habit.dbh)
+    bamboo = close and family == 'arrow_bamboo'
+    if bamboo:
+        import arrow_bamboo
+        import bamboo_lod
+        habit = arrow_bamboo.HABITS[variant]
+        form = replace(form, height=habit.height, dbh=habit.diameter)
     seed = 10010 + list(FORMS).index(family)*73 + variant
     rng = random.Random(seed)
     name = f'taiwan_{family}_{variant:02}'
@@ -80,6 +91,8 @@ def generate(family, out, variant=1, close=False):
         root.GetPrim().CreateAttribute('forest:wholeLodTriangleTargets',Sdf.ValueTypeNames.IntArray).Set([36000,12000,4000,2000])
         # T42: the redesigned species carry their own bark.
         bark_name=family+'_bark' if family in tree_forms.SPECIES else ('broad_bark_2' if family in ['banyan','trema','rhododendron','juniper'] else 'hemlock')
+        if lowland:
+            bark_name = 'broad_bark_1' if family == 'banyan' else 'broad_bark_3'
         bark = gt.material(stage,'Bark',cf.maps(bark_name,out),(1,1,1),.9)
         if family == 'arrow_bamboo':
             # T46: Yushania culms are smooth yellow-green, not hemlock bark;
@@ -99,20 +112,23 @@ def generate(family, out, variant=1, close=False):
             atlas=family+'_leaf';cell=0
         else:
             atlas='needles';cell={'hemlock':0,'spruce':1,'fir':1,'pine_two':2,'pine_five':3}[family]
-        if family in ['hinoki', 'red_cypress']:
+        if bamboo:
+            proto = arrow_bamboo.branchlet(rng, habit)
+        elif lowland:
+            proto = cf.forked_spray(cf.tile(cell), width=.53 if family == 'banyan' else .49)
+        elif family in ['hinoki', 'red_cypress']:
             proto = cf.cypress_fan(atlas)
         elif family in ['hemlock','spruce','fir','juniper']:
             proto = cf.needle_cluster(cell, width=.30 if family=='juniper' else .52, atlas=atlas)
         else:
-            widths = {'taiwania': 1., 'pine_two': 1., 'pine_five': 1., 'arrow_bamboo': .35}
+            widths = {'taiwania': 1., 'pine_two': 1., 'pine_five': 1.}
             sprays = {'taiwania': 20, 'pine_two': 80, 'pine_five': 80}
             proto = cf.branchlet(cell, width=widths.get(family, .52), atlas=atlas,
-                                 whole_blades=family=='arrow_bamboo', conifer=form.atlas not in ['broad','blade'],
+                                 conifer=form.atlas not in ['broad','blade'],
                                  sprays=sprays.get(family))
         foliage_maps = cf.maps(atlas, out)
-        if family == 'arrow_bamboo':
-            import bamboo_lod
-            foliage_maps, twig_card = bamboo_lod.author_branchlet(proto, out)
+        if bamboo:
+            foliage_maps, twig_card = bamboo_lod.author_branchlet(proto, out, name)
         leaf=gt.material(stage,'Foliage',foliage_maps,(1,1,1),.68,leaf=True)
     elif form.atlas == 'blade':
         leaf = gt.material(stage, 'BambooLeaf', {}, (.10,.24,.025), .75, leaf=True)
@@ -141,14 +157,14 @@ def generate(family, out, variant=1, close=False):
         tile = (col*.5,row*.5,(col+1)*.5,(row+1)*.5)
         proto = gt.leaf_geometry(tile,width=width,alpha=alpha,detail=6)
     mesh = proto.mesh(stage,'/Tree/Leaves/Prototypes/Branchlet',leaf)
-    if close and family == 'arrow_bamboo':
-        mesh.GetPrim().GetAttribute('forest:leafCardPoints').Set(twig_card)
-        mesh.GetPrim().GetAttribute('forest:leafCardUVs').Set([(0,.5),(.5,.5),(.5,1),(0,1)])
+    if bamboo:
+        mesh.GetPrim().CreateAttribute('forest:leafCardPoints', Sdf.ValueTypeNames.Point3fArray).Set(twig_card)
+        mesh.GetPrim().CreateAttribute('forest:leafCardUVs', Sdf.ValueTypeNames.TexCoord2fArray).Set([(0,.5),(.5,.5),(.5,1),(0,1)])
     prototypes.append(mesh.GetPath()); prototype_faces.append(len(proto.indices)//3)
 
     def foliage(point, scale=1., azimuth=None):
         positions.append(Gf.Vec3f(*[float(v) for v in point]))
-        pitch=(rng.uniform(-70,-25) if close and family=='arrow_bamboo' else (rng.uniform(-65,-20) if close and family=='taiwania' else rng.uniform(-25,25))) if azimuth is not None else 0
+        pitch=(rng.uniform(-65,-20) if close and family=='taiwania' else rng.uniform(-25,25)) if azimuth is not None else 0
         rotations.append(gt.orientation(rng) if azimuth is None else
                          Gf.Quath((Gf.Rotation(Gf.Vec3d(1,0,0),pitch)*Gf.Rotation(Gf.Vec3d(0,0,1),azimuth)).GetQuat()))
         scales.append(Gf.Vec3f(scale*rng.uniform(.85,1.12)))
@@ -159,8 +175,13 @@ def generate(family, out, variant=1, close=False):
             body.tube([parent,point],[.003,.0018],4)
         foliage(point,scale,azimuth)
 
-    if close and family in tree_forms.SPECIES:
-        H,sprays,_=tree_forms.build(family,rng,body,form.height,form.radius,form.dbh,len(proto.indices)//3)
+    if lowland or bamboo or (close and family in tree_forms.SPECIES):
+        if bamboo:
+            H, sprays = form.height, arrow_bamboo.clump(rng, body, habit)
+        elif lowland:
+            H, sprays = form.height, lowland_trees.build(family, variant, rng, body)
+        else:
+            H,sprays,_=tree_forms.build(family,rng,body,form.height,form.radius,form.dbh,len(proto.indices)//3,variant=variant)
         for p,q,s in sprays:
             positions.append(Gf.Vec3f(*[float(v) for v in p]));rotations.append(q)
             scales.append(Gf.Vec3f(float(s)));ids.append(0)
@@ -172,27 +193,20 @@ def generate(family, out, variant=1, close=False):
             t = z/H
             return np.array([0.,0.,z])+lean*t*t
         if family == 'arrow_bamboo':
-            for stem in range(32 if close else 9):
+            for stem in range(9):
                 az = stem*2.39996
-                radius=.50*math.sqrt((stem+.5)/(32 if close else 9))
+                radius=.50*math.sqrt((stem+.5)/9)
                 base = np.array([math.cos(az)*radius,math.sin(az)*radius,0.])
                 height = H*rng.uniform(.72,1.15)
                 tip = base+np.array([math.cos(az)*.23,math.sin(az)*.23,height])
-                if close:
-                    # Two opposite vertices from each end ring define the
-                    # tapered far culm without discarding any of the 32 stems.
-                    start = len(body.points)
-                    side = stem % 3
-                    body.cards.append([start+side,start+side+3,start+17+side,start+14+side])
                 body.tube([base,base+(tip-base)*.45,tip],[.009,.008,.0025],6)
                 for k in range(3,10):
                     p = base+(tip-base)*k/10
                     theta = az+k*2.39996
                     end = p+np.array([math.cos(theta)*.23,math.sin(theta)*.23,.08])
                     gt.branch(body,p,end,.002,rng,sides=4)
-                    foliage(end,1.15 if close else 1.0,math.degrees(theta))
-                    if not close:
-                        attached_foliage(end,end+[0,0,.08],.85,math.degrees(theta)+60)
+                    foliage(end,1.0,math.degrees(theta))
+                    attached_foliage(end,end+[0,0,.08],.85,math.degrees(theta)+60)
         elif family in ['juniper','rhododendron']:
             # Multiple low sinuous stems spreading horizontally; no upright tree crown.
             body.tube([[0,0,0],[0,0,.18]],[form.dbh*.65,form.dbh*.35],8)
@@ -348,7 +362,7 @@ def generate(family, out, variant=1, close=False):
     budget=1_440_000 if close else 700000
     if expanded > budget: raise ValueError(f'{name}: expanded geometry budget exceeded: {expanded}')
     root.GetPrim().SetCustomData({'form':family,'heightM':H,'dbhM':form.dbh,'seed':seed,'expandedTriangles':expanded})
-    if close and family=='arrow_bamboo':
+    if bamboo:
         root.GetPrim().CreateAttribute('forest:wholeLodTriangleTargets',Sdf.ValueTypeNames.IntArray).Set([8000,2500,768,512])
     if close and family in ['hemlock','fir','pine_two']:
         # The wide, thin umbrella needs enough terminal sprays in all three

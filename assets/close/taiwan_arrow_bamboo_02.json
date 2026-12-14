@@ -1,0 +1,11 @@
+{
+  "id": "taiwan_arrow_bamboo_02",
+  "family": "arrow_bamboo",
+  "seed": 10888,
+  "height_m": 1.48,
+  "dbh_m": 0.014,
+  "expanded_triangles": 43900,
+  "unique_triangles": 8478,
+  "instances": 200,
+  "sha256": "542c227ed0b2ee1c32c480d5e213fcb7050b987a97a07beca4e44a4d5444c3d8"
+}

@@ -196,7 +196,7 @@ def main():
     # scale bare leaf triangles. Intact authored twig cards use their complete
     # alpha silhouette; this cap is for the legacy fragment representation.
     asset.max_leaf_edge = 1.0 if asset.whole_count and not asset.paired_cards else None
-    asset.bamboo_chain = scene.get('source') == 'taiwan_arrow_bamboo_01.usdz' and any(
+    asset.bamboo_chain = scene.get('source', '').startswith('taiwan_arrow_bamboo_') and any(
         m['prototype_id'] < 0 and m.get('leaf_cards') for m in scene.get('meshes', []))
     asset.preserve_twig_length = (asset.paired_cards and asset.whole_count > 0 and
                                   scene.get('source', '').startswith('taiwan_bamboo_grove_'))

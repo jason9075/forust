@@ -1,0 +1,24 @@
+{
+  "id": "taiwan_trema_03",
+  "revision": "T37 Blender spray cards",
+  "materials": [
+    {
+      "material": "/Tree/Materials/Foliage",
+      "atlas_px": [
+        1536,
+        1024
+      ],
+      "sprays": [
+        {
+          "prototype": "Prototypes_Branchlet",
+          "size_m": [
+            0.35361021263527564,
+            0.47012586448066773
+          ],
+          "flatness_m": 0.07717524839527275
+        }
+      ]
+    }
+  ],
+  "sha256": "22de13d089b6cfef2e47b64fdbaba9cc12099c19d2b8ae6692baf0ff6dcbf826"
+}

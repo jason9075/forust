@@ -114,7 +114,13 @@ class CloseFoliageTests(unittest.TestCase):
             self.assertEqual(measured['count'],8)
             self.assertGreaterEqual(min(measured['conservative_long_edges_texels']),256)
             g=cf.needle_cluster(0,atlas=atlas)
-            self.assertEqual(len(g.cards),256)
+            # Count lateral combs and terminal buds. Every plane uses the full scan.
+            pairs = {'fir_twig': 12*5+4, 'spruce_twig': 10*5+5, 'hemlock_twig': 11*5}.get(atlas, 16*8)
+            self.assertEqual(len(g.cards),2*pairs)
+            box, size = cf.unit_bounds(atlas, 0)
+            extent = (np.array(box[2:])-box[:2])/size
+            uv = np.asarray(g.uvs)[g.cards]
+            np.testing.assert_allclose(np.ptp(uv, axis=1), np.tile(extent, (2*pairs, 1)))
             self.assertLess(len(g.indices)//3,750)
 
 

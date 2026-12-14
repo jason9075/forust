@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Species architecture for the Taiwan montane conifers and the areca palm (T41).
+"""Species architecture for the Taiwan understory broadleaves, montane conifers and areca palm.
 
 Each species is a whorl/limb model with its own crown envelope, branch angle,
 gravity sag, lateral shoots and spray orientation:
 
   hemlock      layered, flat-topped umbrella; horizontal foliage plates
   spruce       tall narrow spire; sweeping limbs with hanging branchlet curtains
-  fir          dense, short, stiff whorls; blunt subalpine cone
+  fir          upturned tips on stiff fans; full cone, spire and wind-pruned forms
   red_cypress  buttressed giant, broken top, few huge sinuous limbs, cloud pads
   hinoki       straight bole, staggered leaders and layered fans with hanging tips
   taiwania     columnar bole, high domed crown, pendulous whip branchlets
@@ -66,6 +66,7 @@ class Crown:
     rng: object
     body: object
     candidates: list = field(default_factory=list)
+    variant: int = 1
 
     def limb(self, points, r0, r1, sides=5, shape=.8):
         n = len(points)
@@ -134,6 +135,411 @@ def along(path, z):
     return path[i]+(path[i+1]-path[i])*f
 
 
+# Each limb is (insertion height, azimuth in degrees, reach, tip height).
+# Heights span the live crown, reach is a fraction of its radius. The last
+# metres of growth belong to the side shoots, not to the woody skeleton.
+UNDERSTORY_LIMBS = {
+    'shade_tree': (
+        # Upright juvenile with short lower boughs.
+        [(0, 18, .48, .19), (.08, 164, .56, .32), (.15, 275, .41, .36),
+         (.21, 61, .61, .54), (.32, 206, .54, .58), (.38, 340, .48, .61),
+         (.49, 120, .45, .73), (.57, 245, .37, .78), (.68, 40, .30, .87)],
+        # Low fork. A long arm escapes to one side of the gap.
+        [(0, 39, .78, .48), (.09, 212, .42, .26), (.17, 318, .60, .40),
+         (.27, 124, .47, .54), (.32, 15, .73, .65), (.39, 248, .42, .60),
+         (.50, 170, .43, .75), (.54, 66, .55, .77), (.66, 325, .34, .84)],
+        # Broad, older tree with several unequal ascending limbs.
+        [(0, 204, .75, .52), (.08, 66, .68, .59), (.15, 312, .60, .34),
+         (.21, 142, .72, .45), (.27, 5, .74, .54), (.31, 254, .61, .60),
+         (.41, 175, .66, .70), (.47, 89, .48, .86), (.54, 338, .59, .74),
+         (.61, 221, .43, .83)],
+    ),
+    'suppressed': (
+        # Slender and overtopped, a few surviving low sprays.
+        [(0, 212, .34, .16), (.13, 48, .42, .34), (.26, 292, .38, .51),
+         (.35, 148, .51, .61), (.47, 20, .42, .74), (.58, 237, .39, .80), (.64, 85, .36, .82)],
+        # One-sided crown reaching out from under a neighbour.
+        [(0, 61, .45, .20), (.12, 311, .51, .36), (.23, 17, .75, .54),
+         (.35, 144, .32, .58), (.43, 272, .40, .69), (.51, 65, .67, .74),
+         (.62, 358, .47, .84)],
+        # Broken dominance with a high secondary leader and a lower shelf.
+        [(0, 166, .60, .30), (.12, 16, .63, .41), (.18, 240, .58, .76),
+         (.24, 93, .51, .49), (.34, 339, .57, .67), (.44, 160, .46, .69),
+         (.53, 49, .47, .81), (.64, 299, .29, .86)],
+    ),
+}
+
+
+def understory_crown(family, age, rng, body, trunk, clear, height, radius, dbh):
+    """Build arched limbs, alternating forks and attached fans of leaves."""
+    crown = Crown(rng, body)
+    tall = family == 'suppressed'
+    depth = height-clear
+    scale = (1.23 if tall else 1.00) * (.95, 1., 1.04)[age]
+
+    # The baker distributes its 1,800-face floor over unique geometry.
+    # Keep enough radial detail on the taller exposed branches for the
+    # penultimate prototype LOD to reach the spray-card threshold (<25%).
+    shoot_sides, fork_sides = (8, 6) if tall else (5, 4)
+
+    def fan(path, az, pitch, inner=False):
+        # Each spray originates on the finite twig. Older leaves sag to
+        # either side while the terminal bud turns back towards the light.
+        count = 3 if tall else 4
+        if tall and age == 2 and inner:
+            count = 2
+        sign = rng.choice((-1, 1))
+        for j in range(count):
+            tip = j == count-1
+            t = 1. if tip else .17+.73*(j+rng.random()*.5)/(count-1)
+            p, _ = at(path, t)
+            sign *= -1
+            yaw = az + (rng.uniform(-.16, .16) if tip else sign*rng.uniform(.53, 1.24))
+            tilt = pitch + (rng.uniform(.08, .42) if tip else rng.uniform(-.52, .18))
+            axis = direction(yaw, tilt)
+            normal = rotate(UP, axis, rng.uniform(-.52, .52))
+            crown.spray(p, axis, normal, scale*rng.uniform(.79, 1.13))
+
+    def bough(path, az, count, thickness, high):
+        for i in range(count):
+            # Scatter attachment positions along each limb instead of
+            # connecting all terminal twigs to one hub.
+            t = .26+.74*(i+rng.uniform(.15, .85))/count
+            p, _ = at(path, t)
+            side = 1 if i % 2 else -1
+            yaw = az+side*rng.uniform(.56, 1.43) if i<count-1 else az
+            pitch = rng.uniform(-.14, .70)+.41*high
+            length = scale*rng.uniform(.44, .78)*(1.20-.51*t)
+            shoot = curve(p, yaw, length, lambda u: pitch+.40-.87*u, 5, rng, .17)
+            r = thickness*(1-.55*t)
+            crown.limb(shoot, r, .0016, sides=shoot_sides)
+            fan(shoot[2:], yaw, pitch*.61-.28)
+            # The inner fork fills the underside with shorter, older growth.
+            q, _ = at(shoot, rng.uniform(.26, .56))
+            fork_az = yaw-side*rng.uniform(.84, 1.62)
+            fork_pitch = pitch-rng.uniform(.29, .87)
+            fork = curve(q, fork_az, length*rng.uniform(.47, .78),
+                         lambda u: fork_pitch+.26*u, 3, rng, .16)
+            crown.limb(fork, r*.61, .0014, sides=fork_sides)
+            fan(fork, fork_az, fork_pitch, inner=True)
+
+    for start, degrees, reach, end in UNDERSTORY_LIMBS[family][age]:
+        base = along(trunk, clear+depth*start)
+        az = math.radians(degrees)+rng.uniform(-.13, .13)
+        radial = direction(az, 0)
+        lateral = np.cross(UP, radial)
+        rise = (end-start)*depth
+        run = radius*reach
+        bow = rng.uniform(-.19, .19)*run
+        # Steep at the collar, levelling off under the weight of the shoots.
+        path = [base + radial*run*(.62*t+.38*t*t)
+                + UP*rise*(t+.21*math.sin(math.pi*t))
+                + lateral*(bow*math.sin(math.pi*t)+run*.035*math.sin(3*math.pi*t))
+                for t in np.linspace(0, 1, 14 if tall else 10)]
+        r = dbh*.5*(1-start)**.72*(.38+.62*(end-start))
+        crown.limb(path, r, .002, sides=12 if tall else 8)
+        count = (5 if tall else 8) + round(3*(reach-.45)+4*(end-start-.25))
+        bough(path, az, count, min(.008, r*.54), end)
+    # Shorter, more erect growth at the end of the main axis.
+    for k in range(3):
+        az = k*math.tau/3+rng.uniform(-.35, .35)
+        base = along(trunk, trunk[-1, 2]-(2-k)*depth*.054)
+        path = curve(base, az, scale*.45, lambda u: 1.16-.64*u, 5, rng, .14)
+        crown.limb(path, .005, .0019)
+        bough(path, az, 3, .003, 1.)
+    if tall:
+        # Only short remnants of the shaded-out juvenile limbs survive.
+        for i in range(4+age):
+            start = along(trunk, clear*(.39+.58*(i+rng.random())/(4+age)))
+            length = rng.uniform(.09, .31)
+            stub = curve(start, i*2.4, length, lambda u: .85-.89*u, 4, rng, .28)
+            crown.limb(stub, length*.065, length*.018, sides=6)
+    return [(p, quat(axis, normal), s) for p, axis, normal, s, _ in crown.candidates]
+
+
+def competitive_crown(age, rng, body, trunk, clear, height, radius, dbh):
+    """High canopy with a continuous leader, rising forks and rounded tips."""
+    crown = Crown(rng, body)
+    depth = height-clear
+    # Start, bearing, reach and tip as fractions of the live crown (degrees
+    # for bearing). Long forks carry several clusters at different heights.
+    limbs = (
+        # A light, upright tree growing through a narrow opening.
+        [(0, 32, .48, .29), (.07, 185, .51, .47), (.15, 295, .42, .38),
+         (.19, 82, .56, .64), (.26, 232, .54, .56), (.32, 351, .49, .65),
+         (.37, 141, .54, .70), (.46, 270, .39, .78), (.51, 28, .42, .81),
+         (.59, 184, .37, .87), (.68, 105, .29, .90)],
+        # An extended sunward arm with shorter branches on the shaded side.
+        [(0, 206, .58, .40), (.04, 43, .54, .32), (.12, 305, .55, .49),
+         (.16, 146, .63, .55), (.23, 18, .65, .65), (.30, 252, .52, .61),
+         (.33, 91, .59, .70), (.43, 178, .43, .72), (.48, 340, .58, .80),
+         (.53, 276, .41, .81), (.62, 65, .42, .87), (.71, 201, .29, .89)],
+        # Deep, asymmetric fork with a second high crown.
+        [(0, 158, .68, .38), (.05, 324, .64, .54), (.14, 59, .63, .41),
+         (.20, 232, .68, .56), (.25, 13, .66, .61), (.27, 135, .58, .72),
+         (.35, 273, .52, .68), (.41, 82, .55, .77), (.46, 198, .52, .76),
+         (.51, 352, .49, .83), (.61, 243, .39, .85), (.65, 122, .38, .88)],
+    )[age]
+
+    def tuft(p, heading, high, size):
+        # Side shoots share wood up to the last fork. The lower side
+        # carries drooping older leaves, the upper side grows into light.
+        for j in range(5):
+            yaw = heading+(j-2)*.74+rng.uniform(-.24, .24)
+            pitch = rng.uniform(-.56, .63)+high*.54
+            twig = curve(p, yaw, size*rng.uniform(.49, .93),
+                         lambda t: pitch+.48-.85*t, 4, rng, .21)
+            crown.limb(twig, .005, .0017, sides=4)
+            for k in range(6):
+                q, _ = at(twig, .22+.78*k/5)
+                side = 1 if k%2 else -1
+                az = yaw+side*rng.uniform(.51, 1.34) if k<5 else yaw
+                tilt = pitch*.59+rng.uniform(-.72, .27)+.08*k
+                axis = direction(az, tilt)
+                crown.spray(q, axis, rotate(UP, axis, rng.uniform(-.68, .68)),
+                            rng.uniform(1.12, 1.55))
+
+    for start, bearing, reach, end in limbs:
+        base = along(trunk, clear+depth*start)
+        az = math.radians(bearing)+rng.uniform(-.11, .11)
+        radial = direction(az, 0)
+        across = np.cross(UP, radial)
+        run = radius*reach
+        rise = depth*(end-start)
+        bow = rng.uniform(-.28, .28)
+        path = [base+UP*rise*(t+.12*math.sin(math.pi*t))
+                +radial*run*(t+.094*math.sin(math.tau*t))
+                +across*run*(bow*math.sin(math.pi*t)+.06*math.sin(t*3*math.pi))
+                for t in np.linspace(0, 1, 15)]
+        r = dbh*.5*(.40+.46*(end-start))*(1-start)**.76
+        crown.limb(path, r, .007, sides=10)
+        # Alternate secondary forks along the outside of each ascending limb.
+        count = 7 if end-start > .27 else 6
+        for i in range(count):
+            t = .38+.62*(i+rng.uniform(.22, .88))/count
+            p, _ = at(path, t)
+            yaw = az+(-1 if i%2 else 1)*rng.uniform(.68, 1.53) if i+1<count else az
+            pitch = rng.uniform(.18, .96)+.21*end
+            length = radius*rng.uniform(.26, .44)*(1.15-.43*t)
+            fork = curve(p, yaw, length, lambda u: pitch+.34-.69*u, 7, rng, .21)
+            crown.limb(fork, min(r*.53, .021)*(1-.53*t), .004, sides=6)
+            tuft(fork[-1], yaw, end, 1.)
+    # A tight inner fork both at the top and below it fills the gaps
+    # between the ascending limbs without erasing the scalloped rim.
+    for i in range(8):
+        p = along(trunk, trunk[-1, 2]-.70*i)
+        az = 2.4*i+.82
+        fork = curve(p, az, .45+.095*i, lambda u: 1.11-.88*u, 7, rng, .26)
+        crown.limb(fork, .009+.001*i, .004, sides=6)
+        tuft(fork[-1], az+math.pi*.65, .75, .95)
+    for i in range(8):
+        p = along(trunk, trunk[-1, 2]-.21*i)
+        az = 2.399963*i+age
+        fork = curve(p, az, .63+.12*i, lambda u: 1.21-.82*u, 8, rng, .22)
+        crown.limb(fork, .011, .005, sides=7)
+        tuft(fork[-1], az, 1., .91)
+    return [(p, quat(axis, normal), s) for p, axis, normal, s, _ in crown.candidates]
+
+
+# Main forks: insertion in the live crown, bearing in degrees, reach and
+# height of the last woody fork. A continuous central stem fills the skylight
+# between the ascending arms. The lower canopy spreads towards a lateral gap.
+SPREADING_FORKS = {
+    'dominant': (
+        [(0, 29, .62, .54), (.08, 197, .55, .73), (.19, 304, .52, .69), (.32, 102, .44, .80)],
+        [(0, 230, .67, .56), (.05, 62, .62, .77), (.16, 137, .56, .65), (.23, 339, .62, .72)],
+        [(0, 156, .64, .73), (.04, 333, .71, .51), (.13, 242, .62, .67), (.21, 66, .54, .81)],
+    ),
+    'subcanopy': (
+        [(0, 283, .51, .56), (.16, 52, .57, .68), (.25, 157, .52, .74)],
+        [(0, 212, .46, .47), (.09, 18, .71, .66), (.19, 111, .60, .75)],
+        [(0, 158, .74, .59), (.07, 318, .62, .71), (.18, 237, .53, .75)],
+    ),
+}
+
+
+def spreading_crown(family, age, rng, body, trunk, clear, height, radius, dbh):
+    """Rounded, overlapping heads on sinuous forks at different heights."""
+    crown = Crown(rng, body)
+    tall = family == 'dominant'
+    depth = height-clear
+    # Reserve the outer part of the crown radius for leafy shoots.
+    radius *= .87 if tall else .94
+    size = radius/(4.4 if tall else 4.35)
+    forks = SPREADING_FORKS[family][age]
+
+    def head(base, az, lift, span):
+        # Each head fans out around its supporting twig. Old shoots
+        # hang over the rim while the terminal shoots catch overhead light.
+        for j in range(5):
+            yaw = az+(j-2)*1.17+rng.uniform(-.35, .35)
+            pitch = rng.uniform(-.98, .39)+lift*.68
+            shoot = curve(base, yaw, span*rng.uniform(.60, 1.06),
+                          lambda t: pitch+.58-.94*t, 4, rng, .21)
+            crown.limb(shoot, .006, .0018, sides=4)
+            for k in range(6):
+                p, tangent = at(shoot, .19+.81*k/5)
+                angle = (1 if k%2 else -1)*rng.uniform(.53, 1.47)
+                axis = direction(yaw+angle, pitch*.68+rng.uniform(-.71, .45)+.069*k)
+                if k==5:
+                    axis = gt.unit(tangent+UP*.33)
+                normal = rotate(UP, axis, rng.uniform(-.78, .78))
+                scale = rng.uniform(1.12, 1.54) if tall else rng.uniform(.99, 1.33)
+                # Keep terminal buds, leave a gap on alternate shoots.
+                if k!=2 or j%2:
+                    crown.spray(p, axis, normal, scale)
+
+    def branch(origin, az, rise, length, r, high):
+        # Let the outer forks level off under the crown surface. Keep
+        # room above them for the shoots and their final flush of leaves.
+        ceiling = height-size*1.50
+        rise = min(rise, math.asin(np.clip((ceiling-origin[2])/length, -.5, 1.))-.14)
+        limb = curve(origin, az, length, lambda u: rise+.49-.82*u+.23*u**4, 8, rng, .14)
+        crown.limb(limb, r, .007, sides=7)
+        count = 6 if tall else 5
+        for i in range(count):
+            t = .33+.67*(i+rng.uniform(.2, .94))/count
+            p, _ = at(limb, t)
+            yaw = az+(-1 if i%2 else 1)*rng.uniform(.62, 1.72) if i<count-1 else az
+            pitch = rng.uniform(-.24, .74)+.22*high
+            twig = curve(p, yaw, size*rng.uniform(.64, 1.21),
+                         lambda u: pitch+.33-.57*u, 4, rng, .24)
+            crown.limb(twig, .011, .004, sides=5)
+            head(twig[-1], yaw, high, size)
+
+    for start, bearing, reach, end in forks:
+        base = along(trunk, clear+start*depth)
+        az = math.radians(bearing)
+        run = radius*reach
+        radial, side = direction(az, 0.), direction(az+math.pi/2, 0.)
+        bow = rng.uniform(-.28, .28)
+        phase = rng.uniform(0., math.tau)
+        path = []
+        for t in np.linspace(0, 1, 19):
+            f = math.sin(math.pi*t)
+            offset = t+.12*f+.061*math.sin(2*math.pi*t)
+            bend = f*(bow+.089*math.sin(8*t+phase))
+            path.append(base+run*(offset*radial+bend*side)+UP*(end-start)*depth*t)
+        r = dbh*(.25+.11*(end-start))*(1-start)
+        crown.limb(path, r, .018, sides=11)
+        for i in range(5):
+            t = .32+.165*i+rng.uniform(-.043, .01)
+            p, _ = at(path, t)
+            yaw = az+(-1 if i%2 else 1)*rng.uniform(.88, 1.59) if i<4 else az
+            length = radius*rng.uniform(.33, .53)*(1.14-.38*t)
+            pitch = rng.uniform(-.11, .52)+.42*t if i<4 else rng.uniform(.71, 1.19)
+            if tall and i==0:
+                yaw = az+(-1 if start < .12 else 1)*1.91
+                pitch = .13
+            if tall and i==3:
+                yaw += .54
+            branch(p, yaw, pitch, length, r*(.61-.35*t), start+t*(end-start))
+
+    for i in range(4):
+        p = along(trunk, trunk[-1, 2]-.10*depth*i)
+        az = math.radians(forks[0][1])+1.24+i*2.4
+        branch(p, az, .76-.1*i, size*(1.06+.45*i), .018+.004*i, 1.-i*.1)
+    return [(p, quat(axis, normal), s) for p, axis, normal, s, _ in crown.candidates]
+
+
+def sapling_crown(age, rng, body, trunk, clear, height, radius, dbh):
+    """A young leader with short successive flushes of lateral growth."""
+    crown = Crown(rng, body)
+    # A slender upright seedling, a low fork and a broader light-seeking crown.
+    # Heights are relative to the leafy part of the stem.
+    arms = (
+        [(0, 60, .32, .13), (.105, 192, .53, .29), (.22, 318, .41, .39),
+         (.31, 96, .50, .54), (.37, 230, .49, .69), (.48, 21, .47, .64),
+         (.64, 159, .31, .79), (.71, 290, .22, .87)],
+        [(0, 210, .70, .54), (.08, 58, .58, .19), (.17, 325, .63, .42),
+         (.28, 135, .51, .55), (.34, 22, .50, .58), (.41, 254, .32, .66),
+         (.55, 82, .44, .71), (.62, 190, .38, .77), (.70, 350, .28, .87)],
+        [(0, 330, .49, .19), (.08, 150, .65, .29), (.19, 19, .71, .49),
+         (.23, 247, .58, .46), (.31, 99, .56, .60), (.42, 200, .62, .68),
+         (.46, 322, .50, .73), (.56, 60, .45, .81), (.67, 156, .36, .83)],
+    )[age]
+
+    def flush(path, az, pitch, size):
+        for side, t in [(-1, .29), (1, .61), (0, 1.)]:
+            p, _ = at(path, t)
+            yaw = az+side*rng.uniform(.68, 1.24)
+            axis = direction(yaw, pitch+.61*t+rng.uniform(-.37, .32))
+            crown.spray(p, axis, rotate(UP, axis, rng.uniform(-.55, .55)),
+                        size*rng.uniform(.87, 1.13))
+
+    for start, degrees, reach, end in arms:
+        base = along(trunk, clear+(height-clear)*start)
+        az = math.radians(degrees)+rng.uniform(-.19, .19)
+        radial = direction(az, 0.)
+        run, rise = radius*reach, (end-start)*(height-clear)
+        bow = np.cross(UP, radial)*rng.uniform(-.09, .09)
+        path = [base+radial*run*t**1.35+UP*rise*(1.5*t-.5*t*t)+bow*math.sin(math.pi*t)
+                for t in np.linspace(0, 1, 14)]
+        r = dbh*(.35+.34*(end-start))*(1-.75*start)
+        crown.limb(path, r, .0011, sides=12)
+        count = 6 if reach > .45 else 5
+        for i in range(count):
+            t = .21+.79*(i+rng.uniform(.22, .92))/count
+            p, _ = at(path, t)
+            side = 1 if i%2 else -1
+            yaw = az+side*rng.uniform(.65, 1.40) if i+1 < count else az
+            pitch = rng.uniform(-.39, .80)+.42*end
+            shoot = curve(p, yaw, rng.uniform(.13, .31)*(1.15-.42*t),
+                          lambda u: pitch+.27-.58*u, 7, rng, .18)
+            crown.limb(shoot, min(.003, r*.65), .0008, sides=9)
+            flush(shoot, yaw, pitch*.68-.56, .72)
+    for i in range(3):
+        az = 2.4*i+age
+        base = along(trunk, trunk[-1, 2]-.068*i)
+        shoot = curve(base, az, .17, lambda u: 1.24-.55*u, 6, rng, .16)
+        crown.limb(shoot, .002, .0008, sides=7)
+        flush(shoot, az, .18, .59)
+    return [(p, quat(axis, normal), s) for p, axis, normal, s, _ in crown.candidates]
+
+
+def tree_fern(variant, rng, body, growth, stem, dbh):
+    """Spiral leaf bases and an ageing rosette of arching fronds."""
+    height = stem[-1, 2]
+    count = int(height*42)
+    for i in range(count):
+        t = (i+.5)/count
+        p = along(stem, .06+(height-.16)*t)
+        radial = direction(i*2.399963+rng.uniform(-.11, .11), 0)
+        # Tapered leaf bases overlap like scales. Younger stipes remain
+        # longer at the neck, where old fronds have recently broken off.
+        reach = dbh*(.56+.25*t**8)*rng.uniform(.96, 1.09)
+        path = [p+radial*dbh*.37-UP*.055, p+radial*dbh*.48,
+                p+radial*reach+UP*(.052+.12*t**12)]
+        body.tube(path, [.034, .044, .015+.016*t], 8)
+
+    top = stem[-1]
+    for i in range(5):
+        outward = direction(i*2.4, 0)
+        h = rng.uniform(.35, .86)
+        base = top+outward*.047
+        curl = [base+UP*h*t+outward*(.08*t*t) for t in np.linspace(0, 1, 9)]
+        # A tightening spiral continues the stem tangent at the crozier.
+        p = curl[-1]
+        for theta in np.linspace(0., math.tau*1.38, 26)[1:]:
+            r = .085*math.exp(-.20*theta)
+            curl.append(p+outward*(.085-r*math.cos(theta))+UP*r*math.sin(theta))
+        growth.tube(curl, np.linspace(.015, .004, len(curl)), 6)
+
+    for i in range(31):
+        age = i/30
+        az = i*2.399963+rng.uniform(-.12, .12)
+        radial = direction(az, 0)
+        # The old outer skirt droops, new leaves rise above the centre.
+        pitch = 49-78*age+9*math.sin(az+variant)+rng.uniform(-7, 7)
+        if variant == 2:
+            pitch -= 20*age**3
+        spread = (.52+.60*math.sin(math.pi*age)**.67)*rng.uniform(.88, 1.21)
+        origin = top+radial*(.025+.118*age)+UP*(.12-.30*age)
+        body.tube([top-UP*.16, origin], [.024, .015], 6)
+        yield origin, gt.frond_rotation(math.degrees(az)-90, pitch), (
+            spread*rng.uniform(.68, .94), spread*1.10, spread*(.72 if variant == 1 else 1.)*min(1., .43+1.5*age))
+
+
 def bole(crown, path, dbh, top_radius=.02, power=.8, buttress=False, clear=0.):
     H = path[-1, 2]
     radii = []
@@ -187,132 +593,198 @@ def outward(axis, side):
 
 # --------------------------------------------------------------------------
 def hemlock(crown, H, R, dbh):
+    """Mature spreading crown, with smaller leaders emerging through the canopy."""
     rng = crown.rng
-    path = trunk_path(H, rng, lean=(.03, -.015), sinuous=.006)
-    top = H*.93
-    bole(crown, path[path[:, 2] <= top+1e-6], dbh, top_radius=.05, power=.65)
-    dead_stubs(crown, path, H*.25, H*.5, 14, 1.4, droop=-.25)
-    # Reiterated leaders: the mature crown is several flat tables, not a spire.
-    leaders = []
-    for k in range(4):
-        a = k*math.tau/4+rng.uniform(-.4, .4)
-        base = along(path, H*rng.uniform(.58, .72))
-        reach = R*rng.uniform(.30, .48)
-        rise = top-base[2]-k*1.6-rng.uniform(0, 1.2)
-        pts = np.array([base+[math.cos(a)*reach*s*s, math.sin(a)*reach*s*s, rise*math.sin(s*math.pi/2)] for s in np.linspace(0, 1, 8)])
-        crown.limb(pts, dbh*.2, .05, sides=9)
-        leaders.append(pts)
-    axes = [path[path[:, 2] >= H*.5]]+leaders
+    path = trunk_path(H, rng, lean=(.048, -.021), sinuous=.018, steps=41)
+    bole(crown, path, dbh, top_radius=.014, power=.73, buttress=True)
+    dead_stubs(crown, path, H*.18, H*.39, 11, 1.05, droop=-.39)
 
-    def shoot(prim, L, t):
-        crown.shoots(prim, L, t0=.15, count=int(6+L*2.2), frac=.42, spread=1.05, sag=-.08,
-                     normal=flat, spacing=.26, scale=1.3, radius=.012, tilt=.3, dangle=.18, roll=.35)
-    for i, axis in enumerate(axes):
-        z0, z1 = axis[0, 2], axis[-1, 2]
-        if i == 0:
-            z0 = H*.5
-        tiers = 7 if i == 0 else 4
-        span = (z1-z0)
-        for tier in range(tiers):
-            t = tier/max(1, tiers-1)
-            z = z0+span*t+rng.uniform(-.4, .4)*span/tiers
-            p = along(axis, min(max(z, axis[0, 2]), axis[-1, 2]))
-            # Long horizontal limbs near the top: the crown is wider above.
-            env = R*(.45+.55*math.sin(min(1., (z-H*.45)/(H*.5))*math.pi*.55)) if i == 0 else R*rng.uniform(.30, .48)*(1.1-.3*t)
-            for arm in range(5 if i == 0 else 3):
-                if rng.random() < .22:
+    def bough(origin, az, reach, pitch, size):
+        # Old limbs sweep low near the trunk, then lift back into the light.
+        lift = rng.uniform(.52, .94)
+        arm = curve(origin, az, reach, lambda t: pitch+.24*(1-t)**4+lift*t*t,
+                    steps=10, rng=rng, wobble=.16)
+        crown.limb(arm, .019+.012*reach, .005, sides=7)
+        across = direction(az+math.pi/2, 0)
+        sites = 3+round(2.6*reach)
+        for k in range(sites):
+            t = .13+.82*(k+rng.uniform(.1, .9))/sites
+            p, axis = at(arm, t)
+            side = 1 if k%2 else -1
+            offset = side*across
+            fan = gt.unit(axis+offset*rng.uniform(.93, 2.3))
+            span = reach*(.40-.28*t)*rng.uniform(.71, 1.18)
+            rise = rng.uniform(-.18, .40)
+            branch = [p+span*(fan*u+UP*u*(rise+.31-.61*u))
+                      for u in (0., .36, .71, 1.)]
+            crown.limb(branch, .012+.006*span, .003, sides=4)
+            # The upper leaf fans catch light, the outermost ones hang over
+            # the edge. Anchor all of them to the bent secondary branch.
+            for j, q in enumerate(branch[1:]):
+                tangent = gt.unit(q-branch[j])
+                if j == 0 and span < .55:
                     continue
-                a = arm*math.tau/(5 if i == 0 else 3)+tier*2.39996+rng.uniform(-.5, .5)
-                L = env*rng.uniform(.5, 1.15)
-                prim = curve(p, a, L, lambda u: math.radians(12-26*u), steps=7, rng=rng, wobble=.12)
-                crown.limb(prim, max(.03, dbh*.09*(1-.5*t)), .008, sides=6)
-                shoot(prim, L, t)
+                bearing = tangent+offset*(.25 if j == 0 else -.44 if j == 1 else .05)
+                bearing += UP*(.40-.19*j+rng.uniform(-.22, .18))
+                crown.spray(q, bearing, UP+offset*rng.uniform(-.58, .79),
+                            size*rng.uniform(.78, 1.15))
+            if k%2 == 0:
+                crown.spray(p, axis+offset*.25+UP*.38, UP, size*.94)
+        for j in range(3):
+            p, axis = at(arm, 1-.074*j)
+            crown.spray(p, axis+across*(0., .73, -.73)[j]-UP*.42, UP, size*.9)
+
+    # Stagger insertions around the bole. Break up the silhouette with a
+    # few long, isolated lower limbs and a fuller, off-centre upper crown.
+    for i in range(45):
+        t = i/44
+        z = H*(.37+.615*t)+rng.uniform(-.19, .19)
+        az = i*2.39996+rng.uniform(-.41, .41)
+        envelope = (.59+.20*math.sin(math.pi*t)-.49*t**4)
+        reach = R*envelope*rng.uniform(.63, 1.13)*(1+.10*math.cos(az-.45))
+        bough(along(path, z), az, reach, -.50+.46*t+rng.uniform(-.19, .17),
+              1.84-.51*t**4)
+
+    for angle, base, top, extent in [(2.7, .54, .92, .41), (-.52, .60, .96, .36),
+                                     (1.1, .66, .89, .42)]:
+        origin = along(path, H*base)
+        radial = direction(angle, 0)
+        fork = np.array([origin+UP*H*(top-base)*t+radial*R*extent*(1-(1-t)**2)
+                         for t in np.linspace(0, 1, 11)])
+        crown.limb(fork, dbh*.16, .009, sides=9)
+        for i in range(8):
+            t = .35+.65*i/7
+            az = angle+(-1)**i*rng.uniform(.23, 1.68)
+            bough(at(fork, t)[0], az, R*(.54-.32*t)*rng.uniform(.7, 1.1),
+                  rng.uniform(-.26, .17), 1.61)
+    for j in range(10):
+        crown.spray(along(path, H-.13*j), direction(j*2.4, .73-.075*j), UP, 1.19)
     return H
 
 
 def spruce(crown, H, R, dbh):
     """A tapered leader above overlapping, swept boughs with hanging skirts."""
     rng = crown.rng
-    path = trunk_path(H, rng, lean=(.007, -.004), sinuous=.004)
+    # Deep skirt, tall sheltered spire, exposed slope with a long leeward side.
+    height, width, clear, lean, wind, tiers, drop = (
+        (1., 1., .19, (.006, -.008), .05, 28, 1.48),
+        (1.10, .76, .25, (-.012, .008), .09, 32, 1.17),
+        (.81, 1.08, .23, (.069, .037), .42, 25, 1.35),
+    )[(crown.variant-1)%3]
+    H *= height
+    path = trunk_path(H, rng, lean=lean, sinuous=.007, steps=43)
     bole(crown, path, dbh, top_radius=.012, power=.95)
-    dead_stubs(crown, path, 2., H*.25, 16, 1.1, droop=-.54)
+    dead_stubs(crown, path, 1.4, H*clear+.5, 18, 1.1, droop=-.54)
 
-    # Work within the spray budget per limb. Randomly subsampling the finished
-    # crown leaves bare twigs and can even remove the terminal leader.
-    tiers = 27
     for tier in range(tiers):
         t = tier/(tiers-1)
-        z = H*(.208+.766*t) + rng.uniform(-.30, .30)
-        arms = 5 if tier < 16 else 4
-        phase = tier*2.39996 + rng.uniform(-.32, .32)
-        reach = R*(1-t)**.84*(.81+.19*math.sin(math.pi*t)) + .22
+        z = H*(clear+(.975-clear)*t)+rng.uniform(-.18, .18)
+        arms = rng.choice((4, 5, 6)) if t < .78 else rng.choice((4, 5))
+        phase = tier*2.39996+rng.uniform(-.52, .52)
+        reach = R*width*(1-t)**.86*(.91+.12*math.sin(math.pi*t)+.095*math.sin(1.8*tier))
         for arm in range(arms):
-            az = phase + math.tau*arm/arms + rng.uniform(-.23, .23)
-            origin = along(path, z + rng.uniform(-.29, .29))
-            length = reach*rng.uniform(.76, 1.17)
-            # Old limbs bow under their own weight, then turn towards light.
-            pitch = -.51 + .85*t**2 + rng.uniform(-.19, .19)
-            limb = curve(origin, az, length, lambda u: pitch+.77*u**3,
-                         steps=7, rng=rng, wobble=.065)
-            crown.limb(limb, .012+.046*(1-t), .005, sides=6)
+            az = phase+math.tau*arm/arms+rng.uniform(-.23, .23)
+            origin = along(path, z+rng.uniform(-.24, .24))
+            length = (.19+reach*rng.uniform(.69, 1.16))*(1+wind*math.cos(az-.49))
+            # Older boughs sag in the middle and sweep back up at the tips.
+            pitch = -.51+.85*t**1.8+rng.uniform(-.20, .18)
+            lift = rng.uniform(.65, 1.03)
+            limb = curve(origin, az, length, lambda u: pitch+.29*(1-u)**4+lift*u**3,
+                         steps=9, rng=rng, wobble=.085)
+            crown.limb(limb, .011+.052*(1-t), .004, sides=6)
             across = direction(az+math.pi/2, 0)
-            scale = (2.35-.94*t**3)*rng.uniform(.89, 1.11)
-            sites = 2+round(2.23*length)
+            scale = (1.97-.92*t**3)*rng.uniform(.89, 1.11)
+            sites = 3+round(2.53*length)
             for k in range(sites):
-                u = .11+.82*(k+rng.uniform(.15, .85))/sites
+                u = .09+.84*(k+rng.uniform(.15, .85))/sites
                 p, axis = at(limb, u)
                 side = 1 if k%2 else -1
-                radial = gt.unit(axis + across*side*rng.uniform(.75, 1.45))
-                span = length*(.31-.19*u)*rng.uniform(.70, 1.15)
-                sag = (1.38-.76*t)*rng.uniform(.70, 1.18)
-                tip = p + radial*span - UP*(span*.42*sag)
-                mid = p + radial*(span*.52) - UP*(span*.07*sag)
+                radial = gt.unit(axis+across*side*rng.uniform(.84, 1.65))
+                span = length*(.34-.21*u)*rng.uniform(.70, 1.15)
+                sag = drop*(1-.79*t*t)*rng.uniform(.71, 1.28)
+                mid = p+radial*(span*.53)-UP*(span*.09*sag)
+                tip = p+radial*span-UP*(span*.52*sag)
                 crown.limb([p, mid, tip], .009, .003, sides=4)
-                # A pendant fan below each lateral, flowing in the same
-                # direction as its supporting wood.
-                down = gt.unit(radial - UP*sag)
-                crown.spray(tip, down, rotate(flat(down, side), down, side*.9),
-                            scale*rng.uniform(.84, 1.13))
-                if k%2 == 0 and span > .30:
-                    curtain = gt.unit(axis*.55 + across*side*.28 - UP*(.93-.55*t))
-                    crown.spray(mid, curtain, outward(curtain, side), scale*.96)
+                down = gt.unit(radial-UP*sag)
+                crown.spray(tip, down, rotate(UP, down, side*rng.uniform(.44, 1.32)),
+                            scale*rng.uniform(.78, 1.17))
+                if span > .31 and k%3 != 1:
+                    curtain = gt.unit(axis*.54+across*side*.27-UP*sag*1.4)
+                    crown.spray(mid, curtain, across, scale*.94)
+                if k%4 == 0:
+                    crown.spray(p, axis+across*side*.29+UP*.15, UP, scale*.84)
             tip, axis = at(limb, 1.)
-            crown.spray(tip, axis, flat(axis, 1), scale*.81)
+            crown.spray(tip, axis, UP, scale*.83)
             for side in (-1, 1):
-                p, axis = at(limb, .83)
-                fan = gt.unit(axis + across*side*.98 - UP*.21)
-                crown.spray(p, fan, flat(fan, side), scale*.78)
+                p, axis = at(limb, .84)
+                fan = gt.unit(axis+across*side*.90-UP*.27)
+                crown.spray(p, fan, UP+side*.55*across, scale*.84)
 
-    for i in range(9):
-        tip = direction(i*2.39996, 1.31-.07*i)
-        crown.spray(along(path, H-.13*i), tip, flat(tip, 1), .88+.04*i)
+    for i in range(14):
+        tip = direction(i*2.39996, 1.48-.078*i)
+        crown.spray(along(path, H-.105*i), tip, UP, .78+.038*i)
     return H
 
 
 def fir(crown, H, R, dbh):
+    """Stiff fans on swept boughs, with a shorter windward side on the ridge."""
     rng = crown.rng
-    H = H*.85
-    path = trunk_path(H, rng, lean=(-.01, .012), sinuous=.004)
-    bole(crown, path, dbh, top_radius=.03, power=.9)
-    dead_stubs(crown, path, 1.2, H*.12, 18, 1.1, droop=-.3)
+    # Full older cone, narrow spire, wind-pruned crown.
+    height, width, clear, lean, wind, tiers, taper = (
+        (.85, .83, .115, (-.009, .011), .04, 26, .76),
+        (1., .69, .19, (.008, -.011), .08, 29, .90),
+        (.73, .90, .135, (.066, .035), .45, 24, .76),
+    )[(crown.variant-1)%3]
+    H *= height
+    path = trunk_path(H, rng, lean=lean, sinuous=.006, steps=39)
+    bole(crown, path, dbh, top_radius=.011, power=.91)
+    dead_stubs(crown, path, .85, H*clear+.6, 13, .79, droop=-.51)
 
-    def shoot(prim, L, t):
-        # Stiff, flat, dense sprays held level or slightly raised. T46: scale
-        # 1.1→1.35 so the sprays clothe the limbs (reference: out/t46/ref/
-        # fir_forest.png); bare grey limbs read as sticks at eye height.
-        crown.shoots(prim, L, t0=.05, count=int(7+L*5), frac=.45, spread=1.2, sag=.12,
-                     normal=flat, spacing=.2, scale=1.35, radius=.009, tilt=.4, dangle=.12, roll=.8)
-    # Old subalpine firs have a blunt, rounded top rather than a sharp spire.
-    whorls(crown, path, z0=H*.10, z1=H*.97, tiers=38, arms=lambda t: 7 if t < .7 else 5,
-           length=lambda t: R*.7*((1-t)**.7*(1-.25*t)+.18*math.sin(t*math.pi))*(.55 if t > .9 else 1)+.3,
-           elevation=lambda t, u: math.radians(-14+20*t+10*u*u),
-           radius=lambda t: max(.02, dbh*.06*(1-t)), shoot=shoot)
-    for k in range(3):
-        a = k*math.tau/3+rng.uniform(-.3, .3)
-        p = along(path, H*.93)
-        pts = curve(p, a, 1.6, lambda u: math.radians(60-25*u), steps=4)
-        crown.limb(pts, .05, .01)
-        crown.shoots(pts, 1.6, t0=.2, count=5, frac=.5, spread=1.0, sag=.1, normal=flat, spacing=.22, scale=1.0)
+    # Stagger nodes within each year's growth. The outer tips of old,
+    # weight-bearing limbs turn up, and the new shoots follow that lift.
+    for tier in range(tiers):
+        t = tier/(tiers-1)
+        z = H*(clear+(.975-clear)*t)+rng.uniform(-.14, .14)
+        arms = rng.choice((5, 6, 7)) if t < .74 else rng.choice((4, 5))
+        phase = tier*2.4+rng.uniform(-.6, .6)
+        span = R*width*(1-t)**taper
+        span *= .84+.22*math.sin(t*math.pi*1.23)
+        for arm in range(arms):
+            az = phase+math.tau*arm/arms+rng.uniform(-.24, .24)
+            p = along(path, z+rng.uniform(-.25, .25))
+            length = (.17+span*rng.uniform(.77, 1.19))*(1+wind*math.cos(az-.53))
+            pitch = -.37+.71*t**1.7+rng.uniform(-.20, .19)
+            lift = rng.uniform(.43, .87)
+            limb = curve(p, az, length, lambda u: pitch+lift*u*u, 9, rng, .088)
+            crown.limb(limb, .012+dbh*.069*(1-t), .004, sides=7)
+            scale = (1.65-.54*t**3)*rng.uniform(.92, 1.15)
+            across = direction(az+math.pi/2, 0.)
+            count = 3+round(length*2.55)
+            for i in range(count):
+                u = .08+.85*(i+rng.uniform(.18, .78))/count
+                base, axis = at(limb, u)
+                side = 1 if i%2 else -1
+                fork = gt.unit(axis+across*side*rng.uniform(.96, 1.93))
+                reach = length*(.33-.22*u)*rng.uniform(.68, 1.07)
+                tip = base+fork*reach+UP*reach*rng.uniform(-.18, .21)
+                mid = (base+tip)*.5-UP*reach*.089
+                crown.limb([base, mid, tip], .009, .0028, sides=4)
+                out = gt.unit(tip-mid+axis*.12)
+                crown.spray(tip, out, rotate(UP, out, side*rng.uniform(-.77, .42)), scale)
+                if reach > .19:
+                    lower = gt.unit(axis+side*.35*across-UP*rng.uniform(.13, .67))
+                    crown.spray(mid, lower, rotate(UP, lower, -side*.63), scale*.96)
+                if i%3 == 0:
+                    crown.spray(base, axis+UP*.28, UP+side*.48*across, scale*.85)
+            tip, axis = at(limb, 1.)
+            crown.spray(tip, axis, UP, scale*.90)
+            for side in (-1, 1):
+                point, axis = at(limb, .84)
+                crown.spray(point, axis+across*.82*side, UP+side*.54*across, scale*.88)
+
+    for i in range(13):
+        axis = direction(i*2.40, 1.45-.077*i)
+        crown.spray(along(path, H-.085*i), axis, UP, .85+.032*i)
     return H
 
 
@@ -570,9 +1042,9 @@ SPECIES = {'hemlock': hemlock, 'spruce': spruce, 'fir': fir, 'red_cypress': red_
            'hinoki': hinoki, 'taiwania': taiwania, 'pine_two': pine_two, 'pine_five': pine_five}
 
 
-def build(family, rng, body, H, R, dbh, proto_faces, budget=1_300_000):
+def build(family, rng, body, H, R, dbh, proto_faces, budget=1_300_000, *, variant=1):
     """Author the scaffold; return the height and (point, quat, scale) sprays."""
-    crown = Crown(rng, body)
+    crown = Crown(rng, body, variant=variant)
     H = SPECIES[family](crown, H, R, dbh)
     room = max(0, budget-len(body.indices)//3)//proto_faces
     picks = crown.candidates

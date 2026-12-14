@@ -1,0 +1,12 @@
+{
+  "id": "taiwan_trema_03",
+  "family": "trema",
+  "seed": 10816,
+  "height_m": 16.0,
+  "dbh_m": 0.29,
+  "expanded_triangles": 735534,
+  "unique_triangles": 25430,
+  "instances": 2400,
+  "sha256": "22de13d089b6cfef2e47b64fdbaba9cc12099c19d2b8ae6692baf0ff6dcbf826",
+  "spray_cards": "T37 Blender spray cards"
+}
