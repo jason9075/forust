@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Species architecture for the Taiwan understory broadleaves, montane conifers and areca palm.
+"""Species architecture for the Taiwan understory broadleaves, montane conifers.
 
 Each species is a whorl/limb model with its own crown envelope, branch angle,
 gravity sag, lateral shoots and spray orientation:
@@ -9,7 +9,7 @@ gravity sag, lateral shoots and spray orientation:
   fir          upturned tips on stiff fans; full cone, spire and wind-pruned forms
   red_cypress  buttressed giant, broken top, few huge sinuous limbs, cloud pads
   hinoki       straight bole, staggered leaders and layered fans with hanging tips
-  taiwania     columnar bole, high domed crown, pendulous whip branchlets
+  taiwania     fluted columnar bole, spreading limbs and rounded scale shoots
   pine_two     curved trunk, irregular flat-topped crown, upturned tufted tips
   pine_five    tiered whorls, broad cone, drooping long-needle tufts
 
@@ -788,7 +788,7 @@ def fir(crown, H, R, dbh):
     return H
 
 
-def red_cypress_bole(body, path, dbh):
+def fluted_bole(body, path, dbh, *, top_radius):
     # Closely spaced rings carry the flutes into the roots. Keep the bark
     # seam fixed up the trunk so vertical grain doesn't spiral as it tapers.
     sides = 32
@@ -797,7 +797,7 @@ def red_cypress_bole(body, path, dbh):
     phase = theta + .14*np.sin(z*.38+theta)
     ribs = (.5+.5*np.cos(5*phase+.65*np.sin(3*theta)))**2
     radius = dbh*.5*((path[-1, 2]-z)/(path[-1, 2]-1.3))**.77
-    radius = np.maximum(radius, .25)*(1+.028*np.sin(7*phase)+.037*np.cos(3*phase))
+    radius = np.maximum(radius, top_radius)*(1+.028*np.sin(7*phase)+.037*np.cos(3*phase))
     radius += dbh*(.14+.44*ribs*(1+.28*np.sin(2*theta+.4)))*np.maximum(1-z/1.3, 0)**2
     radius += .25*(ribs-.42)*np.exp(-z/5)
     start = len(body.points)
@@ -832,7 +832,7 @@ def red_cypress(crown, H, R, dbh):
     rng = crown.rng
     path = trunk_path(H*.90, rng, lean=(.014, .022), sinuous=.019)
     path = np.vstack(([0, 0, 0], [0, 0, .50], [0, 0, 1.3], path[2:]))
-    red_cypress_bole(crown.body, path, dbh)
+    fluted_bole(crown.body, path, dbh, top_radius=.25)
     # The old central stem ends in a short fork above the living leaders.
     snag = path[-1]+np.array([[0, 0, 0], [.21, .12, 1.1], [.13, .19, 2.2],
                               [.49, .27, 3.37], [.48, .36, H*.10]])
@@ -967,20 +967,69 @@ def hinoki(crown, H, R, dbh):
 
 
 def taiwania(crown, H, R, dbh):
+    """Emergent Taiwania with heavy arms and sprays of scale foliage."""
     rng = crown.rng
-    path = trunk_path(H, rng, sinuous=.0015)
-    bole(crown, path, dbh, top_radius=.06, power=.85, buttress=dbh > 1.6)
-    dead_stubs(crown, path, H*.35, H*.55, 12, 2., droop=-.2)
+    # Rounded mature crown, slender forest tree, broad weathered veteran.
+    clear, taper, lean, skew, arms = (
+        (.51, .43, (.008, -.005), .09, 53),
+        (.36, .81, (-.006, .006), .05, 66),
+        (.59, .21, (.058, .017), .40, 33),
+    )[crown.variant-1]
+    path = trunk_path(H, rng, lean=lean, sinuous=.009, steps=42)
+    path = np.vstack(([0, 0, 0], [0, 0, .38], [0, 0, .8], [0, 0, 1.3], path[2:]))
+    fluted_bole(crown.body, path, dbh, top_radius=.045)
+    for k in range(9):
+        # Old broken limbs below the live crown, with short, blunt ends.
+        origin = along(path, H*clear*rng.uniform(.57, 1.))
+        stub = curve(origin, k*2.4, dbh*rng.uniform(.41, .97),
+                     lambda u: .59-.86*u, steps=4, rng=rng, wobble=.24)
+        crown.limb(stub, dbh*rng.uniform(.046, .086), .041, sides=7)
 
-    def shoot(prim, L, t):
-        # Long whip-like branchlets hang straight down from arched limbs.
-        crown.shoots(prim, L, t0=.15, count=int(8+L*4), frac=.55, spread=.9, sag=-1.4,
-                     normal=outward, spacing=.3, scale=1.1, radius=.01, dangle=-.9, tilt=.25)
-    # Emergent dome: ascending limbs high on a column of clear trunk.
-    whorls(crown, path, z0=H*.55, z1=H*.985, tiers=14, arms=6,
-           length=lambda t: R*(.62+.38*math.sin((1-t)*math.pi*.62))*(1-t*.45)+.3,
-           elevation=lambda t, u: math.radians(42+15*t-52*u),
-           radius=lambda t: max(.04, dbh*.08*(1-t*.8)), shoot=shoot)
+    def leafy_fork(origin, az, pitch, span, vigor):
+        bend = rng.uniform(.28, .86)
+        fork = curve(origin, az, span, lambda u: pitch-bend*u+.28*u**4,
+                     steps=4, rng=rng, wobble=.19)
+        crown.limb(fork, .019+.013*span, .005)
+        count = 3+round(span*2.25)
+        bank = rng.uniform(-.77, .77)
+        for j in range(count):
+            u = 1. if j == count-1 else .14+.85*(j+rng.random()*.72)/(count-1)
+            p, axis = at(fork, u)
+            side = (-1)**j
+            yaw = az+side*rng.uniform(.54, 1.36)*(1-u**2)
+            tip = direction(yaw, math.asin(axis[2])+rng.uniform(-.43, .34))
+            normal = rotate(flat(tip, side), tip, bank+side*rng.uniform(.15, .78))
+            crown.spray(p, tip, normal, vigor*rng.uniform(.83, 1.28))
+
+    for k in range(arms):
+        t = (k+rng.uniform(.08, .92))/arms
+        az = k*2.39996+rng.uniform(-.45, .45)
+        origin = along(path, H*(clear+(.985-clear)*t))
+        radius = R*(1-t**1.65)**taper*(1+skew*math.cos(az-.4))
+        if crown.variant == 1:
+            radius *= .87+.29*math.sin(math.pi*t)
+        length = .38+radius*rng.uniform(.61, 1.09)
+        # Vary the arch of each bough. Lower branches flatten out under
+        # their weight while the upper forks turn up into the dome.
+        pitch = rng.uniform(-.22, .25)+(.24 if crown.variant == 3 else .51)*t**2
+        lift = rng.uniform(.08, .56)
+        limb = curve(origin, az, length, lambda u: pitch+.67*(1-u)**3+lift*u**3,
+                     steps=9, rng=rng, wobble=.18)
+        crown.limb(limb, .026+dbh*(.095-.077*t), .012, sides=8)
+        count = 4+round(length*1.68)
+        vigor = rng.uniform(1.02, 1.39)*(1-.29*t**4)
+        for i in range(count):
+            u = .25+.75*(i+rng.uniform(.12, .88))/count
+            p, axis = at(limb, u)
+            yaw = az+(-1)**i*rng.uniform(.57, 1.46)
+            reach = .42+length*(1-u)*rng.uniform(.31, .71)
+            slope = rng.uniform(-.06, .74)+axis[2]*.46
+            leafy_fork(p, yaw, slope, reach, vigor)
+        leafy_fork(limb[-1], az, pitch+.38, .48+.11*length, vigor)
+
+    for i in range(12):
+        axis = direction(i*2.4, 1.46-.088*i)
+        crown.spray(along(path, H-i*.12), axis, UP, .72+.026*i)
     return H
 
 
@@ -1052,82 +1101,3 @@ def build(family, rng, body, H, R, dbh, proto_faces, budget=1_300_000, *, varian
         # Uniform thinning keeps the envelope; deterministic through rng.
         picks = rng.sample(picks, room)
     return H, [(p, quat(a, n), s) for p, a, n, s, _ in picks], len(crown.candidates)
-
-
-# --------------------------------------------------------------------------
-# Areca palm (檳榔): one slender ringed trunk, green crownshaft, pinnate fronds.
-def areca_frond(cf, length, leaflets, droop, atlas='areca_leaf', cell=0):
-    """Pinnate frond along +Y: arching rachis, crowded V-held leaflets."""
-    g = gt.Geometry()
-    uv = cf.opaque_uv(atlas, cell)
-
-    def rachis(t):
-        # Rises from the crownshaft, then arches over; `droop` deepens the arc.
-        return np.array([0., length*t, length*(.16*math.sin(t*math.pi*.75)-droop*t*t)])
-    pts = [rachis(t) for t in np.linspace(0, 1, 9)]
-    cf.stem(g, pts, .018, uv, sides=5)
-    for j in range(leaflets):
-        t = .16+.82*j/(leaflets-1)
-        origin = rachis(t)
-        tangent = gt.unit(rachis(min(1, t+.02))-rachis(max(0, t-.02)))
-        L = .62*math.sin(math.pi*(.12+.80*t))*(1-.25*t)+.08
-        for side in [-1, 1]:
-            box, _ = cf.unit_bounds(atlas, cell)
-            leaf = cf.single(cell, L, aspect=(box[2]-box[0])/(box[3]-box[1]), bend=.20+.15*droop, atlas=atlas)
-            # Forward sweep along the rachis, V-shaped keel, tips hanging.
-            sweep = math.radians(58-18*t)
-            keel = math.radians(9+6*droop*t)
-            local = gt.unit(np.array([side*math.sin(sweep), math.cos(sweep), 0.]))
-            local = gt.unit(local+np.array([0, 0, math.sin(keel)])-np.array([0, 0, .25*droop*t]))
-            yaxis = local
-            right = gt.unit(np.cross(yaxis, [0, 0, 1])) if abs(yaxis[2]) < .99 else np.array([1., 0, 0])
-            normal = np.cross(right, yaxis)
-            rot = np.column_stack([right, yaxis, normal])
-            # Follow the rachis pitch so leaflets stay attached along the arc.
-            pitch = math.atan2(tangent[2], tangent[1])
-            rx = np.array([[1, 0, 0], [0, math.cos(pitch), -math.sin(pitch)], [0, math.sin(pitch), math.cos(pitch)]])
-            leaf.points = [tuple(rx@rot@np.array(p)) for p in leaf.points]
-            leaf.normals = [tuple(rx@rot@np.array(n)) for n in leaf.normals]
-            cf.append(g, leaf, origin)
-    return g
-
-
-def areca(variant, rng, body, crownshaft_body):
-    """Return the frond placements [(point, quat, scale, prototype index)]."""
-    mature = variant == 1
-    H = 10.5 if mature else 5.2
-    lean = (.035, .01) if mature else (-.06, .045)
-    path = trunk_path(H, rng, lean=lean, sinuous=.006 if mature else .012, steps=30)
-    radii = [(.085 if mature else .075)*(1+.6*max(0, 1-p[2]/.5)**2)*(1-.18*p[2]/H) for p in path]
-    body.tube(path, radii, 12, repeat_m=.35)
-    top = path[-1]
-    tangent = gt.unit(path[-1]-path[-3])
-    shaft = 1.15 if mature else .75
-    s = np.array([top+tangent*shaft*u for u in np.linspace(0, 1, 6)])
-    crownshaft_body.tube(s, [radii[-1]*1.12, radii[-1]*1.2, radii[-1]*1.16, radii[-1]*1.0, radii[-1]*.7, radii[-1]*.3], 12)
-    crown = top+tangent*shaft*.92
-    fronds = []
-    count = 9 if mature else 7
-    for i in range(count):
-        a = i*2.39996+rng.uniform(-.2, .2)
-        if i == 0:
-            el, proto, sc = 82, 0, .7          # spear leaf
-        elif mature and i >= count-2:
-            el, proto, sc = rng.uniform(-12, 2), 1, 1.0   # oldest, hanging
-        else:
-            el = (62-48*i/count) if mature else (56-46*i/count)
-            proto, sc = 0, rng.uniform(.92, 1.08)*(1. if mature else .78)
-        axis = direction(a, math.radians(el))
-        fronds.append((crown, quat(axis, flat(axis, 1) if el < 80 else [1, 0, 0]), sc, proto))
-    # Infructescence clusters below the crownshaft (mature only).
-    if mature:
-        for k in range(2):
-            a = k*2.8+.5
-            base = top-tangent*.05
-            stalk = curve(base, a, .5, lambda u: math.radians(-20-40*u), steps=4)
-            body.tube(stalk, [.02, .018, .014, .01, .006], 5)
-            for j in range(10):
-                q, d = at(stalk, .3+.07*j)
-                end = q+direction(a+rng.uniform(-1.4, 1.4), math.radians(rng.uniform(-80, -30)))*rng.uniform(.15, .3)
-                body.tube([q, end], [.006, .004], 4)
-    return H, fronds

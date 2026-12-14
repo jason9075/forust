@@ -106,6 +106,25 @@ class CloseFoliageTests(unittest.TestCase):
         box,size=cf.unit_bounds('scale_fern',0)
         self.assertAlmostEqual(g.uvs[0][1],1-box[1]/size)
 
+    def test_taiwania_stalks_meet_their_forks_at_opaque_texels(self):
+        from unittest.mock import patch
+        with patch.object(cf, 'stem', wraps=cf.stem) as stems:
+            spray = cf.taiwania_spray()
+        self.assertEqual(len(spray.cards), 56)
+        with Image.open(cf.ROOT/'taiwania_leaf-base.png') as image:
+            alpha = np.asarray(image.getchannel('A'))
+        # Project the actual stem attachment onto each card's bottom edge.
+        for call, cards in zip(stems.call_args_list[1:], np.array_split(spray.cards, 8), strict=True):
+            base, mid, tip = call.args[1]
+            roots = np.vstack([np.linspace(base, mid, 4), np.linspace(mid, tip, 4)[1:]])
+            for p, (i, j, _, _) in zip(roots, cards):
+                a, b = np.asarray(spray.points)[[i, j]]
+                t = np.dot(p-a, b-a)/np.dot(b-a, b-a)
+                np.testing.assert_allclose(a+t*(b-a), p, atol=1e-8)
+                uv = np.asarray(spray.uvs)[[i, j]]
+                u, v = (1-t)*uv[0]+t*uv[1]
+                self.assertGreaterEqual(alpha[round((1-v)*len(alpha))-1, int(u*len(alpha))], 128)
+
     def test_macro_needle_units_keep_eight_resolved_needles_and_connected_cost(self):
         import json
         quality=json.loads((cf.ROOT/'quality.json').read_text())

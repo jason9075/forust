@@ -20,7 +20,7 @@ from pxr import Gf,Sdf,Usd,UsdGeom,UsdShade,Vt
 import gen_tree as gt
 import gen_zone_trees as zones
 import close_foliage as cf
-import tree_forms
+import areca_palm
 
 OUT=Path('assets/close')
 DEADWOOD_SOURCES={'old_branch_01':'vegetation/dead_wood/SM_OldTreeBranch_01.usdz',
@@ -53,24 +53,23 @@ def finish(stage,name):
 
 
 def areca(name):
-    """T41 areca palm: ringed single trunk, crownshaft and pinnate fronds.
-
-    _01 is a mature 10 m palm with a hanging old frond and fruit clusters;
-    _02 is a young 5 m palm with a leaning trunk and a smaller upright crown.
-    """
     variant=int(name[-2:])
     rng=random.Random(sum(ord(c)*(i+1) for i,c in enumerate(name)))
     stage=Usd.Stage.CreateInMemory();root=UsdGeom.Xform.Define(stage,'/Tree');stage.SetDefaultPrim(root.GetPrim())
     leaf=gt.material(stage,'Foliage',cf.maps('areca_leaf',OUT),(1,1,1),.7,leaf=True)
     bark=gt.material(stage,'StemBark',cf.maps('areca_bark',OUT),(1,1,1),.85)
-    shaft=gt.material(stage,'Crownshaft',{},(.30,.42,.16),.6)
+    maps=areca_palm.crown_map(OUT,name,variant)
+    shaft=gt.material(stage,'CrownshaftBark',maps,(1,1,1),.6)
     body=gt.Geometry();crownshaft=gt.Geometry()
-    _,fronds=tree_forms.areca(variant,rng,body,crownshaft)
-    protos=[tree_forms.areca_frond(cf,1.9,30,.35),tree_forms.areca_frond(cf,1.7,26,.75)] if variant==1 else \
-           [tree_forms.areca_frond(cf,1.5,24,.15),tree_forms.areca_frond(cf,1.6,26,.45)]
+    protos,fronds=areca_palm.build(variant,rng,body,crownshaft)
     paths=[]
     for i,g in enumerate(protos):
-        g.mesh(stage,f'/Tree/Leaves/Prototypes/Frond{i}',leaf);paths.append(f'/Tree/Leaves/Prototypes/Frond{i}')
+        # Fruit-bearing sprays use the fine foliage pass, so their small
+        # individual fruits survive the coarser near-trunk simplification.
+        fruit=i==len(areca_palm.FRONDS)
+        mat=gt.material(stage,'FruitingBranchFoliage',maps,(1,1,1),.45) if fruit else leaf
+        path='/Tree/Leaves/Prototypes/'+('Fruit' if fruit else f'Frond{i}')
+        g.mesh(stage,path,mat);paths.append(path)
     body.mesh(stage,'/Tree/Stem',bark);crownshaft.mesh(stage,'/Tree/Crownshaft',shaft)
     inst=UsdGeom.PointInstancer.Define(stage,'/Tree/Leaves');inst.CreatePrototypesRel().SetTargets(paths)
     inst.CreatePositionsAttr(Vt.Vec3fArray([Gf.Vec3f(*map(float,p)) for p,_,_,_ in fronds]))

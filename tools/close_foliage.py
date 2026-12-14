@@ -247,6 +247,42 @@ def compact_needles(width,atlas):
     return g
 
 
+def taiwania_spray():
+    """Rounded scale shoots, with a short terminal tuft on every fork."""
+    atlas = 'taiwania_leaf'
+    box, _ = unit_bounds(atlas, 0)
+    aspect = (box[2]-box[0])/(box[3]-box[1])
+    uv = opaque_uv(atlas, 0)
+    g = gt.Geometry()
+    spine = np.array([[0, 0, 0], [.019, .24, .048], [.006, .51, .079],
+                      [-.038, .74, .064], [-.026, .92, .029]])
+    stem(g, spine, .005, uv)
+    for i in range(8):
+        t = (i+1)/8
+        root = (spine[i//2]+spine[i//2+1])*.5 if i%2 == 0 else spine[i//2+1]
+        side = (-1)**i
+        yaw = side*(1.18-.62*t) if i < 7 else -.09
+        span = .18+.19*math.sin(math.pi*t)
+        mid = root+span*np.array([-.55*math.sin(yaw), .55*math.cos(yaw), .12])
+        tip = root+span*np.array([-math.sin(yaw), math.cos(yaw), -.08+.21*math.sin(i*2.4)])
+        stem(g, [root, mid, tip], .0026, uv, sides=3)
+        for j in range(7):
+            u = j/6
+            a = root+(mid-root)*min(1, 2*u)+(tip-mid)*max(0, 2*u-1)
+            # Roll adjacent scale shoots to either side of the woody axis.
+            angle = (-1)**j*(.51+.44*math.sin(i*2.4+j))
+            c, s = math.cos(angle), math.sin(angle)
+            rot = np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]])
+            length = .205-.055*t
+            unit = single(0, length, aspect, atlas=atlas, sessile=True)
+            # The stalk meets the cropped scan at 45.3% of its width.
+            offset = np.array([.047*length*aspect, 0, 0])
+            unit.points = (np.asarray(unit.points)+offset) @ rot.T
+            unit.normals = np.asarray(unit.normals) @ rot.T
+            append(g, unit, a, yaw+(-1)**j*(.93-.87*u))
+    return g
+
+
 def cypress_fan(atlas):
     """One flattened, forked scale-leaf spray, with drooping fingertip shoots."""
     box, _ = unit_bounds(atlas, 0)

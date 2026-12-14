@@ -52,6 +52,10 @@ FORMS = {
 }
 
 
+# Height, diameter at breast height, and crown radius in metres.
+TAIWANIA_SIZES = ((40., 1.8, 6.6), (44., 1.48, 5.1), (35., 2.48, 8.2))
+
+
 def path_at(points,t):
     position=min(max(t,0.),1.)*(len(points)-1)
     i=min(int(position),len(points)-2)
@@ -60,6 +64,9 @@ def path_at(points,t):
 
 def generate(family, out, variant=1, close=False):
     form = FORMS[family]
+    if close and family == 'taiwania':
+        height, dbh, radius = TAIWANIA_SIZES[variant-1]
+        form = replace(form, height=height, dbh=dbh, radius=radius)
     lowland = close and family in ('banyan', 'trema')
     if lowland:
         import lowland_trees
@@ -116,13 +123,15 @@ def generate(family, out, variant=1, close=False):
             proto = arrow_bamboo.branchlet(rng, habit)
         elif lowland:
             proto = cf.forked_spray(cf.tile(cell), width=.53 if family == 'banyan' else .49)
+        elif family == 'taiwania':
+            proto = cf.taiwania_spray()
         elif family in ['hinoki', 'red_cypress']:
             proto = cf.cypress_fan(atlas)
         elif family in ['hemlock','spruce','fir','juniper']:
             proto = cf.needle_cluster(cell, width=.30 if family=='juniper' else .52, atlas=atlas)
         else:
-            widths = {'taiwania': 1., 'pine_two': 1., 'pine_five': 1.}
-            sprays = {'taiwania': 20, 'pine_two': 80, 'pine_five': 80}
+            widths = {'pine_two': 1., 'pine_five': 1.}
+            sprays = {'pine_two': 80, 'pine_five': 80}
             proto = cf.branchlet(cell, width=widths.get(family, .52), atlas=atlas,
                                  conifer=form.atlas not in ['broad','blade'],
                                  sprays=sprays.get(family))
@@ -164,7 +173,7 @@ def generate(family, out, variant=1, close=False):
 
     def foliage(point, scale=1., azimuth=None):
         positions.append(Gf.Vec3f(*[float(v) for v in point]))
-        pitch=(rng.uniform(-65,-20) if close and family=='taiwania' else rng.uniform(-25,25)) if azimuth is not None else 0
+        pitch=rng.uniform(-25,25) if azimuth is not None else 0
         rotations.append(gt.orientation(rng) if azimuth is None else
                          Gf.Quath((Gf.Rotation(Gf.Vec3d(1,0,0),pitch)*Gf.Rotation(Gf.Vec3d(0,0,1),azimuth)).GetQuat()))
         scales.append(Gf.Vec3f(scale*rng.uniform(.85,1.12)))

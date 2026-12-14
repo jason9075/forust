@@ -349,6 +349,10 @@ fn rule(a: &VegAsset) -> SpeciesGpu {
         // second boulder out of the pool until its pole fan is repaired too.
         s.weight = if a.id == "riparian_moss_boulder_02" {
             0.0
+        } else if s.bank_class >= 3 {
+            // Bank herbs share the 0.18 / m² candidate pool in veg_scatter.
+            // A full family has weight one, like the bank-eligible taro.
+            a.density_per_m2 / 0.18
         } else {
             1.0
         };
@@ -490,9 +494,8 @@ mod tests {
         }
     }
 
-    #[test]
-    fn arrow_bamboo_prefers_open_meadows_to_closed_forest() {
-        let bamboo = rule(&VegAsset {
+    fn bamboo_asset() -> VegAsset {
+        VegAsset {
             id: "taiwan_arrow_bamboo_01".into(),
             kind: "groundcover".into(),
             layer: Layer::Understory,
@@ -514,7 +517,38 @@ mod tests {
             clod_count: 0,
             clod_bound_radius: 0.0,
             clod_replaces_v1_opaque: false,
-        });
+        }
+    }
+
+    #[test]
+    fn bank_herb_variants_share_the_family_weight() {
+        for (id, kind, class) in [
+            ("riparian_reed", "grass", 4),
+            ("riparian_sword_fern", "fern", 5),
+        ] {
+            let mut asset = VegAsset {
+                id: id.into(),
+                kind: kind.into(),
+                riparian: true,
+                density_per_m2: 0.18,
+                ..bamboo_asset()
+            };
+            assert_eq!(rule(&asset).weight, 1.0);
+            asset.density_per_m2 = 0.06;
+            let mut sum = 0.0;
+            for suffix in ["", "_02", "_03"] {
+                asset.id = format!("{id}{suffix}");
+                let herb = rule(&asset);
+                assert_eq!(herb.bank_class, class);
+                sum += herb.weight;
+            }
+            assert!((sum - 1.0).abs() < 1e-6);
+        }
+    }
+
+    #[test]
+    fn arrow_bamboo_prefers_open_meadows_to_closed_forest() {
+        let bamboo = rule(&bamboo_asset());
         // Endpoints of the shade factor in veg_scatter::suitability.
         let shaded = 0.5 * (bamboo.shade + 1.0);
         let weight = |light| bamboo.weight * (0.97 * light + 0.03);

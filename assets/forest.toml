@@ -16,24 +16,39 @@ library_root = "~/projects/game_assets/unreal-usd"
 
 [[assets]]
 id = "areca_palm_01"
+whole_bark_base_height_m = 0.08
 name = "SM_ArecaPalm_01"
 source = "../../forust/assets/close/areca_palm_01.usdz"
 kind = "medium_tree"
 layer = "understory"
-density_per_m2 = 0.015
-catalog_faces = 3152
+density_per_m2 = 0.011
+catalog_faces = 7504
 elevation = [0, 1200]
 elevation_fade_m = 180.0
 moisture_preference = [0.4, 1.0]
 
 [[assets]]
 id = "areca_palm_02"
+whole_bark_base_height_m = 0.08
 name = "SM_ArecaPalm_02"
 source = "../../forust/assets/close/areca_palm_02.usdz"
 kind = "medium_tree"
 layer = "understory"
-density_per_m2 = 0.01
-catalog_faces = 2628
+density_per_m2 = 0.008
+catalog_faces = 5272
+elevation = [0, 1200]
+elevation_fade_m = 180.0
+moisture_preference = [0.4, 1.0]
+
+[[assets]]
+id = "areca_palm_03"
+whole_bark_base_height_m = 0.08
+name = "SM_ArecaPalm_03"
+source = "../../forust/assets/close/areca_palm_03.usdz"
+kind = "medium_tree"
+layer = "understory"
+density_per_m2 = 0.006
+catalog_faces = 7504
 elevation = [0, 1200]
 elevation_fade_m = 180.0
 moisture_preference = [0.4, 1.0]
@@ -803,8 +818,34 @@ name = "taiwan_taiwania_01"
 source = "../../forust/assets/close/taiwan_taiwania_01.usdz"
 kind = "hero"
 layer = "tree"
-density_per_m2 = 0.0001
-catalog_faces = 80956
+density_per_m2 = 0.000045
+catalog_faces = 44920
+elevation = [1600, 2500]
+elevation_fade_m = 150.0
+moisture_preference = [0.55, 1.0]
+
+[[assets]]
+id = "taiwan_taiwania_02"
+whole_bark_base_height_m = 1.6
+name = "taiwan_taiwania_02"
+source = "../../forust/assets/close/taiwan_taiwania_02.usdz"
+kind = "hero"
+layer = "tree"
+density_per_m2 = 0.000030
+catalog_faces = 45982
+elevation = [1600, 2500]
+elevation_fade_m = 150.0
+moisture_preference = [0.55, 1.0]
+
+[[assets]]
+id = "taiwan_taiwania_03"
+whole_bark_base_height_m = 1.6
+name = "taiwan_taiwania_03"
+source = "../../forust/assets/close/taiwan_taiwania_03.usdz"
+kind = "hero"
+layer = "tree"
+density_per_m2 = 0.000025
+catalog_faces = 32508
 elevation = [1600, 2500]
 elevation_fade_m = 150.0
 moisture_preference = [0.55, 1.0]
@@ -1191,8 +1232,8 @@ source = "../../forust/assets/riparian/riparian_reed.usdz"
 kind = "grass"
 layer = "understory"
 riparian = true
-density_per_m2 = 0.18
-catalog_faces = 4128
+density_per_m2 = 0.06
+catalog_faces = 14280
 elevation = [0, 2400]
 elevation_fade_m = 180.0
 moisture_preference = [0.7, 1.0]
@@ -1204,8 +1245,8 @@ source = "../../forust/assets/riparian/riparian_sword_fern.usdz"
 kind = "fern"
 layer = "understory"
 riparian = true
-density_per_m2 = 0.18
-catalog_faces = 7464
+density_per_m2 = 0.06
+catalog_faces = 14356
 elevation = [0, 2200]
 elevation_fade_m = 180.0
 moisture_preference = [0.7, 1.0]
@@ -1281,3 +1322,55 @@ catalog_faces = 9900
 elevation = [2000, 3500]
 elevation_fade_m = 180.0
 moisture_preference = [0.18, 0.62]
+
+[[assets]]
+id = "riparian_reed_02"
+name = "riparian_reed_02"
+source = "../../forust/assets/riparian/riparian_reed_02.usdz"
+kind = "grass"
+layer = "understory"
+riparian = true
+density_per_m2 = 0.06
+catalog_faces = 8208
+elevation = [0, 2400]
+elevation_fade_m = 180.0
+moisture_preference = [0.7, 1.0]
+
+[[assets]]
+id = "riparian_reed_03"
+name = "riparian_reed_03"
+source = "../../forust/assets/riparian/riparian_reed_03.usdz"
+kind = "grass"
+layer = "understory"
+riparian = true
+density_per_m2 = 0.06
+catalog_faces = 11128
+elevation = [0, 2400]
+elevation_fade_m = 180.0
+moisture_preference = [0.7, 1.0]
+
+[[assets]]
+id = "riparian_sword_fern_02"
+name = "riparian_sword_fern_02"
+source = "../../forust/assets/riparian/riparian_sword_fern_02.usdz"
+kind = "fern"
+layer = "understory"
+riparian = true
+density_per_m2 = 0.06
+catalog_faces = 10188
+elevation = [0, 2200]
+elevation_fade_m = 180.0
+moisture_preference = [0.7, 1.0]
+
+[[assets]]
+id = "riparian_sword_fern_03"
+name = "riparian_sword_fern_03"
+source = "../../forust/assets/riparian/riparian_sword_fern_03.usdz"
+kind = "fern"
+layer = "understory"
+riparian = true
+density_per_m2 = 0.06
+catalog_faces = 17540
+elevation = [0, 2200]
+elevation_fade_m = 180.0
+moisture_preference = [0.7, 1.0]

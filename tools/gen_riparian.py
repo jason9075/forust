@@ -13,6 +13,7 @@ import numpy as np
 from PIL import Image
 from pxr import Gf, Sdf, Usd, UsdGeom, Vt
 import gen_tree as gt
+import riparian_plants as plants
 
 OUT = Path('assets/riparian')
 ROCK_RINGS, ROCK_SIDES = 14, 28
@@ -54,8 +55,8 @@ def textures():
     Image.fromarray(np.uint8(n*127.5+127.5)).save(OUT/'stone-normal.png')
     # Native analytic parallel venation and midrib; solid leaf outlines are mesh.
     field=.85+.09*np.cos(x*80)+.04*grit+.13*np.exp(-((x-.5)/.025)**2)
-    for name,colour in [('blade',(54,101,27)),('fern',(39,88,26))]:
-        Image.fromarray(np.uint8(np.stack([field*c for c in colour],axis=2))).save(OUT/f'{name}-base.png')
+    Image.fromarray(np.uint8(np.stack([field*c for c in (54,101,27)],axis=2))).save(OUT/'blade-base.png')
+    plants.plant_maps(OUT)
 
 
 def add_rock(g, center, diameter, rng, aspect=(1,.72,.55)):
@@ -118,11 +119,6 @@ def generate(name):
     root=UsdGeom.Xform.Define(stage,'/Tree');stage.SetDefaultPrim(root.GetPrim())
     UsdGeom.SetStageUpAxis(stage,'Z');UsdGeom.SetStageMetersPerUnit(stage,1)
     root.GetPrim().CreateAttribute('forest:riparian',Sdf.ValueTypeNames.Bool).Set(True)
-    # Tiny source meshes must retain separate pebbles/pinnae at the first switch.
-    targets=([7400,7000,6500,6000] if 'fern' in name else [4000,3600,3300,3000]) if ('cobble' not in name and 'boulder' not in name) else [6000,3000,1500,750]
-    root.GetPrim().CreateAttribute('forest:wholeLodTriangleTargets',Sdf.ValueTypeNames.IntArray).Set(targets)
-    if 'fern' in name or 'reed' in name or 'miscanthus' in name:
-        root.GetPrim().CreateAttribute('forest:wholeLodMinimumTriangles',Sdf.ValueTypeNames.Int).Set(targets[-1])
     parts=[]
     if 'cobble' in name or 'boulder' in name:
         g=gt.Geometry()
@@ -165,51 +161,57 @@ def generate(name):
             if not indices:continue
             piece=gt.Geometry();piece.points=g.points;piece.normals=g.normals;piece.uvs=g.uvs;piece.indices=indices
             parts.append((kind,piece,mats[kind]))
+    elif name in plants.VARIANTS:
+        family, variant = plants.VARIANTS[name]
+        fern = family == 'riparian_sword_fern'
+        builder = plants.sword_fern if fern else plants.reed
+        leaves, stems, flowers = builder(variant, rng)
+        maps = {'base_color': family+'-base.png', 'normal': family+'-normal.png'}
+        mat = gt.material(stage, 'LivingLeaves', maps, (1, 1, 1), .67, leaf=True)
+        stalk = 'riparian-rachis.png' if fern else 'riparian-culm.png'
+        stem = gt.material(stage, 'Stems', {'base_color': stalk}, (1, 1, 1), .74)
+        normals(leaves)
+        parts.extend([('leaves', leaves, mat), ('stems', stems, stem)])
+        if flowers and flowers.indices:
+            head = 'riparian-floret.png' if variant == 0 else 'riparian-seed.png'
+            flower = gt.material(stage, 'Panicles', {'base_color': head}, (1, 1, 1), .9)
+            normals(flowers)
+            parts.append(('panicles', flowers, flower))
     else:
+        assert name == 'riparian_miscanthus'
         leaves=gt.Geometry();stems=gt.Geometry();flowers=gt.Geometry()
-        fern='fern' in name; reed='reed' in name
-        mat=gt.material(stage,'LivingLeaves',{'base_color':('fern' if fern else 'blade')+'-base.png'},(1,1,1),.82,leaf=True)
+        mat=gt.material(stage,'LivingLeaves',{'base_color':'blade-base.png'},(1,1,1),.82,leaf=True)
         stem=gt.material(stage,'Stems',{},(.12,.20,.035),.8)
         flower=gt.material(stage,'Panicles',{},(.36,.28,.15),.9)
-        if fern:
-            stems.tube([[0,0,-.02],[0,0,.06]],[.028,.018],sides=8)
-            # Arching rachises with distinct paired narrow tapering pinnae.
-            for k in range(13):
-                a=k*2.39996; direction=np.array([math.cos(a),math.sin(a),0.])
-                length=rng.uniform(.46,.78);rise=rng.uniform(.25,.5)
-                path=[direction*length*t+[0,0,.045+rise*math.sin(t*math.pi*.72)] for t in np.linspace(0,1,16)]
-                stems.tube(path,np.linspace(.006,.001,16),sides=5)
-                for j in range(2,28):
-                    t=j/28; base=direction*length*t+[0,0,.045+rise*math.sin(t*math.pi*.72)]
-                    reach=.095*math.sin(t*math.pi)**.6
-                    for sign in [-1,1]:ribbon(leaves,base,a+sign*1.13,reach,.014,.021,droop=.012,steps=2)
-        elif reed:
-            for k in range(8):
-                a=k*2.39996; base=np.array([math.cos(a)*.28,math.sin(a)*.28,0.])
-                h=rng.uniform(1.9,2.65);lean=np.array([rng.uniform(-.15,.15),rng.uniform(-.15,.15),h])
-                stems.tube([base+lean*t for t in np.linspace(0,1,8)],np.linspace(.012,.004,8),sides=7)
-                for j in range(3,9):
-                    t=j/10;ribbon(leaves,base+lean*t,a+j*2.4,rng.uniform(.38,.65),.09,.042,droop=.13)
-                plume(flowers,base+lean,.38,rng)
-        else:
-            for k in range(66):
-                a=k*2.39996+rng.uniform(-.2,.2)
-                base=[math.cos(a)*rng.uniform(.02,.18),math.sin(a)*rng.uniform(.02,.18),.02]
-                ribbon(leaves,base,a,rng.uniform(.45,.9),rng.uniform(.7,1.4),.025,droop=.35)
-            for k in range(6):
-                a=k*2.39996;h=rng.uniform(1.4,1.8);base=np.array([math.cos(a)*.12,math.sin(a)*.12,0.])
-                top=base+[math.cos(a)*.18,math.sin(a)*.18,h]
-                stems.tube([base,top],[.006,.002],sides=6);plume(flowers,top,.28,rng)
+        for k in range(66):
+            a=k*2.39996+rng.uniform(-.2,.2)
+            base=[math.cos(a)*rng.uniform(.02,.18),math.sin(a)*rng.uniform(.02,.18),.02]
+            ribbon(leaves,base,a,rng.uniform(.45,.9),rng.uniform(.7,1.4),.025,droop=.35)
+        for k in range(6):
+            a=k*2.39996;h=rng.uniform(1.4,1.8);base=np.array([math.cos(a)*.12,math.sin(a)*.12,0.])
+            top=base+[math.cos(a)*.18,math.sin(a)*.18,h]
+            stems.tube([base,top],[.006,.002],sides=6);plume(flowers,top,.28,rng)
         for label,g,m in [('leaves',leaves,mat),('stems',stems,stem),('panicles',flowers,flower)]:
             if g.indices:normals(g);parts.append((label,g,m))
-    proto='/Tree/Parts/Prototypes/Group';UsdGeom.Xform.Define(stage,proto)
+    # Each herb is one continuous clump. Mesh LOD simplifies along the blades
+    # instead of sampling individual triangles from a one-copy prototype.
+    single = name in plants.VARIANTS
+    proto = '/Tree/Parts' if single else '/Tree/Parts/Prototypes/Group'
+    UsdGeom.Xform.Define(stage, proto)
     count=0
     for label,g,m in parts:
         g.mesh(stage,proto+'/'+label,m);count+=len(g.indices)//3
     assert count<=20000,(name,count)
-    inst=UsdGeom.PointInstancer.Define(stage,'/Tree/Parts')
-    inst.CreatePrototypesRel().SetTargets([Sdf.Path(proto)]);inst.CreateProtoIndicesAttr([0])
-    inst.CreatePositionsAttr(Vt.Vec3fArray([Gf.Vec3f(0)]))
+    if not single:
+        grass = name == 'riparian_miscanthus'
+        targets = [4000, 3600, 3300, 3000] if grass else [6000, 3000, 1500, 750]
+        root.GetPrim().CreateAttribute('forest:wholeLodTriangleTargets', Sdf.ValueTypeNames.IntArray).Set(targets)
+        if grass:
+            root.GetPrim().CreateAttribute('forest:wholeLodMinimumTriangles', Sdf.ValueTypeNames.Int).Set(targets[-1])
+        inst = UsdGeom.PointInstancer.Define(stage, '/Tree/Parts')
+        inst.CreatePrototypesRel().SetTargets([Sdf.Path(proto)])
+        inst.CreateProtoIndicesAttr([0])
+        inst.CreatePositionsAttr(Vt.Vec3fArray([Gf.Vec3f(0)]))
     root.GetPrim().SetCustomData({'expandedTriangles':count,'description':'T17-A native-scale Taiwan riparian visual form'})
     path=OUT/(name+'.usda');stage.GetRootLayer().Export(str(path));gt.deterministic_package(path,path.with_suffix('.usdz'))
     report={'id':name,'expanded_triangles':count}
@@ -218,6 +220,6 @@ def generate(name):
 
 if __name__=='__main__':
     OUT.mkdir(parents=True,exist_ok=True);textures()
-    names=[f'riparian_cobbles_{i:02}' for i in range(1,4)]+[f'riparian_moss_boulder_{i:02}' for i in range(1,3)]+['riparian_miscanthus','riparian_reed','riparian_sword_fern']
+    names=[f'riparian_cobbles_{i:02}' for i in range(1,4)]+[f'riparian_moss_boulder_{i:02}' for i in range(1,3)]+['riparian_miscanthus', *plants.VARIANTS]
     reports=[generate(name) for name in names]
     (OUT/'sources.json').write_text(json.dumps(reports,indent=2)+'\n')

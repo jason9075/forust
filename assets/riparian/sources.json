@@ -25,10 +25,26 @@
   },
   {
     "id": "riparian_reed",
-    "expanded_triangles": 4128
+    "expanded_triangles": 14280
+  },
+  {
+    "id": "riparian_reed_02",
+    "expanded_triangles": 8208
+  },
+  {
+    "id": "riparian_reed_03",
+    "expanded_triangles": 11128
   },
   {
     "id": "riparian_sword_fern",
-    "expanded_triangles": 7464
+    "expanded_triangles": 14356
+  },
+  {
+    "id": "riparian_sword_fern_02",
+    "expanded_triangles": 10188
+  },
+  {
+    "id": "riparian_sword_fern_03",
+    "expanded_triangles": 17540
   }
 ]

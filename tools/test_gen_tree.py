@@ -179,6 +179,33 @@ class TreeContracts(unittest.TestCase):
     def test_spruce_keeps_leader_and_lateral_tips_within_budget(self):
         self.check_conifer('spruce', 10083, 32., 4.4, .75)
 
+    def test_taiwania_has_flared_roots_and_complete_distinct_crowns(self):
+        from gen_zone_trees import TAIWANIA_SIZES
+        faces = len(close_foliage.taiwania_spray().indices)//3
+        profiles = []
+        for variant, (h, dbh, radius) in enumerate(TAIWANIA_SIZES, 1):
+            body = Scaffold()
+            # The fluted stem has its own mesh builder, separate from tube().
+            with patch.object(tree_forms, 'fluted_bole', wraps=tree_forms.fluted_bole) as stem:
+                height, sprays, count = tree_forms.build(
+                    'taiwania', random.Random(10375+variant), body, h, radius, dbh,
+                    faces, variant=variant)
+            path = stem.call_args.args[1]
+            body.segments.extend(zip(path[:-1], path[1:]))
+            self.assertEqual(len(sprays), count)
+            self.assertLessEqual(len(body.indices)//3 + count*faces, 1_300_000)
+            points = np.asarray([p for p, _, _ in sprays])
+            self.assert_attached(body, points)
+            wood = np.asarray(body.points)
+            self.assertGreater(np.ptp(wood[wood[:, 2] == 0, 0]), 1.6*dbh)
+            np.testing.assert_allclose(np.ptp(wood[wood[:, 2] == 1.3, :2], axis=0), dbh, rtol=.08)
+            self.assertGreaterEqual(points[:, 2].max(), height)
+            profiles.append((np.ptp(points[:, 2])/height, np.linalg.norm(points[:, :2].mean(axis=0))))
+        mature, spire, veteran = profiles
+        self.assertGreater(spire[0], mature[0]+.1)
+        self.assertGreater(mature[0], veteran[0])
+        self.assertGreater(veteran[1], max(mature[1], spire[1])+1.)
+
     def check_conifer(self, family, seed, h, r, dbh):
         faces = len(close_foliage.needle_cluster(0, atlas=family+'_twig').indices)//3
         profiles = []

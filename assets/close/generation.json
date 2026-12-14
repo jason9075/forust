@@ -1,17 +1,24 @@
 [
   {
     "id": "areca_palm_01",
-    "unique_triangles": 3152,
-    "expanded_triangles": 10346,
-    "instances": 9,
-    "sha256": "3236b35f9ff88393d7b0f4c45750f327ee70cd8705ef62eb2be2c671c2814f05"
+    "unique_triangles": 7504,
+    "expanded_triangles": 15344,
+    "instances": 13,
+    "sha256": "348009a1a7f6522ffa8e5da4c571e4ca7a58a50736032104b6fc2a95850c7683"
   },
   {
     "id": "areca_palm_02",
-    "unique_triangles": 2628,
-    "expanded_triangles": 6834,
-    "instances": 7,
-    "sha256": "aad1177235e793c0001d135ecdd90fa6bc42a1158b1b7cff1c0c5be66c7fe18f"
+    "unique_triangles": 5272,
+    "expanded_triangles": 10752,
+    "instances": 9,
+    "sha256": "7f7296204f311f5c7d7de6c17f2039ac200e8462717be8e1b72de3aebe6554a3"
+  },
+  {
+    "id": "areca_palm_03",
+    "unique_triangles": 7504,
+    "expanded_triangles": 15304,
+    "instances": 13,
+    "sha256": "5c8c3e5aeb0a348b508b392bdfe4d98287b7f114c63f952164d748e0e7388faa"
   },
   {
     "id": "fern_01",
@@ -772,10 +779,34 @@
     "seed": 10376,
     "height_m": 40.0,
     "dbh_m": 1.8,
-    "expanded_triangles": 1299976,
-    "unique_triangles": 80956,
-    "instances": 5542,
-    "sha256": "044de93deae3f598f826d1d8beb9cb094328fc94fc5d56300326b33eb02b7808",
+    "expanded_triangles": 1203480,
+    "unique_triangles": 44920,
+    "instances": 4457,
+    "sha256": "73c65bc75ba8311fbfe7702b8bdd15d7b2c05e59a667500e6214604909bb50ad",
+    "spray_cards": "T37 Blender spray cards"
+  },
+  {
+    "id": "taiwan_taiwania_02",
+    "family": "taiwania",
+    "seed": 10377,
+    "height_m": 44.0,
+    "dbh_m": 1.48,
+    "expanded_triangles": 1031902,
+    "unique_triangles": 45982,
+    "instances": 3793,
+    "sha256": "eefc3d8458dad82304ae694a6224127b3377f540c48dab3cca0bd2019b136144",
+    "spray_cards": "T37 Blender spray cards"
+  },
+  {
+    "id": "taiwan_taiwania_03",
+    "family": "taiwania",
+    "seed": 10378,
+    "height_m": 35.0,
+    "dbh_m": 2.48,
+    "expanded_triangles": 950568,
+    "unique_triangles": 32508,
+    "instances": 3532,
+    "sha256": "12949055de2e62056918bb53ea1ab91a3b837beabf5bbe36db0c2aa9f6a449cc",
     "spray_cards": "T37 Blender spray cards"
   },
   {
